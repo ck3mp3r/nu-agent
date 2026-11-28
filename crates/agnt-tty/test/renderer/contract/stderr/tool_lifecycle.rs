@@ -39,7 +39,6 @@ fn default_tool_lifecycle_is_single_completion_line_with_result_block()
             ),
             outcome: ToolOutcome {
                 status: ToolStatus::Success,
-                payload: None,
                 text: "[]".to_string(),
                 message: None,
                 kind: None,
@@ -89,7 +88,6 @@ fn default_tool_lifecycle_prints_non_empty_payloads()
                 ),
                 outcome: ToolOutcome {
                     status: ToolStatus::Success,
-                    payload: None,
                     text: payload.to_string(),
                     message: None,
                     kind: None,

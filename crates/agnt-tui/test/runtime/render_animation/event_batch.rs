@@ -189,7 +189,6 @@ fn test_coordinator_reduce_record_batch_reduces_non_chunk_events_in_order() -> R
             call,
             ToolOutcome {
                 status: ToolStatus::Success,
-                payload: None,
                 text: "{}".to_string(),
                 message: None,
                 kind: None,

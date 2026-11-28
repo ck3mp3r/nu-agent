@@ -86,7 +86,6 @@ fn test_records_stream_vocabulary_covers_every_family() -> Result<()> {
             call: call.clone(),
             outcome: ToolOutcome {
                 status: ToolStatus::Success,
-                payload: Some("{}".to_string()),
                 text: "{}".to_string(),
                 message: None,
                 kind: None,
@@ -355,7 +354,6 @@ fn test_records_payloads_carry_typed_identity() -> Result<()> {
         call,
         outcome: ToolOutcome {
             status: ToolStatus::Cancelled,
-            payload: None,
             text: String::new(),
             message: Some("denied".to_string()),
             kind: Some(ToolErrorKind::Denied),

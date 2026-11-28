@@ -35,7 +35,6 @@ fn cancelled_call() -> (ToolCall, ToolOutcome) {
         ToolCall::new("grep", ToolSource::Builtin, "{\"pattern\":\"x\"}"),
         ToolOutcome {
             status: ToolStatus::Cancelled,
-            payload: None,
             text: "tool call cancelled".to_string(),
             message: None,
             kind: Some(ToolErrorKind::Cancelled),

@@ -222,7 +222,7 @@ fn hydrate_store_entries_keep_the_frame_when_the_summary_is_empty() -> Result<()
 
 /// WHEN the store's entry carries a tool result, THE hydration SHALL carry its
 /// text into the snapshot, and the projection SHALL hand it to the surface as
-/// the completion's payload and text — the data the drawer derives the body
+/// the completion's one content face — the data the drawer derives the body
 /// from, exactly as the live path does.
 #[test]
 fn hydrate_store_entries_carry_the_tool_result_text() -> Result<()> {
@@ -246,11 +246,9 @@ fn hydrate_store_entries_carry_the_tool_result_text() -> Result<()> {
     assert_eq!(outcomes.len(), 1, "one replayed call, one completion");
     let outcome = outcomes.first().ok_or("should have the outcome")?;
     assert_eq!(
-        outcome.payload.as_deref(),
-        Some("the file's text"),
-        "the stored result is the payload"
+        outcome.text, "the file's text",
+        "the stored result is the one content face"
     );
-    assert_eq!(outcome.text, "the file's text", "and the text");
     assert_eq!(outcome.status, ToolStatus::Success, "the stored verdict");
     Ok(())
 }

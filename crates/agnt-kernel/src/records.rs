@@ -307,17 +307,15 @@ pub enum ToolErrorKind {
 
 /// One settled call: its disposition, its data, and why it has no result.
 ///
-/// A tool's output has two faces, and they answer different questions: `payload`
-/// is the structured result the handler produced, which a drawer derives its own
-/// display from, and `text` is what the model actually received. Neither is a
-/// picture — how a payload is drawn is the drawing layer's business.
+/// The record carries one content face: `text` is the result as the model
+/// received it, and every surface derives its display from it. What that content
+/// is — plain prose, or the JSON a typed tool returns — is the tool kind's
+/// answer, which the drawer reads on use; nothing here decides it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ToolOutcome {
     pub status: ToolStatus,
-    /// The tool's structured result — the JSON its handler returned — when it
-    /// produced one. `None` for a tool whose output is plain text.
-    pub payload: Option<String>,
-    /// The result as the model received it.
+    /// The result as the model received it: the one content face a drawer
+    /// derives its display from.
     pub text: String,
     /// The handler's or gate's own message (a denial reason, a failure detail).
     pub message: Option<String>,

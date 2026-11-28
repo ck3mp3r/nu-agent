@@ -1,4 +1,5 @@
-//! Architecture ban: record-payload identity fields are typed.
+//! Architecture bans read from the source itself: typed identity on the record
+//! payloads, and one content face on a settled tool result.
 //!
 //! Typed identity is a structure test: an identity field is a newtype, never a
 //! bare `String`. This test reads the kernel record vocabulary's source and
@@ -9,12 +10,21 @@
 //! text by design: the lifecycle and control rows name an external task and a
 //! session the way the outside world spells them, and a prompt record carries
 //! the peer's task id for the same reason. Identity this process mints is typed.
+//!
+//! A settled tool result is the same shape of rule: the record carries the one
+//! content face the model received, and the producer never parses that text to
+//! classify it. A second, parsed face would leave two answers to "what does this
+//! result contain" and let a drawer read whichever it found first.
 
 use std::path::{Path, PathBuf};
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
 const RECORDS_FILE: &str = "../agnt-kernel/src/records.rs";
+
+/// The hook chain's settled-outcome publisher: the one site that turns a tool
+/// result into a record.
+const OUTCOME_PRODUCER: &str = "src/hook/chain/outcome.rs";
 
 /// Every payload type the record stream hands a consumer.
 const RECORD_HEADERS: [&str; 11] = [
@@ -88,6 +98,41 @@ fn test_architecture_typed_identity_check_flags_a_bare_string_id() -> Result<()>
     Ok(())
 }
 
+/// THE `ToolOutcome` struct SHALL carry no parsed face beside the result text a
+/// model received: the record holds one content face, never a re-serialization
+/// of it.
+#[test]
+fn test_architecture_tool_outcome_carries_one_content_face() -> Result<()> {
+    // -- Setup & Fixtures
+    let source = std::fs::read_to_string(crate_path(RECORDS_FILE))?;
+    let body = braced_block(&source, "pub struct ToolOutcome {")?;
+
+    // -- Exec
+    let fields = declared_fields(body);
+
+    // -- Check
+    assert!(
+        !fields.contains(&"payload"),
+        "ToolOutcome carries a parsed face beside `text`: {fields:?}"
+    );
+    Ok(())
+}
+
+/// THE outcome producer SHALL NOT parse the result text to classify it: what
+/// the content is, the tool kind answers.
+#[test]
+fn test_architecture_outcome_producer_does_not_parse_the_result_text() -> Result<()> {
+    // -- Setup & Fixtures
+    let source = std::fs::read_to_string(crate_path(OUTCOME_PRODUCER))?;
+
+    // -- Check
+    assert!(
+        !source.contains("serde_json::from_str"),
+        "the outcome producer parses the result text to classify it"
+    );
+    Ok(())
+}
+
 // region:    --- Test Support
 
 fn crate_path(relative: &str) -> PathBuf {
@@ -144,6 +189,20 @@ fn bare_string_identity_fields(body: &str) -> Vec<String> {
 fn is_identity_name(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
     name == "id" || name.ends_with("_id")
+}
+
+/// The field names a record body declares, doc comments and attributes skipped.
+fn declared_fields(body: &str) -> Vec<&str> {
+    body.lines()
+        .filter_map(|line| {
+            let line = line.trim();
+            if line.starts_with("///") || line.starts_with('#') {
+                return None;
+            }
+            let (declaration, _) = line.split_once(':')?;
+            declaration.trim().strip_prefix("pub ").map(str::trim)
+        })
+        .collect()
 }
 
 // endregion: --- Test Support

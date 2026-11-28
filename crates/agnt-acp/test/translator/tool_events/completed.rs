@@ -63,7 +63,6 @@ fn test_translator_tool_completed_message_becomes_content_when_no_display() -> R
         ),
         outcome: ToolOutcome {
             status: ToolStatus::Cancelled,
-            payload: None,
             text: String::new(),
             message: Some("Permission denied by user".to_string()),
             kind: None,
@@ -104,7 +103,6 @@ fn test_translator_tool_completed_diff_display_becomes_diff_content() -> Result<
         ),
         outcome: ToolOutcome {
             status: ToolStatus::Success,
-            payload: None,
             text: format!(
                 "{{\"path\":\"src/file.txt\",\"diff\":\"{}\"}}",
                 diff.replace('\n', "\\n")
@@ -146,7 +144,6 @@ fn test_translator_tool_completed_diff_without_old_side_has_no_old_text() -> Res
         ),
         outcome: ToolOutcome {
             status: ToolStatus::Success,
-            payload: None,
             text: format!(
                 "{{\"path\":\"src/new.txt\",\"diff\":\"{}\"}}",
                 diff.replace('\n', "\\n")

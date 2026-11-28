@@ -281,7 +281,7 @@ pub(super) fn edit_capture_backgrounds(
         .collect()
 }
 
-/// The `edit` outcome's own JSON payload text for `diff`.
+/// The `edit` outcome's own result JSON, carrying `diff`.
 pub(super) fn edit_result_text(diff: &str) -> String {
     let escaped = diff
         .replace('\\', "\\\\")
@@ -297,7 +297,6 @@ pub(super) fn edit_result_text(diff: &str) -> String {
 pub(super) fn edit_outcome(diff: &str) -> ToolOutcome {
     ToolOutcome {
         status: ToolStatus::Success,
-        payload: None,
         text: edit_result_text(diff),
         message: None,
         kind: None,

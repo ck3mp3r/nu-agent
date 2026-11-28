@@ -29,7 +29,6 @@ fn test_runtime_coordinator_cancelled_tool_row_leaves_in_progress() -> Result<()
     let call = ToolCall::new("grep", ToolSource::Builtin, "{\"pattern\":\"x\"}");
     let cancelled = ToolOutcome {
         status: ToolStatus::Cancelled,
-        payload: None,
         text: String::new(),
         message: None,
         kind: Some(ToolErrorKind::Cancelled),
@@ -101,7 +100,6 @@ fn test_runtime_coordinator_not_run_sibling_pair_settles_the_row_as_cancelled() 
     let call = ToolCall::new("edit", ToolSource::Closure, "{\"path\":\"notes.md\"}");
     let denied = ToolOutcome {
         status: ToolStatus::Cancelled,
-        payload: None,
         text: String::new(),
         message: Some(agnt_runtime::hook::chain::CANCELLED_DISPATCH_MESSAGE.to_string()),
         kind: Some(ToolErrorKind::Cancelled),

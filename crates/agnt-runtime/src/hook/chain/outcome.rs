@@ -109,19 +109,16 @@ impl<P: AsyncPermissionResolver> HookChain<P> {
 
                 // 5. Emit ToolCompleted (success was computed structurally above)
                 // The pair closes on the record stream first: the disposition is
-                // the enum the settle site built, and the result text is content.
-                // The structured result, when the tool produced one, so a surface
-                // derives the display from data instead of parsing a picture.
-                let payload = serde_json::from_str::<serde_json::Value>(&result_text)
-                    .ok()
-                    .map(|value| value.to_string());
+                // the enum the settle site built, and the result text is the one
+                // content face the record carries. What that content is stays
+                // the tool kind's answer, which the drawer reads — not this
+                // producer's guess about the text.
                 let _ = bus
                     .stream()
                     .publish(SessionRecord::Tool(ToolRecord::Completed {
                         call: StreamToolCall::new(tool_name.to_string(), source, args.to_string()),
                         outcome: StreamToolOutcome {
                             status,
-                            payload,
                             text: result_text.clone(),
                             message: None,
                             kind: result.error().map(|e| error_kind_of(e.kind())),

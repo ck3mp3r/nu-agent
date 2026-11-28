@@ -31,7 +31,6 @@ pub(super) fn edit_call() -> ToolCall {
 pub(super) fn edit_outcome() -> ToolOutcome {
     ToolOutcome {
         status: ToolStatus::Success,
-        payload: None,
         text: r#"{"path":"a.rs","diff":"@@ -1 +1 @@\n--- a\n+++ b\n"}"#.to_string(),
         message: None,
         kind: None,

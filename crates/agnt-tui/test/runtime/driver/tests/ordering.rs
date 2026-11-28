@@ -299,7 +299,6 @@ async fn next_calls_chunk_pending_behind_a_tool_boundary_keeps_both_blocks() -> 
                     call: tool_call(&answer),
                     outcome: ToolOutcome {
                         status: ToolStatus::Success,
-                        payload: None,
                         text: "ok".to_string(),
                         message: None,
                         kind: None,

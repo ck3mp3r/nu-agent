@@ -32,7 +32,6 @@ fn completed(name: &str, arguments: &str) -> SessionRecord {
         ),
         outcome: ToolOutcome {
             status: ToolStatus::Success,
-            payload: None,
             text: "{}".to_string(),
             message: None,
             kind: None,

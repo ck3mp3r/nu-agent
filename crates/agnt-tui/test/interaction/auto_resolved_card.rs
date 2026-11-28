@@ -287,7 +287,6 @@ fn test_interaction_auto_resolved_card_settled_call_renders_nothing() -> Result<
             call,
             ToolOutcome {
                 status: ToolStatus::Success,
-                payload: None,
                 text: "out".to_string(),
                 message: None,
                 kind: None,

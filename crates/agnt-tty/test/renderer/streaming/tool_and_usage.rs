@@ -31,7 +31,6 @@ fn tool_display_renders_diff_with_stats() -> core::result::Result<(), Box<dyn st
             ),
             outcome: ToolOutcome {
                 status: ToolStatus::Success,
-                payload: None,
                 text: result.to_string(),
                 message: None,
                 kind: None,

@@ -144,7 +144,6 @@ fn live_entries(
         call: call(),
         outcome: agnt_runtime::protocol::events::ToolOutcome {
             status,
-            payload: None,
             text: String::new(),
             message: message.map(str::to_string),
             kind: None,

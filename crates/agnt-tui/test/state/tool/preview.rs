@@ -60,7 +60,6 @@ fn tool_preview_between_started_and_cancelled_completed_keeps_one_entry() -> Res
             tool_call("nu", arguments),
             ToolOutcome {
                 status: ToolStatus::Cancelled,
-                payload: None,
                 text: String::new(),
                 message: Some(agnt_runtime::hook::chain::CANCELLED_DISPATCH_MESSAGE.to_string()),
                 kind: Some(ToolErrorKind::Cancelled),

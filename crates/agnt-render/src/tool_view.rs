@@ -2,7 +2,7 @@
 //!
 //! A tool is identity, input and output. What that looks like on screen is this
 //! crate's business: the `ToolView` impl on `ToolCall` builds the call line, the
-//! result body and the pre-run card from the call and the tool's payload. The
+//! result body and the pre-run card from the call and the tool's result. The
 //! dispatch is the kind match inside those methods, so a tool that draws is one
 //! more arm there and never teaches a downstream call site a new branch.
 
@@ -42,9 +42,12 @@ pub trait ToolView {
     /// every surface that names a tool names it the same way.
     fn display_name(&self) -> String;
 
-    /// The body a surface draws for the tool's result: `payload` is the data the
-    /// handler itself returned. `None` when the tool draws no result body.
-    fn result_body(&self, _payload: Option<&str>) -> Option<Display> {
+    /// The body a surface draws for the tool's result: `content` is the result
+    /// text the record carries, the one content face there is. A tool whose
+    /// result is JSON — its kind says so — has that text parsed here, because the
+    /// drawer knows the shape by knowing the tool; no producer classified the
+    /// text to tell it. `None` when the tool draws no result body.
+    fn result_body(&self, _content: Option<&str>) -> Option<Display> {
         None
     }
 
@@ -124,9 +127,9 @@ impl ToolView for ToolCall {
         format!("{}({arguments})", self.name.0)
     }
 
-    fn result_body(&self, payload: Option<&str>) -> Option<Display> {
+    fn result_body(&self, content: Option<&str>) -> Option<Display> {
         match self.kind() {
-            ToolKind::Builtin(BuiltinKind::Edit) => edit_body(self, payload),
+            ToolKind::Builtin(BuiltinKind::Edit) => edit_body(self, content),
             ToolKind::Builtin(_) | ToolKind::Other => None,
         }
     }
@@ -145,19 +148,21 @@ impl ToolView for ToolCall {
 // region:    --- Support
 
 /// The completion body of an `edit`: the unified diff it made, with its stats
-/// row. Every field comes out of the handler's own result payload.
-fn edit_body(call: &ToolCall, payload: Option<&str>) -> Option<Display> {
-    let payload: serde_json::Value = serde_json::from_str(payload?).ok()?;
-    let path = payload
+/// row. The result is the `edit` tool's own JSON, so the drawer parses it — the
+/// tool kind says the text is JSON, and no producer had to sniff it. Every field
+/// comes out of that result.
+fn edit_body(call: &ToolCall, content: Option<&str>) -> Option<Display> {
+    let result: serde_json::Value = serde_json::from_str(content?).ok()?;
+    let path = result
         .get("path")
         .and_then(|value| value.as_str())
         .map(str::to_string)
         .or_else(|| parse_json_string_field(&call.arguments, "path"))?;
-    let diff = payload
+    let diff = result
         .get("diff")
         .and_then(|value| value.as_str())?
         .to_string();
-    Some(diff_display(path, diff, payload.get("stats")))
+    Some(diff_display(path, diff, result.get("stats")))
 }
 
 /// The pre-run card of an `edit`: the producer's proposed diff, over the path

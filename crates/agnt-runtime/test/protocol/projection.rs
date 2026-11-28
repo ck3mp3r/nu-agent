@@ -1,9 +1,9 @@
 //! The snapshot projection: the record log a persisted session replays as.
 //!
 //! The projection is the one bridge between the store's snapshot list and the
-//! stream's vocabulary. A tool row's stored result is the call's data: it rides
-//! the completion as the payload a drawer derives from and as the text the model
-//! received.
+//! stream's vocabulary. A tool row's stored result is the call's one content
+//! face: it rides the completion as the text the model received, and the drawer
+//! derives its body from it.
 
 use crate::protocol::contracts::{UiMessageSnapshot, project_snapshots};
 use crate::protocol::events::{
@@ -33,10 +33,10 @@ fn tool_row(
 }
 
 /// WHEN a tool snapshot carries a stored result, THE projection SHALL carry it
-/// into the completion's `ToolOutcome` as both payload and text; a result-less
-/// call SHALL keep the empty outcome and its stored verdict; a display row SHALL
-/// contribute nothing; and each replayed turn SHALL close with exactly one
-/// `TurnRecord::Completed`.
+/// into the completion's `ToolOutcome` as the one content face, the text the
+/// model received; a result-less call SHALL keep the empty outcome and its
+/// stored verdict; a display row SHALL contribute nothing; and each replayed
+/// turn SHALL close with exactly one `TurnRecord::Completed`.
 #[test]
 fn test_protocol_projection_tool_row_carries_its_result_into_the_outcome() -> Result<()> {
     // -- Setup & Fixtures: two replayed turns, one call each, plus a display row.
@@ -63,17 +63,15 @@ fn test_protocol_projection_tool_row_carries_its_result_into_the_outcome() -> Re
         .collect();
     assert_eq!(outcomes.len(), 2, "one completion per replayed call");
 
-    // -- Check: the stored result rides the outcome as the payload the drawer
-    // derives from and as the text the model received.
+    // -- Check: the stored result rides the outcome as the one content face,
+    // the text the model received.
     let edit = outcomes.first().ok_or("should have the edit outcome")?;
-    assert_eq!(edit.payload.as_deref(), Some(edit_result));
     assert_eq!(edit.text, edit_result);
     assert_eq!(edit.status, ToolStatus::Success);
 
     // -- Check: a result-less call keeps today's empty outcome and its stored
     // verdict.
     let nu = outcomes.get(1).ok_or("should have the nu outcome")?;
-    assert_eq!(nu.payload, None, "no result, no payload");
     assert_eq!(nu.text, "", "no result, no text");
     assert_eq!(nu.status, ToolStatus::Failed, "the stored verdict");
 

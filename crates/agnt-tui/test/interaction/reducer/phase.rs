@@ -221,7 +221,6 @@ fn completion_finalize_table() {
             ),
             ToolOutcome {
                 status: ToolStatus::Success,
-                payload: None,
                 text: "[]".to_string(),
                 message: None,
                 kind: None,

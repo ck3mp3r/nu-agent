@@ -106,7 +106,6 @@ fn tool_row_lifecycle_and_status_bookkeeping() -> Result<()> {
                 r#"{"number":1}"#,
                 ToolOutcome {
                     status,
-                    payload: None,
                     text: "ok".to_string(),
                     message: None,
                     kind: None,
@@ -151,7 +150,6 @@ fn tool_row_lifecycle_and_status_bookkeeping() -> Result<()> {
             r#"{"namespace":"prod"}"#,
             ToolOutcome {
                 status: ToolStatus::Success,
-                payload: None,
                 text: r#"[{"name":"api-0","ns":"prod"}]"#.to_string(),
                 message: None,
                 kind: None,
@@ -193,7 +191,6 @@ fn tool_row_lifecycle_and_status_bookkeeping() -> Result<()> {
                 "{}",
                 ToolOutcome {
                     status: ToolStatus::Success,
-                    payload: None,
                     text: "ok".to_string(),
                     message: None,
                     kind: None,
@@ -268,7 +265,6 @@ fn cancelled_completed_renders_glyph_only() -> Result<()> {
                 r#"{"path":"/tmp/f"}"#,
                 ToolOutcome {
                     status: ToolStatus::Cancelled,
-                    payload: None,
                     text: String::new(),
                     message: Some(reason.to_string()),
                     kind: None,
@@ -295,7 +291,6 @@ fn cancelled_completed_renders_glyph_only() -> Result<()> {
             r#"{"path":"/tmp/f"}"#,
             ToolOutcome {
                 status: ToolStatus::Failed,
-                payload: None,
                 text: String::new(),
                 message: Some("boom".to_string()),
                 kind: Some(ToolErrorKind::Other),

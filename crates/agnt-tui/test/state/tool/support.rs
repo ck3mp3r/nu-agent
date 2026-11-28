@@ -170,7 +170,6 @@ pub(super) fn tool_call(name: &str, arguments: &str) -> ToolCall {
 pub(super) fn outcome_of(status: ToolStatus, result: &str) -> ToolOutcome {
     ToolOutcome {
         status,
-        payload: None,
         text: result.to_string(),
         message: None,
         kind: None,

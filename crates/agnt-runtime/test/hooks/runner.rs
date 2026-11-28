@@ -121,7 +121,6 @@ async fn test_hooks_runner_tool_completed_invokes_with_payload() -> Result<()> {
             ),
             outcome: ToolOutcome {
                 status: ToolStatus::Cancelled,
-                payload: None,
                 text: String::new(),
                 message: Some("not allowed".to_string()),
                 kind: Some(ToolErrorKind::Denied),

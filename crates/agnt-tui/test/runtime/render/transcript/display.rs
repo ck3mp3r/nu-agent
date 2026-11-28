@@ -145,7 +145,6 @@ fn complete_call(coord: &mut RuntimeCoordinator) {
         call: fixture_call(),
         outcome: ToolOutcome {
             status: ToolStatus::Success,
-            payload: None,
             text: format!("{{\"path\":\"a.rs\",\"diff\":\"{ALPHA}\\n{BETA}\"}}"),
             message: None,
             kind: None,

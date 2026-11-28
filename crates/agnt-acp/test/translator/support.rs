@@ -51,7 +51,6 @@ pub fn tool_completed(name: &str, arguments: &str, success: bool) -> SessionReco
             } else {
                 ToolStatus::Failed
             },
-            payload: None,
             text: "{}".to_string(),
             message: None,
             kind: None,

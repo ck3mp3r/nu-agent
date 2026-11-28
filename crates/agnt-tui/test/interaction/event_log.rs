@@ -236,7 +236,6 @@ fn golden_log_tool_with_preview_keeps_one_entry_shape() -> Result<()> {
             call,
             ToolOutcome {
                 status: ToolStatus::Success,
-                payload: None,
                 text: "{}".to_string(),
                 message: None,
                 kind: None,
@@ -281,7 +280,6 @@ fn golden_log_tool_lifecycle_holds_one_entry_with_preview_and_result() -> Result
             call,
             ToolOutcome {
                 status: ToolStatus::Success,
-                payload: None,
                 text: r#"{"path":"README.md","diff":"--- a\n+++ b\n"}"#.to_string(),
                 message: None,
                 kind: None,

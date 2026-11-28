@@ -353,9 +353,9 @@ fn usage_of(persisted: Option<UiMessageUsageSnapshot>) -> Usage {
 ///
 /// A snapshot without a name or without arguments names no call: the persisted
 /// status line is no longer parsed, so such a row is dropped. The result the
-/// store recorded is the call's data, so it rides the outcome as the payload a
-/// drawer derives its body from and as the text the model received; a call with
-/// no recorded result carries neither.
+/// store recorded is the call's one content face — the text the model received,
+/// which the drawer derives its body from; a call with no recorded result
+/// carries none.
 fn tool_pair(message: &UiMessageSnapshot) -> Option<(ToolCall, ToolOutcome)> {
     let name = message.tool_name()?;
     let arguments = message.tool_arguments()?;
@@ -366,7 +366,6 @@ fn tool_pair(message: &UiMessageSnapshot) -> Option<(ToolCall, ToolOutcome)> {
         // none names no status; the replay rule makes such a row a failed
         // completion, the same rule the resolver applies.
         status: message.tool_status().unwrap_or(ToolStatus::Failed),
-        payload: result.clone(),
         text: result.unwrap_or_default(),
         message: None,
         kind: None,

@@ -146,7 +146,6 @@ fn run_mock_flow<R: UiRenderer>(renderer: &mut R) {
             call: tool_call("t"),
             outcome: ToolOutcome {
                 status: ToolStatus::Success,
-                payload: None,
                 text: "ok".to_string(),
                 message: None,
                 kind: None,

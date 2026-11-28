@@ -239,7 +239,6 @@ fn assistant_diff_echo_renders_when_the_nearest_tool_shows_no_diff() -> Result<(
             nu_call(),
             agnt_runtime::protocol::events::ToolOutcome {
                 status: ToolStatus::Success,
-                payload: Some(r#"{"command":"ls"}"#.to_string()),
                 text: r#"{"command":"ls"}"#.to_string(),
                 message: None,
                 kind: None,
@@ -384,7 +383,6 @@ fn completed_edit_with_diff(state: &mut AppState) {
             edit_call(),
             agnt_runtime::protocol::events::ToolOutcome {
                 status: ToolStatus::Success,
-                payload: None,
                 text: r#"{"path":"sample.txt","diff":"--- a/sample.txt\n+++ b/sample.txt\n@@ -1 +1 @@\n-old\n+new\n"}"#
                     .to_string(),
                 message: None,

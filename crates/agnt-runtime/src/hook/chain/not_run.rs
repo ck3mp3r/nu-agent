@@ -95,7 +95,6 @@ pub async fn emit_not_run_dispatch(stream: &Stream, call: NotRunCall<'_>, outcom
         call: StreamToolCall::new(tool_name, source, arguments),
         outcome: StreamToolOutcome {
             status: ToolStatus::Cancelled,
-            payload: None,
             text: String::new(),
             message: Some(message.to_string()),
             kind: Some(StreamToolErrorKind::Cancelled),

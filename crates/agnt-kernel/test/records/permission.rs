@@ -56,7 +56,6 @@ async fn test_records_ask_path_denial_brackets_call_and_permission() -> Result<(
             call: call.clone(),
             outcome: ToolOutcome {
                 status: ToolStatus::Cancelled,
-                payload: None,
                 text: String::new(),
                 message: Some("denied by policy".to_string()),
                 kind: Some(crate::records::ToolErrorKind::Denied),
@@ -153,7 +152,6 @@ async fn test_records_policy_path_narrates_auto_resolution_without_request() -> 
             call: call.clone(),
             outcome: ToolOutcome {
                 status: ToolStatus::Success,
-                payload: None,
                 text: "a.txt".to_string(),
                 message: None,
                 kind: None,

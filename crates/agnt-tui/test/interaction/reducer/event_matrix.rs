@@ -95,7 +95,6 @@ fn table_driven_ui_event_matrix_covers_all_variants() {
                 ),
                 ToolOutcome {
                     status: ToolStatus::Success,
-                    payload: None,
                     text: "[]".to_string(),
                     message: None,
                     kind: None,

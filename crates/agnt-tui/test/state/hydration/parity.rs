@@ -49,7 +49,6 @@ fn completed(name: &str, arguments: &str, result: &str) -> SessionRecord {
         call: call(name, arguments),
         outcome: ToolOutcome {
             status: ToolStatus::Success,
-            payload: None,
             text: result.to_string(),
             message: None,
             kind: None,

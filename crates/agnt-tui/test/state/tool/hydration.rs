@@ -51,7 +51,6 @@ fn hydrated_call_does_not_steal_finish_from_later_live_call_with_same_key() -> R
             r#"{"path":"a.rs"}"#,
             ToolOutcome {
                 status: ToolStatus::Success,
-                payload: None,
                 text: "contents".to_string(),
                 message: None,
                 kind: None,

@@ -106,7 +106,7 @@ fn test_runtime_replay_preview_derives_across_every_replayed_turn() -> Result<()
     );
 
     // -- Check: the second turn's edit carries its diff as the completion body,
-    // derived from the stored result text the outcome payload carries.
+    // derived from the stored result text, the outcome's one content face.
     let second = tools.get(1).ok_or("should have the edit entry")?;
     let body = second
         .result

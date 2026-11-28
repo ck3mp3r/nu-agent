@@ -121,7 +121,6 @@ async fn emit_cancelled_dispatch_publishes_only_the_failed_completed() -> Result
             ),
             outcome: ToolOutcome {
                 status: ToolStatus::Cancelled,
-                payload: None,
                 text: String::new(),
                 message: Some("Interrupted: the turn stopped before this call ran".to_string()),
                 kind: Some(agnt_kernel::ToolErrorKind::Cancelled),

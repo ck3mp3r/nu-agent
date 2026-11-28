@@ -235,13 +235,8 @@ fn record_row(record: &SessionRecord) -> String {
             call.name.0, call.source, call.arguments
         ),
         SessionRecord::Tool(ToolRecord::Completed { call, outcome }) => format!(
-            "tool:completed name={} status={:?} kind={:?} message={:?} text={:?} payload={:?}",
-            call.name.0,
-            outcome.status,
-            outcome.kind,
-            outcome.message,
-            outcome.text,
-            outcome.payload
+            "tool:completed name={} status={:?} kind={:?} message={:?} text={:?}",
+            call.name.0, outcome.status, outcome.kind, outcome.message, outcome.text
         ),
         SessionRecord::Inference(InferenceRecord::Stopped { cause, reason }) => {
             format!("inference:stopped cause={cause:?} reason={reason:?}")
@@ -357,7 +352,7 @@ async fn cancel_during_a_yielding_tool_publishes_main_record_sequence() -> Resul
             format!("tool:started name={PENDING_TOOL} source=Unknown arguments=\"{{}}\""),
             format!(
                 "tool:completed name={PENDING_TOOL} status=Cancelled kind=Some(Cancelled) \
-                 message=None text=\"tool call cancelled\" payload=None"
+                 message=None text=\"tool call cancelled\""
             ),
             format!(
                 "inference:stopped cause=UserCancelled reason={:?}",

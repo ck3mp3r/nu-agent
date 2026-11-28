@@ -35,7 +35,6 @@ impl CoreRuntime for ToolDisplayOnlyRuntime {
                 call,
                 outcome: ToolOutcome {
                     status: ToolStatus::Success,
-                    payload: None,
                     text: r#"{"path":"file.txt","diff":"--- a/file.txt\n+++ b/file.txt\n"}"#
                         .to_string(),
                     message: None,
