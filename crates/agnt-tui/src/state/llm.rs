@@ -1,9 +1,10 @@
 //! LLM domain: LLM turn lifecycle events — phase transition on start, token
-//! accounting on completion, and streaming assistant message rendering with
-//! diff-regurgitation dedup.
+//! accounting on completion, and streaming assistant message rendering with the
+//! diff-regurgitation matcher.
 
 use agnt_render::transcript::entry::{MessageEntry, TranscriptEntry};
-use agnt_render::transcript::ir::{ContentKind, ContentLine, MessageRole};
+use agnt_render::transcript::ir::{ContentLine, DiffLineKind, MessageRole, raw_unidiff_header};
+use agnt_render::transcript::markdown::render_markdown_lines;
 use agnt_runtime::protocol::events::{InferenceId, StopCause, Usage};
 
 use super::transcript_store::TranscriptStore;
@@ -58,17 +59,32 @@ impl LlmState {
         self.assistant_message(store, scroll, inference, aggregated)
     }
 
-    /// Fold an `InferenceStopped` event: render the stop record.
+    /// Discard the block the active call streamed so far.
     ///
-    /// A `UserCancelled` stop becomes a brief Notice-kind status marker
-    /// carrying the record's reason text: it leaves the transcript, keeps the
-    /// streamed blocks, and leaves the scroll position alone. Any other
-    /// cause's reason is APPENDED as a new transcript entry — never routed
-    /// through the `assistant_message` dedup path, which would truncate the
-    /// streamed block (Fix 2 of the repetition stop UX). The routing reads the
-    /// closed `StopCause`, never the text. The streaming cursor is cleared so
-    /// the streamed block stays intact and any later assistant message starts
-    /// a fresh block.
+    /// A retried call's output was provisional: the retry replaces it, so the
+    /// block is cut back to where the call opened and the stream cursor closes.
+    /// Nothing is pushed and the scroll is left alone. Returns whether a block
+    /// was open, so the surface repaints only when something changed.
+    pub(crate) fn discard_streamed(&mut self, store: &mut TranscriptStore) -> bool {
+        let Some(start) = store.assistant_stream_start else {
+            return false;
+        };
+        store.truncate(start);
+        store.close_assistant_stream();
+        true
+    }
+
+    /// Fold an `InferenceStopped` record: render the stop record.
+    ///
+    /// The routing reads the closed `StopCause`, never the text. A
+    /// `UserCancelled` stop becomes a brief Notice-kind status marker carrying
+    /// the record's reason text: it leaves the transcript, keeps the streamed
+    /// blocks, and leaves the scroll position alone. Any other cause's reason is
+    /// APPENDED as a new transcript entry — never routed through the
+    /// `assistant_message` dedup path, which would truncate the streamed block
+    /// (Fix 2 of the repetition stop UX). The streaming cursor is cleared so the
+    /// streamed block stays intact and any later assistant message starts a
+    /// fresh block.
     pub fn stopped(
         &mut self,
         store: &mut TranscriptStore,
@@ -78,17 +94,6 @@ impl LlmState {
         cause: StopCause,
     ) -> bool {
         let trimmed = reason.trim();
-        if trimmed.is_empty() {
-            // Silent discard: an empty reason signals that the in-progress
-            // streaming block is provisional output from a retried turn
-            // (rig's `ModelTurnRetried` contract). Remove the block instead
-            // of leaving it orphaned next to the retry's output.
-            if let Some(start) = store.assistant_stream_start {
-                store.truncate(start);
-            }
-            store.close_assistant_stream();
-            return false;
-        }
         if matches!(cause, StopCause::UserCancelled) {
             // The user-cancel notice belongs in the status bar, not the
             // transcript: keep the streamed blocks, push nothing, and leave
@@ -173,19 +178,10 @@ impl LlmState {
             return false;
         };
 
-        // Pre-scan the RAW accumulated text for a diff signature before paying
-        // for a markdown projection of the whole message. A projected line can
-        // only start with one of the three diff prefixes when raw source near
-        // that line carries them, except when markdown syntax wraps them (for
-        // example `**--- x**` projects to `--- x`). In that rare case this gate
-        // treats the chunk as prose and pushes it where the dedup might
-        // suppress: missed suppression is cosmetic (duplicate diff text in the
-        // stream). Over-detection (raw line has a prefix, projected lines do
-        // not) falls through to the dedup path below, so it changes nothing.
-        if aggregated_has_diff_signature(trimmed) && diff_regurgitation_is_redundant(store, trimmed)
-        {
-            // Dropping the block is what the rebuild path did: the regurgitated
-            // text is already on screen in the tool entry, so nothing is stored.
+        // A text that repeats what a tool entry already shows is already on
+        // screen, so it is not stored a second time. Dropping the block is what
+        // the rebuild path did: nothing is stored.
+        if self.repeats_nearest_tool_diff(store, trimmed) {
             store.truncate(start);
             return false;
         }
@@ -214,112 +210,73 @@ fn handle_llm_end(
 
 // region:    --- Support
 
-/// True when any raw line of the aggregated text starts with one of the three
-/// unified-diff prefixes the regurgitation dedup reacts to.
-fn aggregated_has_diff_signature(trimmed: &str) -> bool {
-    trimmed
-        .split('\n')
-        .any(|line| line.starts_with("--- ") || line.starts_with("+++ ") || line.starts_with("@@ "))
-}
+impl LlmState {
+    /// The authored prose a model writes above a diff it repeats: a bare label,
+    /// in either spelling it uses. Content, not structure — the drawer keeps
+    /// them as named tolerances so the decorated echo it always hid stays
+    /// hidden.
+    const DRY_RUN_LABELS: [&'static str; 2] = ["dry-run diff", "dry run diff"];
 
-/// True when the accumulated text only repeats what the last tool entry already
-/// displays.
-///
-/// The projection behind the answer costs a markdown parse of the whole
-/// accumulated text, so it runs at most once per painted frame: the store holds
-/// the answer for the frame's window ([`TranscriptStore::diff_gate`]) and every
-/// later chunk of that window reuses it.
-fn diff_regurgitation_is_redundant(store: &mut TranscriptStore, trimmed: &str) -> bool {
-    if let Some(answer) = store.diff_gate() {
-        return answer;
-    }
-    let started = std::time::Instant::now();
-    let projected = crate::markdown::render_markdown_lines(trimmed, None);
-    store.record_diff_gate_cost(started.elapsed().as_millis());
-    let redundant = assistant_diff_regurgitation_is_redundant(store, &projected);
-    store.set_diff_gate(redundant);
-    redundant
-}
-
-fn assistant_diff_regurgitation_is_redundant(
-    store: &TranscriptStore,
-    assistant_lines: &[ContentLine],
-) -> bool {
-    let Some(latest_tool_display_diff) = last_tool_display_diff_lines(store) else {
-        return false;
-    };
-
-    let candidate = assistant_lines
-        .iter()
-        .map(|cl| cl.spans.iter().map(|s| s.text.as_str()).collect::<String>())
-        .map(|line| normalize_diff_line_for_comparison(line.trim()))
-        .filter(|line| !line.is_empty())
-        .collect::<Vec<_>>();
-
-    if candidate.is_empty() {
-        return false;
-    }
-
-    let contains_diff_signature = candidate.iter().any(|line| {
-        line.starts_with("--- ") || line.starts_with("+++ ") || line.starts_with("@@ ")
-    });
-    if !contains_diff_signature {
-        return false;
-    }
-
-    let diff_lines = latest_tool_display_diff
-        .iter()
-        .map(|line| normalize_diff_line_for_comparison(line.trim()))
-        .filter(|line| !line.is_empty())
-        .collect::<Vec<_>>();
-
-    candidate.iter().all(|line| {
-        diff_lines.contains(line)
-            || line.eq_ignore_ascii_case("dry-run diff")
-            || line.eq_ignore_ascii_case("dry run diff")
-            || line.ends_with(':')
-    })
-}
-
-// endregion: --- Support
-
-fn normalize_diff_line_for_comparison(line: &str) -> String {
-    if let Some((_, rhs)) = line.split_once('│') {
-        let rhs = rhs.trim_start();
-        if line.starts_with('+') {
-            return format!("+{rhs}");
+    /// Whether the streamed text repeats the nearest tool entry's diff.
+    ///
+    /// Two gates, as the drawer always had them. The raw text must open a
+    /// unified diff at column 0 — the owner's [`raw_unidiff_header`] grammar,
+    /// read off the chunk's content and never off a rendered frame — because a
+    /// diff body without a header line is prose a reader expects to see. Only
+    /// then is the whole aggregate projected, and the answer is memoized for the
+    /// paint window: a burst of chunks pays one projection, not one per chunk.
+    fn repeats_nearest_tool_diff(&self, store: &mut TranscriptStore, trimmed: &str) -> bool {
+        if !trimmed.lines().any(raw_unidiff_header) {
+            return false;
         }
-        if line.starts_with('-') {
-            return format!("-{rhs}");
+        if let Some(answer) = store.diff_gate() {
+            return answer;
         }
-        return format!(" {rhs}");
+        let started = std::time::Instant::now();
+        let projected = render_markdown_lines(trimmed, None);
+        store.record_diff_gate_cost(started.elapsed().as_millis());
+        let repeats = self.rows_repeat_nearest_tool_diff(store, &projected);
+        store.set_diff_gate(repeats);
+        repeats
     }
 
-    line.to_string()
-}
+    /// Whether every projected row is a line of the nearest tool entry's diff.
+    ///
+    /// The row kinds decide the signature: only a hunk header or a file header
+    /// makes the text a diff, so diff-shaped prose and the no-newline marker do
+    /// not qualify. The rows' comparison text comes from the owner
+    /// ([`ContentLine::replay_row_text`]) — the drawer never splits its own
+    /// frame glyph here.
+    fn rows_repeat_nearest_tool_diff(&self, store: &TranscriptStore, rows: &[ContentLine]) -> bool {
+        let mut candidate: Vec<String> = Vec::with_capacity(rows.len());
+        let mut opens_a_diff = false;
+        for row in rows {
+            let line = ContentLine::replay_row_text(row);
+            if !line.is_empty() {
+                candidate.push(line);
+            }
+            let kind = ContentLine::diff_row_kind(row);
+            opens_a_diff |= kind == DiffLineKind::HunkHeader || kind == DiffLineKind::FileHeader;
+        }
+        if candidate.is_empty() || !opens_a_diff {
+            return false;
+        }
+        let Some(reference) = store.nearest_tool_diff_lines() else {
+            return false;
+        };
+        candidate
+            .iter()
+            .all(|line| reference.contains(line) || Self::is_echo_decoration(line))
+    }
 
-/// The Diff-section content lines of the last tool entry's unified display.
-///
-/// The store is the sibling seam: the walk runs in reverse and stops at the
-/// last tool entry, so an intervening message does not blind the check. Only
-/// typed `ContentKind::Diff` sections contribute — the check never scans entry
-/// text for diff markers. `None` when the last tool entry carries no display,
-/// or when its display carries no diff section.
-fn last_tool_display_diff_lines(store: &TranscriptStore) -> Option<Vec<String>> {
-    let display = store.entries().iter().rev().find_map(|entry| match entry {
-        TranscriptEntry::Tool(tool) => Some(tool.result.as_ref().or(tool.preview.as_ref())),
-        _ => None,
-    })?;
-    let display = display?;
-
-    let lines = display
-        .sections
-        .iter()
-        .filter(|section| matches!(section.kind, ContentKind::Diff { .. }))
-        .flat_map(|section| section.content.lines().map(str::to_string))
-        .collect::<Vec<_>>();
-
-    (!lines.is_empty()).then_some(lines)
+    /// Whether a row is decoration a model writes around a repeated diff: a bare
+    /// `dry-run diff` label, or a line that introduces what follows.
+    fn is_echo_decoration(line: &str) -> bool {
+        line.ends_with(':')
+            || Self::DRY_RUN_LABELS
+                .iter()
+                .any(|label| line.eq_ignore_ascii_case(label))
+    }
 }
 
 // endregion: --- Support

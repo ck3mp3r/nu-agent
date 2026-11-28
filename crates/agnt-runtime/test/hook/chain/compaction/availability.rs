@@ -102,6 +102,7 @@ async fn test_hook_chain_command_availability_post_compaction_flips_the_pair() -
         ),
         CompactionSource::Manual,
         fx.bus.stream(),
+        fx.bus.narration(),
         fx.bus.lifecycle(),
     )
     .await;
@@ -144,6 +145,7 @@ async fn test_hook_chain_command_availability_post_undo_flips_the_pair_back() ->
         ),
         CompactionSource::Manual,
         fx.bus.stream(),
+        fx.bus.narration(),
         fx.bus.lifecycle(),
     )
     .await;
@@ -155,6 +157,7 @@ async fn test_hook_chain_command_availability_post_undo_flips_the_pair_back() ->
         &fx.memory,
         CompactionSource::Manual,
         fx.bus.stream(),
+        fx.bus.narration(),
         fx.bus.lifecycle(),
     )
     .await
@@ -197,6 +200,7 @@ async fn test_hook_chain_command_availability_new_messages_after_compaction_offe
         ),
         CompactionSource::Manual,
         fx.bus.stream(),
+        fx.bus.narration(),
         fx.bus.lifecycle(),
     )
     .await;
@@ -284,6 +288,7 @@ async fn test_hook_chain_command_availability_follows_the_four_states() -> Resul
         ),
         CompactionSource::Manual,
         fx.bus.stream(),
+        fx.bus.narration(),
         fx.bus.lifecycle(),
     )
     .await;

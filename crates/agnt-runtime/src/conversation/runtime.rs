@@ -11,11 +11,9 @@ use crate::session::SessionInfo;
 use crate::tools::closure::ClosureEvaluator;
 use crate::tools::mcp::circuit_breaker::McpCircuitBreaker;
 use agnt_kernel::bus::{
-    CommandFacts, CompactionAvailability, FactRecord, LifecycleEvent, OneshotTx,
+    CommandFacts, CompactionAvailability, FactRecord, LifecycleEvent, NarrationEvent, OneshotTx,
 };
-use agnt_kernel::{
-    CompactionRecord, NoticeKind, NoticeRecord, SessionId, SessionLifecycle, SessionRecord,
-};
+use agnt_kernel::{CompactionRecord, NoticeKind, SessionId, SessionLifecycle, SessionRecord};
 
 use super::managers::{MultiAgentManager, PersonaManager, ProviderManager, ToolManager};
 use super::turn::TurnEnd;
@@ -289,6 +287,13 @@ where
         let permissions = Arc::new(self.permission_state.permissions().clone());
         let session_grants = self.permission_state.session_grants_arc();
 
+        // The per-turn payload is the completion record's serialized form, when
+        // the dispatch handed the turn one. It is parsed here, once, at the one
+        // boundary that holds both the payload text and the turn: every later
+        // stage reads the record typed, and no stage parses rendered text to
+        // find it.
+        let a2a_task = crate::session::settle::a2a_task_from_payload(context.as_deref());
+
         // Scope the executor so its borrows are released before compaction.
         let (outcome, response_data) = {
             let mut executor = TurnExecutor::new(
@@ -314,7 +319,8 @@ where
                 self.dyn_model.cell(),
                 self.compaction.clone(),
             )
-            .with_agent(self.hook_context.persona().unwrap_or_default());
+            .with_agent(self.hook_context.persona().unwrap_or_default())
+            .with_a2a_task(a2a_task);
 
             let outcome = if let Some(pending) = self.interactive_pending.as_ref() {
                 // TUI mode: construct InteractivePermissionResolver. The resolver owns
@@ -796,13 +802,13 @@ where
             .facts()
             .publish(FactRecord::CommandAvailability(facts.clone()));
         if let CompactionAvailability::Unavailable(reason) = facts.compact {
-            let _ = self
-                .bus
-                .stream()
-                .publish(SessionRecord::Notice(NoticeRecord {
-                    kind: NoticeKind::Warning,
-                    text: reason,
-                }));
+            // The refusal is footer feedback on the transient lane: the surface
+            // shows it while it shows, and nothing persists it — a resumed
+            // session replays no warning row.
+            let _ = self.bus.narration().publish(NarrationEvent::SystemMessage {
+                kind: NoticeKind::Warning,
+                text: reason,
+            });
             return Ok(());
         }
 
@@ -837,6 +843,7 @@ where
             &path,
             source,
             self.bus.stream(),
+            self.bus.narration(),
             self.bus.lifecycle(),
         )
         .await;
@@ -867,13 +874,12 @@ where
             .facts()
             .publish(FactRecord::CommandAvailability(facts.clone()));
         if let CompactionAvailability::Unavailable(reason) = facts.uncompact {
-            let _ = self
-                .bus
-                .stream()
-                .publish(SessionRecord::Notice(NoticeRecord {
-                    kind: NoticeKind::Warning,
-                    text: reason,
-                }));
+            // The refusal is footer feedback on the transient lane, exactly as the
+            // compact refusal beside it is.
+            let _ = self.bus.narration().publish(NarrationEvent::SystemMessage {
+                kind: NoticeKind::Warning,
+                text: reason,
+            });
             return Ok(());
         }
 
@@ -885,6 +891,7 @@ where
             self.session.inner_memory(),
             source,
             self.bus.stream(),
+            self.bus.narration(),
             self.bus.lifecycle(),
         )
         .await;
@@ -933,6 +940,7 @@ where
             &self.cwd,
             &facts.status_map(),
             &facts.turns,
+            &facts.completion_records(),
         ))
     }
 
@@ -964,7 +972,11 @@ where
 
         let (statuses, turns) = (facts.status_map(), &facts.turns);
         Ok(crate::session::resolver::hydrate_transcript_messages(
-            &entries, &self.cwd, &statuses, turns,
+            &entries,
+            &self.cwd,
+            &statuses,
+            turns,
+            &facts.completion_records(),
         ))
     }
 }

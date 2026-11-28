@@ -6,6 +6,7 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use crate::a2a::A2aTaskRecord;
 use crate::builtin::ToolKind;
 use crate::vocabulary::ToolName;
 
@@ -23,6 +24,9 @@ pub enum SessionRecord {
     Notice(NoticeRecord),
     Session(SessionLifecycle),
     Turn(TurnRecord),
+    /// A remote A2A task reached a terminal state. The record is the data;
+    /// [`A2aTaskRecord::display_line`] is the one derivation of its row.
+    A2aTask(A2aTaskRecord),
 }
 
 /// The prompt the session accepted — the transcript's user row.
@@ -244,13 +248,6 @@ impl ToolCallId {
         Self(format!("{tool_name}\n{raw_arguments}"))
     }
 
-    /// Adopt a canonical key a producer already holds (the permission gate
-    /// carries the call key, not its parts). Prefer [`ToolCall::new`] whenever
-    /// the parts are at hand; this constructor exists only for that boundary.
-    pub fn from_key(key: impl Into<String>) -> Self {
-        Self(key.into())
-    }
-
     /// The key as text.
     pub fn as_str(&self) -> &str {
         &self.0
@@ -372,14 +369,14 @@ impl RequestId {
 /// stream: losing one would strand a pause point.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PermissionRecord {
-    /// A permission card was opened for `call_id`.
+    /// A permission card was opened for the call this record carries.
+    ///
+    /// The call is the record's identity and the only source of the tool's
+    /// name, its arguments and its source: no rendered label rides here, so
+    /// every drawer derives the text it prints from the one value the gate saw.
     Requested {
         request_id: RequestId,
-        call_id: ToolCallId,
-        /// The tool's display identity as the gate spells it (a decorated name —
-        /// matching on call identity uses `call_id`, never this).
-        tool: String,
-        source: String,
+        call: ToolCall,
         /// The rule that matched, as data.
         rule_identity: String,
         scope: String,
@@ -468,8 +465,17 @@ pub struct NoticeRecord {
 }
 
 /// What kind of notice this is.
+///
+/// The kind decides who may draw it. `System` is transcript content — a persisted
+/// system line, replayed as a system-lane row. `Warning` is transient footer
+/// state: it is narrated for the surface that shows it now and is never
+/// persisted, so it never becomes a transcript row. `TurnError` ends the turn it
+/// reports.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoticeKind {
+    /// A persisted system line: transcript content, replayed as a row.
+    System,
+    /// A transient warning: footer state on the narration lane, never persisted.
     Warning,
     TurnError,
 }

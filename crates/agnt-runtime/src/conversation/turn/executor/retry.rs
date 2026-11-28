@@ -132,7 +132,8 @@ where
                     pending_summary: self.tool_infra.pending_summary.clone(),
                 },
                 attempt_cfg.unwrap_or(self.config),
-            );
+            )
+            .with_a2a_task(self.a2a_task.clone());
 
             // Retries and the initial attempt both run the same turn future.
             let result = execute_turn(turn_ctx, permission_resolver.clone()).await;

@@ -14,6 +14,7 @@ use sqlx::SqlitePool;
 
 use crate::engine::Work;
 use crate::error::{Result, StorageError};
+use crate::services::a2a_tasks::A2aTaskFact;
 use crate::services::entries::MessageKey;
 use crate::services::tool_calls::CallFact;
 use crate::services::turns::TurnFacts;
@@ -32,6 +33,9 @@ pub struct SettleRecord {
     pub keys: Vec<MessageKey>,
     /// The status each of the turn's calls settled with.
     pub calls: Vec<CallFact>,
+    /// The A2A completion record the turn carried, when it ran one: the record
+    /// is the turn's data, so it lands in the same unit the turn does.
+    pub a2a_task: Option<A2aTaskFact>,
 }
 
 /// The settle unit of one database.
@@ -117,8 +121,27 @@ impl Work for Record {
             .execute(&mut *tx)
             .await?;
         }
+        if let Some(fact) = &record.a2a_task {
+            insert_a2a_task(&mut tx, fact).await?;
+        }
         tx.commit().await
     }
+}
+
+/// Writes one turn's A2A completion record inside the settle's transaction.
+async fn insert_a2a_task(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    fact: &A2aTaskFact,
+) -> sqlx::Result<()> {
+    sqlx::query(
+        "INSERT INTO a2a_tasks (session_id, turn_seq, record)\n         VALUES (?1, ?2, ?3)\n         ON CONFLICT(session_id, turn_seq) DO UPDATE SET\n             record = excluded.record",
+    )
+    .bind(&fact.session_id)
+    .bind(fact.turn_seq)
+    .bind(&fact.record)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 // endregion: --- Support

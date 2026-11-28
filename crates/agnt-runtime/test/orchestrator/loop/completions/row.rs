@@ -1,14 +1,14 @@
-//! The prompt row a dispatched completion draws.
+//! The A2A record row a dispatched completion draws.
 //!
 //! A completion notification is the prompt of a real conversation turn, and the
 //! loop is its accepting boundary: no router sees it. The row the surface draws
-//! for that turn is therefore published here, once per dispatched completion.
+//! for that turn is the kernel's A2A record — the data, never a rendering —
+//! published here, once per dispatched completion.
 
 use super::*;
 
-use agnt_kernel::PromptRecord;
-use agnt_kernel::SessionRecord;
 use agnt_kernel::bus::Subscription;
+use agnt_kernel::{A2aTaskRecord, SessionRecord};
 
 use crate::orchestrator::SourceChannels;
 use crate::orchestrator::external::{
@@ -16,12 +16,13 @@ use crate::orchestrator::external::{
     ExternalTaskStatus, NoExternalTaskStore,
 };
 
-const FIRST_PROMPT: &str =
-    "[A2A] Task 7f3a1c by peer-agent: completed. Call tasks_get for details.";
-const SECOND_PROMPT: &str = "[A2A] Task 9b2d44 by peer-agent: failed. Call tasks_get for details.";
+/// The remote task the rich fixture reports.
+const FIRST_ID: &str = "task-7";
+/// The remote task the second fixture reports.
+const SECOND_ID: &str = "task-8";
 
 #[tokio::test]
-async fn test_orchestrator_loop_completions_row_a_dispatched_completion_publishes_one_user_row_record()
+async fn test_orchestrator_loop_completions_row_a_dispatched_completion_publishes_one_task_record()
 -> Result<()> {
     // -- Setup & Fixtures
     let h = Harness::new();
@@ -70,6 +71,8 @@ async fn test_orchestrator_loop_completions_row_a_dispatched_completion_publishe
 
     // -- Exec: an idle loop dispatches the arrival on the spot.
     let completion = rich_completion();
+    let expected = completion.record();
+    let dispatched_as = expected.clone();
     let driver = async {
         completion_tx
             .send(completion)
@@ -77,34 +80,23 @@ async fn test_orchestrator_loop_completions_row_a_dispatched_completion_publishe
             .map_err(|_| "completion send failed")?;
         match recv_worker_command(&mut worker_rx, "the completion turn").await? {
             WorkerCommand::ExecuteTurn {
-                prompt, task_id, ..
+                prompt,
+                task_id,
+                payload,
+                ..
             } => {
-                // The turn input is today's rendering, then the carried record.
-                let (prose, record) = split_completion_prompt(&prompt)?;
+                // The turn input is the record's own derivation, never a stored
+                // rendering and never the record's text.
                 assert_eq!(
-                    prose, FIRST_PROMPT,
-                    "the prose line the caller rendered starts the turn input"
+                    prompt,
+                    dispatched_as.display_line(),
+                    "the turn input is the record's derivation"
                 );
-                assert_eq!(record["id"], "task-7", "the carried task id travels");
+                let payload = payload.ok_or("a completion turn carries the serialized record")?;
                 assert_eq!(
-                    record["contextId"], "ctx-42",
-                    "the carried context id travels"
-                );
-                assert_eq!(
-                    record["parentTaskId"], "parent-1",
-                    "the carried parent task id travels"
-                );
-                assert_eq!(
-                    record["status"]["state"], "TASK_STATE_COMPLETED",
-                    "the carried state travels in the wire's spelling"
-                );
-                assert_eq!(
-                    record["artifacts"][0]["artifactId"], "artifact-1",
-                    "the result payload travels"
-                );
-                assert_eq!(
-                    record["artifacts"][0]["parts"][0]["text"], "the answer",
-                    "the artifact content travels"
+                    serde_json::from_str::<serde_json::Value>(&payload)?,
+                    serde_json::to_value(&dispatched_as)?,
+                    "the per-turn payload is the carried record, serialized once"
                 );
                 assert_eq!(task_id, None, "a completion turn stays unattributed");
             }
@@ -130,25 +122,27 @@ async fn test_orchestrator_loop_completions_row_a_dispatched_completion_publishe
     driven?;
     result.map_err(|e| format!("the orchestrator loop should end cleanly: {e}"))?;
 
-    // -- Check: the dispatched turn drew exactly one user row, carrying the
-    // completion's own text and no attribution.
-    let prompts = prompt_rows(&mut stream_rx);
+    // -- Check: the dispatched turn drew exactly one record row, carrying the
+    // completion's own record and no prompt row of rendered text.
+    let records = stream_records(&mut stream_rx);
     assert_eq!(
-        prompts.len(),
-        1,
-        "a dispatched completion draws exactly one row, got {prompts:?}"
+        task_rows(&records),
+        vec![&expected],
+        "a dispatched completion draws exactly one record row, got {records:?}"
     );
-    assert_eq!(prompts[0].text, FIRST_PROMPT);
     assert!(
-        prompts[0].task_id.is_none(),
-        "a completion turn belongs to no local attribution, got {:?}",
-        prompts[0].task_id
+        !records
+            .iter()
+            .any(|record| matches!(record, SessionRecord::Prompt(_))),
+        "a completion draws no prompt row, got {records:?}"
     );
     Ok(())
 }
 
+/// WHEN the carried task omits every optional field, THE per-turn payload SHALL
+/// carry that absence: the record keeps the keys, no field is invented.
 #[tokio::test]
-async fn test_orchestrator_loop_completions_row_record_carries_no_identity_stamps() -> Result<()> {
+async fn test_orchestrator_loop_completions_row_payload_keeps_absent_fields_absent() -> Result<()> {
     // -- Setup & Fixtures
     let h = Harness::new();
     let Harness {
@@ -194,37 +188,39 @@ async fn test_orchestrator_loop_completions_row_record_carries_no_identity_stamp
     };
 
     // -- Exec
-    let before = chrono::Utc::now().timestamp_millis();
+    let completion = external_completion(FIRST_ID);
+    let expected = completion.record();
     let driver = async {
         completion_tx
-            .send(external_completion("task-7", FIRST_PROMPT))
+            .send(completion)
             .await
             .map_err(|_| "completion send failed")?;
-        if let WorkerCommand::ExecuteTurn { prompt, .. } =
+        if let WorkerCommand::ExecuteTurn { payload, .. } =
             recv_worker_command(&mut worker_rx, "the completion turn").await?
         {
-            // Absence is carried as absence: the block still holds every field.
-            let (_, record) = split_completion_prompt(&prompt)?;
-            assert_eq!(record["id"], "task-7");
+            let payload = payload.ok_or("a completion turn carries the serialized record")?;
+            let record: serde_json::Value = serde_json::from_str(&payload)?;
+            let task = &record["task"];
+            assert_eq!(record["agent_label"], "peer", "the peer label travels");
             assert!(
-                record["contextId"].is_null(),
+                task["contextId"].is_null(),
                 "an absent context id serializes as null, got {record}"
             );
             assert!(
-                record["parentTaskId"].is_null(),
+                task["parentTaskId"].is_null(),
                 "an absent parent task id serializes as null, got {record}"
             );
             assert_eq!(
-                record["artifacts"],
+                task["artifacts"],
                 serde_json::json!([]),
                 "an empty artifact list stays a list, got {record}"
             );
             assert!(
-                record["created_at"].is_null(),
+                task["created_at"].is_null(),
                 "an absent creation instant serializes as null, got {record}"
             );
             assert!(
-                record["metadata"].is_null(),
+                task["metadata"].is_null(),
                 "absent metadata serializes as null, got {record}"
             );
         }
@@ -247,31 +243,13 @@ async fn test_orchestrator_loop_completions_row_record_carries_no_identity_stamp
     );
     driven?;
     result.map_err(|e| format!("the orchestrator loop should end cleanly: {e}"))?;
-    let after = chrono::Utc::now().timestamp_millis();
 
-    // -- Check: the loop knows when it dispatched the turn and nothing about
-    // the model or the persona, so the row records the instant and no identity.
-    let prompts = prompt_rows(&mut stream_rx);
-    let prompt = prompts
-        .first()
-        .ok_or("a dispatched completion should draw a row")?;
-    let millis = prompt
-        .stamps
-        .millis
-        .ok_or("the dispatching loop should stamp the instant")?;
-    assert!(
-        (before..=after).contains(&millis),
-        "the stamp should be the dispatch instant, got {millis} outside {before}..={after}"
-    );
-    assert!(
-        prompt.stamps.model.is_none(),
-        "the loop reaches no model identity, got {:?}",
-        prompt.stamps.model
-    );
-    assert!(
-        prompt.stamps.agent.is_none(),
-        "the loop reaches no persona identity, got {:?}",
-        prompt.stamps.agent
+    // -- Check: the row carries the same record, with nothing invented either.
+    let records = stream_records(&mut stream_rx);
+    assert_eq!(
+        task_rows(&records),
+        vec![&expected],
+        "the row carries the record the payload serialized"
     );
     Ok(())
 }
@@ -328,11 +306,11 @@ async fn test_orchestrator_loop_completions_row_one_row_per_dispatched_completio
     // -- Exec: one turn per idle cycle, in the order the completions arrived.
     let driver = async {
         completion_tx
-            .send(external_completion("task-7", FIRST_PROMPT))
+            .send(external_completion(FIRST_ID))
             .await
             .map_err(|_| "first completion send failed")?;
         completion_tx
-            .send(external_completion("task-8", SECOND_PROMPT))
+            .send(external_completion(SECOND_ID))
             .await
             .map_err(|_| "second completion send failed")?;
         // Both arrivals are buffered while the worker is busy.
@@ -366,18 +344,18 @@ async fn test_orchestrator_loop_completions_row_one_row_per_dispatched_completio
     let (first, second) = driven?;
     result.map_err(|e| format!("the orchestrator loop should end cleanly: {e}"))?;
 
-    // -- Check
-    let (first_prose, first_record) = split_completion_prompt(&first)?;
-    let (second_prose, second_record) = split_completion_prompt(&second)?;
-    assert_eq!(first_prose, FIRST_PROMPT);
-    assert_eq!(second_prose, SECOND_PROMPT);
-    assert_eq!(first_record["id"], "task-7");
-    assert_eq!(second_record["id"], "task-8");
-    let prompts = prompt_rows(&mut stream_rx);
-    let texts: Vec<String> = prompts.into_iter().map(|prompt| prompt.text).collect();
+    // -- Check: each turn carries its own record's line, and each draws its own
+    // row, in buffer order.
+    assert_eq!(first, completion_line(FIRST_ID));
+    assert_eq!(second, completion_line(SECOND_ID));
+    let records = stream_records(&mut stream_rx);
+    let ids: Vec<&str> = task_rows(&records)
+        .into_iter()
+        .map(|record| record.task.id.as_str())
+        .collect();
     assert_eq!(
-        texts,
-        vec![FIRST_PROMPT.to_string(), SECOND_PROMPT.to_string()],
+        ids,
+        vec![FIRST_ID, SECOND_ID],
         "each dispatched completion draws its own row, in buffer order"
     );
     Ok(())
@@ -388,11 +366,10 @@ async fn test_orchestrator_loop_completions_row_one_row_per_dispatched_completio
 /// A completion whose carried record uses every field a dispatch must keep.
 fn rich_completion() -> ExternalCompletion {
     ExternalCompletion {
-        task_id: "task-7".to_string(),
-        prompt: FIRST_PROMPT.to_string(),
+        task_id: FIRST_ID.to_string(),
         agent_label: "peer-agent".to_string(),
         task: ExternalTaskRecord {
-            id: "task-7".to_string(),
+            id: FIRST_ID.to_string(),
             context_id: Some("ctx-42".to_string()),
             parent_task_id: Some("parent-1".to_string()),
             status: ExternalTaskStatus {
@@ -415,11 +392,17 @@ fn rich_completion() -> ExternalCompletion {
     }
 }
 
-/// The prompt rows published on the stream, in publication order.
-fn prompt_rows(stream_rx: &mut Subscription<SessionRecord>) -> Vec<PromptRecord> {
-    std::iter::from_fn(|| stream_rx.try_recv().ok())
+/// Every record published on the stream, in publication order.
+fn stream_records(stream_rx: &mut Subscription<SessionRecord>) -> Vec<SessionRecord> {
+    std::iter::from_fn(|| stream_rx.try_recv().ok()).collect()
+}
+
+/// The A2A record rows of `records`, in publication order.
+fn task_rows(records: &[SessionRecord]) -> Vec<&A2aTaskRecord> {
+    records
+        .iter()
         .filter_map(|record| match record {
-            SessionRecord::Prompt(prompt) => Some(prompt),
+            SessionRecord::A2aTask(record) => Some(record),
             _ => None,
         })
         .collect()

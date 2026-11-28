@@ -1,18 +1,5 @@
 use serde_json::Value as JsonValue;
 
-/// The text a line-oriented renderer shows for a call line: the summary with
-/// its leading arrow dropped, so a caller that adds its own arrow does not
-/// double it.
-pub fn plain_call_text(summary: &str) -> &str {
-    summary.strip_prefix("→ ").unwrap_or(summary)
-}
-
-/// Fallback call line for a tool without a tailored summary: the arrow-prefixed,
-/// truncated JSON arguments.
-pub fn call_line_from_json(arguments: &str) -> String {
-    format!("→ {}", summarize_tool_arguments(arguments))
-}
-
 /// Parse `arguments` as JSON and return the named field as a string.
 /// Returns `None` when the JSON is invalid, the field is missing, or the
 /// value is not a string.
@@ -73,9 +60,5 @@ mod tool_args_test;
 #[cfg(test)]
 #[path = "../test/tool_args/json_fields.rs"]
 mod json_fields_test;
-
-#[cfg(test)]
-#[path = "../test/tool_args/call_line.rs"]
-mod plain_call_text_test;
 
 // endregion: --- Tests

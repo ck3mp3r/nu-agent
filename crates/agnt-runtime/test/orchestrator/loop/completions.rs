@@ -16,7 +16,7 @@ use super::*;
 
 use crate::conversation::turn::TurnEnd;
 use crate::orchestrator::SourceChannels;
-use crate::orchestrator::external::{ExternalCompletion, NoExternalTaskStore};
+use crate::orchestrator::external::{ExternalCompletion, ExternalTaskState, NoExternalTaskStore};
 
 // ---------------------------------------------------------------------------
 // Arrival order and the per-cycle priority
@@ -26,10 +26,8 @@ use crate::orchestrator::external::{ExternalCompletion, NoExternalTaskStore};
 async fn test_completion_buffer_dispatches_oldest_first_before_queued_prompt() -> Result<()> {
     // -- Setup & Fixtures
     let mut rig = CompletionRig::build(true, false);
-    rig.send_completion("task-9", "remote task-9 completed")
-        .await?;
-    rig.send_completion("task-8", "remote task-8 completed")
-        .await?;
+    rig.send_completion(external_completion("task-9")).await?;
+    rig.send_completion(external_completion("task-8")).await?;
     // A prompt from outside the surface waits behind the buffered completions.
     rig.enqueue_prompt("task-1", "[A2A] queued work")?;
 
@@ -52,12 +50,12 @@ async fn test_completion_buffer_dispatches_oldest_first_before_queued_prompt() -
     // -- Check
     assert_eq!(
         first,
-        ("remote task-9 completed".to_string(), None),
+        (completion_line("task-9"), None),
         "the first completion to arrive must dispatch first, unattributed"
     );
     assert_eq!(
         second,
-        ("remote task-8 completed".to_string(), None),
+        (completion_line("task-8"), None),
         "the second completion to arrive must dispatch second, unattributed"
     );
     assert_eq!(
@@ -74,14 +72,14 @@ async fn test_completion_buffer_dispatches_oldest_first_before_queued_prompt() -
 async fn test_repeated_completion_keeps_one_entry_in_place() -> Result<()> {
     // -- Setup & Fixtures
     let mut rig = CompletionRig::build(true, false);
-    rig.send_completion("task-9", "remote task-9 completed")
-        .await?;
-    rig.send_completion("task-8", "remote task-8 completed")
-        .await?;
+    rig.send_completion(external_completion("task-9")).await?;
+    rig.send_completion(external_completion("task-8")).await?;
     // A repeat for the task already held: it updates that entry, it does not take
-    // a second place in the line.
-    rig.send_completion("task-9", "remote task-9 completed again")
-        .await?;
+    // a second place in the line. The repeat reports a different terminal state,
+    // so the entry it leaves is the one the turn runs.
+    let repeated = external_completion_in("task-9", ExternalTaskState::Failed);
+    let repeated_line = repeated.record().display_line();
+    rig.send_completion(repeated).await?;
 
     // -- Exec
     rig.expect_no_turn("a busy worker must buffer the completions")
@@ -101,12 +99,12 @@ async fn test_repeated_completion_keeps_one_entry_in_place() -> Result<()> {
     // -- Check
     assert_eq!(
         first,
-        ("remote task-9 completed again".to_string(), None),
+        (repeated_line, None),
         "the repeat must update the entry in its original place"
     );
     assert_eq!(
         second,
-        ("remote task-8 completed".to_string(), None),
+        (completion_line("task-8"), None),
         "the repeat must not reorder the entry behind the later arrival"
     );
 
@@ -121,8 +119,7 @@ async fn test_repeated_completion_keeps_one_entry_in_place() -> Result<()> {
 async fn test_completion_drain_defers_while_blocking_request_pending() -> Result<()> {
     // -- Setup & Fixtures
     let mut rig = CompletionRig::build(false, true);
-    rig.send_completion("task-9", "remote task-9 completed")
-        .await?;
+    rig.send_completion(external_completion("task-9")).await?;
 
     // -- Exec
     rig.expect_no_turn("a blocking request pending must defer the completion")
@@ -135,7 +132,7 @@ async fn test_completion_drain_defers_while_blocking_request_pending() -> Result
     // -- Check
     assert_eq!(
         dispatched,
-        ("remote task-9 completed".to_string(), None),
+        (completion_line("task-9"), None),
         "the completion must run once the blocking request completes"
     );
 
@@ -151,10 +148,8 @@ async fn test_completion_drain_defers_while_blocking_request_pending() -> Result
 async fn test_quit_flushes_buffered_completions_before_exit() -> Result<()> {
     // -- Setup & Fixtures
     let mut rig = CompletionRig::build(true, false);
-    rig.send_completion("task-9", "remote task-9 completed")
-        .await?;
-    rig.send_completion("task-8", "remote task-8 completed")
-        .await?;
+    rig.send_completion(external_completion("task-9")).await?;
+    rig.send_completion(external_completion("task-8")).await?;
     // Both arrivals are buffered before the quit is requested.
     rig.expect_no_turn("a busy worker must buffer the completions")
         .await?;
@@ -171,12 +166,12 @@ async fn test_quit_flushes_buffered_completions_before_exit() -> Result<()> {
     // -- Check
     assert_eq!(
         first,
-        ("remote task-9 completed".to_string(), None),
+        (completion_line("task-9"), None),
         "the flush must run the oldest buffered completion first"
     );
     assert_eq!(
         second,
-        ("remote task-8 completed".to_string(), None),
+        (completion_line("task-8"), None),
         "the flush must run every buffered completion before exiting"
     );
     Ok(())
@@ -186,8 +181,7 @@ async fn test_quit_flushes_buffered_completions_before_exit() -> Result<()> {
 async fn test_completion_arriving_during_flush_window_joins_the_flush() -> Result<()> {
     // -- Setup & Fixtures
     let mut rig = CompletionRig::build(true, false);
-    rig.send_completion("task-9", "remote task-9 completed")
-        .await?;
+    rig.send_completion(external_completion("task-9")).await?;
     // The completion is buffered before the quit is requested, so the quit has
     // something to flush.
     rig.expect_no_turn("a busy worker must buffer the completion")
@@ -199,8 +193,7 @@ async fn test_completion_arriving_during_flush_window_joins_the_flush() -> Resul
     // -- Exec
     // The quit is pending and its first flush turn is in flight: this arrival
     // must join the flush, not be deferred into a slot no quit path runs.
-    rig.send_completion("task-8", "remote task-8 completed")
-        .await?;
+    rig.send_completion(external_completion("task-8")).await?;
     // The arrival is buffered while the flush turn runs.
     rig.expect_no_turn("a running flush turn must buffer the arrival")
         .await?;
@@ -214,12 +207,12 @@ async fn test_completion_arriving_during_flush_window_joins_the_flush() -> Resul
     // -- Check
     assert_eq!(
         first,
-        ("remote task-9 completed".to_string(), None),
+        (completion_line("task-9"), None),
         "the buffered completion must own the first flush turn"
     );
     assert_eq!(
         second,
-        ("remote task-8 completed".to_string(), None),
+        (completion_line("task-8"), None),
         "a completion that arrives during the flush window must also run"
     );
     Ok(())
@@ -233,10 +226,8 @@ async fn test_completion_arriving_during_flush_window_joins_the_flush() -> Resul
 async fn test_closed_completion_channel_exits_without_starting_a_turn() -> Result<()> {
     // -- Setup & Fixtures
     let mut rig = CompletionRig::build(true, false);
-    rig.send_completion("task-9", "remote task-9 completed")
-        .await?;
-    rig.send_completion("task-8", "remote task-8 completed")
-        .await?;
+    rig.send_completion(external_completion("task-9")).await?;
+    rig.send_completion(external_completion("task-8")).await?;
 
     // -- Exec
     // The producer is gone: the loop may not start a turn for what it still
@@ -259,14 +250,13 @@ async fn test_idle_completion_dispatches_its_turn_immediately() -> Result<()> {
     let mut rig = CompletionRig::build(false, false);
 
     // -- Exec
-    rig.send_completion("task-9", "remote task-9 completed")
-        .await?;
+    rig.send_completion(external_completion("task-9")).await?;
     let dispatched = rig.recv_execute_turn("the idle completion").await?;
 
     // -- Check
     assert_eq!(
         dispatched,
-        ("remote task-9 completed".to_string(), None),
+        (completion_line("task-9"), None),
         "an idle loop must dispatch the completion on the spot, unattributed"
     );
 
@@ -380,11 +370,11 @@ impl CompletionRig {
         }
     }
 
-    async fn send_completion(&self, task_id: &str, prompt: &str) -> Result<()> {
+    async fn send_completion(&self, completion: ExternalCompletion) -> Result<()> {
         self.completion_tx
             .as_ref()
             .ok_or("the completion channel should be open")?
-            .send(external_completion(task_id, prompt))
+            .send(completion)
             .await
             .map_err(|_| "completion send failed".into())
     }
@@ -433,21 +423,13 @@ impl CompletionRig {
 
     /// Receive the next turn the loop starts, with a timeout.
     ///
-    /// A completion turn appends the record it carried after a blank line; a
-    /// prose-only turn (an external prompt) has no block. This returns the
-    /// rendering each scenario asserts on; the completion's own tests parse the
-    /// block itself.
+    /// The prompt a dispatched turn carries is the record's own derivation, so
+    /// the scenario asserts on the line the drawer would paint.
     async fn recv_execute_turn(&mut self, what: &str) -> Result<(String, Option<String>)> {
         match recv_worker_command(&mut self.worker_rx, what).await? {
             WorkerCommand::ExecuteTurn {
                 prompt, task_id, ..
-            } => {
-                let prose = match prompt.split_once("\n\n") {
-                    Some((prose, _block)) => prose.to_string(),
-                    None => prompt,
-                };
-                Ok((prose, task_id))
-            }
+            } => Ok((prompt, task_id)),
             _ => Err(format!("{what}: expected ExecuteTurn").into()),
         }
     }

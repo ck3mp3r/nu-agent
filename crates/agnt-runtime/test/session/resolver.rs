@@ -5,6 +5,9 @@
 
 // region:    --- Modules
 
+#[path = "resolver/a2a_completion.rs"]
+mod a2a_completion;
+
 #[path = "resolver/conversion.rs"]
 mod conversion;
 

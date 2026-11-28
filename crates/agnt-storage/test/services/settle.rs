@@ -24,6 +24,7 @@ async fn test_services_settle_records_the_turn_its_keys_and_its_calls() -> Resul
         turn: turn.clone(),
         keys: keys.to_vec(),
         calls: calls.to_vec(),
+        a2a_task: None,
     };
 
     // -- Exec
@@ -66,6 +67,7 @@ async fn test_services_settle_writes_all_three_or_none() -> Result<()> {
             id: 0,
         }],
         calls: vec![stray],
+        a2a_task: None,
     };
 
     // -- Exec
@@ -98,6 +100,7 @@ async fn test_services_settle_replaces_the_rows_by_key() -> Result<()> {
             turn: turn.clone(),
             keys: vec![key],
             calls: vec![call.clone()],
+            a2a_task: None,
         })
         .await?;
 
@@ -111,6 +114,7 @@ async fn test_services_settle_replaces_the_rows_by_key() -> Result<()> {
             turn: settled.clone(),
             keys: vec![key],
             calls: vec![success.clone()],
+            a2a_task: None,
         })
         .await?;
 

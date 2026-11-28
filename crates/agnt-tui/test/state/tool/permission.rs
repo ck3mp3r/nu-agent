@@ -4,9 +4,9 @@ use super::*;
 // Permission preview and tool preview dispatch
 // ---------------------------------------------------------------------------
 
-/// A permission request's preview content attaches to the pending call its
-/// `tool_key` names; the card is derived from the call, and the content is the
-/// one thing only the producer can compute. An unmatched key, or a request with
+/// A permission request's preview content attaches to the pending call the
+/// record carries; the card is derived from the call, and the content is the
+/// one thing only the producer can compute. An unmatched call, or a request with
 /// no content, adds nothing.
 #[test]
 fn permission_request_display_matrix() -> Result<()> {
@@ -18,11 +18,7 @@ fn permission_request_display_matrix() -> Result<()> {
     reduce_ui(&mut state, started("edit", r#"{"path":"foo.rs"}"#));
     apply_permission_request_display(
         &mut state,
-        &permission_requested(
-            "edit(path=foo.rs)",
-            "edit\n{\"path\":\"foo.rs\"}",
-            Some(diff),
-        ),
+        &permission_requested(tool_call("edit", r#"{"path":"foo.rs"}"#), Some(diff)),
     );
     assert_eq!(state.transcript.len(), 1, "the preview lives on the entry");
     let tool = tool_entry_at(&state, 0)?;
@@ -33,34 +29,28 @@ fn permission_request_display_matrix() -> Result<()> {
     let preview = tool.preview.as_ref().ok_or("should have preview")?;
     assert!(display_lines(preview).contains(diff));
 
-    // -- Exec & Check: a decorated tool name still matches via tool_key.
+    // -- Exec & Check: the record's call, whatever its arguments, matches the
+    // pending call by id.
     let mut decorated = AppState::default();
     let arguments =
         r#"{"path":"foo.rs","mode":"apply","operation":{"type":"create","content":"hi\n"}}"#;
     reduce_ui(&mut decorated, started("edit", arguments));
     apply_permission_request_display(
         &mut decorated,
-        &permission_requested(
-            "edit(mode=apply, operation={...}, path=foo.rs)",
-            &format!("edit\n{arguments}"),
-            Some("+hi"),
-        ),
+        &permission_requested(tool_call("edit", arguments), Some("+hi")),
     );
     assert_eq!(decorated.transcript.len(), 1);
     let tool = tool_entry_at(&decorated, 0)?;
     let preview = tool.preview.as_ref().ok_or("should have preview")?;
     assert!(display_lines(preview).contains("+hi"));
 
-    // -- Exec & Check: an unmatched tool_key leaves the entry without a preview.
+    // -- Exec & Check: a request naming another call leaves the entry without a
+    // preview.
     let mut unmatched = AppState::default();
     reduce_ui(&mut unmatched, started("edit", r#"{"path":"foo.rs"}"#));
     apply_permission_request_display(
         &mut unmatched,
-        &permission_requested(
-            "edit(path=other.rs)",
-            "edit\n{\"path\":\"other.rs\"}",
-            Some(diff),
-        ),
+        &permission_requested(tool_call("edit", r#"{"path":"other.rs"}"#), Some(diff)),
     );
     assert_eq!(unmatched.transcript.len(), 1);
     let tool = tool_entry_at(&unmatched, 0)?;
@@ -79,11 +69,7 @@ fn permission_request_display_matrix() -> Result<()> {
     reduce_ui(&mut resent, started("edit", r#"{"path":"bar.rs"}"#));
     apply_permission_request_display(
         &mut resent,
-        &permission_requested(
-            "edit(path=bar.rs)",
-            "edit\n{\"path\":\"bar.rs\"}",
-            Some(diff),
-        ),
+        &permission_requested(tool_call("edit", r#"{"path":"bar.rs"}"#), Some(diff)),
     );
     complete_with_result(
         &mut resent,

@@ -12,6 +12,7 @@ use crate::protocol::contracts::UiMessageSnapshot;
 use crate::session::resolver::record::result_text;
 use crate::session::tool_status::{ToolStatus, ToolStatusMap};
 use crate::types::{AssistantContent, CallId, Message, UserContent};
+use agnt_kernel::A2aTaskRecord;
 use agnt_storage::TurnFacts;
 
 // endregion: --- Modules
@@ -91,6 +92,7 @@ pub fn hydrate_transcript_messages(
     _cwd: &Path,
     statuses: &ToolStatusMap,
     turns: &[TurnFacts],
+    completions: &HashMap<i64, A2aTaskRecord>,
 ) -> Vec<UiMessageSnapshot> {
     // Pass 1: collect call_id → tool_name and call_id → arguments from all
     //         ToolCalls, call_id → result text from all ToolResults, and
@@ -168,6 +170,7 @@ pub fn hydrate_transcript_messages(
                 &tool_success_map,
                 &call_statuses,
                 &turns_by_seq,
+                completions,
             )
         })
         .collect()
@@ -189,6 +192,7 @@ pub(crate) fn hydrate_single_message(
     tool_success_map: &HashMap<CallId, bool>,
     call_statuses: &ToolStatusMap,
     turns: &HashMap<i64, &TurnFacts>,
+    completions: &HashMap<i64, A2aTaskRecord>,
 ) -> Vec<UiMessageSnapshot> {
     let mut snapshots = Vec::new();
 
@@ -207,10 +211,18 @@ pub(crate) fn hydrate_single_message(
                             // turn ran under, verbatim. No turn, or a stamp the
                             // record cannot stand behind, carries nothing.
                             let (millis, model, agent) = entry_stamp(entry, turns);
-                            snapshots.push(
-                                UiMessageSnapshot::new("user", text.text.clone())
-                                    .with_stamp(millis, model, agent),
-                            );
+                            let mut snapshot = UiMessageSnapshot::new("user", text.text.clone())
+                                .with_stamp(millis, model, agent);
+                            // The join attaches the record the entry's turn
+                            // carried: that row is the peer task's completion,
+                            // never a prompt the model ran. An entry whose turn
+                            // joined no record stays a plain prompt.
+                            if let Some(record) =
+                                entry.turn_seq.and_then(|seq| completions.get(&seq))
+                            {
+                                snapshot.a2a_task = Some(record.clone());
+                            }
+                            snapshots.push(snapshot);
                         }
                     }
                 }

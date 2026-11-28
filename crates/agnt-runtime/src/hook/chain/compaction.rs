@@ -16,11 +16,11 @@ use rig::message::Message;
 use rig::operation::Completion;
 use rig_memory::request_tokens;
 
-use agnt_kernel::bus::LifecycleEvent;
-use agnt_kernel::{CompactionRecord, CompactionSource, NoticeKind, NoticeRecord, SessionRecord};
+use agnt_kernel::bus::{LifecycleEvent, NarrationEvent};
+use agnt_kernel::{CompactionRecord, CompactionSource, NoticeKind, SessionRecord};
 use agnt_storage::StorageError;
 
-use crate::bus::{LifecycleTx, Stream};
+use crate::bus::{LifecycleTx, NarrationTx, Stream};
 use crate::conversation::compaction::NOTHING_TO_SUMMARIZE;
 use crate::conversation::compaction::compactor::NuCompactor;
 use crate::hook::anchor_meter::AnchorMeter;
@@ -310,7 +310,7 @@ fn store_refusal_text(error: &crate::session::MemoryError) -> String {
 /// worker command. The events after the request, the hook envelopes, and the
 /// store carry the source as text, so `compaction_source_text` derives it here
 /// once. `compact()` emits all `Started`/`SummaryChunk`/`Completed`/`Failed`
-/// events; a sweep with nothing to summarize publishes a warning notice instead,
+/// events; a sweep with nothing to summarize narrates a warning instead,
 /// because no compaction ran and no completion is owed.
 ///
 /// The conversation is read from the rig-memory store of the session, which is
@@ -321,6 +321,7 @@ pub(crate) async fn run_compaction(
     path: &CompactionPath<'_>,
     source: CompactionSource,
     stream: &Stream,
+    narration: &NarrationTx,
     lifecycle: &LifecycleTx,
 ) -> Option<Vec<Message>> {
     let CompactionPath {
@@ -362,12 +363,13 @@ pub(crate) async fn run_compaction(
         Ok(None) => {
             // Nothing was summarized, so nothing completed: the completion a
             // surface draws a block from would report a sweep that never ran.
-            // The notice is the honest record, and it is the same text the
-            // availability fact carries.
-            let _ = stream.publish(SessionRecord::Notice(NoticeRecord {
+            // The notice is the honest feedback, it is the same text the
+            // availability fact carries, and it narrates: no sweep ran, so there
+            // is no record to persist and no row a resume would replay.
+            let _ = narration.publish(NarrationEvent::SystemMessage {
                 kind: NoticeKind::Warning,
                 text: NOTHING_TO_SUMMARIZE.to_string(),
-            }));
+            });
             None
         }
         // `compact()` already emitted `Failed`; fall back to the full history so

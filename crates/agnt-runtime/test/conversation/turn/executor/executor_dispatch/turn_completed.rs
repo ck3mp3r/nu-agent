@@ -143,10 +143,8 @@ async fn dispatch_completed_turn_reports_one_duration_on_both_concerns() -> Resu
         completed_fields(&events).ok_or("a completed turn must publish TurnCompleted")?;
     let streamed_duration = events
         .iter()
-        .find_map(|event| match event {
-            TurnTestObservation::Record(SessionRecord::Turn(TurnRecord::Completed {
-                duration_ms,
-            })) => Some(*duration_ms),
+        .find_map(|event| match event.record() {
+            Some(SessionRecord::Turn(TurnRecord::Completed { duration_ms })) => Some(*duration_ms),
             _ => None,
         })
         .ok_or("a completed turn must narrate one turn record")?;

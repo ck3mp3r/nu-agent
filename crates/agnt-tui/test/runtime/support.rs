@@ -6,7 +6,7 @@ use crate::runtime::RuntimeCoordinator;
 use crate::runtime::frame_timing::FrameKind;
 use crate::runtime::test_driver::{CellProbe, DriveEvent, RenderLoopDriver};
 use crate::state::{AppState, PickerRenderKind, TranscriptRole};
-use agnt_render::transcript::entry::{MessageEntry, ToolEntry, ToolKind, TranscriptEntry};
+use agnt_render::transcript::entry::{MessageEntry, ToolEntry, TranscriptEntry};
 use agnt_render::transcript::ir::{MessageRole, NoticeKind, ToolName};
 use agnt_render::transcript::renderer::ItemStatus;
 use agnt_runtime::bus::LifecycleEvent;
@@ -187,7 +187,6 @@ pub(super) fn push_entry(coord: &mut RuntimeCoordinator, status: Option<ItemStat
         "{}",
     );
     let entry = TranscriptEntry::Tool(ToolEntry {
-        kind: ToolKind::from_name(&call.name),
         call,
         preview: None,
         result: None,

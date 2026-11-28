@@ -217,7 +217,7 @@ async fn test_external_completion_dispatches_unattributed_turn() -> Result<()> {
 
     // -- Exec
     rig.external_completion_tx
-        .send(external_completion("task-9", "remote task-9 completed"))
+        .send(external_completion("task-9"))
         .await
         .map_err(|_| "completion send failed")?;
     // A completion reports a REMOTE task. An idle loop dispatches it on the
@@ -229,10 +229,11 @@ async fn test_external_completion_dispatches_unattributed_turn() -> Result<()> {
         WorkerCommand::ExecuteTurn {
             prompt, task_id, ..
         } => {
-            let (prose, _record) = split_completion_prompt(&prompt)?;
+            let prose = prompt;
             assert_eq!(
-                prose, "remote task-9 completed",
-                "the completion turn prompt must start with the submitted text"
+                prose,
+                completion_line("task-9"),
+                "the completion turn carries its record's own line"
             );
             assert_eq!(
                 task_id, None,
@@ -253,7 +254,7 @@ async fn test_external_completion_rx_buffers_while_worker_busy() -> Result<()> {
 
     // -- Exec
     rig.external_completion_tx
-        .send(external_completion("task-9", "remote task-9 completed"))
+        .send(external_completion("task-9"))
         .await
         .map_err(|_| "completion send failed")?;
 
@@ -269,9 +270,10 @@ async fn test_external_completion_rx_buffers_while_worker_busy() -> Result<()> {
         WorkerCommand::ExecuteTurn {
             prompt, task_id, ..
         } => {
-            let (prose, _record) = split_completion_prompt(&prompt)?;
+            let prose = prompt;
             assert_eq!(
-                prose, "remote task-9 completed",
+                prose,
+                completion_line("task-9"),
                 "the buffered completion must be dispatched once the worker is idle"
             );
             assert_eq!(

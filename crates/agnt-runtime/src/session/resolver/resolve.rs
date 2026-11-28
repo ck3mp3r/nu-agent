@@ -136,9 +136,13 @@ pub(crate) async fn hydrate_transcript(
     session_id: &str,
     cwd: &Path,
 ) -> Result<Vec<UiMessageSnapshot>, LabeledError> {
-    let (entries, statuses, turns) = read_entries(rig, store, session_id).await?;
+    let (entries, statuses, turns, completions) = read_entries(rig, store, session_id).await?;
     Ok(hydrate_transcript_messages(
-        &entries, cwd, &statuses, &turns,
+        &entries,
+        cwd,
+        &statuses,
+        &turns,
+        &completions,
     ))
 }
 

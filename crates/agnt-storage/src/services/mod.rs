@@ -7,12 +7,14 @@
 
 // region:    --- Modules
 
+mod a2a_tasks;
 mod entries;
 mod settle;
 mod tool_calls;
 mod transcript;
 mod turns;
 
+pub use a2a_tasks::{A2aTaskFact, A2aTasks};
 pub use entries::{Entries, EntryTurn, MessageKey};
 pub use settle::{Settle, SettleRecord};
 pub use tool_calls::{CallFact, ToolCallStatus, ToolCalls};

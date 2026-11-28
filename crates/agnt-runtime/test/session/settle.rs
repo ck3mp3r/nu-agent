@@ -2,7 +2,7 @@
 //! The settle's key computation: a turn whose pre-turn log could not be read
 //! records nothing, and never repoints the session's history.
 
-use crate::session::settle::{FactStore, SettleInput, new_keys};
+use crate::session::settle::{FactStore, SettleInput, a2a_task_from_payload, new_keys};
 use crate::session::{RigStoreConfig, StoreType};
 use agnt_storage::{Entries, MessageKey, ToolCalls, Turns};
 
@@ -46,6 +46,7 @@ async fn settle_skips_the_unit_when_the_pre_turn_keys_are_unknown() -> Result<()
             submitted_millis: 1_790_974_800_000,
             keys: Some(keys.to_vec()),
             records: &[],
+            a2a_task: None,
         })
         .await?;
 
@@ -59,6 +60,7 @@ async fn settle_skips_the_unit_when_the_pre_turn_keys_are_unknown() -> Result<()
             submitted_millis: 1_790_974_900_000,
             keys: None,
             records: &[],
+            a2a_task: None,
         })
         .await?;
 
@@ -74,6 +76,47 @@ async fn settle_skips_the_unit_when_the_pre_turn_keys_are_unknown() -> Result<()
     );
     let calls = ToolCalls::new(rig.facts_blocking()?).read(SESSION).await?;
     assert!(calls.is_empty(), "no call row of a skipped turn: {calls:?}");
+    Ok(())
+}
+
+/// WHEN a dispatch's payload slot carries a completion record, THE runtime SHALL
+/// recover it typed; a payload that is no record is no record.
+#[test]
+fn a2a_task_from_payload_recovers_the_record_it_carries() -> Result<()> {
+    // -- Setup & Fixtures: the dispatcher's serialization of a peer completion
+    let record = agnt_kernel::A2aTaskRecord {
+        task: agnt_kernel::ExternalTaskRecord {
+            id: "task-7".to_string(),
+            context_id: Some("ctx-42".to_string()),
+            parent_task_id: None,
+            status: agnt_kernel::ExternalTaskStatus {
+                state: agnt_kernel::ExternalTaskState::Completed,
+                timestamp: chrono::DateTime::from_timestamp(1_700_000_000, 0)
+                    .ok_or("the fixture's instant should be valid")?,
+                message: None,
+            },
+            history: None,
+            artifacts: vec![],
+            created_at: None,
+            metadata: None,
+        },
+        agent_label: "peer".to_string(),
+    };
+    let payload = serde_json::to_string(&record)?;
+
+    // -- Exec
+    let recovered = a2a_task_from_payload(Some(&payload));
+    let absent = a2a_task_from_payload(None);
+    let prompt = a2a_task_from_payload(Some("[A2A] Task task-7 by peer: COMPLETED."));
+
+    // -- Check
+    assert_eq!(
+        recovered,
+        Some(record),
+        "the payload is the record it carried"
+    );
+    assert_eq!(absent, None, "no payload is no record");
+    assert_eq!(prompt, None, "a prompt that is no record is no record");
     Ok(())
 }
 

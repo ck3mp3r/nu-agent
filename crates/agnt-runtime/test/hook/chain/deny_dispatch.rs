@@ -270,9 +270,9 @@ fn previews(events: &[SessionRecord]) -> Vec<(String, Option<String>)> {
     events
         .iter()
         .filter_map(|event| match event {
-            SessionRecord::Permission(PermissionRecord::Requested {
-                call_id, preview, ..
-            }) => Some((call_id.as_str().to_string(), preview.clone())),
+            SessionRecord::Permission(PermissionRecord::Requested { call, preview, .. }) => {
+                Some((call.id().as_str().to_string(), preview.clone()))
+            }
             SessionRecord::Permission(PermissionRecord::AutoResolved {
                 call_id: Some(call_id),
                 preview,

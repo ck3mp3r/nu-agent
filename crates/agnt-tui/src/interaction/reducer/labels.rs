@@ -55,6 +55,7 @@ pub(crate) fn narration_kind_label(event: &NarrationEvent) -> &'static str {
         NarrationEvent::InferenceStarted => "inference-started",
         NarrationEvent::InferenceCompleted { .. } => "inference-completed",
         NarrationEvent::InferenceStopped { .. } => "inference-stopped",
+        NarrationEvent::InferenceOutputReset => "inference-output-reset",
         NarrationEvent::CompactionSummaryChunk { .. } => "compaction-summary-chunk",
         NarrationEvent::SystemMessage { .. } => "system-message",
     }

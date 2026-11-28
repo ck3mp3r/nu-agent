@@ -56,15 +56,17 @@ impl CoreRuntime for PermissionGateRuntime {
             .stream()
             .publish(SessionRecord::Permission(PermissionRecord::Requested {
                 request_id: RequestId::from_minted(request_id.clone()),
-                call_id: ToolCallId::from_key("nu\n{\"command\":\"echo hi\"}"),
-                tool: "nu".to_string(),
-                source: "closure".to_string(),
+                call: ToolCall::new(
+                    ToolName("nu".to_string()),
+                    crate::tools::handler::ToolSource::Closure,
+                    r#"{"command":"echo hi"}"#,
+                ),
                 rule_identity: self.rule_identity.clone(),
                 scope: "nested".to_string(),
                 pattern: "*".to_string(),
                 target_field: Some("command".to_string()),
                 mode: Some("apply".to_string()),
-                summary: "→ {\"command\":\"echo hi\"}".to_string(),
+                summary: r#"{"command":"echo hi"}"#.to_string(),
                 shows_preview: false,
                 preview: None,
             }));

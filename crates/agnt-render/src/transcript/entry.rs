@@ -4,40 +4,21 @@
 //! the entry carries the permission-gate `preview` and the completion
 //! `result` in place, so no companion block is pushed.
 
-use std::str::FromStr;
-
-use super::ir::{Display, MessageRole, NoticeKind, ToolName};
+use super::ir::{Display, MessageRole, NoticeKind};
 use super::renderer::ItemStatus;
-use agnt_kernel::{BuiltinKind, ToolCall};
+use agnt_kernel::ToolCall;
 
 // region:    --- Types
 
-/// How a tool entry families its rendering. Classified once, at construction,
-/// from the tool name — never re-derived at render time.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ToolKind {
-    Edit,
-    Nu,
-    Generic,
-}
-
-impl ToolKind {
-    /// Classify a call by its tool name through the builtin-kind parse. An
-    /// unregistered name is `Generic`.
-    pub fn from_name(name: &ToolName) -> Self {
-        match BuiltinKind::from_str(&name.0) {
-            Ok(BuiltinKind::Edit) => Self::Edit,
-            Ok(BuiltinKind::Nu) => Self::Nu,
-            _ => Self::Generic,
-        }
-    }
-}
-
 /// One tool call: identity, typed payload, and the displays it acquires over
 /// its life.
+///
+/// The entry carries no classification of its own: what the call is, and how it
+/// draws, is derived from the call on use ([`agnt_kernel::ToolCall::kind`]), the
+/// same way the call line and the card are. A stored copy could drift from the
+/// name it was classified from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ToolEntry {
-    pub kind: ToolKind,
     pub call: ToolCall,
     /// The permission-gate display, set in place while the call waits for a
     /// decision.

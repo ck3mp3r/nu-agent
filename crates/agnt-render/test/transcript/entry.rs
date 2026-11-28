@@ -1,42 +1,17 @@
-//! Transcript entry tests: the tool-kind classification and the entry payloads.
+//! Transcript entry tests: the tool entry's payload and the entry padding.
 
-use super::{
-    BannerEntry, MessageEntry, NoticeEntry, TaskEntry, ToolEntry, ToolKind, TranscriptEntry,
-};
+use super::{BannerEntry, MessageEntry, NoticeEntry, TaskEntry, ToolEntry, TranscriptEntry};
 use crate::transcript::ir::{
     ContentKind, Display, DisplaySection, MessageRole, NoticeKind, ToolName,
 };
 use crate::transcript::renderer::ItemStatus;
-use agnt_kernel::{ToolCall, ToolSource};
+use agnt_kernel::{BuiltinKind, ToolCall, ToolKind, ToolSource};
 
 pub(crate) type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
-/// Tool identity is classified once, from the tool name: `edit` and `nu` map to
-/// their kinds, every other builtin and every unregistered name is `Generic`.
-#[test]
-fn test_entry_tool_kind_classifies_from_the_tool_name() -> Result<()> {
-    // -- Setup & Fixtures
-    let cases = [
-        ("edit", ToolKind::Edit),
-        ("nu", ToolKind::Nu),
-        ("read", ToolKind::Generic),
-        ("grep", ToolKind::Generic),
-        ("unregistered_tool", ToolKind::Generic),
-    ];
-
-    // -- Exec & Check
-    for (name, expected) in cases {
-        assert_eq!(
-            ToolKind::from_name(&ToolName(name.to_string())),
-            expected,
-            "tool name {name:?} classified wrong"
-        );
-    }
-    Ok(())
-}
-
 /// A tool entry carries its typed call, the preview and result displays, and
-/// its status; the entry itself reports them unchanged.
+/// its status; the entry itself reports them unchanged. What kind of call it is
+/// stays the call's own derivation: the entry stores no copy.
 #[test]
 fn test_entry_tool_entry_carries_call_preview_result_and_status() -> Result<()> {
     // -- Setup & Fixtures
@@ -46,7 +21,6 @@ fn test_entry_tool_entry_carries_call_preview_result_and_status() -> Result<()> 
         r#"{"path":"a.rs"}"#,
     );
     let entry = TranscriptEntry::Tool(ToolEntry {
-        kind: ToolKind::from_name(&call.name),
         call: call.clone(),
         preview: None,
         result: None,
@@ -57,7 +31,11 @@ fn test_entry_tool_entry_carries_call_preview_result_and_status() -> Result<()> 
     let TranscriptEntry::Tool(tool) = entry else {
         return Err("entry must be a tool entry".into());
     };
-    assert_eq!(tool.kind, ToolKind::Edit);
+    assert_eq!(
+        tool.call.kind(),
+        ToolKind::Builtin(BuiltinKind::Edit),
+        "the call classifies itself, on use"
+    );
     assert_eq!(tool.call, call);
     assert!(tool.preview.is_none());
     assert!(tool.result.is_none());
@@ -96,7 +74,6 @@ fn test_entry_padding_belongs_to_the_entry() -> Result<()> {
         ),
         (
             TranscriptEntry::Tool(ToolEntry {
-                kind: ToolKind::from_name(&call.name),
                 call,
                 preview: None,
                 result: None,
@@ -106,7 +83,6 @@ fn test_entry_padding_belongs_to_the_entry() -> Result<()> {
         ),
         (
             TranscriptEntry::Tool(ToolEntry {
-                kind: ToolKind::Generic,
                 call: ToolCall::new(ToolName("nu".to_string()), ToolSource::Unknown, ""),
                 preview: None,
                 result: Some(Display {
@@ -126,7 +102,6 @@ fn test_entry_padding_belongs_to_the_entry() -> Result<()> {
         ),
         (
             TranscriptEntry::Tool(ToolEntry {
-                kind: ToolKind::Generic,
                 call: ToolCall::new(ToolName("nu".to_string()), ToolSource::Unknown, ""),
                 preview: Some(Display {
                     title: None,
@@ -146,7 +121,6 @@ fn test_entry_padding_belongs_to_the_entry() -> Result<()> {
         ),
         (
             TranscriptEntry::Tool(ToolEntry {
-                kind: ToolKind::Generic,
                 call: ToolCall::new(ToolName("edit".to_string()), ToolSource::Unknown, ""),
                 preview: None,
                 result: Some(Display {

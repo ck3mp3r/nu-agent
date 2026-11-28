@@ -9,8 +9,8 @@ use crate::orchestrator::handlers::{
 use crate::orchestrator::r#loop::SourceChannels;
 use crate::orchestrator::stages::{OrchestrationContext, SlashHandler, UiRequestHandler};
 use crate::orchestrator::{CompletionBuffer, PendingRewrites};
-use agnt_kernel::bus::LifecycleEvent;
-use agnt_kernel::{CompactionRecord, CompactionSource, NoticeKind, NoticeRecord, SessionRecord};
+use agnt_kernel::bus::{LifecycleEvent, NarrationEvent};
+use agnt_kernel::{CompactionRecord, CompactionSource, NoticeKind, SessionRecord};
 
 /// What the loop does after one quit pass.
 pub(crate) enum QuitStep {
@@ -172,13 +172,15 @@ fn release_compaction(ctx: &mut OrchestrationContext<'_>, source: CompactionSour
 }
 
 /// Publish the terminal rows of an uncompaction quit releases instead of
-/// running: the warning a refusal draws, and the spine row that ends the undo.
+/// running: the footer warning the refusal draws, and the spine row that ends
+/// the undo.
 fn release_uncompaction(ctx: &mut OrchestrationContext<'_>, source: CompactionSource) {
     let message = "Uncompaction abandoned at quit".to_string();
-    let _ = ctx.stream.publish(SessionRecord::Notice(NoticeRecord {
+    // The refusal is footer feedback: it narrates and is never persisted.
+    let _ = ctx.narration.publish(NarrationEvent::SystemMessage {
         kind: NoticeKind::Warning,
         text: format!("Nothing undone: {message}"),
-    }));
+    });
     let _ = ctx
         .lifecycle
         .publish(LifecycleEvent::UncompactFailed { source, message });

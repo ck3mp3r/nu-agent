@@ -1,22 +1,24 @@
-//! Direct tests for the call-line functions: the JSON fallback summary and the
-//! plain-text form.
+//! Direct tests for the JSON fallback summary: normalization and truncation.
+//!
+//! The summary is the arrow-free text a call shows when no tailored summary
+//! exists; the drawer's arrow is added on top of it by `call_line`.
 
-use super::{call_line_from_json, plain_call_text};
+use super::summarize_tool_arguments;
 
-/// The fallback summary is the arrow plus the normalized arguments.
+/// The fallback summary is the normalized arguments, with no arrow of its own.
 #[test]
-fn from_json_summary_prefixes_the_arguments_with_the_arrow() {
+fn from_json_summary_normalizes_the_arguments() {
     // -- Setup & Fixtures
     let table = [
-        ("{}", "→ {}"),
-        ("{\"path\":\"a.rs\"}", "→ {\"path\":\"a.rs\"}"),
-        ("", "→ "),
+        ("{}", "{}"),
+        ("{\"path\":\"a.rs\"}", "{\"path\":\"a.rs\"}"),
+        ("", ""),
     ];
 
     // -- Exec & Check
     for (arguments, expected) in table {
         assert_eq!(
-            call_line_from_json(arguments),
+            summarize_tool_arguments(arguments),
             expected,
             "summary for {arguments:?}"
         );
@@ -29,15 +31,15 @@ fn from_json_summary_prefixes_the_arguments_with_the_arrow() {
 fn from_json_summary_normalizes_whitespace_and_commas() {
     // -- Setup & Fixtures
     let table = [
-        ("{\n  \"a\":   1\n}", "→ { \"a\": 1 }"),
-        ("{\"a\":1,\"b\":2}", "→ {\"a\":1, \"b\":2}"),
-        ("{\"a\":1,   \"b\":2}", "→ {\"a\":1, \"b\":2}"),
+        ("{\n  \"a\":   1\n}", "{ \"a\": 1 }"),
+        ("{\"a\":1,\"b\":2}", "{\"a\":1, \"b\":2}"),
+        ("{\"a\":1,   \"b\":2}", "{\"a\":1, \"b\":2}"),
     ];
 
     // -- Exec & Check
     for (arguments, expected) in table {
         assert_eq!(
-            call_line_from_json(arguments),
+            summarize_tool_arguments(arguments),
             expected,
             "summary for {arguments:?}"
         );
@@ -53,24 +55,10 @@ fn from_json_summary_truncates_at_120_characters() {
     let over_limit = "x".repeat(200);
 
     // -- Exec
-    let at_limit_call = call_line_from_json(&at_limit);
-    let over_limit_call = call_line_from_json(&over_limit);
+    let at_limit_summary = summarize_tool_arguments(&at_limit);
+    let over_limit_summary = summarize_tool_arguments(&over_limit);
 
     // -- Check
-    assert_eq!(at_limit_call, format!("→ {at_limit}"));
-    assert_eq!(over_limit_call, format!("→ {}…", "x".repeat(120)));
-}
-
-/// The transcript's plain-text form drops the arrow, so a caller that adds its
-/// own arrow never renders two.
-#[test]
-fn plain_call_text_drops_the_arrow() {
-    // -- Setup & Fixtures
-    let call = call_line_from_json("{\"path\":\"a.rs\"}");
-
-    // -- Exec
-    let plain = plain_call_text(&call);
-
-    // -- Check
-    assert_eq!(plain, "{\"path\":\"a.rs\"}");
+    assert_eq!(at_limit_summary, at_limit);
+    assert_eq!(over_limit_summary, format!("{}…", "x".repeat(120)));
 }

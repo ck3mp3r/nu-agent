@@ -16,6 +16,7 @@ impl SlashHandler for SlashOnly {
         &mut self,
         prompt: String,
         _task_id: Option<String>,
+        _payload: Option<String>,
         _ctx: &mut OrchestrationContext<'_>,
     ) {
         self.prompts.push(prompt);

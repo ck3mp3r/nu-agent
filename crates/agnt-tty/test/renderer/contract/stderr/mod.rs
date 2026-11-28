@@ -11,7 +11,7 @@ use crate::renderer::UiRenderer;
 use agnt_kernel::bus::NarrationEvent;
 use agnt_kernel::{
     InferenceId, InferenceRecord, NoticeKind, PermissionRecord, RequestId, SessionRecord, ToolCall,
-    ToolOutcome, ToolRecord, ToolStatus, TurnRecord, Usage,
+    ToolOutcome, ToolRecord, ToolSource, ToolStatus, TurnRecord, Usage,
 };
 
 use crate::policy::{UiPolicy, Verbosity};
@@ -23,6 +23,7 @@ mod permission_auto_resolved;
 
 mod modes;
 mod permission;
+mod permission_requested;
 mod spinner;
 mod tool_lifecycle;
 

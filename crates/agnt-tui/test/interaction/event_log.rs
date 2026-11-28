@@ -87,15 +87,13 @@ fn fold_datum(state: &mut AppState, datum: &Datum, cancel_controller: &CancelCon
 fn permission_requested(call: &ToolCall, preview: Option<&str>) -> Datum {
     record(SessionRecord::Permission(PermissionRecord::Requested {
         request_id: RequestId::from_minted("ask-1"),
-        call_id: call.id().clone(),
-        tool: "edit".to_string(),
-        source: "closure".to_string(),
+        call: call.clone(),
         mode: Some("apply".to_string()),
         rule_identity: "tool:edit".to_string(),
         scope: "tool".to_string(),
         target_field: None,
         pattern: "edit".to_string(),
-        summary: "→ {...}".to_string(),
+        summary: "{}".to_string(),
         shows_preview: true,
         preview: preview.map(str::to_string),
     }))

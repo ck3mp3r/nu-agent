@@ -46,13 +46,21 @@ pub(crate) struct OrchestrationContext<'a> {
 
 /// Stage trait for slash command and prompt handling.
 pub(crate) trait SlashHandler {
+    /// Accept one prompt for a turn.
+    ///
+    /// `task_id` names the A2A task the prompt belongs to, or `None` for a
+    /// surface submit. `payload` is the turn's model-facing data: the record a
+    /// completion carries, serialized once by the boundary that accepted it, or
+    /// `None` for every other prompt. It is a typed slot, never part of the
+    /// prompt text, so no stage has to look inside the prompt to find it.
     async fn handle(
         &mut self,
         prompt: String,
         task_id: Option<String>,
+        payload: Option<String>,
         ctx: &mut OrchestrationContext<'_>,
     ) {
-        let _ = (prompt, task_id, ctx);
+        let _ = (prompt, task_id, payload, ctx);
     }
 }
 

@@ -11,8 +11,10 @@ pub use agnt_kernel::bus::{LifecycleEvent, NarrationEvent};
 /// A drawer reads records and derives its own display from them, so it names
 /// the record types, never the producer's rendering.
 pub use agnt_kernel::{
-    AutoResolution, CompactionRecord, CompactionSource, InferenceId, InferenceRecord, NoticeKind,
-    PermissionRecord, PromptRecord, PromptStamps, RequestId, SessionId, SessionLifecycle,
-    SessionRecord, StopCause, SummaryStage, ToolCall, ToolCallId, ToolErrorKind, ToolName,
-    ToolOutcome, ToolRecord, ToolStatus, TurnRecord, Usage,
+    A2aTaskRecord, AutoResolution, CompactionRecord, CompactionSource, ExternalArtifact,
+    ExternalDataContent, ExternalFileContent, ExternalMessage, ExternalPart, ExternalRole,
+    ExternalTaskRecord, ExternalTaskState, ExternalTaskStatus, InferenceId, InferenceRecord,
+    NoticeKind, NoticeRecord, PermissionRecord, PromptRecord, PromptStamps, RequestId, SessionId,
+    SessionLifecycle, SessionRecord, StopCause, SummaryStage, ToolCall, ToolCallId, ToolErrorKind,
+    ToolName, ToolOutcome, ToolRecord, ToolStatus, TurnRecord, Usage,
 };

@@ -12,8 +12,8 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use agnt_storage::{
-    CallFact, Entries, EntryTurn, MessageKey, Settle, SettleRecord, Storage, ToolCallStatus,
-    ToolCalls, TurnFacts, Turns,
+    A2aTaskFact, A2aTasks, CallFact, Entries, EntryTurn, MessageKey, Settle, SettleRecord, Storage,
+    ToolCallStatus, ToolCalls, TurnFacts, Turns,
 };
 
 use super::MemoryError;
@@ -21,6 +21,7 @@ use super::blocking::on_pool;
 use super::factory::RigStoreConfig;
 use super::tool_status::{ToolStatus, ToolStatusMap};
 use crate::hook::TurnToolRecord;
+use agnt_kernel::A2aTaskRecord;
 
 // endregion:    --- Modules
 
@@ -46,6 +47,10 @@ pub struct SettleInput<'a> {
     pub keys: Option<Vec<MessageKey>>,
     /// Every call the turn dispatched, in dispatch order.
     pub records: &'a [TurnToolRecord],
+    /// The A2A completion record the turn carried, when the turn answered a
+    /// remote task. The record rides the turn's settle, so a reload reads it
+    /// with the turn it belongs to.
+    pub a2a_task: Option<A2aTaskRecord>,
 }
 
 /// The facts one session holds, as a reload reads them.
@@ -58,6 +63,8 @@ pub struct SessionFacts {
     /// The session's settled turns, in turn order: the recorded submit instant
     /// and the identities each turn ran under.
     pub turns: Vec<TurnFacts>,
+    /// The A2A completion record each of the session's turns carried.
+    pub a2a_tasks: Vec<A2aTaskFact>,
 }
 
 impl SessionFacts {
@@ -74,6 +81,29 @@ impl SessionFacts {
         self.entries
             .iter()
             .map(|entry| (entry.key, entry.turn_seq))
+            .collect()
+    }
+
+    /// The A2A completion record each turn carried, by turn. The reload reads it
+    /// to join a turn's row to its record; no surface calls it.
+    ///
+    /// A stored record that no longer parses is logged and skipped: the replay
+    /// draws the turn's prompt row instead, never a half-read record.
+    pub(crate) fn completion_records(&self) -> HashMap<i64, A2aTaskRecord> {
+        self.a2a_tasks
+            .iter()
+            .filter_map(
+                |fact| match serde_json::from_str::<A2aTaskRecord>(&fact.record) {
+                    Ok(record) => Some((fact.turn_seq, record)),
+                    Err(e) => {
+                        log::warn!(
+                            "Skipping the A2A completion record of turn {}: {e}",
+                            fact.turn_seq
+                        );
+                        None
+                    }
+                },
+            )
             .collect()
     }
 }
@@ -162,6 +192,10 @@ impl FactStore {
             },
             keys,
             calls,
+            a2a_task: input
+                .a2a_task
+                .as_ref()
+                .and_then(|record| completion_fact(input.session_id, turn_seq, record)),
         };
         Settle::new(Arc::clone(&self.storage))
             .record(record)
@@ -185,6 +219,10 @@ impl FactStore {
                 .await
                 .map_err(MemoryError::backend)?,
             turns: self.turns(session_id).await?,
+            a2a_tasks: A2aTasks::new(Arc::clone(&self.storage))
+                .read(session_id)
+                .await
+                .map_err(MemoryError::backend)?,
         })
     }
 
@@ -216,6 +254,42 @@ impl FactStore {
 // endregion:    --- Operations
 
 // region:    --- Support
+
+/// The stored form of one completion record: the turn it belongs to and the
+/// record's serialized text.
+///
+/// A record that cannot be serialized is logged and skipped: the turn settles
+/// without it, and the reload draws the turn's prompt row instead.
+fn completion_fact(session_id: &str, turn_seq: i64, record: &A2aTaskRecord) -> Option<A2aTaskFact> {
+    match serde_json::to_string(record) {
+        Ok(record) => Some(A2aTaskFact {
+            session_id: session_id.to_owned(),
+            turn_seq,
+            record,
+        }),
+        Err(e) => {
+            log::warn!("Skipping the A2A completion record of session '{session_id}': {e}");
+            None
+        }
+    }
+}
+
+/// The completion record a dispatch's payload slot carries, parsed once.
+///
+/// The dispatcher hands the turn its record as serialized data — the same text
+/// the model reads — so this is the one place that text becomes typed again.
+/// No payload is no record; a payload that is no record is logged and treated
+/// as absent, so a turn whose text was never a record settles no record rather
+/// than inventing one.
+pub(crate) fn a2a_task_from_payload(payload: Option<&str>) -> Option<A2aTaskRecord> {
+    match serde_json::from_str::<A2aTaskRecord>(payload?) {
+        Ok(record) => Some(record),
+        Err(e) => {
+            log::warn!("Skipping the turn's A2A payload: {e}");
+            None
+        }
+    }
+}
 
 /// The table's status for the turn's structural one.
 pub(super) fn call_status(status: ToolStatus) -> ToolCallStatus {

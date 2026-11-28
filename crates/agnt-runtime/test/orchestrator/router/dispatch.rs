@@ -24,6 +24,7 @@ async fn dispatch_execute_turn_publishes_exactly_one_started()
             prompt: "hello".to_string(),
             span: Span::test_data(),
             task_id: Some("task-1".to_string()),
+            payload: None,
         },
         &mut runtime,
         &result_tx,
@@ -65,6 +66,64 @@ async fn dispatch_execute_turn_publishes_exactly_one_started()
     Ok(())
 }
 
+/// WHEN the command carries a payload, THE router SHALL hand it to the turn as
+/// `execute_turn`'s context — the model's channel — while the prompt stays the
+/// one line the surface draws.
+#[tokio::test]
+async fn dispatch_execute_turn_forwards_the_payload_as_the_turn_context()
+-> core::result::Result<(), Box<dyn std::error::Error>> {
+    // -- Setup & Fixtures
+    let bus = Bus::default();
+    let mut turn_rx = bus.lifecycle().subscribe();
+    let sources = dispatch_sources(&bus);
+    let mut runtime = AgentSwitchRuntime {
+        bus: bus.clone(),
+        ..Default::default()
+    };
+    let (result_tx, mut result_rx) =
+        mpsc::channel::<crate::orchestrator::turn_outcome::TurnResult>(32);
+    let payload = "{\"task\":{\"id\":\"task-1\"},\"agent_label\":\"peer\"}".to_string();
+
+    // -- Exec
+    let keep_going = CommandRouter::dispatch(
+        WorkerCommand::ExecuteTurn {
+            prompt: "[A2A] Task task-1 by peer: COMPLETED.".to_string(),
+            span: Span::test_data(),
+            task_id: None,
+            payload: Some(payload.clone()),
+        },
+        &mut runtime,
+        &result_tx,
+        None::<NoAgentSwitchHook>,
+        &sources,
+    )
+    .await;
+
+    // -- Check: the record rides the context slot, never the prompt.
+    assert!(keep_going);
+    assert_eq!(
+        runtime.contexts,
+        vec![Some(payload)],
+        "the payload must reach the turn as its per-turn context"
+    );
+    let mut started = Vec::new();
+    while let Ok(event) = turn_rx.try_recv() {
+        if let crate::bus::LifecycleEvent::TurnStarted { prompt, task_id } = event {
+            started.push((prompt, task_id));
+        }
+    }
+    assert_eq!(
+        started,
+        vec![("[A2A] Task task-1 by peer: COMPLETED.".to_string(), None)],
+        "the prompt stays the derived line, with no record appended"
+    );
+    let _ = result_rx
+        .recv()
+        .await
+        .ok_or("the router must send the turn outcome")?;
+    Ok(())
+}
+
 /// WHEN a turn is cancelled, THE router's ExecuteTurn arm SHALL construct the
 /// result with `TurnOutcome::Cancelled` from the turn end's typed variant — no
 /// message text decides it.
@@ -89,6 +148,7 @@ async fn dispatch_execute_turn_maps_a_cancelled_turn_end_to_cancelled()
             prompt: "hello".to_string(),
             span: Span::test_data(),
             task_id: Some("task-1".to_string()),
+            payload: None,
         },
         &mut runtime,
         &result_tx,

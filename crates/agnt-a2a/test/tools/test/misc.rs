@@ -105,8 +105,7 @@ async fn test_handle_tasks_send_completion_event_carries_context_id() -> Result<
         "completion event must carry the task's contextId"
     );
     assert_eq!(
-        event.task_id(),
-        task_id,
+        event.task.id, task_id,
         "completion event must carry the task the remote reported"
     );
     assert_eq!(

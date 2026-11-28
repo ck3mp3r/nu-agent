@@ -126,6 +126,8 @@ impl TtyBackend {
                 format!("[compaction] {indicator} ")
             }
             TranscriptEntry::Notice(notice) => match notice.kind {
+                // A notice row is a system line, and the plain backend paints it
+                // under the system family prefix.
                 NoticeKind::System => "[system] ".to_string(),
             },
             TranscriptEntry::Banner(_) => String::new(),

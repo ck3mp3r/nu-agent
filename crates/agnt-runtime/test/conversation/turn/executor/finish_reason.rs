@@ -59,16 +59,15 @@ type ToolEvent = (Option<ToolStatus>, Option<ToolErrorKind>);
 fn tool_events(events: &[TurnTestObservation], tool_name: &str) -> Vec<ToolEvent> {
     events
         .iter()
-        .filter_map(|event| match event {
-            TurnTestObservation::Record(SessionRecord::Tool(ToolRecord::Started { call }))
-                if call.name.0 == tool_name =>
-            {
+        .filter_map(|event| match event.record() {
+            Some(SessionRecord::Tool(ToolRecord::Started { call })) if call.name.0 == tool_name => {
                 Some((None, None))
             }
-            TurnTestObservation::Record(SessionRecord::Tool(ToolRecord::Completed {
-                call,
-                outcome,
-            })) if call.name.0 == tool_name => Some((Some(outcome.status), outcome.kind)),
+            Some(SessionRecord::Tool(ToolRecord::Completed { call, outcome }))
+                if call.name.0 == tool_name =>
+            {
+                Some((Some(outcome.status), outcome.kind))
+            }
             _ => None,
         })
         .collect()
@@ -145,15 +144,15 @@ async fn cut_reply_fails_the_turn_on_its_typed_finish_reason() -> Result<()> {
     // claims no completion.
     assert!(
         events.iter().any(|event| matches!(
-            event,
-            TurnTestObservation::Record(SessionRecord::Inference(InferenceRecord::Started { .. }))
+            event.record(),
+            Some(SessionRecord::Inference(InferenceRecord::Started { .. }))
         )),
         "the cut reply must open its inference call; got: {events:?}"
     );
     assert!(
         !events.iter().any(|event| matches!(
-            event,
-            TurnTestObservation::Record(SessionRecord::Turn(TurnRecord::Completed { .. }))
+            event.record(),
+            Some(SessionRecord::Turn(TurnRecord::Completed { .. }))
         )),
         "a failed turn must not publish a turn-completion record; got: {events:?}"
     );

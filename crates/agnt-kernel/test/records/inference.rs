@@ -70,6 +70,7 @@ async fn test_records_single_call_orders_usage_before_turn_completion() -> Resul
                     SessionRecord::Notice(_) => {}
                     SessionRecord::Compaction(_) => {}
                     SessionRecord::Session(_) => {}
+                    SessionRecord::A2aTask(_) => {}
                     SessionRecord::Inference(InferenceRecord::Chunk { aggregated, .. }) => {
                         assert!(
                             aggregate
@@ -177,6 +178,7 @@ async fn test_records_streaming_turn_pins_full_narration_sequence() -> Result<()
                 SessionRecord::Compaction(_) => tags.push("compaction"),
                 SessionRecord::Session(_) => tags.push("session"),
                 SessionRecord::Turn(TurnRecord::Completed { .. }) => tags.push("turn"),
+                SessionRecord::A2aTask(_) => tags.push("a2a_task"),
             },
             Err(crate::bus::ReceiveError::Closed) => break,
             Err(crate::bus::ReceiveError::Lagged(_)) => {
@@ -258,6 +260,7 @@ async fn test_records_stopped_call_narrates_stop_before_turn_completion() -> Res
                 SessionRecord::Compaction(_) => tags.push("compaction"),
                 SessionRecord::Session(_) => tags.push("session"),
                 SessionRecord::Turn(TurnRecord::Completed { .. }) => tags.push("turn"),
+                SessionRecord::A2aTask(_) => tags.push("a2a_task"),
             },
             Err(crate::bus::ReceiveError::Closed) => break,
             Err(crate::bus::ReceiveError::Lagged(_)) => {

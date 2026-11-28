@@ -33,9 +33,7 @@ async fn test_records_ask_path_denial_brackets_call_and_permission() -> Result<(
     stream
         .publish(SessionRecord::Permission(PermissionRecord::Requested {
             request_id: request_id.clone(),
-            call_id: call.id().clone(),
-            tool: "nu__shell".to_string(),
-            source: "builtin".to_string(),
+            call: call.clone(),
             rule_identity: "deny_rm".to_string(),
             scope: "global".to_string(),
             pattern: "rm -rf".to_string(),
@@ -94,6 +92,7 @@ async fn test_records_ask_path_denial_brackets_call_and_permission() -> Result<(
                 SessionRecord::Session(_) => tags.push("session"),
                 SessionRecord::Inference(_) => tags.push("inference"),
                 SessionRecord::Turn(TurnRecord::Completed { .. }) => tags.push("turn"),
+                SessionRecord::A2aTask(_) => tags.push("a2a_task"),
             },
             Err(crate::bus::ReceiveError::Closed) => break,
             Err(crate::bus::ReceiveError::Lagged(_)) => {
@@ -185,6 +184,7 @@ async fn test_records_policy_path_narrates_auto_resolution_without_request() -> 
                 SessionRecord::Session(_) => tags.push("session"),
                 SessionRecord::Inference(_) => tags.push("inference"),
                 SessionRecord::Turn(TurnRecord::Completed { .. }) => tags.push("turn"),
+                SessionRecord::A2aTask(_) => tags.push("a2a_task"),
             },
             Err(crate::bus::ReceiveError::Closed) => break,
             Err(crate::bus::ReceiveError::Lagged(_)) => {

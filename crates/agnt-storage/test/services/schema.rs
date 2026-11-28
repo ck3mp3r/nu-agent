@@ -1,8 +1,8 @@
 use super::*;
 
-/// M4 is the schema this build migrates a database to.
+/// M5 is the schema this build migrates a database to.
 #[tokio::test]
-async fn test_services_migration_migrates_to_m4() -> Result<()> {
+async fn test_services_migration_migrates_to_m5() -> Result<()> {
     // -- Setup & Fixtures
     let fixture = Fixture::new()?;
 
@@ -10,12 +10,12 @@ async fn test_services_migration_migrates_to_m4() -> Result<()> {
     let version = version(&fixture.storage).await?;
 
     // -- Check
-    assert_eq!(version, 4, "a fresh database migrates to M4");
+    assert_eq!(version, 5, "a fresh database migrates to M5");
     Ok(())
 }
 
-/// M1's tables survive, M2's three tables are added, and M3-M4 add the
-/// transcript.
+/// M1's tables survive, M2's three tables are added, M3-M4 add the
+/// transcript, and M5 adds the completion records.
 #[tokio::test]
 async fn test_services_migration_holds_the_baseline_and_the_fact_tables() -> Result<()> {
     // -- Setup & Fixtures
@@ -29,6 +29,7 @@ async fn test_services_migration_holds_the_baseline_and_the_fact_tables() -> Res
         tables,
         [
             "_sqlx_migrations",
+            "a2a_tasks",
             "entry_turns",
             "files",
             "logs",

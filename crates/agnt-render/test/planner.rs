@@ -3,7 +3,7 @@ use crate::plain::PlainBackend;
 use crate::planner::{EntryFamily, LayoutPlanner};
 use crate::theme::Theme;
 use crate::transcript::entry::{
-    BannerEntry, MessageEntry, NoticeEntry, TaskEntry, ToolEntry, ToolKind, TranscriptEntry,
+    BannerEntry, MessageEntry, NoticeEntry, TaskEntry, ToolEntry, TranscriptEntry,
 };
 use crate::transcript::ir::{
     ContentKind, Display, DisplaySection, MessageRole, NoticeKind, ToolName,
@@ -406,7 +406,6 @@ fn assistant_entry(markdown: &str) -> TranscriptEntry {
 
 fn tool_entry(path: &str, preview: Option<Display>) -> TranscriptEntry {
     TranscriptEntry::Tool(ToolEntry {
-        kind: ToolKind::Generic,
         call: ToolCall::new(
             ToolName("read".to_string()),
             agnt_kernel::ToolSource::Unknown,

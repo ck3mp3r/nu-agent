@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use agnt_kernel::CompactionSource;
-use agnt_kernel::{PromptRecord, PromptStamps, SessionRecord};
+use agnt_kernel::SessionRecord;
 use tokio::sync::mpsc;
 
 use crate::bus::RequestCancel;
@@ -283,7 +283,7 @@ pub(crate) async fn submit_prompt<S, U>(
         *deferred_prompt = Some(text);
         return;
     }
-    slash.handle(text, None, ctx).await;
+    slash.handle(text, None, None, ctx).await;
 }
 
 /// Submit a command from the surface, now.
@@ -299,7 +299,7 @@ pub(crate) async fn submit_command<S>(
 ) where
     S: SlashHandler,
 {
-    slash.handle(text, None, ctx).await;
+    slash.handle(text, None, None, ctx).await;
 }
 
 /// Submit the prompt deferred while a turn ran or a blocking UI request was
@@ -325,7 +325,7 @@ pub(crate) async fn submit_deferred_prompt<S, U>(
         return;
     };
     log::info!("submitting the prompt the loop held");
-    slash.handle(text, None, ctx).await;
+    slash.handle(text, None, None, ctx).await;
 }
 
 /// Dispatch the completion that has waited longest, when the worker is free.
@@ -333,7 +333,7 @@ pub(crate) async fn submit_deferred_prompt<S, U>(
 /// This is the one site that submits a buffered completion. The buffer drains in
 /// arrival order, one turn per idle cycle, and each turn is unattributed: a
 /// completion reports a REMOTE task, never one a caller handed this agent. The
-/// loop is this completion's accepting boundary, so it also publishes the prompt
+/// loop is this completion's accepting boundary, so it also publishes the record
 /// row the surface draws for the turn.
 ///
 /// The guard is the same one the queued external prompt honors, minus the quit:
@@ -358,30 +358,18 @@ pub(crate) async fn dispatch_pending_completions<S, U>(
         return;
     };
     // The turn this completion queues carries no attribution: its remote task
-    // id keys the wait, it never becomes an attribution. No other boundary sees
-    // this arrival, so the row the surface draws is published here, with the
-    // instant the loop dispatched it and no identity the loop cannot reach.
+    // id keys the wait, it never becomes an attribution.
     //
-    // The row carries the completion's own rendering: it is the line a surface
-    // draws, and the record below is data for the model, not display.
-    let _ = ctx.stream.publish(SessionRecord::Prompt(PromptRecord {
-        text: completion.prompt.clone(),
-        stamps: PromptStamps {
-            millis: Some(chrono::Utc::now().timestamp_millis()),
-            model: None,
-            agent: None,
-        },
-        task_id: None,
-    }));
-    // The turn input is that rendering AND the record the boundary carried,
-    // serialized once: the model answers from the result instead of fetching
-    // the task again, and a task with nothing to report still arrives as its
-    // record.
-    let prompt = match completion.payload_json() {
-        Some(record) => format!("{}\n\n{record}", completion.prompt),
-        None => completion.prompt,
-    };
-    slash.handle(prompt, None, ctx).await;
+    // The row is the record itself — the data a surface draws from — and the
+    // turn's input is the one derivation of it. Nothing here renders text for
+    // the model or for the row: the model reads the record through the per-turn
+    // payload slot, the surface reads the same record, and one derivation paints
+    // both.
+    let record = completion.record();
+    let _ = ctx.stream.publish(SessionRecord::A2aTask(record.clone()));
+    slash
+        .handle(record.display_line(), None, completion.payload_json(), ctx)
+        .await;
 }
 
 /// Dispatch the next prompt the loop holds for a turn, when the worker is free.
@@ -426,7 +414,7 @@ pub(crate) async fn dispatch_queued_external_prompt<S, U, E>(
         queue.abandon_awaited_cancel(&entry.task_id);
     };
     slash
-        .handle(entry.prompt, Some(entry.task_id.clone()), ctx)
+        .handle(entry.prompt, Some(entry.task_id.clone()), None, ctx)
         .await;
     if !*ctx.worker_active {
         // The prompt ran no turn (a slash command): nothing is in flight for it,

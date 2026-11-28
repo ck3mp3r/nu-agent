@@ -94,9 +94,7 @@ fn test_records_stream_vocabulary_covers_every_family() -> Result<()> {
         }),
         SessionRecord::Permission(PermissionRecord::Requested {
             request_id: request_id.clone(),
-            call_id: call.id().clone(),
-            tool: "nu".to_string(),
-            source: "builtin".to_string(),
+            call: call.clone(),
             rule_identity: "rule-1".to_string(),
             scope: "call".to_string(),
             pattern: "nu".to_string(),

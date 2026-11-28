@@ -271,12 +271,10 @@ async fn completed_turn_emits_no_cancelled_dispatch_pair() -> Result<()> {
     let events = collector.drain();
     let flushed: Vec<String> = events
         .iter()
-        .filter_map(|event| match event {
-            TurnTestObservation::Record(SessionRecord::Tool(ToolRecord::Completed {
-                call,
-                outcome,
-            })) if outcome.kind == Some(ToolErrorKind::Cancelled)
-                || outcome.message.as_deref() == Some(CANCELLED_DISPATCH_MESSAGE) =>
+        .filter_map(|event| match event.record() {
+            Some(SessionRecord::Tool(ToolRecord::Completed { call, outcome }))
+                if outcome.kind == Some(ToolErrorKind::Cancelled)
+                    || outcome.message.as_deref() == Some(CANCELLED_DISPATCH_MESSAGE) =>
             {
                 Some(call.name.0.clone())
             }

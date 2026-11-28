@@ -4,6 +4,7 @@
 use super::super::*;
 use super::*;
 
+use agnt_kernel::bus::NarrationEvent;
 use agnt_kernel::{CompactionRecord, NoticeKind};
 
 /// WHEN the decision crosses the threshold, THEN THE decision SHALL take the
@@ -98,12 +99,13 @@ async fn side_call_lands_between_the_runs_and_the_next_load_sees_it() -> Result<
 }
 
 #[tokio::test]
-async fn test_hook_chain_compaction_with_nothing_to_do_reports_a_notice_not_a_completion()
+async fn test_hook_chain_compaction_with_nothing_to_do_narrates_a_warning_not_a_record()
 -> Result<()> {
     // -- Setup & Fixtures: an empty conversation, both lanes subscribed before the
-    // request so the refusal's records are seen.
+    // request so the refusal's records and narration are seen.
     let fx = decide_fixture()?;
     let mut stream_rx = fx.bus.stream().subscribe();
+    let mut spoken = fx.bus.narration().subscribe();
     let mut lifecycle_rx = fx.bus.lifecycle().subscribe();
 
     // -- Exec
@@ -118,6 +120,7 @@ async fn test_hook_chain_compaction_with_nothing_to_do_reports_a_notice_not_a_co
         ),
         CompactionSource::Manual,
         fx.bus.stream(),
+        fx.bus.narration(),
         fx.bus.lifecycle(),
     )
     .await;
@@ -128,13 +131,14 @@ async fn test_hook_chain_compaction_with_nothing_to_do_reports_a_notice_not_a_co
         "an empty conversation must return None (nothing to compact)"
     );
 
-    // -- Check: the surface is told in a warning notice, and no completion block
-    // is published for a sweep that never ran.
-    let mut notices = Vec::new();
+    // -- Check: the refusal narrates a warning, no notice record is persisted, and
+    // no completion block is published for a sweep that never ran.
     let mut completions = 0;
     while let Ok(record) = stream_rx.try_recv() {
         match record {
-            SessionRecord::Notice(notice) => notices.push(notice),
+            SessionRecord::Notice(_) => {
+                return Err("a transient refusal SHALL NOT publish a notice record".into());
+            }
             SessionRecord::Compaction(CompactionRecord::Completed { .. }) => completions += 1,
             _ => {}
         }
@@ -143,15 +147,12 @@ async fn test_hook_chain_compaction_with_nothing_to_do_reports_a_notice_not_a_co
         completions, 0,
         "a sweep with nothing to summarize SHALL NOT publish a completion"
     );
-    let notice = notices
-        .first()
-        .ok_or("the surface must be told there was nothing to compact")?;
-    assert_eq!(notice.kind, NoticeKind::Warning, "the notice is a warning");
-    assert!(
-        notice.text.starts_with("Nothing to compact"),
-        "got {}",
-        notice.text
-    );
+    let event = spoken.recv().await?;
+    let NarrationEvent::SystemMessage { kind, text } = event else {
+        return Err("the surface must be told there was nothing to compact".into());
+    };
+    assert_eq!(kind, NoticeKind::Warning, "the narration is a warning");
+    assert!(text.starts_with("Nothing to compact"), "got {text}");
 
     // -- Check: the spine carries no completion either.
     assert!(
@@ -189,6 +190,7 @@ async fn successful_run_compaction_clears_the_latch() -> Result<()> {
         &CompactionPath::new(memory.as_ref(), &compaction, &meter, &store_latch, &model),
         CompactionSource::Manual,
         bus.stream(),
+        bus.narration(),
         bus.lifecycle(),
     )
     .await;
@@ -236,6 +238,7 @@ async fn run_compaction_consumes_the_overflow_verdict() -> Result<()> {
         ),
         CompactionSource::Manual,
         fx.bus.stream(),
+        fx.bus.narration(),
         fx.bus.lifecycle(),
     )
     .await;

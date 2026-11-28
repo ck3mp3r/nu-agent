@@ -5,21 +5,19 @@ use tokio::time::timeout;
 use crate::bus::{Bus, PermissionCard, RequestCancel, request_permission, settle_permission};
 use crate::protocol::event::PermissionRequestContext;
 use agnt_kernel::bus::{CancelEvent, CancelTx, ChannelError, FactRecord, PermissionGate};
-use agnt_kernel::{PermissionRecord, SessionRecord};
+use agnt_kernel::{PermissionRecord, SessionRecord, ToolCall, ToolName, ToolSource};
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
 fn permission_context() -> PermissionRequestContext {
     PermissionRequestContext {
-        tool: "edit".to_string(),
-        tool_key: "edit\n{}".to_string(),
-        source: "closure".to_string(),
+        call: ToolCall::new(ToolName("edit".to_string()), ToolSource::Closure, "{}"),
         mode: Some("apply".to_string()),
         matched_rule_identity: "tool:edit".to_string(),
         scope: "tool".to_string(),
         target_field: None,
         pattern: "edit".to_string(),
-        summary: "→ {...}".to_string(),
+        summary: "{}".to_string(),
     }
 }
 

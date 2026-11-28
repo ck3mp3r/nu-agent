@@ -138,7 +138,7 @@ fn live_entries(
     coordinator.fold_record(&SessionRecord::Tool(ToolRecord::Started { call: call() }));
     apply_permission_request_display(
         &mut coordinator.state,
-        &permission_requested(tool, &format!("{tool}\n{arguments}"), None),
+        &permission_requested(tool_call(tool, arguments), None),
     );
     coordinator.fold_record(&SessionRecord::Tool(ToolRecord::Completed {
         call: call(),
@@ -182,7 +182,13 @@ fn rehydrated_entries(
     ];
     let mut statuses = ToolStatusMap::new();
     statuses.insert(call.to_string(), status);
-    let snapshots = hydrate_transcript_messages(&rows, cwd, &statuses, &[]);
+    let snapshots = hydrate_transcript_messages(
+        &rows,
+        cwd,
+        &statuses,
+        &[],
+        &std::collections::HashMap::new(),
+    );
     let mut coordinator = RuntimeCoordinator::new(120, 30, Some(true));
     coordinator.hydrate_transcript_from_messages(snapshots, None);
     Ok(coordinator.state().transcript.entries().to_vec())

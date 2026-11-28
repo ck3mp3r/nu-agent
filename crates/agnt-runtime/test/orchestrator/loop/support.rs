@@ -60,6 +60,7 @@ impl SlashHandler for MockSlash {
         &mut self,
         prompt: String,
         _task_id: Option<String>,
+        _payload: Option<String>,
         _ctx: &mut OrchestrationContext<'_>,
     ) {
         self.trace
@@ -400,14 +401,20 @@ pub(super) fn external_task(task_id: &str, context_id: &str, prompt: &str) -> Ex
     }
 }
 
-/// Build an `ExternalCompletion` carrying the remote task the notification
-/// reports and the prompt the boundary formatted.
-pub(super) fn external_completion(task_id: &str, prompt: &str) -> ExternalCompletion {
+/// Build an `ExternalCompletion` carrying a terminal task named `task_id`.
+pub(super) fn external_completion(task_id: &str) -> ExternalCompletion {
+    external_completion_in(task_id, ExternalTaskState::Completed)
+}
+
+/// Build an `ExternalCompletion` whose carried task reached `state`.
+pub(super) fn external_completion_in(
+    task_id: &str,
+    state: ExternalTaskState,
+) -> ExternalCompletion {
     ExternalCompletion {
         task_id: task_id.to_string(),
-        prompt: prompt.to_string(),
         agent_label: "peer".to_string(),
-        task: external_task_record(task_id),
+        task: external_task_record(task_id, state),
     }
 }
 
@@ -424,14 +431,15 @@ pub(super) fn external_text_message(text: &str) -> ExternalMessage {
     }
 }
 
-/// Build a terminal task record named `task_id`, with no optional field set.
-pub(super) fn external_task_record(task_id: &str) -> ExternalTaskRecord {
+/// Build a terminal task record named `task_id` that reached `state`, with no
+/// optional field set.
+pub(super) fn external_task_record(task_id: &str, state: ExternalTaskState) -> ExternalTaskRecord {
     ExternalTaskRecord {
         id: task_id.to_string(),
         context_id: None,
         parent_task_id: None,
         status: ExternalTaskStatus {
-            state: ExternalTaskState::Completed,
+            state,
             timestamp: chrono::Utc::now(),
             message: None,
         },
@@ -442,19 +450,9 @@ pub(super) fn external_task_record(task_id: &str) -> ExternalTaskRecord {
     }
 }
 
-/// Split a dispatched completion's turn input into its prose line and the
-/// record block that follows it.
-///
-/// The turn input is the rendering the caller composed, then the carried record
-/// serialized once. The block is the model's data, so a test parses it here
-/// instead of matching rendered text.
-pub(super) fn split_completion_prompt(prompt: &str) -> Result<(String, serde_json::Value)> {
-    let (prose, block) = prompt
-        .split_once("\n\n")
-        .ok_or("a completion turn should carry the prose line and its record block")?;
-    let record = serde_json::from_str::<serde_json::Value>(block)
-        .map_err(|e| format!("the carried record block should parse as JSON: {e}"))?;
-    Ok((prose.to_string(), record))
+/// The line a completion's turn carries: the record's own derivation.
+pub(super) fn completion_line(task_id: &str) -> String {
+    external_completion(task_id).record().display_line()
 }
 
 /// Poll the store until it records a rejection of `task_id`, or fail after 5

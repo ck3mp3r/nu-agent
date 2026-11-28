@@ -9,7 +9,6 @@ use agent_client_protocol::schema::v1::{
 use agnt_kernel::{
     CompactionRecord, InferenceRecord, NoticeKind, SessionRecord, ToolRecord, ToolStatus,
 };
-use agnt_render::tool_args::plain_call_text;
 use agnt_render::tool_view::ToolView;
 use agnt_runtime::bus::NarrationEvent;
 use agnt_runtime::config::defaults;
@@ -53,14 +52,13 @@ impl EventTranslator {
             TranslateInput::Record(SessionRecord::Tool(ToolRecord::Started { call })) => {
                 let name = call.name.0.clone();
                 let id = self.allocate_call_id(&name, &call.arguments);
-                // The call line is a derivation, not data: derive it here, once
+                // The call text is a derivation, not data: derive it here, once
                 // per record, exactly as the transcript entries do at build time.
-                let call_line = call.call_line();
-                let summary = plain_call_text(&call_line);
+                let summary = call.call_text();
                 let title = if summary.is_empty() {
                     name.clone()
                 } else {
-                    summary.to_string()
+                    summary
                 };
                 Some(SessionUpdate::ToolCall(
                     ToolCall::new(id, title)

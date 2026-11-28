@@ -84,6 +84,7 @@ async fn test_records_tool_windows_narrate_started_then_completed_per_call() -> 
                 }
                 SessionRecord::Inference(_) => tags.push("inference"),
                 SessionRecord::Turn(TurnRecord::Completed { .. }) => tags.push("turn"),
+                SessionRecord::A2aTask(_) => tags.push("a2a_task"),
                 SessionRecord::Permission(_) => tags.push("permission"),
                 SessionRecord::Prompt(_) => tags.push("prompt"),
                 SessionRecord::Notice(_) => tags.push("notice"),
@@ -170,6 +171,7 @@ async fn test_records_denied_call_settles_cancelled_without_running() -> Result<
                 }
                 SessionRecord::Inference(_) => tags.push("inference"),
                 SessionRecord::Turn(TurnRecord::Completed { .. }) => tags.push("turn"),
+                SessionRecord::A2aTask(_) => tags.push("a2a_task"),
                 SessionRecord::Permission(_) => tags.push("permission"),
                 SessionRecord::Prompt(_) => tags.push("prompt"),
                 SessionRecord::Notice(_) => tags.push("notice"),

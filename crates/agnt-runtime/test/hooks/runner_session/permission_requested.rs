@@ -25,7 +25,10 @@ async fn test_hooks_runner_permission_requested_invokes_with_payload() -> Result
     assert_eq!(calls[0].event, "permission_requested");
     let body = payload(&calls[0])?;
     assert_eq!(body["request_id"], "req-1");
-    assert_eq!(body["tool"], "nu");
+    assert_eq!(
+        body["tool"], "nu(command=ls)",
+        "the envelope's tool label is the call's display name, derived at the drawer"
+    );
     assert_eq!(body["tool_key"], "nu\n{\"command\":\"ls\"}");
     assert_eq!(body["source"], "builtin");
     assert_eq!(body["mode"], "ask");
@@ -113,7 +116,11 @@ async fn test_hooks_runner_permission_requested_ignores_an_auto_resolved_preview
             rule_identity: "permissions.nu".to_string(),
             action: AutoResolution::Allow,
             reason: None,
-            call_id: Some(ToolCallId::from_key("nu\n{\"command\":\"ls\"}")),
+            call_id: Some(
+                ToolCall::new("nu", ToolSource::Builtin, r#"{"command":"ls"}"#)
+                    .id()
+                    .clone(),
+            ),
             shows_preview: true,
             preview: Some("preview".to_string()),
         }));
@@ -135,9 +142,7 @@ async fn test_hooks_runner_permission_requested_ignores_an_auto_resolved_preview
 fn requested() -> PermissionRecord {
     PermissionRecord::Requested {
         request_id: RequestId::from_minted("req-1"),
-        call_id: ToolCallId::from_key("nu\n{\"command\":\"ls\"}"),
-        tool: "nu".to_string(),
-        source: "builtin".to_string(),
+        call: ToolCall::new("nu", ToolSource::Builtin, r#"{"command":"ls"}"#),
         rule_identity: "permissions.nu".to_string(),
         scope: "tool".to_string(),
         pattern: "ls*".to_string(),

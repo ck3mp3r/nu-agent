@@ -150,7 +150,9 @@ dependencies = [
 name = "agnt-kernel"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "serde",
+ "serde_json",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -283,6 +285,7 @@ dependencies = [
 name = "agnt-tui"
 version = "0.1.0"
 dependencies = [
+ "agnt-kernel",
  "agnt-render",
  "agnt-runtime",
  "arboard",

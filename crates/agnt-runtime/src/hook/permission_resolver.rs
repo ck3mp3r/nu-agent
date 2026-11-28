@@ -10,7 +10,10 @@ use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError};
 use serde_json::Value as JsonValue;
 
 use agnt_kernel::bus::{CancelEvent, OneshotTx};
-use agnt_kernel::{AutoResolution, PermissionRecord, RequestId, ToolCallId as KernelCallId};
+use agnt_kernel::{
+    AutoResolution, PermissionRecord, RequestId, ToolCall as KernelToolCall,
+    ToolCallId as KernelCallId,
+};
 
 use crate::bus::{
     CancelTx, FactsTx, PermissionCard, Stream, auto_resolve_permission, request_permission,
@@ -22,11 +25,10 @@ use crate::protocol::event::{
 };
 use crate::tools::authz::{
     AskApprovalHook, AskChoice, AskContext, PermissionsConfig, SessionGrantCache, apply_ask_choice,
-    display_tool_name,
 };
 use crate::tools::closure::ClosureRegistry;
 use crate::tools::handler::{
-    AuthorizationFlowContext, AuthzOutcome, McpToolRegistry, ToolSource, ToolSourceText,
+    AuthorizationFlowContext, AuthzOutcome, McpToolRegistry, ToolSource,
     enforce_authorization_for_tool_call, pre_authorize_fs_tool,
 };
 use crate::types::{CallId, ToolCall, ToolFunction, ToolName};
@@ -97,16 +99,17 @@ impl AskApprovalHook for NoOpAskHook {
 // ---------------------------------------------------------------------------
 
 /// Summarize tool call payload for display in permission prompts.
+///
+/// The text is the question a card asks, authored here; how the card draws it
+/// is the drawer's business, so no glyph of the card rides in it.
 fn summarize_ask_payload(args: &JsonValue) -> String {
     let compact = serde_json::to_string(args).unwrap_or_else(|_| "{}".to_string());
-    let trimmed = if compact.chars().count() > 240 {
+    if compact.chars().count() > 240 {
         let mut prefix = compact.chars().take(240).collect::<String>();
         prefix.push('…');
-        prefix
-    } else {
-        compact
-    };
-    format!("→ {trimmed}")
+        return prefix;
+    }
+    compact
 }
 
 /// Publish the policy-resolved-without-prompting record for `outcome`.
@@ -283,11 +286,9 @@ impl AskApprovalHook for AskContextCapture {
         _ask_context: &AskContext,
     ) -> AskChoice {
         self.was_called = true;
-        let call_id = KernelCallId::new(tool_name, &self.raw_arguments);
+        let call = KernelToolCall::new(tool_name, source, self.raw_arguments.clone());
         self.captured_context = Some(PermissionRequestContext {
-            tool: display_tool_name(tool_name, args),
-            tool_key: call_id.as_str().to_string(),
-            source: source.text().to_string(),
+            call,
             mode: args
                 .get("mode")
                 .and_then(JsonValue::as_str)
@@ -458,21 +459,22 @@ impl AsyncPermissionResolver for InteractivePermissionResolver {
                 }
             } else {
                 // Policy said Ask — publish the gate on the bus and await the
-                // user's decision. The request's key is the call id.
-                let call_id = KernelCallId::new(&tool_name, &arguments);
+                // user's decision. The request's identity is the call itself.
                 let context =
                     capture_hook
                         .captured_context
                         .unwrap_or_else(|| PermissionRequestContext {
-                            tool: tool_name.clone(),
-                            tool_key: call_id.as_str().to_string(),
-                            source: "unknown".to_string(),
+                            call: KernelToolCall::new(
+                                tool_name.as_str(),
+                                ToolSource::Unknown,
+                                &arguments,
+                            ),
                             mode: None,
                             matched_rule_identity: "unknown".to_string(),
                             scope: "unknown".to_string(),
                             target_field: None,
                             pattern: "*".to_string(),
-                            summary: "→".to_string(),
+                            summary: String::new(),
                         });
                 let card = PermissionCard {
                     shows_preview: flow_context.ask_context.shows_preview,

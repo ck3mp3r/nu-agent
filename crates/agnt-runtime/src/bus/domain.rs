@@ -11,7 +11,7 @@ use agnt_kernel::bus::{
     CancelEvent, CancelTx, ChannelResult, FactRecord, FactsTx, PermissionGate, SessionRecord,
     Stream,
 };
-use agnt_kernel::{PermissionRecord, RequestId, ToolCallId};
+use agnt_kernel::{PermissionRecord, RequestId};
 
 use crate::protocol::event::PermissionRequestContext;
 
@@ -46,9 +46,7 @@ pub fn request_permission(
     let request_id = RequestId::mint();
     let record = PermissionRecord::Requested {
         request_id: request_id.clone(),
-        call_id: ToolCallId::from_key(context.tool_key),
-        tool: context.tool,
-        source: context.source,
+        call: context.call,
         rule_identity: context.matched_rule_identity,
         scope: context.scope,
         pattern: context.pattern,

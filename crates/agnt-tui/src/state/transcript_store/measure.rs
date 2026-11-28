@@ -150,20 +150,26 @@ impl TranscriptStore {
         self.last_remeasure_index
     }
 
-    /// Milliseconds and calls the diff gate has spent re-projecting the answer
-    /// since construction.
+    // endregion: --- Costs
+}
+
+// region:    --- Diff matcher cost
+
+impl TranscriptStore {
+    /// Milliseconds and calls the diff matcher has spent projecting the streamed
+    /// text since construction.
     pub(crate) fn diff_gate_cost(&self) -> (u128, u64) {
         (self.diff_gate_millis, self.diff_gate_calls)
     }
 
-    /// Record one diff-gate projection the gate re-paid, with its duration.
+    /// Record one projection the matcher re-paid, with its duration.
     pub(crate) fn record_diff_gate_cost(&mut self, millis: u128) {
         self.diff_gate_millis = self.diff_gate_millis.saturating_add(millis);
         self.diff_gate_calls = self.diff_gate_calls.saturating_add(1);
     }
-
-    // endregion: --- Costs
 }
+
+// endregion: --- Diff matcher cost
 
 // region:    --- Tests
 

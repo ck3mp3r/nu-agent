@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use agent_client_protocol::schema::v1::{
     PermissionOption, RequestPermissionOutcome, SelectedPermissionOutcome, ToolCallUpdate,
 };
-use agnt_kernel::{PermissionRecord, RequestId, ToolCallId};
+use agnt_kernel::{PermissionRecord, RequestId, ToolCall, ToolSource};
 use agnt_runtime::bus::{OneshotRx, OneshotTx};
 use agnt_runtime::conversation::runtime::PendingPermissions;
 use agnt_runtime::protocol::event::PermissionDecision;
@@ -16,8 +16,16 @@ use crate::permission::PermissionRequestSink;
 
 pub const SESSION: &str = "sess-1";
 pub const REQUEST: &str = "req-1";
-pub const TOOL_KEY: &str = "edit\n{\"path\":\"src/lib.rs\"}";
-pub const OTHER_TOOL_KEY: &str = "edit\n{\"path\":\"src/main.rs\"}";
+
+/// The `edit` call over `src/lib.rs`, as the gate records it.
+pub fn edit_call() -> ToolCall {
+    ToolCall::new("edit", ToolSource::Builtin, r#"{"path":"src/lib.rs"}"#)
+}
+
+/// The same call over `src/main.rs`, for tests that scope a deny set.
+pub fn other_edit_call() -> ToolCall {
+    ToolCall::new("edit", ToolSource::Builtin, r#"{"path":"src/main.rs"}"#)
+}
 
 /// One `session/request_permission` call captured by the mock sink.
 #[derive(Debug, Clone)]
@@ -82,22 +90,20 @@ pub fn card() -> PermissionRecord {
 
 /// The same card under another request id, for tests that open two cards.
 pub fn card_with_request(request_id: &str) -> PermissionRecord {
-    card_with_request_for(request_id, TOOL_KEY)
+    card_with_request_for(request_id, edit_call())
 }
 
-/// The same card for another call key, for tests that scope a deny set.
-pub fn card_with_request_for(request_id: &str, call_key: &str) -> PermissionRecord {
+/// The same card for another call, for tests that scope a deny set.
+pub fn card_with_request_for(request_id: &str, call: ToolCall) -> PermissionRecord {
     PermissionRecord::Requested {
         request_id: RequestId::from_minted(request_id),
-        call_id: ToolCallId::from_key(call_key),
-        tool: "edit".to_string(),
-        source: "builtin".to_string(),
+        call,
         rule_identity: "rule".to_string(),
         scope: "global".to_string(),
         target_field: None,
         mode: None,
         pattern: "*".to_string(),
-        summary: "→ edit src/lib.rs".to_string(),
+        summary: "edit src/lib.rs".to_string(),
         shows_preview: false,
         preview: None,
     }

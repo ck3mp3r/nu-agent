@@ -14,6 +14,9 @@ mod assistant;
 #[path = "llm/markdown.rs"]
 mod markdown;
 
+#[path = "llm/reset.rs"]
+mod reset;
+
 #[path = "llm/stopped.rs"]
 mod stopped;
 

@@ -48,19 +48,21 @@ async fn reload_stamps_the_recorded_submit_instant_and_identities() -> Result<()
             submitted_millis: SUBMITTED,
             keys: Some(keys.clone()),
             records: &[],
+            a2a_task: None,
         })
         .await?;
     let settled_free_start = 1_791_000_000_000i64;
 
     // -- Exec
     let store = rig.open(session_id).await?;
-    let (entries, statuses, turns) =
+    let (entries, statuses, turns, completions) =
         crate::session::resolver::read_entries(&rig, &store, session_id).await?;
     let snapshots = crate::session::resolver::hydrate_transcript_messages(
         &entries,
         std::path::Path::new("/tmp"),
         &statuses,
         &turns,
+        &completions,
     );
 
     // -- Check: the prompt carries the submit instant, never the settle instant
@@ -101,13 +103,14 @@ async fn reload_of_a_fact_less_store_carries_nothing() -> Result<()> {
 
     // -- Exec
     let store = rig.open(session_id).await?;
-    let (entries, statuses, turns) =
+    let (entries, statuses, turns, completions) =
         crate::session::resolver::read_entries(&rig, &store, session_id).await?;
     let snapshots = crate::session::resolver::hydrate_transcript_messages(
         &entries,
         std::path::Path::new("/tmp"),
         &statuses,
         &turns,
+        &completions,
     );
 
     // -- Check
@@ -139,18 +142,20 @@ async fn reload_of_a_zero_stamp_carries_nothing() -> Result<()> {
             submitted_millis: 0,
             keys: Some(keys),
             records: &[],
+            a2a_task: None,
         })
         .await?;
 
     // -- Exec
     let store = rig.open(session_id).await?;
-    let (entries, statuses, turns) =
+    let (entries, statuses, turns, completions) =
         crate::session::resolver::read_entries(&rig, &store, session_id).await?;
     let snapshots = crate::session::resolver::hydrate_transcript_messages(
         &entries,
         std::path::Path::new("/tmp"),
         &statuses,
         &turns,
+        &completions,
     );
 
     // -- Check
@@ -187,16 +192,18 @@ async fn reloaded_user(
             submitted_millis: SUBMITTED,
             keys: Some(keys),
             records: &[],
+            a2a_task: None,
         })
         .await?;
     let store = rig.open(session_id).await?;
-    let (entries, statuses, turns) =
+    let (entries, statuses, turns, completions) =
         crate::session::resolver::read_entries(&rig, &store, session_id).await?;
     let snapshots = crate::session::resolver::hydrate_transcript_messages(
         &entries,
         std::path::Path::new("/tmp"),
         &statuses,
         &turns,
+        &completions,
     );
     snapshots
         .into_iter()

@@ -77,7 +77,7 @@ use crate::hooks::{
     spawn_agent_hook_runner, spawn_hook_runner,
 };
 use crate::protocol::event::PermissionDecision;
-use crate::protocol::events::{RequestId, ToolCall, ToolCallId};
+use crate::protocol::events::{RequestId, ToolCall};
 use agnt_kernel::ToolName;
 use agnt_kernel::bus::LifecycleEvent;
 use agnt_kernel::{

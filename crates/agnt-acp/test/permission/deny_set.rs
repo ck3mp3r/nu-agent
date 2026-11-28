@@ -15,7 +15,7 @@ async fn test_permission_bridge_is_denied_false_for_unknown_key() -> Result<()> 
 
     // -- Exec
     let decision = bridge.handle_permission_request(&card()).await?;
-    let denied = bridge.is_denied(TOOL_KEY);
+    let denied = bridge.is_denied(edit_call().id().as_str());
 
     // -- Check
     assert_eq!(decision, PermissionDecision::AllowOnce);
@@ -31,7 +31,7 @@ async fn test_permission_bridge_reject_always_adds_key_to_deny_set() -> Result<(
 
     // -- Exec
     let decision = bridge.handle_permission_request(&card()).await?;
-    let denied = bridge.is_denied(TOOL_KEY);
+    let denied = bridge.is_denied(edit_call().id().as_str());
 
     // -- Check
     assert_eq!(decision, PermissionDecision::Deny);
@@ -47,7 +47,7 @@ async fn test_permission_bridge_reject_once_does_not_add_key_to_deny_set() -> Re
 
     // -- Exec
     let decision = bridge.handle_permission_request(&card()).await?;
-    let denied = bridge.is_denied(TOOL_KEY);
+    let denied = bridge.is_denied(edit_call().id().as_str());
 
     // -- Check
     assert_eq!(decision, PermissionDecision::Deny);
@@ -90,7 +90,7 @@ async fn test_permission_bridge_other_key_still_asks_sink_after_reject_always() 
 
     // -- Exec
     let other = bridge
-        .handle_permission_request(&card_with_request_for("req-2", OTHER_TOOL_KEY))
+        .handle_permission_request(&card_with_request_for("req-2", other_edit_call()))
         .await?;
 
     // -- Check
@@ -103,7 +103,7 @@ async fn test_permission_bridge_other_key_still_asks_sink_after_reject_always() 
     );
     assert_eq!(
         requests[1].tool_call.tool_call_id.0.as_ref(),
-        OTHER_TOOL_KEY
+        other_edit_call().id().as_str()
     );
     Ok(())
 }
@@ -117,8 +117,8 @@ async fn test_permission_bridge_deny_set_is_scoped_to_one_key() -> Result<()> {
     assert_eq!(first, PermissionDecision::Deny);
 
     // -- Exec
-    let denied = bridge.is_denied(TOOL_KEY);
-    let other_denied = bridge.is_denied(OTHER_TOOL_KEY);
+    let denied = bridge.is_denied(edit_call().id().as_str());
+    let other_denied = bridge.is_denied(other_edit_call().id().as_str());
 
     // -- Check
     assert!(denied, "the rejected key must be denied");

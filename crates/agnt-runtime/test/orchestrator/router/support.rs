@@ -83,6 +83,8 @@ pub(super) struct AgentSwitchRuntime {
     pub(super) bus: crate::bus::Bus,
     /// The turn end this double reports. `None` reports a completed turn.
     pub(super) turn_end: Option<TurnEnd>,
+    /// The per-turn context each dispatched turn carried, in dispatch order.
+    pub(super) contexts: Vec<Option<String>>,
 }
 
 impl Default for AgentSwitchRuntime {
@@ -93,6 +95,7 @@ impl Default for AgentSwitchRuntime {
             active_model: "openai/gpt-4o-mini".to_string(),
             bus: crate::bus::Bus::default(),
             turn_end: None,
+            contexts: Vec::new(),
         }
     }
 }
@@ -101,10 +104,11 @@ impl CoreRuntime for AgentSwitchRuntime {
     async fn execute_turn(
         &mut self,
         _prompt: String,
-        _context: Option<String>,
+        context: Option<String>,
         span: Span,
         _task_id: Option<String>,
     ) -> TurnEnd {
+        self.contexts.push(context);
         // The executor bracket owns the turn spine; the double publishes it
         // directly, carrying the attribution the dispatch handed it.
         let _ = self.bus.lifecycle().publish(LifecycleEvent::TurnStarted {

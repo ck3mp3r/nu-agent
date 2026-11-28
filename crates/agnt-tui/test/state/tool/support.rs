@@ -208,22 +208,16 @@ pub(super) fn edit_payload(path: &str, diff: &str) -> String {
 }
 
 /// A permission request record with the shared test defaults.
-pub(super) fn permission_requested(
-    tool: &str,
-    tool_key: &str,
-    preview: Option<&str>,
-) -> PermissionRecord {
+pub(super) fn permission_requested(call: ToolCall, preview: Option<&str>) -> PermissionRecord {
     PermissionRecord::Requested {
         request_id: RequestId::mint(),
-        call_id: ToolCallId::from_key(tool_key),
-        tool: tool.to_string(),
-        source: "closure".to_string(),
+        call,
         mode: Some("apply".to_string()),
         rule_identity: "tool:edit".to_string(),
         scope: "tool".to_string(),
         target_field: None,
         pattern: "edit".to_string(),
-        summary: "→ {...}".to_string(),
+        summary: "{}".to_string(),
         shows_preview: true,
         preview: preview.map(str::to_string),
     }

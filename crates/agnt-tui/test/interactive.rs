@@ -190,17 +190,17 @@ fn permission_event_requested_opens_permission_prompt() -> Result<()> {
     let mut ui = make_ui();
     let event = SessionRecord::Permission(PermissionRecord::Requested {
         request_id: RequestId::from_minted("ask-0000000000000001"),
-        call_id: agnt_runtime::protocol::events::ToolCallId::from_key(
-            "nu\n{\"command\":\"echo hi\"}",
+        call: ToolCall::new(
+            "nu",
+            agnt_runtime::tools::handler::ToolSource::Builtin,
+            r#"{"command":"echo hi"}"#,
         ),
-        tool: "nu(command=echo hi)".to_string(),
-        source: "closure".to_string(),
         mode: Some("apply".to_string()),
         rule_identity: "nested:nu.command:*".to_string(),
         scope: "nested".to_string(),
         target_field: Some("command".to_string()),
         pattern: "*".to_string(),
-        summary: "→ {\"command\":\"echo hi\"}".to_string(),
+        summary: r#"{"command":"echo hi"}"#.to_string(),
         shows_preview: true,
         preview: None,
     });

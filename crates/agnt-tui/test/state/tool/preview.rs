@@ -19,7 +19,7 @@ fn tool_preview_dispatch_sets_preview_in_place_and_ignores_unmatched_key() -> Re
     // -- Exec
     apply_permission_request_display(
         &mut state,
-        &permission_requested("nu(command=ls)", &format!("nu\n{arguments}"), None),
+        &permission_requested(tool_call("nu", arguments), None),
     );
 
     // -- Check
@@ -28,12 +28,12 @@ fn tool_preview_dispatch_sets_preview_in_place_and_ignores_unmatched_key() -> Re
     let preview = tool.preview.as_ref().ok_or("should have preview")?;
     assert!(display_lines(preview).contains("ls"));
 
-    // -- Exec & Check: an unmatched tool_key leaves the entry unchanged.
+    // -- Exec & Check: a request naming another call leaves the entry unchanged.
     let mut other = AppState::default();
     reduce_ui(&mut other, tool_started(tool_call("nu", arguments)));
     apply_permission_request_display(
         &mut other,
-        &permission_requested("nu(command=other)", "nu\n{\"command\":\"other\"}", None),
+        &permission_requested(tool_call("nu", r#"{"command":"other"}"#), None),
     );
     assert!(tool_entry_at(&other, 0)?.preview.is_none());
     Ok(())
@@ -52,7 +52,7 @@ fn tool_preview_between_started_and_cancelled_completed_keeps_one_entry() -> Res
     // -- Exec
     apply_permission_request_display(
         &mut state,
-        &permission_requested("nu(command=ls)", &format!("nu\n{arguments}"), None),
+        &permission_requested(tool_call("nu", arguments), None),
     );
     reduce_ui(
         &mut state,

@@ -52,6 +52,7 @@ impl CommandRouter {
                 prompt,
                 span,
                 task_id,
+                payload,
             } => {
                 log::debug!("Router: ExecuteTurn prompt_len={}", prompt.len());
                 // The turn's own spine rows are published by the executor that
@@ -59,8 +60,12 @@ impl CommandRouter {
                 // publisher brackets the turn and the attribution travels with
                 // the command. The result carries the same id back, so the
                 // consumer publishes the completion for the task this turn ran.
+                //
+                // The payload is the turn's per-turn context: the model reads
+                // the record the prompt's row derived from, while the prompt
+                // itself stays the one line a surface draws.
                 let turn_task_id = task_id.clone();
-                let end = runtime.execute_turn(prompt, None, span, task_id).await;
+                let end = runtime.execute_turn(prompt, payload, span, task_id).await;
                 let outcome = TurnResult::from_end(end).with_task_id(turn_task_id);
                 let _ = result_tx.send(outcome).await;
                 true

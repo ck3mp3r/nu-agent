@@ -21,9 +21,6 @@ mod ask_grants;
 #[path = "authz/defaults_overlay.rs"]
 mod defaults_overlay;
 
-#[path = "authz/display_name.rs"]
-mod display_name;
-
 #[path = "authz/grant_cache.rs"]
 mod grant_cache;
 

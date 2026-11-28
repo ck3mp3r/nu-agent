@@ -7,6 +7,9 @@ use super::*;
 /// The arguments of the edit calls these tests drive.
 const EDIT_ARGUMENTS: &str = r#"{"path":"a.rs"}"#;
 
+/// The diff content the producer supplies for the edit cards these tests attach.
+const EDIT_DIFF: &str = "--- a/a.rs\n+++ b/a.rs\n";
+
 /// `start_tool_call` creates exactly one tool entry; `finish_tool_call` and
 /// `set_tool_preview` mutate that entry in place without pushing a new one.
 #[test]
@@ -177,11 +180,13 @@ fn card_attach_lands_on_the_calls_own_entry() -> Result<()> {
         }));
     state.transcript.rebuild_height_index(width);
 
-    // -- Exec: the card arrives by key, as a permission request carries it.
-    let attached = state.tool.set_preview_for_key(
+    // -- Exec: the card arrives with the call the gate saw, and the diff the
+    // producer computed.
+    let attached = state.tool.set_preview_for_call(
         &mut state.transcript,
-        ToolCallId::new("edit", EDIT_ARGUMENTS).as_str(),
-        &edit_preview(),
+        &tool_call("edit", EDIT_ARGUMENTS),
+        true,
+        Some(EDIT_DIFF),
     );
     assert!(attached, "the in-flight call must take the preview");
 

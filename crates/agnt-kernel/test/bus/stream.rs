@@ -343,6 +343,7 @@ async fn test_stream_vocabulary_orders_usage_before_turn_completion() -> Result<
                     SessionRecord::Notice(_) => {}
                     SessionRecord::Compaction(_) => {}
                     SessionRecord::Session(_) => {}
+                    SessionRecord::A2aTask(_) => {}
                     SessionRecord::Inference(InferenceRecord::Completed { .. }) => {
                         usage_seen = true
                     }

@@ -1,10 +1,12 @@
 //! The undo's dispatch gate: `/uncompact` answers from the same read as its row.
 //!
 //! A session with no summary in it has nothing to put back. The guard publishes
-//! the pair it read and the reason, and dispatches no undo — the mirror of the
-//! sweep's refusal in `run_compaction`.
+//! the pair it read and narrates the reason, and dispatches no undo — the mirror
+//! of the sweep's refusal in `run_compaction`.
 
-use agnt_kernel::bus::{CommandFacts, CompactionAvailability, FactRecord, Subscription};
+use agnt_kernel::bus::{
+    CommandFacts, CompactionAvailability, FactRecord, NarrationEvent, Subscription,
+};
 use agnt_kernel::{CompactionRecord, CompactionSource, NoticeKind, SessionRecord};
 
 use super::harness::*;
@@ -22,14 +24,15 @@ fn records(rx: &mut Subscription<SessionRecord>) -> Vec<SessionRecord> {
 }
 
 /// WHEN `/uncompact` runs on a conversation that holds no compaction, THEN THE
-/// runtime SHALL publish the pair it read and the refusal notice, and SHALL NOT
-/// run the undo: no `Uncompacted` row, no write.
+/// runtime SHALL publish the pair it read and narrate the refusal, and SHALL NOT
+/// run the undo: no `Uncompacted` row, no notice record, no write.
 #[tokio::test]
 async fn test_conversation_runtime_uncompact_refuses_with_the_fact_reason() -> Result<()> {
     // -- Setup & Fixtures: a runtime attached to an empty in-memory conversation.
     let mut fixture = make_runtime(text_model("unused"))?;
     let mut rows = fixture.runtime.bus.stream().subscribe();
     let mut facts = fixture.runtime.bus.facts().subscribe();
+    let mut spoken = fixture.runtime.bus.narration().subscribe();
 
     // -- Exec
     fixture
@@ -50,16 +53,20 @@ async fn test_conversation_runtime_uncompact_refuses_with_the_fact_reason() -> R
         "the refusal publishes the pair the guard read"
     );
 
-    // -- Check: the reason is the notice the undo is owed, and no undo ran.
+    // -- Check: the reason is narrated as a footer warning — never a record — and
+    // no undo ran.
+    let event = spoken.try_recv()?;
+    let NarrationEvent::SystemMessage { kind, text } = event else {
+        return Err("the refusal narrates a system message".into());
+    };
+    assert_eq!(kind, NoticeKind::Warning, "the narration is a warning");
+    assert_eq!(text, NOTHING_TO_UNDO, "the narration is the fact's reason");
     let records = records(&mut rows);
-    assert_eq!(records.len(), 1, "the refusal answers once: {records:?}");
     assert!(
-        matches!(
-            &records[0],
-            SessionRecord::Notice(notice)
-                if notice.kind == NoticeKind::Warning && notice.text == NOTHING_TO_UNDO
-        ),
-        "the refusal publishes the fact's reason as a warning: {records:?}"
+        !records
+            .iter()
+            .any(|record| matches!(record, SessionRecord::Notice(_))),
+        "a transient refusal SHALL NOT persist a notice record: {records:?}"
     );
     assert!(
         !records.iter().any(|record| matches!(

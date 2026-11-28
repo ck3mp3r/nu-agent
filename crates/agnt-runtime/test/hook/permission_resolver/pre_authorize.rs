@@ -72,12 +72,11 @@ async fn interactive_resolver_nu_call_carries_no_producer_preview() -> Result<()
     Ok(())
 }
 
-/// The Ask-path record must carry the exact call key
-/// (`{tool_name}\n{raw_arguments}`) so the TUI can match the pending call
-/// byte-for-byte. `tool` is a decorated display name and cannot be used for
-/// that match.
+/// The Ask-path record must carry the call itself: its id is the exact key
+/// (`{tool_name}\n{raw_arguments}`) the TUI matches a pending call by, and its
+/// name, arguments and source are the facts every drawer derives from.
 #[tokio::test]
-async fn interactive_resolver_ask_path_context_carries_exact_tool_key() -> Result<()> {
+async fn interactive_resolver_ask_path_record_carries_the_call() -> Result<()> {
     // -- Setup & Fixtures
     let (resolver, bus) = make_interactive(ask_global_with_read_allowed_config());
     let mut stream_rx = bus.stream().subscribe();
@@ -107,10 +106,7 @@ async fn interactive_resolver_ask_path_context_carries_exact_tool_key() -> Resul
         .await
         .map_err(|_| "Expected a gate record")?;
     let SessionRecord::Permission(PermissionRecord::Requested {
-        request_id,
-        tool,
-        call_id,
-        ..
+        request_id, call, ..
     }) = &record
     else {
         panic!("Expected a Requested permission record")
@@ -126,14 +122,22 @@ async fn interactive_resolver_ask_path_context_carries_exact_tool_key() -> Resul
 
     // -- Check
     assert_eq!(
-        call_id.as_str(),
+        call.id().as_str(),
         format!("nu\n{arguments}"),
-        "call_id must be the exact `{{tool_name}}\\n{{raw_arguments}}` key"
+        "the call's id must be the exact `{{tool_name}}\n{{raw_arguments}}` key"
     );
-    assert_ne!(
-        tool,
-        call_id.as_str(),
-        "tool is the decorated display name, not the call key"
+    assert_eq!(
+        call.name.0, "nu",
+        "the record carries the tool's name as data"
+    );
+    assert_eq!(
+        call.arguments, arguments,
+        "the record carries the raw arguments the call was made with"
+    );
+    assert_eq!(
+        call.source,
+        ToolSource::Builtin,
+        "the record classifies where the call came from"
     );
     Ok(())
 }

@@ -124,6 +124,11 @@ where
     // instant the turn settled.
     let submitted_millis = crate::session::settle::now_millis();
 
+    // The completion record the dispatch handed this turn, when it handed one.
+    // The settle writes it as the turn's `a2a_tasks` fact, so a reload joins
+    // the row to the record instead of replaying the turn's stored text.
+    let a2a_task = ctx.a2a_task.clone();
+
     // The rig-memory store and log this turn keeps its conversation in. A
     // session-less turn persists nothing, so it gets no memory.
     let rig_memory = if ctx.conversation.has_session {
@@ -295,6 +300,7 @@ where
         facts,
         pre_turn_keys,
         pre_turn_message_count,
+        a2a_task,
         cancel_grace: ctx.cancel_grace,
     };
 
@@ -433,6 +439,9 @@ struct AgentPromptConfig<P: AsyncPermissionResolver> {
     pre_turn_keys: Option<Vec<agnt_storage::MessageKey>>,
     /// Number of messages the session's rig log held when the turn started.
     pre_turn_message_count: usize,
+    /// The A2A completion record the turn's dispatch carried, when it carried
+    /// one. The settle writes it as the turn's `a2a_tasks` fact.
+    a2a_task: Option<agnt_kernel::A2aTaskRecord>,
     /// How long the stream loop keeps draining after a bus cancel signal.
     /// Production passes [`CANCEL_GRACE`]; tests pass a short bound.
     cancel_grace: Duration,
@@ -493,6 +502,7 @@ where
         facts,
         pre_turn_keys,
         pre_turn_message_count,
+        a2a_task,
         cancel_grace,
     } = config;
     // Create proxy tools that expose only the filtered definitions to the LLM
@@ -634,6 +644,7 @@ where
                         submitted_millis,
                         keys: crate::session::settle::new_keys(&saved, pre_turn_keys.as_deref()),
                         records: &settle_records,
+                        a2a_task,
                     };
                     if let Err(error) = facts.settle(input).await {
                         log::warn!("Failed to record the settled turn's facts: {error}");
@@ -779,9 +790,13 @@ where
                     // The rejected attempt's finish reason describes a reply
                     // the run replaced, not the one it fails on.
                     finish = None;
-                    let _ = bus.narration().publish(NarrationEvent::InferenceStopped {
-                        reason: String::new(),
-                    });
+                    // The provisional output is replaced, not stopped: the
+                    // drawers drop what they streamed for this call and the
+                    // retry starts clean. The typed variant carries that, so no
+                    // drawer reads a reason to learn it.
+                    let _ = bus
+                        .narration()
+                        .publish(NarrationEvent::InferenceOutputReset);
                 }
 
                 // --- COMMITTED TOOL CALL ---

@@ -25,16 +25,26 @@ use rig::test_utils::MockCompletionModel;
 ///
 /// The tests observe the same concerns a surface does — the ordered record
 /// stream, the narration text, the lifecycle spine, and the control intake —
-/// so this enum names those four and nothing else.
+/// so this enum names those four and nothing else. The record is boxed because
+/// a `SessionRecord` is the fat variant of its own vocabulary; the observation
+/// carries it, it does not copy its width into every arm.
 #[derive(Debug)]
 pub(super) enum TurnTestObservation {
-    Record(SessionRecord),
+    Record(Box<SessionRecord>),
     Narration(NarrationEvent),
     Lifecycle(LifecycleEvent),
     Control(ControlCommand),
 }
 
 impl TurnTestObservation {
+    /// The session record this observation carries, when it is one.
+    pub(super) fn record(&self) -> Option<&SessionRecord> {
+        match self {
+            Self::Record(record) => Some(record),
+            _ => None,
+        }
+    }
+
     /// A warning notice's text, when this observation is one.
     pub(super) fn warning_text(&self) -> Option<&str> {
         match self {
@@ -52,6 +62,12 @@ impl TurnTestObservation {
             Self::Narration(NarrationEvent::InferenceStopped { reason }) => Some(reason),
             _ => None,
         }
+    }
+
+    /// Whether this observation is the typed output reset a retried model turn
+    /// publishes.
+    pub(super) fn is_output_reset(&self) -> bool {
+        matches!(self, Self::Narration(NarrationEvent::InferenceOutputReset))
     }
 
     /// An inference chunk's delta and aggregated text, when this observation is one.
@@ -90,11 +106,9 @@ impl BusEventCollector {
     /// declares (records, narration, lifecycle, control).
     pub(super) fn drain(&mut self) -> Vec<TurnTestObservation> {
         let mut observations = Vec::new();
-        drain_ring(
-            &mut self.stream,
-            &mut observations,
-            TurnTestObservation::Record,
-        );
+        drain_ring(&mut self.stream, &mut observations, |record| {
+            TurnTestObservation::Record(Box::new(record))
+        });
         drain_ring(
             &mut self.narration,
             &mut observations,

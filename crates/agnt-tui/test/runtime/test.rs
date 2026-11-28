@@ -6,6 +6,7 @@
 
 // region:    --- Modules
 
+mod a2a_completion_hydration;
 mod branch_resolver;
 mod clock_frame;
 mod command_palette;

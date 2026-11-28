@@ -150,16 +150,13 @@ type ToolEvent = (Option<ToolStatus>, Option<ToolErrorKind>, Option<String>);
 fn tool_events(events: &[TurnTestObservation], tool_name: &str) -> Vec<ToolEvent> {
     events
         .iter()
-        .filter_map(|event| match event {
-            TurnTestObservation::Record(SessionRecord::Tool(ToolRecord::Started { call }))
-                if call.name.0 == tool_name =>
-            {
+        .filter_map(|event| match event.record() {
+            Some(SessionRecord::Tool(ToolRecord::Started { call })) if call.name.0 == tool_name => {
                 Some((None, None, None))
             }
-            TurnTestObservation::Record(SessionRecord::Tool(ToolRecord::Completed {
-                call,
-                outcome,
-            })) if call.name.0 == tool_name => {
+            Some(SessionRecord::Tool(ToolRecord::Completed { call, outcome }))
+                if call.name.0 == tool_name =>
+            {
                 Some((Some(outcome.status), outcome.kind, outcome.message.clone()))
             }
             _ => None,
@@ -172,8 +169,8 @@ fn tool_events(events: &[TurnTestObservation], tool_name: &str) -> Vec<ToolEvent
 fn assert_cancelled_tail(events: &[TurnTestObservation]) -> Result<()> {
     assert!(
         events.iter().any(|event| matches!(
-            event,
-            TurnTestObservation::Record(SessionRecord::Inference(InferenceRecord::Stopped {
+            event.record(),
+            Some(SessionRecord::Inference(InferenceRecord::Stopped {
                 cause: StopCause::UserCancelled,
                 reason,
             })) if reason == TURN_STOPPED_NOTICE
@@ -201,8 +198,8 @@ fn assert_cancelled_tail(events: &[TurnTestObservation]) -> Result<()> {
     );
     assert!(
         events.iter().any(|event| matches!(
-            event,
-            TurnTestObservation::Record(SessionRecord::Turn(TurnRecord::Completed { .. }))
+            event.record(),
+            Some(SessionRecord::Turn(TurnRecord::Completed { .. }))
         )),
         "the cancelled turn must publish its completion record; got: {events:?}"
     );
@@ -260,10 +257,8 @@ fn record_row(record: &SessionRecord) -> String {
 fn record_rows(events: &[TurnTestObservation]) -> Vec<String> {
     events
         .iter()
-        .filter_map(|event| match event {
-            TurnTestObservation::Record(record) => Some(record_row(record)),
-            _ => None,
-        })
+        .filter_map(TurnTestObservation::record)
+        .map(record_row)
         .collect()
 }
 

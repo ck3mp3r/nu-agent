@@ -9,8 +9,8 @@ use agent_client_protocol::schema::v1::{
     ToolCallUpdate,
 };
 use agnt_kernel::{
-    PermissionRecord, RequestId, SessionRecord, ToolCall, ToolCallId, ToolOutcome, ToolRecord,
-    ToolSource, ToolStatus,
+    PermissionRecord, RequestId, SessionRecord, ToolCall, ToolOutcome, ToolRecord, ToolSource,
+    ToolStatus,
 };
 use agnt_render::transcript::ir::ToolName as RenderToolName;
 use agnt_runtime::bus::{OneshotRx, OneshotTx};
@@ -60,18 +60,16 @@ pub fn tool_completed(name: &str, arguments: &str, success: bool) -> SessionReco
 }
 
 /// The card a permission gate opens for the `edit` call `arguments` names.
-pub fn permission_requested(request_id: &str, call_key: &str) -> PermissionRecord {
+pub fn permission_requested(request_id: &str, arguments: &str) -> PermissionRecord {
     PermissionRecord::Requested {
         request_id: RequestId::from_minted(request_id),
-        call_id: ToolCallId::from_key(call_key),
-        tool: "edit".to_string(),
-        source: "builtin".to_string(),
+        call: ToolCall::new("edit", ToolSource::Builtin, arguments),
         rule_identity: "rule".to_string(),
         scope: "global".to_string(),
         pattern: "*".to_string(),
         target_field: None,
         mode: None,
-        summary: "→ edit".to_string(),
+        summary: "edit".to_string(),
         shows_preview: false,
         preview: None,
     }
@@ -79,7 +77,7 @@ pub fn permission_requested(request_id: &str, call_key: &str) -> PermissionRecor
 
 /// The default card: request `perm-1` for the `edit` call over `{}`.
 pub fn default_requested() -> PermissionRecord {
-    permission_requested("perm-1", "edit\n{}")
+    permission_requested("perm-1", "{}")
 }
 
 /// One `session/request_permission` call captured by the mock sink.

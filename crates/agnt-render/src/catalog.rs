@@ -47,6 +47,8 @@ impl LaneKind {
 
     pub fn of_notice(kind: NoticeKind) -> Self {
         match kind {
+            // A notice row is a system line: the lane is the system notice lane,
+            // and a footer warning never reaches here — it is status-line state.
             NoticeKind::System => Self::System,
         }
     }

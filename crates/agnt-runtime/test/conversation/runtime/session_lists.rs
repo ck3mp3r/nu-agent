@@ -82,6 +82,7 @@ async fn settle(
             submitted_millis,
             keys: Some(Vec::new()),
             records: &[],
+            a2a_task: None,
         })
         .await?;
     Ok(())

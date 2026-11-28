@@ -72,16 +72,13 @@ type ToolEvent = (Option<ToolStatus>, Option<ToolErrorKind>, Option<String>);
 fn tool_events(events: &[TurnTestObservation], tool_name: &str) -> Vec<ToolEvent> {
     events
         .iter()
-        .filter_map(|event| match event {
-            TurnTestObservation::Record(SessionRecord::Tool(ToolRecord::Started { call }))
-                if call.name.0 == tool_name =>
-            {
+        .filter_map(|event| match event.record() {
+            Some(SessionRecord::Tool(ToolRecord::Started { call })) if call.name.0 == tool_name => {
                 Some((None, None, None))
             }
-            TurnTestObservation::Record(SessionRecord::Tool(ToolRecord::Completed {
-                call,
-                outcome,
-            })) if call.name.0 == tool_name => {
+            Some(SessionRecord::Tool(ToolRecord::Completed { call, outcome }))
+                if call.name.0 == tool_name =>
+            {
                 Some((Some(outcome.status), outcome.kind, outcome.message.clone()))
             }
             _ => None,
@@ -93,10 +90,11 @@ fn tool_events(events: &[TurnTestObservation], tool_name: &str) -> Vec<ToolEvent
 fn stopped_rows(events: &[TurnTestObservation]) -> Vec<(StopCause, String)> {
     events
         .iter()
-        .filter_map(|event| match event {
-            TurnTestObservation::Record(SessionRecord::Inference(
-                agnt_kernel::InferenceRecord::Stopped { cause, reason },
-            )) => Some((*cause, reason.clone())),
+        .filter_map(|event| match event.record() {
+            Some(SessionRecord::Inference(agnt_kernel::InferenceRecord::Stopped {
+                cause,
+                reason,
+            })) => Some((*cause, reason.clone())),
             _ => None,
         })
         .collect()
@@ -202,8 +200,8 @@ async fn hook_stop_from_dispatch_closes_the_turn_on_the_cancelled_tail() -> Resu
     // exactly once.
     assert!(
         events.iter().any(|event| matches!(
-            event,
-            TurnTestObservation::Record(SessionRecord::Turn(TurnRecord::Completed { .. }))
+            event.record(),
+            Some(SessionRecord::Turn(TurnRecord::Completed { .. }))
         )),
         "the stopped turn must publish its completion record; got: {events:?}"
     );

@@ -40,7 +40,7 @@ pub(crate) use crate::protocol::slash::{SlashParseResult, parse_slash_command};
 pub(crate) use crate::session::management::{SessionPersistence, SessionState};
 pub(crate) use agnt_kernel::{
     CompactionRecord, InferenceRecord, PermissionRecord, SessionLifecycle, SessionRecord,
-    ToolCallId, ToolOutcome, ToolRecord,
+    ToolOutcome, ToolRecord,
 };
 pub(crate) use tokio::sync::mpsc;
 

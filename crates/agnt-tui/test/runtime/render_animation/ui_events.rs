@@ -9,8 +9,9 @@ use agnt_runtime::protocol::events::{
     AutoResolution, NoticeKind, PermissionRecord, RequestId, SessionRecord,
 };
 
-/// A warning narration sets the status line and marks the frame dirty; a
-/// TurnError falls through to the transcript and finalizes the cycle.
+/// A warning narration marks the status line and places the notice row the
+/// persisted record replays; a TurnError falls through to the transcript and
+/// finalizes the cycle.
 #[test]
 fn ui_event_warning_and_turn_error() -> Result<()> {
     // -- Setup & Fixtures
@@ -147,17 +148,17 @@ fn ui_event_permission_group() -> Result<()> {
     coordinator.state.scroll.following_tail = false;
     let event = SessionRecord::Permission(PermissionRecord::Requested {
         request_id: RequestId::from_minted("ask-0000000000000001"),
-        call_id: agnt_runtime::protocol::events::ToolCallId::from_key(
-            "nu\n{\"command\":\"echo hi\"}",
+        call: ToolCall::new(
+            "nu",
+            agnt_runtime::tools::handler::ToolSource::Builtin,
+            r#"{"command":"echo hi"}"#,
         ),
-        tool: "nu(command=echo hi)".to_string(),
-        source: "closure".to_string(),
         mode: Some("apply".to_string()),
         rule_identity: "nested:nu.command:*".to_string(),
         scope: "nested".to_string(),
         target_field: Some("command".to_string()),
         pattern: "*".to_string(),
-        summary: "→ {\"command\":\"echo hi\"}".to_string(),
+        summary: r#"{"command":"echo hi"}"#.to_string(),
         shows_preview: true,
         preview: None,
     });
@@ -229,9 +230,11 @@ fn ui_event_permission_group() -> Result<()> {
     ));
     let request = SessionRecord::Permission(PermissionRecord::Requested {
         request_id: RequestId::from_minted("ask-0000000000000001"),
-        call_id: agnt_runtime::protocol::events::ToolCallId::from_key("edit\n{\"path\":\"a.rs\"}"),
-        tool: "edit".to_string(),
-        source: "user".to_string(),
+        call: agnt_runtime::protocol::events::ToolCall::new(
+            "edit",
+            agnt_runtime::tools::handler::ToolSource::Unknown,
+            r#"{"path":"a.rs"}"#,
+        ),
         mode: Some("apply".to_string()),
         rule_identity: "identity".to_string(),
         scope: "scope".to_string(),

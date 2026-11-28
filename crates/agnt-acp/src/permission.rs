@@ -8,9 +8,8 @@
 //! `PermissionDecision`, and resolves the pending oneshot.
 //!
 //! The bridge reads the request record directly. The record is the source: its
-//! `call_id` is the call identity, its `shows_preview`/`preview` carry the
-//! content only the producer could compute, and no intermediate view type
-//! exists.
+//! `call` is the call identity, its `shows_preview`/`preview` carry the content
+//! only the producer could compute, and no intermediate view type exists.
 
 // region:    --- Modules
 
@@ -25,11 +24,9 @@ use agent_client_protocol::schema::v1::{
 use agent_client_protocol::{Client, ConnectionTo};
 use agnt_kernel::{PermissionRecord, ToolCall};
 use agnt_render::tool_view::ToolView;
-use agnt_render::transcript::ir::ToolName;
 use agnt_runtime::bus::{ControlCommand, ControlTx, OneshotTx};
 use agnt_runtime::conversation::runtime::PendingPermissions;
 use agnt_runtime::protocol::event::PermissionDecision;
-use agnt_runtime::tools::handler::ToolSource;
 
 use crate::error::{AcpError, Result};
 use crate::translator::content_from_display;
@@ -139,7 +136,7 @@ impl<S: PermissionRequestSink> AcpPermissionBridge<S> {
     ) -> Result<PermissionDecision> {
         let PermissionRecord::Requested {
             request_id,
-            call_id,
+            call,
             summary,
             shows_preview,
             preview,
@@ -150,12 +147,12 @@ impl<S: PermissionRequestSink> AcpPermissionBridge<S> {
                 "permission bridge received a record that opens no card".to_string(),
             ));
         };
-        let call_key = call_id.as_str();
+        let call_key = call.id().as_str();
         let decision = if self.denied.contains(call_key) {
             PermissionDecision::Deny
         } else {
             let options = build_permission_options();
-            let tool_call = build_tool_call(summary, call_key, *shows_preview, preview.as_deref());
+            let tool_call = build_tool_call(summary, call, *shows_preview, preview.as_deref());
             let outcome = self
                 .sink
                 .send_request(&self.session_id, tool_call, options)
@@ -245,28 +242,26 @@ fn build_permission_options() -> Vec<PermissionOption> {
 
 /// Build the tool-call update the client renders next to the prompt.
 ///
-/// The record carries the exact call key; the client renders it as the ACP
-/// tool-call id, which is unique per call within a session. The card's content
-/// is drawn only when the record says the call has one, and only from the
-/// content the producer supplied: the drawer never fabricates it.
+/// The record carries the call; the client renders its id as the ACP tool-call
+/// id, which is unique per call within a session. The card's content is drawn
+/// only when the record says the call has one, and only from the content the
+/// producer supplied: the drawer never fabricates it.
 fn build_tool_call(
     summary: &str,
-    call_key: &str,
+    call: &ToolCall,
     shows_preview: bool,
     preview: Option<&str>,
 ) -> ToolCallUpdate {
     let mut fields = ToolCallUpdateFields::new()
         .title(summary.to_string())
         .status(ToolCallStatus::Pending);
-    let (name, arguments) = call_key.split_once('\n').unwrap_or((call_key, ""));
-    let call = ToolCall::new(ToolName(name.to_string()), ToolSource::Unknown, arguments);
     if shows_preview && let Some(display) = call.preview_body(preview) {
         let content = content_from_display(&display);
         if !content.is_empty() {
             fields = fields.content(content);
         }
     }
-    ToolCallUpdate::new(call_key.to_string(), fields)
+    ToolCallUpdate::new(call.id().as_str().to_string(), fields)
 }
 
 /// Map the client's outcome to a nu-agent decision.

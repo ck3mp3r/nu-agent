@@ -5,7 +5,7 @@
 //! not defer on it — it asks the sweep to stop, waits one window for the sweep's
 //! own terminal row, and releases what never answers.
 
-use agnt_kernel::bus::{CancelEvent, LifecycleEvent};
+use agnt_kernel::bus::{CancelEvent, LifecycleEvent, NarrationEvent};
 use agnt_kernel::{CompactionRecord, CompactionSource, NoticeKind, SessionRecord};
 
 use super::*;
@@ -366,6 +366,7 @@ async fn quit_releases_the_queued_uncompaction() -> Result<()> {
     } = h;
     let bus_driver = bus.clone();
     let mut stream_rx = bus.stream().subscribe();
+    let mut spoken = bus.narration().subscribe();
     let mut spine_rx = bus.lifecycle().subscribe();
 
     let loop_task = tokio::spawn(async move {
@@ -421,7 +422,9 @@ async fn quit_releases_the_queued_uncompaction() -> Result<()> {
     // -- Exec
     event_tx.send(OrchestratorEvent::Quit).await?;
 
-    // -- Check: the undo's own rows, once each, then the loop exits.
+    // -- Check: the undo's own rows, once each, then the loop exits. The refusal
+    // narrates — it is footer feedback, never a record — and the spine carries
+    // the row that ends the undo.
     let result = loop_task
         .await
         .map_err(|e| format!("loop task should not panic: {e}"))?;
@@ -429,19 +432,29 @@ async fn quit_releases_the_queued_uncompaction() -> Result<()> {
         result.is_ok(),
         "a released undo gives the loop nothing to wait for"
     );
-    let mut notices = Vec::new();
+    let mut records = Vec::new();
     while let Ok(record) = stream_rx.try_recv() {
-        if let SessionRecord::Notice(notice) = record {
-            notices.push((notice.kind, notice.text));
+        records.push(record);
+    }
+    assert!(
+        !records
+            .iter()
+            .any(|record| matches!(record, SessionRecord::Notice(_))),
+        "a transient refusal SHALL NOT persist a notice record: {records:?}"
+    );
+    let mut spoken_events = Vec::new();
+    while let Ok(event) = spoken.try_recv() {
+        if let NarrationEvent::SystemMessage { kind, text } = event {
+            spoken_events.push((kind, text));
         }
     }
     assert_eq!(
-        notices,
+        spoken_events,
         vec![(
             NoticeKind::Warning,
             "Nothing undone: Uncompaction abandoned at quit".to_string()
         )],
-        "the released undo draws the refusal a warning draws, once"
+        "the released undo narrates the refusal a warning draws, once"
     );
     let mut released = Vec::new();
     while let Ok(event) = spine_rx.try_recv() {

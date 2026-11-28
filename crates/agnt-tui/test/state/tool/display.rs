@@ -240,7 +240,7 @@ fn completion_without_display_leaves_no_result_and_no_extra_entries() -> Result<
     reduce_ui(&mut previewed, started("nu", r#"{"command":"ls"}"#));
     apply_permission_request_display(
         &mut previewed,
-        &permission_requested("nu(command=ls)", "nu\n{\"command\":\"ls\"}", None),
+        &permission_requested(tool_call("nu", r#"{"command":"ls"}"#), None),
     );
     complete_with_result(&mut previewed, "nu", r#"{"command":"ls"}"#, "out");
 

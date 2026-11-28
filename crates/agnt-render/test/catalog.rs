@@ -2,7 +2,7 @@ use crate::catalog::{
     CallLineRow, CatalogComponent, CodeSurface, DiffView, LaneKind, LaneLine, StatRow, SurfaceRow,
 };
 use crate::transcript::entry::{
-    BannerEntry, MessageEntry, NoticeEntry, TaskEntry, ToolEntry, ToolKind, TranscriptEntry,
+    BannerEntry, MessageEntry, NoticeEntry, TaskEntry, ToolEntry, TranscriptEntry,
 };
 use crate::transcript::ir::DisplayStats;
 use crate::transcript::ir::{ContentLine, DiffTint, MessageRole, NoticeKind, StyleHint};
@@ -30,6 +30,19 @@ fn test_catalog_lane_kind_of_entry_classifies_every_family() -> Result<()> {
     for (entry, expected) in cases {
         assert_eq!(LaneKind::of_entry(&entry), expected);
     }
+    Ok(())
+}
+
+/// WHEN a notice row reaches the lane, THE lane SHALL be the system lane: a notice
+/// row is a system line, and a footer warning is never a row at all.
+#[test]
+fn test_catalog_lane_kind_of_notice_is_the_system_lane() -> Result<()> {
+    // -- Exec & Check
+    assert_eq!(
+        LaneKind::of_notice(NoticeKind::System),
+        LaneKind::System,
+        "a notice row is a system line"
+    );
     Ok(())
 }
 
@@ -276,7 +289,6 @@ fn message_entry(role: MessageRole) -> TranscriptEntry {
 
 fn tool_entry() -> TranscriptEntry {
     TranscriptEntry::Tool(ToolEntry {
-        kind: ToolKind::Generic,
         call: agnt_kernel::ToolCall::new(
             crate::transcript::ir::ToolName("read".to_string()),
             agnt_kernel::ToolSource::Unknown,

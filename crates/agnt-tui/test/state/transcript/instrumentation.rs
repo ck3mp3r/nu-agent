@@ -190,44 +190,17 @@ fn test_transcript_store_pending_window_keeps_the_stale_approximation() -> Resul
     Ok(())
 }
 
-/// WHEN the diff gate re-pays its projection, THE store SHALL accumulate the
-/// duration and the call, and THE arm reports their delta.
-#[test]
-fn test_transcript_store_diff_gate_cost_accumulates_per_projection() -> Result<()> {
-    // -- Setup & Fixtures
-    let mut store = TranscriptStore::default();
-    let (millis_before, calls_before) = store.diff_gate_cost();
-
-    // -- Exec: the gate's own call site records one projection per payment.
-    store.record_diff_gate_cost(7);
-    store.record_diff_gate_cost(3);
-    let (millis_after, calls_after) = store.diff_gate_cost();
-
-    // -- Check
-    assert_eq!(
-        calls_after.saturating_sub(calls_before),
-        2,
-        "each projection is one call"
-    );
-    assert_eq!(
-        millis_after.saturating_sub(millis_before),
-        10,
-        "the durations accumulate"
-    );
-    Ok(())
-}
-
 /// WHEN the store's counters already carry totals before the arm begins, THE
-/// breakdown SHALL render the arm's own deltas, not the running totals: the
-/// `reset`→`close_store` arithmetic on nonzero baselines.
+/// breakdown SHALL render the arm's own delta, not the running total: the
+/// `reset`→`close_store` arithmetic on a nonzero baseline.
 ///
 /// The breakdown is driven through the coordinator, which owns the arm timing:
 /// the store's totals are its inputs and the coordinator's own `begin`/`close`
 /// pair is the production path the warn line takes.
 #[test]
 fn test_transcript_store_nonzero_baselines_render_the_arm_deltas() -> Result<()> {
-    // -- Setup & Fixtures: a store that already paid one re-measure and one gate
-    // projection before the arm began.
+    // -- Setup & Fixtures: a store that already paid one re-measure before the
+    // arm began.
     let mut coordinator = RuntimeCoordinator::new(80, 24, None);
     coordinator
         .state
@@ -236,37 +209,26 @@ fn test_transcript_store_nonzero_baselines_render_the_arm_deltas() -> Result<()>
     coordinator.state.transcript.ensure_height_index(40);
     coordinator.state.transcript.mark_stale(0);
     coordinator.state.transcript.ensure_height_index(40);
-    coordinator.state.transcript.record_diff_gate_cost(5);
     let stale_baseline = coordinator.state.transcript.remeasure_cost();
-    let gate_baseline = coordinator.state.transcript.diff_gate_cost();
     assert!(
-        stale_baseline.1 > 0 && gate_baseline.1 > 0,
-        "the fixture must carry nonzero baselines: {stale_baseline:?} {gate_baseline:?}"
+        stale_baseline.1 > 0,
+        "the fixture must carry a nonzero baseline: {stale_baseline:?}"
     );
 
-    // -- Exec: the arm grows both counters by one, then closes.
+    // -- Exec: the arm grows the counter by one, then closes.
     coordinator.begin_stream_arm();
     coordinator.state.transcript.mark_stale(0);
     coordinator.state.transcript.ensure_height_index(40);
-    coordinator.state.transcript.record_diff_gate_cost(9);
     let line = coordinator.stream_arm_breakdown(4);
 
-    // -- Check: the fields carry this arm's deltas, never the store's totals.
+    // -- Check: the field carries this arm's delta, never the store's total.
     let stale_field = line
         .split_whitespace()
         .find(|field| field.starts_with("stale-remeasure="))
         .ok_or("the breakdown must name the re-measure delta")?;
-    let gate_field = line
-        .split_whitespace()
-        .find(|field| field.starts_with("diff-gate="))
-        .ok_or("the breakdown must name the diff-gate delta")?;
     assert!(
         stale_field.ends_with("/1@0"),
         "one re-measure of entry 0, not the store's total: {line}"
-    );
-    assert_eq!(
-        gate_field, "diff-gate=9ms/1",
-        "the gate's own 9 ms projection, not the store's total: {line}"
     );
     Ok(())
 }

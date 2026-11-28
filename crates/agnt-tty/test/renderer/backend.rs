@@ -2,7 +2,7 @@
 //! gate, the measure/render contract, and wrap parity with the plain backend.
 
 use agnt_render::transcript::entry::{
-    BannerEntry, MessageEntry, NoticeEntry, TaskEntry, ToolEntry, ToolKind, TranscriptEntry,
+    BannerEntry, MessageEntry, NoticeEntry, TaskEntry, ToolEntry, TranscriptEntry,
 };
 use agnt_render::transcript::ir::{
     ContentKind, Display, DisplaySection, MessageRole, NoticeKind, ToolName,
@@ -278,7 +278,6 @@ fn tool_entry_with_status(
     preview: Option<Display>,
 ) -> TranscriptEntry {
     TranscriptEntry::Tool(ToolEntry {
-        kind: ToolKind::Generic,
         call: ToolCall::new(
             ToolName(name.to_string()),
             agnt_runtime::tools::handler::ToolSource::Unknown,

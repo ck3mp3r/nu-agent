@@ -199,8 +199,12 @@ async fn test_dispatch_a2a_bridge_forwards_task_context_and_prompt() -> Result<(
         task.parent_task_id, None,
         "an absent parent task id stays absent"
     );
-    assert!(task.prompt.contains("hello peer"));
-    assert!(task.prompt.contains("Context: ctx-abc"));
+    assert!(task.prompt.starts_with("[A2A] hello peer"));
+    assert!(
+        !task.prompt.contains("Context:"),
+        "the context rides the record, not the prompt: {}",
+        task.prompt
+    );
     Ok(())
 }
 
@@ -267,9 +271,8 @@ async fn test_dispatch_a2a_bridge_converts_an_incoming_task_without_loss() -> Re
         }
     );
 
-    // -- Check: the prompt is still the rendering the callers read.
-    assert!(task.prompt.contains("please summarise"));
-    assert!(task.prompt.contains("Context: ctx-42"));
+    // -- Check: the prompt is the terse line, the data rides the record.
+    assert_eq!(task.prompt, "[A2A] please summarise");
     Ok(())
 }
 
@@ -301,8 +304,11 @@ async fn test_dispatch_a2a_bridge_drops_a_task_without_a_carried_context_id() ->
     Ok(())
 }
 
+/// WHEN a completion reaches the bridge, THE bridge SHALL forward it as data —
+/// the remote task's id and the peer's label — and SHALL derive no rendering:
+/// the runtime draws the row from the record it receives.
 #[tokio::test]
-async fn test_dispatch_a2a_bridge_forwards_completion_prompt() -> Result<()> {
+async fn test_dispatch_a2a_bridge_forwards_the_completion_record() -> Result<()> {
     // -- Setup & Fixtures
     let (_task_tx, task_rx) = tokio::sync::mpsc::channel(4);
     let (completion_tx, completion_rx) = tokio::sync::mpsc::channel(4);
@@ -315,11 +321,11 @@ async fn test_dispatch_a2a_bridge_forwards_completion_prompt() -> Result<()> {
     store
         .update_status(&task.id, TaskState::Completed, None)
         .map_err(|e| format!("{e:?}"))?;
+    let completed_id = task.id.clone();
     let event = A2aCompletionEvent {
         task,
         agent_name: "peer".to_string(),
     };
-    let expected = event.to_prompt();
     assert!(completion_tx.send(event).await.is_ok());
 
     // -- Exec
@@ -332,14 +338,18 @@ async fn test_dispatch_a2a_bridge_forwards_completion_prompt() -> Result<()> {
         .await
         .ok_or("bridge should forward the queued completion")?;
 
-    // -- Check
-    assert_eq!(completion.prompt, expected);
+    // -- Check: the forwarded notification is the data the runtime renders from.
+    assert_eq!(
+        completion.task_id, completed_id,
+        "the completed task's id keys the notification"
+    );
+    assert_eq!(completion.agent_label, "peer");
+    assert_eq!(completion.task.id, completed_id);
     Ok(())
 }
 
 /// WHEN an `A2aCompletionEvent` carries a full terminal task, THE bridge SHALL
-/// project every field into the runtime record: the prompt stops being the
-/// data's only carrier.
+/// project every field into the runtime record: nothing is reduced to a prompt.
 #[tokio::test]
 async fn test_dispatch_a2a_bridge_converts_a_completion_without_loss() -> Result<()> {
     // -- Setup & Fixtures
@@ -351,7 +361,6 @@ async fn test_dispatch_a2a_bridge_converts_a_completion_without_loss() -> Result
         task: source.clone(),
         agent_name: "peer".to_string(),
     };
-    let expected_prompt = event.to_prompt();
     assert!(completion_tx.send(event).await.is_ok());
 
     // -- Exec
@@ -364,16 +373,12 @@ async fn test_dispatch_a2a_bridge_converts_a_completion_without_loss() -> Result
         .await
         .ok_or("bridge should forward the queued completion")?;
 
-    // -- Check: the envelope keeps the full id, the label and the rendering.
+    // -- Check: the envelope keeps the full id and the label.
     assert_eq!(
         completion.task_id, source.id,
         "the full untruncated id keys the completion"
     );
     assert_eq!(completion.agent_label, "peer");
-    assert_eq!(
-        completion.prompt, expected_prompt,
-        "the rendered prompt is unchanged"
-    );
 
     // -- Check: every field of the task reaches the projection record.
     let record = &completion.task;

@@ -9,7 +9,7 @@
 use agnt_kernel::{BuiltinKind, ToolCall, ToolKind};
 
 use crate::call_line;
-use crate::tool_args::{call_line_from_json, nu_command_from_args, parse_json_string_field};
+use crate::tool_args::{nu_command_from_args, parse_json_string_field, summarize_tool_arguments};
 use crate::transcript::ir::{ContentKind, Display, DisplaySection, DisplayStats};
 
 // region:    --- Types
@@ -25,8 +25,22 @@ use crate::transcript::ir::{ContentKind, Display, DisplaySection, DisplayStats};
 /// site, so nothing goes through a vtable. The kind itself is derived on use —
 /// the call's name is the identity and a stored copy could drift from it.
 pub trait ToolView {
-    /// The single row a surface draws for the call, derived from the call alone.
+    /// The single row a surface draws for the call: the drawer's own prefix and
+    /// the call's own text. The prefix is a per-tool decision — a `nu` call's
+    /// row is its clock, every other tool takes the arrow — so no surface adds
+    /// or strips a glyph of its own.
     fn call_line(&self) -> String;
+
+    /// The call's text, without the drawer's prefix. Every surface that shows a
+    /// call without drawing a prefix of its own — a terminal row that prints its
+    /// own marker, a client that titles the call — reads this instead of
+    /// stripping a glyph back off a rendered line.
+    fn call_text(&self) -> String;
+
+    /// The tool's display identity: `name(key=value, …)`, derived from the
+    /// call's own arguments. The record carries the call, never this string, so
+    /// every surface that names a tool names it the same way.
+    fn display_name(&self) -> String;
 
     /// The body a surface draws for the tool's result: `payload` is the data the
     /// handler itself returned. `None` when the tool draws no result body.
@@ -47,10 +61,28 @@ pub trait ToolView {
 // region:    --- Impls
 
 impl ToolView for ToolCall {
-    /// A tailored line for the builtins that have one; every other builtin and
-    /// every tool from an open set — a closure or MCP tool — takes the generic
-    /// arrow-prefixed JSON summary.
+    /// The prefix is this drawer's per-tool decision, and the one `match` that
+    /// makes it: a `nu` call's row is its own clock (the command renders in the
+    /// preview block, so the row carries the time it may run for), and every
+    /// other tool takes the arrow before its text. A `nu` call that names no
+    /// command has no clock to draw and takes the arrowed summary too. The only
+    /// thing compared is the call's own kind and whether its arguments name a
+    /// command — never a name's text, never a rendered line.
     fn call_line(&self) -> String {
+        match self.kind() {
+            ToolKind::Builtin(BuiltinKind::Nu)
+                if nu_command_from_args(&self.arguments).is_some() =>
+            {
+                self.call_text()
+            }
+            ToolKind::Builtin(_) | ToolKind::Other => format!("→ {}", self.call_text()),
+        }
+    }
+
+    /// A tailored text for the builtins that have one; every other builtin and
+    /// every tool from an open set — a closure or MCP tool — takes the generic
+    /// JSON summary.
+    fn call_text(&self) -> String {
         let arguments = self.arguments.as_str();
         match self.kind() {
             ToolKind::Builtin(BuiltinKind::Read) => call_line::read(arguments),
@@ -59,8 +91,37 @@ impl ToolView for ToolCall {
             ToolKind::Builtin(BuiltinKind::Grep) => call_line::grep(arguments),
             ToolKind::Builtin(BuiltinKind::Http) => call_line::http(arguments),
             ToolKind::Builtin(BuiltinKind::Nu) => call_line::nu(arguments),
-            ToolKind::Builtin(_) | ToolKind::Other => call_line_from_json(arguments),
+            ToolKind::Builtin(_) | ToolKind::Other => summarize_tool_arguments(arguments),
         }
+    }
+
+    /// The tool's display identity: the name, and the arguments it was called
+    /// with as `key=value` pairs in key order. Arguments that are not a JSON
+    /// object, and an object with nothing to show, leave the bare name.
+    fn display_name(&self) -> String {
+        let Ok(arguments) = serde_json::from_str::<serde_json::Value>(&self.arguments) else {
+            return self.name.0.clone();
+        };
+        let Some(object) = arguments.as_object() else {
+            return self.name.0.clone();
+        };
+        let mut entries: Vec<(String, String)> = Vec::new();
+        for (key, value) in object {
+            if value.is_null() {
+                continue;
+            }
+            entries.push((key.clone(), format_arg_value(value)));
+        }
+        if entries.is_empty() {
+            return self.name.0.clone();
+        }
+        entries.sort_by(|left, right| left.0.cmp(&right.0));
+        let arguments = entries
+            .iter()
+            .map(|(key, value)| format!("{key}={value}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        format!("{}({arguments})", self.name.0)
     }
 
     fn result_body(&self, payload: Option<&str>) -> Option<Display> {
@@ -160,4 +221,34 @@ fn parse_stats(stats: &serde_json::Value) -> Option<DisplayStats> {
     })
 }
 
+/// One argument value, as the display name shows it. A string is written as
+/// itself, a scalar as its JSON text, and a composite as compact JSON; any
+/// value longer than 60 characters is cut there and marked with an ellipsis.
+fn format_arg_value(value: &serde_json::Value) -> String {
+    const MAX_LEN: usize = 60;
+    let rendered = match value {
+        serde_json::Value::String(text) => text.clone(),
+        serde_json::Value::Bool(flag) => flag.to_string(),
+        serde_json::Value::Number(number) => number.to_string(),
+        serde_json::Value::Object(_) | serde_json::Value::Array(_) => {
+            serde_json::to_string(value).unwrap_or_else(|_| "{}".to_string())
+        }
+        serde_json::Value::Null => String::new(),
+    };
+    if rendered.chars().count() > MAX_LEN {
+        let mut cut = rendered.chars().take(MAX_LEN).collect::<String>();
+        cut.push('…');
+        return cut;
+    }
+    rendered
+}
+
 // endregion: --- Support
+
+// region:    --- Tests
+
+#[cfg(test)]
+#[path = "../test/tool_view.rs"]
+mod tool_view_test;
+
+// endregion: --- Tests

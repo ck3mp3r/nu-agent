@@ -19,7 +19,6 @@ use agnt_kernel::{
     CompactionRecord, CompactionSource, InferenceRecord, NoticeKind, PermissionRecord,
     SessionRecord, ToolRecord, ToolStatus,
 };
-use agnt_render::tool_args::plain_call_text;
 use agnt_render::tool_view::ToolView;
 use agnt_render::transcript::ir::{Display, StyleHint, annotate_diff_hint};
 use std::io::Write;
@@ -72,10 +71,9 @@ fn summary_preview(summary: &str) -> String {
 }
 
 /// The call line the TTY prints for `call`: derived from the call's name and
-/// raw arguments, with the arrow the terminal adds itself stripped.
+/// raw arguments, with the arrow the terminal adds itself left off.
 fn call_line_for(call: &agnt_runtime::protocol::events::ToolCall) -> String {
-    let line = call.call_line();
-    plain_call_text(&line).to_string()
+    call.call_text()
 }
 
 /// The label this renderer prints for a tool source.
@@ -322,6 +320,9 @@ impl<W: Write> StderrUiRenderer<W> {
                         None
                     }
                 }
+                // A system line is transcript content: its row comes from the
+                // persisted record, never from a narration event.
+                NoticeKind::System => None,
                 NoticeKind::TurnError => Some(format!("Error: {text}")),
             },
             RenderInput::Narration(NarrationEvent::CompactionSummaryChunk { .. }) => None,
@@ -350,14 +351,15 @@ impl<W: Write> StderrUiRenderer<W> {
         match record {
             PermissionRecord::Requested {
                 request_id,
-                tool,
-                source,
+                call,
                 rule_identity,
                 summary,
                 ..
             } => Some(format!(
-                "permission requested: request_id={} tool={tool} source={source} rule={rule_identity} summary={summary}",
-                request_id.as_str()
+                "permission requested: request_id={} tool={} source={} rule={rule_identity} summary={summary}",
+                request_id.as_str(),
+                call.display_name(),
+                call.source.label()
             )),
             PermissionRecord::Decided {
                 request_id,
@@ -494,6 +496,18 @@ impl<W: Write> UiRenderer for StderrUiRenderer<W> {
                     }
                 }
             }
+            RenderInput::Narration(NarrationEvent::InferenceOutputReset) => {
+                // The call's streamed output was provisional and the retry
+                // replaces it: the block closes and the cursor and the buffer
+                // start clean, so the retry's text is never sliced against the
+                // discarded provisional length.
+                if self.spinner.is_active() {
+                    self.clear_spinner_line();
+                    self.spinner.stop();
+                    self.active_tool_name = None;
+                }
+                self.reset_streaming();
+            }
             RenderInput::Record(SessionRecord::Inference(InferenceRecord::Completed {
                 ..
             }))
@@ -548,24 +562,6 @@ impl<W: Write> UiRenderer for StderrUiRenderer<W> {
                 self.clear_spinner_line();
                 self.spinner.stop();
                 self.active_tool_name = None;
-            }
-            RenderInput::Record(SessionRecord::Inference(InferenceRecord::Stopped {
-                reason,
-                ..
-            })) if reason.trim().is_empty() => {
-                // Silent discard of provisional output from a retried model
-                // turn: reset the streaming state so the retry's text starts a
-                // fresh block instead of being sliced against the discarded
-                // provisional length.
-                if self.spinner.is_active() {
-                    self.clear_spinner_line();
-                    self.spinner.stop();
-                    self.active_tool_name = None;
-                }
-                if self.streaming_started {
-                    let _ = self.writer.write_all(b"\n");
-                    self.reset_streaming();
-                }
             }
             RenderInput::Record(SessionRecord::Inference(InferenceRecord::Stopped { .. }))
                 if self.spinner.is_active() =>

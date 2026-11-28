@@ -806,6 +806,8 @@ CLI flags override config.toml, which overrides built-in defaults.
 - `/new` clears the transcript, starts a new session, and shows the startup logo.
 - `/new` and a session switch both settle the display the session that left was showing: the status line, an open permission card, the compaction display, and a stranded busy phase do not cross the boundary into the session that arrives. A turn still running keeps its own display.
 - While a turn runs, `/new`, a model switch, and an agent switch apply when that turn finishes, and the status bar says so when the command arrives.
+- A warning is transient footer state: it marks the status bar while it shows and never becomes a transcript row, so a resumed session replays no warning.
+- A persisted system line replays as one transcript notice row, drawn in the system lane: transcript content is the only thing a resumed session replays.
 - Unknown slash commands emit deterministic warning text and the interactive loop continues.
 - Immediate slash command text is not echoed into the transcript and is not persisted as a session turn message.
 - Compaction result artifacts remain transcript-visible (for example, compaction summary/source/count rows).

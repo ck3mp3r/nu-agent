@@ -56,14 +56,11 @@ type ToolEventSummary = (
 /// The tool-event shape the flush assertions compare: `(name, status,
 /// error_kind, message)`, with the last three `None` for a `Started` row.
 fn tool_event_summary(event: &TurnTestObservation) -> Option<ToolEventSummary> {
-    match event {
-        TurnTestObservation::Record(SessionRecord::Tool(ToolRecord::Started { call })) => {
+    match event.record() {
+        Some(SessionRecord::Tool(ToolRecord::Started { call })) => {
             Some((call.name.0.clone(), None, None, None))
         }
-        TurnTestObservation::Record(SessionRecord::Tool(ToolRecord::Completed {
-            call,
-            outcome,
-        })) => Some((
+        Some(SessionRecord::Tool(ToolRecord::Completed { call, outcome })) => Some((
             call.name.0.clone(),
             Some(outcome.status),
             outcome.kind,

@@ -1,9 +1,10 @@
 use super::*;
 
 use crate::state::{StatusMessageKind, TranscriptStore};
-use agnt_render::transcript::entry::{ToolEntry, ToolKind};
+use agnt_render::transcript::entry::ToolEntry;
 use agnt_render::transcript::ir::{ContentKind, Display, DisplaySection, ToolName};
 use agnt_render::transcript::renderer::ItemStatus;
+use agnt_runtime::protocol::events::InferenceRecord;
 use agnt_runtime::protocol::events::ToolCall;
 
 /// The width the store indexes at in these tests. Wide enough that a prose line
@@ -77,17 +78,17 @@ fn test_llm_assistant_stream_folds_chunks_within_one_frame_measure() -> Result<(
 }
 
 // ---------------------------------------------------------------------------
-// The diff-gate projection runs once per paint window
+// The matcher's projection runs once per paint window
 // ---------------------------------------------------------------------------
 
-/// WHEN the folded text carries a diff signature, THE diff gate SHALL compute
-/// its projection at most once per paint window: the answer found in one window
-/// holds for every later chunk of that window, and the next painted frame asks
-/// again.
+/// A5/A6: WHEN the folded text opens a diff and the nearest tool entry shows a
+/// different diff, THE matcher SHALL compute its projection at most once per
+/// paint window: the answer found in one window holds for every later chunk of
+/// that window, and the next painted frame asks again.
 #[test]
 fn test_llm_assistant_stream_diff_gate_answers_once_per_frame() -> Result<()> {
     // -- Setup & Fixtures: a completed edit showing a diff for another file, so
-    // the sample diff is not redundant, and a fresh paint window.
+    // the sample diff does not repeat it, and a fresh paint window.
     let mut state = AppState::default();
     push_edit_with_diff(&mut state, "other");
     state.transcript.rebuild_height_index(WIDTH);
@@ -96,14 +97,14 @@ fn test_llm_assistant_stream_diff_gate_answers_once_per_frame() -> Result<()> {
     // -- Exec: the first sample-diff chunk of the window.
     reduce_llm(&mut state, assistant_message(SAMPLE_DIFF));
 
-    // -- Check: it is not redundant, so it is stored.
+    // -- Check: it does not repeat the reference, so it is stored.
     assert_eq!(
         state.transcript.len(),
         2,
         "a diff the tool does not show must be stored"
     );
 
-    // -- Setup & Fixtures: the tool display now carries the same diff.
+    // -- Setup & Fixtures: the nearest tool display now carries the same diff.
     state
         .transcript
         .set_tool_result_at(0, diff_display(&["sample"]));
@@ -111,12 +112,11 @@ fn test_llm_assistant_stream_diff_gate_answers_once_per_frame() -> Result<()> {
     // -- Exec: a second chunk of the same window.
     reduce_llm(&mut state, assistant_message(SAMPLE_DIFF));
 
-    // -- Check: the window's answer is reused, so no projection re-ran and the
-    // entry survives.
+    // -- Check: the window's answer is reused, so the entry survives.
     assert_eq!(
         state.transcript.len(),
         2,
-        "one window computes the gate's projection once"
+        "one window computes the matcher's projection once"
     );
 
     // -- Exec: the next frame opens a new window, then the chunk folds again.
@@ -127,23 +127,22 @@ fn test_llm_assistant_stream_diff_gate_answers_once_per_frame() -> Result<()> {
     assert_eq!(
         state.transcript.len(),
         1,
-        "the next window must re-run the projection and suppress the diff"
+        "the next window must re-run the matcher and drop the diff"
     );
     assert!(!state.transcript.entries().iter().any(is_assistant_entry));
     Ok(())
 }
 
 // ---------------------------------------------------------------------------
-// The gate's payment is recorded once per paint window
+// The matcher's payment is recorded once per paint window
 // ---------------------------------------------------------------------------
 
-/// WHEN the fold pays the diff gate's projection, THE store's `diff_gate_cost`
+/// WHEN the fold pays the matcher's projection, THE store's `diff_gate_cost`
 /// calls SHALL grow by exactly one; WHEN a second chunk of the same window
 /// folds, THE calls SHALL NOT grow.
 #[test]
 fn test_llm_assistant_stream_diff_gate_records_one_projection_per_window() -> Result<()> {
-    // -- Setup & Fixtures: a completed edit showing a diff for another file, so
-    // the sample diff is not redundant, and a fresh paint window.
+    // -- Setup & Fixtures: a completed edit showing a diff for another file.
     let mut state = AppState::default();
     push_edit_with_diff(&mut state, "other");
     state.transcript.rebuild_height_index(WIDTH);
@@ -181,12 +180,43 @@ fn test_llm_assistant_stream_diff_gate_records_one_projection_per_window() -> Re
 }
 
 // ---------------------------------------------------------------------------
-// The silent-discard path keeps working and leaves no pending measure
+// A record chunk folds through the same matcher a narrated one does
 // ---------------------------------------------------------------------------
 
-/// WHEN a retried turn's empty-reason stop folds, THE provisional block SHALL
-/// still be discarded — and the measure it had pending SHALL go with it, so the
-/// next paint neither measures a dropped entry nor keeps a stale index.
+/// A9: WHEN the replay lane folds a projected chunk, THE replayed transcript
+/// SHALL apply the same matcher the live lane applies: both vocabularies fold
+/// through one path, so a repeated diff is dropped there too.
+#[test]
+fn test_llm_assistant_stream_record_chunk_folds_through_the_same_matcher() -> Result<()> {
+    // -- Setup & Fixtures: a completed edit whose diff the chunk repeats.
+    let mut state = AppState::default();
+    push_edit_with_diff(&mut state, "sample");
+    let before = state.transcript.len();
+
+    // -- Exec
+    let changed = reduce_llm(
+        &mut state,
+        SessionRecord::Inference(InferenceRecord::Chunk {
+            inference: crate::test_support::inference(),
+            delta: SAMPLE_DIFF.to_string(),
+            aggregated: SAMPLE_DIFF.to_string(),
+        }),
+    );
+
+    // -- Check: the replayed block is dropped exactly as the live lane drops it.
+    assert!(!changed, "a dropped block reports no change");
+    assert_eq!(state.transcript.len(), before, "the block is dropped");
+    assert!(!state.transcript.entries().iter().any(is_assistant_entry));
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// The typed output reset discards the provisional block and its pending measure
+// ---------------------------------------------------------------------------
+
+/// WHEN a retried turn's output reset folds, THE provisional block SHALL be
+/// discarded — and the measure it had pending SHALL go with it, so the next
+/// paint neither measures a dropped entry nor keeps a stale index.
 #[test]
 fn test_llm_assistant_stream_silent_discard_drops_the_pending_measure() -> Result<()> {
     // -- Setup & Fixtures: a streamed block with a fold pending.
@@ -203,11 +233,11 @@ fn test_llm_assistant_stream_silent_discard_drops_the_pending_measure() -> Resul
         "the provisional block must exist before the stop"
     );
 
-    // -- Exec: the retried turn's silent discard.
-    let changed = reduce_llm(&mut state, inference_stopped(String::new()));
+    // -- Exec: the retried turn's typed output reset.
+    let changed = reduce_llm(&mut state, NarrationEvent::InferenceOutputReset);
 
     // -- Check: the block is gone and the cursor is closed.
-    assert!(!changed, "a silent discard renders nothing");
+    assert!(changed, "the reset reports the dropped block");
     assert!(!state.transcript.entries().iter().any(is_assistant_entry));
     assert!(state.transcript.assistant_stream_start.is_none());
 
@@ -269,7 +299,8 @@ fn test_llm_assistant_stream_closed_block_starts_a_new_entry() -> Result<()> {
 
 // -- Test Support
 
-/// The sample diff the fixture edit ends up showing.
+/// The sample diff the fixture edit ends up showing, fenced as a model writes
+/// it — the decoration the matcher tolerates.
 const SAMPLE_DIFF: &str =
     "```diff\n--- a/sample.txt\n+++ b/sample.txt\n@@ -1 +1 @@\n-old\n+new\n```";
 
@@ -286,7 +317,6 @@ fn push_edit_with_diff(state: &mut AppState, name: &str) {
     state
         .transcript
         .push_entry(TranscriptEntry::Tool(ToolEntry {
-            kind: ToolKind::Edit,
             call: ToolCall::new(
                 ToolName("edit".to_string()),
                 agnt_runtime::tools::handler::ToolSource::Closure,

@@ -13,5 +13,9 @@ mod annotate;
 mod content;
 #[path = "ir/display.rs"]
 mod display;
+#[path = "ir/notice.rs"]
+mod notice;
+#[path = "ir/replay.rs"]
+mod replay;
 
 // endregion: --- Modules

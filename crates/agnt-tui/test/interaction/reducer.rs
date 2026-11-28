@@ -9,6 +9,9 @@
 
 // region:    --- Modules
 
+#[path = "reducer/a2a_task.rs"]
+mod a2a_task;
+
 #[path = "reducer/cancel.rs"]
 mod cancel;
 
@@ -23,6 +26,9 @@ mod input_matrix;
 
 #[path = "reducer/mode.rs"]
 mod mode;
+
+#[path = "reducer/notice.rs"]
+mod notice;
 
 #[path = "reducer/phase.rs"]
 mod phase;

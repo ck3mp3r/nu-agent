@@ -2,16 +2,12 @@
 //! the notice rows and permission card that come out of it.
 
 use crate::state::{AppState, HISTORY_SOURCE_LABEL, PromptFacts, UiPhase};
-use agnt_render::tool_view::ToolView;
-use agnt_render::transcript::entry::{NoticeEntry, TranscriptEntry};
-use agnt_render::transcript::ir::NoticeKind;
-use agnt_runtime::bus::{ControlCommand, LifecycleEvent};
-use agnt_runtime::protocol::events::{
-    AutoResolution, CompactionRecord, CompactionSource, InferenceRecord, NarrationEvent,
+use agnt_kernel::bus::{ControlCommand, LifecycleEvent, NarrationEvent};
+use agnt_kernel::{
+    AutoResolution, CompactionRecord, CompactionSource, InferenceRecord,
     NoticeKind as RecordNotice, PermissionRecord, PromptStamps, SessionLifecycle, SessionRecord,
-    SummaryStage, ToolCall, ToolCallId, ToolRecord, TurnRecord,
+    SummaryStage, ToolRecord, TurnRecord,
 };
-use agnt_runtime::tools::handler::ToolSource;
 
 use super::RenderInput;
 use super::keys::reduce_permission_decided;
@@ -39,6 +35,22 @@ pub(super) fn reduce_input(state: &mut AppState, input: RenderInput<'_>) -> bool
             state.push_user_row(record.text.clone(), prompt_facts(&record.stamps));
             true
         }
+        // A peer task that reached a terminal state is one user row, and the row's
+        // text is the record's own derivation: the drawer reads the carried task
+        // and its peer label, so a live row and a replayed one cannot disagree.
+        RenderInput::Record(SessionRecord::A2aTask(record)) => {
+            state.push_user_row(
+                record.display_line(),
+                PromptFacts {
+                    // The surface folds the record when it arrives, so this fold's
+                    // instant is the only one the drawer knows.
+                    millis: now_millis(),
+                    model: None,
+                    agent: None,
+                },
+            );
+            true
+        }
         RenderInput::Record(SessionRecord::Inference(InferenceRecord::Started { inference })) => {
             state.llm.started(
                 &mut state.transcript,
@@ -62,7 +74,7 @@ pub(super) fn reduce_input(state: &mut AppState, input: RenderInput<'_>) -> bool
         ),
         // A record chunk carries the same aggregated text a narrated one does:
         // the replay path publishes chunks on the stream, and both vocabularies
-        // fold to one streamed block.
+        // fold to one streamed block through the same matcher.
         RenderInput::Record(SessionRecord::Inference(InferenceRecord::Chunk {
             inference,
             aggregated,
@@ -132,20 +144,35 @@ pub(super) fn reduce_input(state: &mut AppState, input: RenderInput<'_>) -> bool
         RenderInput::Record(SessionRecord::Permission(
             record @ PermissionRecord::AutoResolved { .. },
         )) => apply_auto_resolved_display(state, record),
+        RenderInput::Narration(NarrationEvent::InferenceOutputReset) => {
+            state.llm.discard_streamed(&mut state.transcript)
+        }
+        // A warning is footer state, not transcript content. The surface shows it
+        // on the status line for as long as the marker lives and places no row:
+        // no producer persists a warning, and a resumed session never replays
+        // one. A turn error is the other transient narration the surface shows
+        // and the one that closes the turn it reports.
         RenderInput::Narration(NarrationEvent::SystemMessage { kind, text }) => match kind {
             RecordNotice::Warning => {
-                state.status.message.set_warning(text.clone());
+                state.status.message.set_warning(text);
                 true
             }
+            // A transcript row is persisted content and arrives on the record
+            // lane, which is what a replay publishes: a narrated system line has
+            // no row of its own.
+            RecordNotice::System => false,
             RecordNotice::TurnError => handle_turn_error(state, text),
         },
-        // A notice record is a persisted row: it renders as the transcript line
-        // a live one showed, not as the transient status message.
+        // A persisted notice record. A system line is transcript content and gets
+        // the one notice row. A warning record has no producer; folding one as a
+        // no-op is what keeps a stray record from painting a row a footer warning
+        // must never paint.
         RenderInput::Record(SessionRecord::Notice(record)) => match record.kind {
-            RecordNotice::Warning => {
-                push_system_notice(state, record.text.clone());
+            RecordNotice::System => {
+                state.push_system_notice(record.text.clone());
                 true
             }
+            RecordNotice::Warning => false,
             RecordNotice::TurnError => handle_turn_error(state, &record.text),
         },
         RenderInput::Record(SessionRecord::Compaction(CompactionRecord::Started { source })) => {
@@ -348,31 +375,19 @@ pub(crate) fn settle_previous_session(state: &mut AppState) {
 }
 
 /// A turn-level error is shown as a system notice in the transcript and closes
-/// the turn, exactly as the former `TurnError` arm did.
+/// the turn, exactly as it always did. The prefix is this fold's own: the row is
+/// the system line the error path always drew.
 fn handle_turn_error(state: &mut AppState, message: &str) -> bool {
-    push_system_notice(state, format!("Error: {message}"));
+    state.push_system_notice(format!("Error: {message}"));
     release_turn(state)
 }
 
-/// Push a system line into the transcript. Both the live error path and the
-/// replayed snapshot path funnel through here, so a resumed session shows the
-/// same notice rows a live one does.
-pub(crate) fn push_system_notice(state: &mut AppState, text: String) {
-    state
-        .transcript
-        .push_entry(TranscriptEntry::Notice(NoticeEntry {
-            kind: NoticeKind::System,
-            text,
-        }));
-}
-
-/// Attach a permission request's preview to the pending call it refers to. The
-/// request carries the exact call key — `{name}\n{arguments}` — so the card is
-/// derived from the same two facts the live path uses; a decorated display name
-/// never equals a key and is never matched.
+/// Attach a permission request's preview to the pending call the record
+/// carries. The card is derived from that call and the content only the
+/// producer can compute; nothing rendered rides the record.
 pub(crate) fn apply_permission_request_display(state: &mut AppState, record: &PermissionRecord) {
     let PermissionRecord::Requested {
-        call_id,
+        call,
         shows_preview,
         preview,
         ..
@@ -380,17 +395,22 @@ pub(crate) fn apply_permission_request_display(state: &mut AppState, record: &Pe
     else {
         return;
     };
-    attach_call_card(state, call_id, *shows_preview, preview.as_deref());
+    state.tool.set_preview_for_call(
+        &mut state.transcript,
+        call,
+        *shows_preview,
+        preview.as_deref(),
+    );
 }
 
 /// Attach the card a policy resolution owes the call it allowed.
 ///
 /// The policy decided before any card was opened, so this record is the only
 /// carrier of the card's trigger — but it carries the same two facts the gate
-/// record carries: the exact call key and the content only the producer can
-/// supply. The drawer derives the rest, so both folds paint one card for one
-/// call. A denial, a call with no card, and a record naming no call paint
-/// nothing.
+/// record carries: the call's id and the content only the producer can supply.
+/// The call itself is the tracked entry's, so the drawer derives the card from
+/// it exactly as the gate path does. A denial, a call with no card, and a
+/// record naming no call paint nothing.
 fn apply_auto_resolved_display(state: &mut AppState, record: &PermissionRecord) -> bool {
     let PermissionRecord::AutoResolved {
         action,
@@ -408,35 +428,24 @@ fn apply_auto_resolved_display(state: &mut AppState, record: &PermissionRecord) 
     let Some(call_id) = call_id else {
         return false;
     };
-    attach_call_card(state, call_id, *shows_preview, preview.as_deref())
-}
-
-/// Derive a call's pre-run card and attach it to the pending call named by its
-/// key. The drawer needs the call's identity and the producer's content, never
-/// a pre-rendered payload: the key is split back into the parts a call is made
-/// of and the card is derived from them, exactly as the live path derives it.
-///
-/// Returns whether a card was set: a call with no card and a call nothing is
-/// tracking under the key both leave the surface unchanged.
-fn attach_call_card(
-    state: &mut AppState,
-    call_id: &ToolCallId,
-    shows_preview: bool,
-    preview: Option<&str>,
-) -> bool {
-    // The drawer derives the card from the call itself; the producer supplies
-    // content only when it computed one, and the flag says whether a card
-    // exists at all.
-    if !shows_preview {
-        return false;
-    }
-    let key = call_id.as_str();
-    let (name, arguments) = key.split_once('\n').unwrap_or((key, ""));
-    let call = ToolCall::new(name, ToolSource::Unknown, arguments);
-    let Some(display) = call.preview_body(preview) else {
+    let Some(call) = state.tool.tracked_call(&state.transcript, call_id) else {
         return false;
     };
-    state
-        .tool
-        .set_preview_for_key(&mut state.transcript, key, &display)
+    state.tool.set_preview_for_call(
+        &mut state.transcript,
+        &call,
+        *shows_preview,
+        preview.as_deref(),
+    )
+}
+
+/// The current instant in Unix milliseconds, when the clock can report it.
+///
+/// The drawer's own clock: a record carries no stamp of its own, so the fold's
+/// instant is what its row shows. An unreadable clock leaves the fact absent.
+fn now_millis() -> Option<i64> {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .map(|elapsed| elapsed.as_millis() as i64)
 }

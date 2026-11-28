@@ -31,7 +31,7 @@ pub(crate) use version::EntryVersion;
 use agnt_render::backend::RowRect;
 use agnt_render::planner::{FramePlan, LayoutPlanner, PlannedEntry};
 use agnt_render::transcript::entry::{MessageEntry, TranscriptEntry};
-use agnt_render::transcript::ir::{Display, MessageRole};
+use agnt_render::transcript::ir::{ContentKind, Display, MessageRole, replay_line_text};
 use agnt_runtime::protocol::events::InferenceId;
 
 const MAX_TRANSCRIPT_ENTRIES: usize = 2000;
@@ -66,9 +66,9 @@ pub struct TranscriptStore {
     /// the difference between this count and the number of folds.
     remeasured_total: usize,
     /// Milliseconds and calls the measure path has spent re-measuring a displaced
-    /// stale entry, and the diff gate has spent re-projecting the answer: the two
-    /// per-arm costs that run inside a measure or a gate read, never inside a
-    /// fold step. The stream arm reports their deltas.
+    /// stale entry, and the diff matcher has spent projecting the streamed text:
+    /// the two per-arm costs that run inside a measure or a gate read, never
+    /// inside a fold step. The stream arm reports their deltas.
     remeasure_millis: u128,
     remeasure_calls: u64,
     diff_gate_millis: u128,
@@ -79,8 +79,8 @@ pub struct TranscriptStore {
     /// Painted frames that read the index so far. The streamed fold compares it
     /// to run its whole-text projection at most once per paint window.
     measure_epoch: usize,
-    /// The diff gate's last answer for the open streamed block, and the epoch it
-    /// was computed in. Cleared when the block is re-keyed or closed.
+    /// The diff matcher's last answer for the open streamed block, and the epoch
+    /// it was computed in. Cleared when the block is re-keyed or closed.
     diff_gate: Option<DiffGate>,
 }
 
@@ -125,7 +125,7 @@ impl TranscriptStore {
         self.diff_gate = None;
     }
 
-    /// The diff gate's answer for the open block in the current paint window.
+    /// The diff matcher's answer for the open block in the current paint window.
     ///
     /// `None` means this window has not asked yet, so the caller projects the
     /// text once and records the answer with [`Self::set_diff_gate`]. A window
@@ -133,15 +133,43 @@ impl TranscriptStore {
     /// answer, and the frame that reads the index reopens the question.
     pub(crate) fn diff_gate(&self) -> Option<bool> {
         let gate = self.diff_gate?;
-        (gate.epoch == self.measure_epoch).then_some(gate.redundant)
+        (gate.epoch == self.measure_epoch).then_some(gate.repeats)
     }
 
-    /// Record the diff gate's answer for the current paint window.
-    pub(crate) fn set_diff_gate(&mut self, redundant: bool) {
+    /// Record the diff matcher's answer for the current paint window.
+    pub(crate) fn set_diff_gate(&mut self, repeats: bool) {
         self.diff_gate = Some(DiffGate {
             epoch: self.measure_epoch,
-            redundant,
+            repeats,
         });
+    }
+
+    /// The comparison lines of the nearest tool entry's displayed diff.
+    ///
+    /// The walk runs in reverse and stops at the nearest tool entry, so a
+    /// message between the call and the stream does not blind the matcher — and
+    /// a tool entry that shows no diff ends the walk with `None`, because the
+    /// nearest entry is the reference and it carries nothing. Only typed
+    /// `ContentKind::Diff` sections contribute; the lines go through the owner's
+    /// comparison grammar ([`replay_line_text`]), the same one a projected row
+    /// uses, so the two sides of the comparison agree by construction.
+    pub(crate) fn nearest_tool_diff_lines(&self) -> Option<Vec<String>> {
+        let display = self.entries.iter().rev().find_map(|entry| match entry {
+            TranscriptEntry::Tool(tool) => Some(tool.result.as_ref().or(tool.preview.as_ref())),
+            _ => None,
+        })?;
+        let display = display?;
+
+        let lines = display
+            .sections
+            .iter()
+            .filter(|section| matches!(section.kind, ContentKind::Diff { .. }))
+            .flat_map(|section| section.content.lines())
+            .map(replay_line_text)
+            .filter(|line| !line.is_empty())
+            .collect::<Vec<_>>();
+
+        (!lines.is_empty()).then_some(lines)
     }
 
     /// Set the preview on the tool entry at `index` in place. The entry keeps
@@ -395,7 +423,7 @@ impl TranscriptStore {
 
 // region:    --- Support
 
-/// The diff gate's answer for the open streamed block, and the measure epoch
+/// The diff matcher's answer for the open streamed block, and the measure epoch
 /// (painted frame) it was computed in.
 ///
 /// The answer is a memo, not stored state the surface reads: it expires with the
@@ -406,6 +434,7 @@ impl TranscriptStore {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct DiffGate {
     epoch: usize,
-    redundant: bool,
+    repeats: bool,
 }
+
 // endregion: --- Support

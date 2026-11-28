@@ -47,7 +47,7 @@ async fn a_user_cancel_drains_the_buffered_completions_and_the_next_arrival_disp
     ctx_state.worker_active = true;
     let (completion_tx, completion_rx) = mpsc::channel::<ExternalCompletion>(16);
     completion_tx
-        .send(external_completion("task-a", "remote task-a completed"))
+        .send(external_completion("task-a"))
         .await
         .map_err(|_| "the completion channel should be open")?;
 
@@ -102,23 +102,11 @@ async fn a_user_cancel_drains_the_buffered_completions_and_the_next_arrival_disp
         .map_err(|e| format!("the wire should complete: {e}"))?;
     loop_result.map_err(|e| format!("the orchestrator loop should end cleanly: {e}"))?;
     assert_eq!(
-        prose_calls(&slash.handle_calls),
-        vec!["remote task-b completed".to_string()],
+        slash.handle_calls,
+        vec![completion_line("task-b")],
         "the cancelled completion must dispatch no turn, and a fresh idle arrival must dispatch normally"
     );
     Ok(())
-}
-
-/// The rendering each dispatched turn starts with: a completion appends the
-/// record it carried after a blank line, and these assertions read the prose.
-fn prose_calls(calls: &[String]) -> Vec<String> {
-    calls
-        .iter()
-        .map(|call| match call.split_once("\n\n") {
-            Some((prose, _block)) => prose.to_string(),
-            None => call.clone(),
-        })
-        .collect()
 }
 
 /// Drive the wire for a loop that already holds the buffered completion: let
@@ -150,7 +138,7 @@ async fn run_completions_drain_wire(
     // the normal dispatch path the user cancel must keep.
     tokio::time::sleep(INTAKE_SETTLE).await;
     completion_tx
-        .send(external_completion("task-b", "remote task-b completed"))
+        .send(external_completion("task-b"))
         .await
         .map_err(|_| "the completion channel should be open".to_string())?;
     tokio::time::sleep(INTAKE_SETTLE).await;

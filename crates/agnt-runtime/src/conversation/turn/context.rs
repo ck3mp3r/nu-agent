@@ -2,6 +2,8 @@
 
 use std::time::Duration;
 
+use agnt_kernel::A2aTaskRecord;
+
 use crate::config::Config;
 use crate::conversation::compaction::compactor::NuCompactor;
 use crate::conversation::state::memory::MemoryOf;
@@ -59,6 +61,14 @@ pub struct TurnContext<'a, M: TurnMemory = MemoryOf> {
     /// How long the turn keeps draining the stream after a bus cancel signal.
     /// Defaults to [`CANCEL_GRACE`]; tests set a short bound.
     pub(crate) cancel_grace: Duration,
+    /// The A2A completion record the turn's dispatch carried, when it carried
+    /// one: the peer task the row derives from, typed.
+    ///
+    /// The payload the dispatcher handed the turn is parsed once at the runtime
+    /// boundary and rides here as data, so the settle records the record itself
+    /// and no stage parses rendered text to find it. A turn dispatched from a
+    /// surface submit or an inbound prompt carries `None`.
+    pub(crate) a2a_task: Option<A2aTaskRecord>,
 }
 
 impl<'a, M: TurnMemory> TurnContext<'a, M> {
@@ -74,6 +84,7 @@ impl<'a, M: TurnMemory> TurnContext<'a, M> {
             tool_infra,
             config,
             cancel_grace: CANCEL_GRACE,
+            a2a_task: None,
         }
     }
 
@@ -81,6 +92,15 @@ impl<'a, M: TurnMemory> TurnContext<'a, M> {
     /// signal. Tests pass a short bound so a stalled stream returns quickly.
     pub fn with_cancel_grace(mut self, cancel_grace: Duration) -> Self {
         self.cancel_grace = cancel_grace;
+        self
+    }
+
+    /// Carry the completion record the turn's dispatch handed it.
+    ///
+    /// The settle writes it as the turn's `a2a_tasks` fact, so a reloaded
+    /// session joins the turn to the record instead of replaying stored text.
+    pub(crate) fn with_a2a_task(mut self, a2a_task: Option<A2aTaskRecord>) -> Self {
+        self.a2a_task = a2a_task;
         self
     }
 }

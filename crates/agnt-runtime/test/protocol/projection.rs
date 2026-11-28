@@ -6,7 +6,9 @@
 //! received.
 
 use crate::protocol::contracts::{UiMessageSnapshot, project_snapshots};
-use crate::protocol::events::{CompactionRecord, SessionRecord, ToolRecord, TurnRecord};
+use crate::protocol::events::{
+    CompactionRecord, NoticeKind, NoticeRecord, SessionRecord, ToolRecord, TurnRecord,
+};
 use crate::session::tool_status::ToolStatus;
 
 pub(super) type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
@@ -120,5 +122,45 @@ fn test_protocol_projection_compaction_snapshot_names_no_source() -> Result<()> 
         summary_text,
         "the summary passes on verbatim"
     );
+    Ok(())
+}
+
+/// WHEN a persisted system line projects, THE record SHALL carry
+/// `NoticeKind::System` — a footer warning is transient and never persisted, so
+/// the projection SHALL stamp no warning — and an empty system line SHALL
+/// contribute no record.
+#[test]
+fn test_protocol_projection_system_line_is_a_system_notice() -> Result<()> {
+    // -- Setup & Fixtures: one replayed turn carrying a system line and one
+    // blank system line.
+    let messages = vec![
+        UiMessageSnapshot::new("user", "resume this"),
+        UiMessageSnapshot::new("system", "context restored"),
+        UiMessageSnapshot::new("system", "   "),
+    ];
+
+    // -- Exec
+    let (records, _total) = project_snapshots(messages);
+
+    // -- Check: exactly one notice — the non-blank line — typed System.
+    let notices: Vec<&NoticeRecord> = records
+        .iter()
+        .filter_map(|record| match record {
+            SessionRecord::Notice(notice) => Some(notice),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        notices.len(),
+        1,
+        "only the non-blank system line projects: {notices:?}"
+    );
+    let notice = notices.first().ok_or("should have the system notice")?;
+    assert_eq!(
+        notice.kind,
+        NoticeKind::System,
+        "a persisted system line is transcript content, not a footer warning"
+    );
+    assert_eq!(notice.text, "context restored");
     Ok(())
 }

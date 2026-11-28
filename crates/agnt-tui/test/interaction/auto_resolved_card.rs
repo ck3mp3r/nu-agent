@@ -3,8 +3,8 @@
 //!
 //! An auto-accepted call has no `Requested` record — the policy resolved it
 //! without prompting — so its `AutoResolved` record is the only carrier of the
-//! card's trigger. The drawer derives the card itself, from the exact call key
-//! the record carries and the content only the producer can supply.
+//! card's trigger. The drawer derives the card from the call the transcript
+//! tracks under that id, plus the content only the producer can supply.
 //!
 //! The negatives: a denial, a call with no card, a record that names no call,
 //! and a call nothing is tracking under the key all paint nothing.
@@ -36,14 +36,13 @@ fn edit_call() -> ToolCall {
     ToolCall::new("edit", ToolSource::Builtin, EDIT_ARGS)
 }
 
-/// The exact key of the call the policy resolved. The gate carries this key,
-/// not the call's parts.
+/// The exact key of the call the policy resolved, derived from the call itself.
 fn nu_key() -> ToolCallId {
-    ToolCallId::from_key(format!("nu\n{NU_ARGS}"))
+    nu_call().id().clone()
 }
 
 fn edit_key() -> ToolCallId {
-    ToolCallId::from_key(format!("edit\n{EDIT_ARGS}"))
+    edit_call().id().clone()
 }
 
 /// The policy's word on a call: the record the runtime publishes when a rule
@@ -69,9 +68,7 @@ fn auto_resolved(
 fn gate_record(shows_preview: bool, preview: Option<&str>) -> SessionRecord {
     SessionRecord::Permission(PermissionRecord::Requested {
         request_id: RequestId::from_minted("ask-0000000000000001"),
-        call_id: nu_key(),
-        tool: "nu".to_string(),
-        source: "closure".to_string(),
+        call: nu_call(),
         rule_identity: "closure:nu.command:*".to_string(),
         scope: "closure".to_string(),
         pattern: "*".to_string(),

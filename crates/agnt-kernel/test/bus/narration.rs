@@ -102,3 +102,27 @@ async fn test_narration_under_capacity_arrives_complete() -> Result<()> {
     );
     Ok(())
 }
+
+/// The output reset travels as itself: the variant is the whole signal, so a
+/// consumer matches it and never inspects a reason to learn the output was
+/// provisional.
+#[tokio::test]
+async fn test_narration_output_reset_travels_as_a_variant() -> Result<()> {
+    // -- Setup & Fixtures
+    let narration = Narration::new();
+    let mut rx = narration.subscribe();
+
+    // -- Exec
+    narration
+        .publish(NarrationEvent::InferenceOutputReset)
+        .map_err(|e| format!("narration should accept: {e:?}"))?;
+    drop(narration);
+
+    // -- Check
+    let event = rx.recv().await.map_err(|e| format!("receive: {e:?}"))?;
+    assert!(
+        matches!(event, NarrationEvent::InferenceOutputReset),
+        "the reset should arrive as its own variant, got {event:?}"
+    );
+    Ok(())
+}

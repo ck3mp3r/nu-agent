@@ -35,4 +35,7 @@ mod stop_ladder;
 #[path = "executor_repetition/empty_delta_retry.rs"]
 mod empty_delta_retry;
 
+#[path = "executor_repetition/output_reset.rs"]
+mod output_reset;
+
 // endregion: --- Modules

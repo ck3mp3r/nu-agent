@@ -32,6 +32,7 @@ impl SlashHandler for SlashStage {
         &mut self,
         prompt: String,
         task_id: Option<String>,
+        payload: Option<String>,
         ctx: &mut OrchestrationContext<'_>,
     ) {
         if prompt.trim().is_empty() {
@@ -118,13 +119,16 @@ impl SlashHandler for SlashStage {
                 // the command into the turn and back out on its result.
                 //
                 // The turn's own spine rows are published by the executor that
-                // runs it, so the attribution travels with the command.
+                // runs it, so the attribution travels with the command. The
+                // payload rides its own slot: the model-facing record stays out
+                // of the prompt text this stage parses and publishes.
                 match ctx
                     .worker_tx
                     .send(WorkerCommand::ExecuteTurn {
                         prompt,
                         span: ctx.span,
                         task_id,
+                        payload,
                     })
                     .await
                 {

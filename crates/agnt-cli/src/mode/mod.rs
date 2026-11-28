@@ -274,8 +274,7 @@ impl A2aContext {
             tokio::spawn(async move {
                 while let Some(event) = raw.recv().await {
                     let completion = ExternalCompletion {
-                        task_id: event.task_id().to_string(),
-                        prompt: event.to_prompt(),
+                        task_id: event.task.id.clone(),
                         agent_label: event.agent_name.clone(),
                         task: external_task_record(&event.task),
                     };

@@ -201,7 +201,6 @@ fn assert_matches_wholesale(state: &AppState, width: usize, context: &str) -> Re
 /// A tool entry with no display, ready for an in-place mutation.
 fn tool_entry() -> TranscriptEntry {
     TranscriptEntry::Tool(ToolEntry {
-        kind: ToolKind::Edit,
         call: ToolCall::new(
             ToolName("edit".to_string()),
             agnt_runtime::tools::handler::ToolSource::Unknown,

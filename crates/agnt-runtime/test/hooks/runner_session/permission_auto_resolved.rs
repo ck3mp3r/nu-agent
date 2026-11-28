@@ -136,15 +136,13 @@ async fn test_hooks_runner_permission_auto_resolved_ignores_prompt_events() -> R
         .stream()
         .publish(SessionRecord::Permission(PermissionRecord::Requested {
             request_id: KernelRequestId::from_minted("req-1"),
-            call_id: ToolCallId::from_key("nu\n{}"),
-            tool: "nu".to_string(),
-            source: "builtin".to_string(),
+            call: ToolCall::new("nu", ToolSource::Builtin, "{}"),
             rule_identity: "global:*".to_string(),
             scope: "global".to_string(),
             pattern: "*".to_string(),
             target_field: None,
             mode: None,
-            summary: "→ {}".to_string(),
+            summary: "{}".to_string(),
             shows_preview: false,
             preview: None,
         }));

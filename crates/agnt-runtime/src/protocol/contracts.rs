@@ -4,8 +4,9 @@ use crate::conversation::turn::TurnEnd;
 use crate::orchestrator::events::OrchestratorEvent;
 use crate::session::tool_status::ToolStatus;
 use agnt_kernel::{
-    CompactionRecord, InferenceId, InferenceRecord, NoticeKind, NoticeRecord, PromptRecord,
-    PromptStamps, SessionRecord, ToolCall, ToolOutcome, ToolRecord, ToolSource, TurnRecord, Usage,
+    A2aTaskRecord, CompactionRecord, InferenceId, InferenceRecord, NoticeKind, NoticeRecord,
+    PromptRecord, PromptStamps, SessionRecord, ToolCall, ToolOutcome, ToolRecord, ToolSource,
+    TurnRecord, Usage,
 };
 
 /// The panels every surface shares — the kernel's own closed set, re-exported
@@ -22,7 +23,7 @@ pub struct McpToggleRequest {
     pub enable: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct UiMessageSnapshot {
     role: String,
     content: String,
@@ -42,6 +43,15 @@ pub struct UiMessageSnapshot {
     stamp_model: Option<String>,
     /// The persona identity that answered the entry's turn.
     stamp_agent: Option<String>,
+    /// The A2A completion record the entry's turn carried, when the entry is a
+    /// completion turn's trigger message.
+    ///
+    /// This is the row's structural kind: presence says the row is a peer task's
+    /// completion, and the record is what it draws from. A store that joins no
+    /// record leaves the entry a plain prompt. Public like `usage`: the reload
+    /// attaches the record to the row, and a hydration test needs no second
+    /// entry point to build one.
+    pub a2a_task: Option<A2aTaskRecord>,
     pub usage: Option<UiMessageUsageSnapshot>,
 }
 
@@ -65,6 +75,7 @@ impl UiMessageSnapshot {
             stamp_millis: None,
             stamp_model: None,
             stamp_agent: None,
+            a2a_task: None,
             usage: None,
         }
     }
@@ -203,6 +214,17 @@ pub fn project_snapshots(
     for message in messages {
         match message.role() {
             "user" => {
+                // A completion turn's trigger row is the record's row: the store
+                // joins the record to the turn, so the row projects as the record
+                // — never as the prompt text it carried.
+                if let Some(record) = &message.a2a_task {
+                    if turn_open {
+                        push_turn_boundary(&mut records);
+                    }
+                    records.push(SessionRecord::A2aTask(record.clone()));
+                    turn_open = true;
+                    continue;
+                }
                 if message.content().trim().is_empty() {
                     continue;
                 }
@@ -269,13 +291,16 @@ pub fn project_snapshots(
                 }));
                 turn_open = true;
             }
-            // A system line outside the resolver's closed set: the surface shows
-            // it as a notice. An empty line carries no fact.
+            // A system line outside the resolver's closed set: it is persisted
+            // transcript content, so the surface shows it as a system notice — the
+            // one notice kind a replay draws. A footer warning is transient state
+            // and is never persisted, so the projection never stamps one. An empty
+            // line carries no fact.
             _ => {
                 let text = message.content().trim();
                 if !text.is_empty() {
                     records.push(SessionRecord::Notice(NoticeRecord {
-                        kind: NoticeKind::Warning,
+                        kind: NoticeKind::System,
                         text: text.to_string(),
                     }));
                 }

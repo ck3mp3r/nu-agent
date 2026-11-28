@@ -173,11 +173,11 @@ async fn test_runtime_slash_round_trip_picker_narrow_tab_accepts_highlighted() -
     Ok(())
 }
 
-/// WHEN a Warning narration reaches the surface, THE surface SHALL show it on
-/// the status lane and add no transcript row: the persisted row comes only from
-/// the replay record, never from the live narration.
+/// WHEN a Warning narration reaches the surface, THE surface SHALL mark the
+/// status lane and SHALL place no transcript row: a footer warning is transient
+/// state, and no live path turns one into transcript content.
 #[tokio::test]
-async fn test_runtime_slash_round_trip_warning_narration_sets_status_only() -> Result<()> {
+async fn test_runtime_slash_round_trip_warning_narration_marks_the_footer_only() -> Result<()> {
     // -- Setup & Fixtures
     let mut driver = RenderLoopDriver::new(120, 30);
 
@@ -189,7 +189,7 @@ async fn test_runtime_slash_round_trip_warning_narration_sets_status_only() -> R
         )))])
         .await?;
 
-    // -- Check: the status lane carries it; the transcript stays empty.
+    // -- Check: the status lane carries the marker; the transcript carries no row.
     assert_eq!(
         driver.state().status.message.status_line(),
         "careful now",
@@ -197,7 +197,7 @@ async fn test_runtime_slash_round_trip_warning_narration_sets_status_only() -> R
     );
     assert!(
         driver.state().transcript.entries().is_empty(),
-        "a live warning adds no transcript row"
+        "a live warning places no transcript row"
     );
     Ok(())
 }

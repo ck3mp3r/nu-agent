@@ -49,12 +49,14 @@ async fn reload_joins_every_entry_to_its_turn_by_key() -> Result<()> {
             submitted_millis: 1_790_974_800_000,
             keys: Some(vec![keys[0], keys[1]]),
             records: &[],
+            a2a_task: None,
         })
         .await?;
 
     // -- Exec
     let store = rig.open(session_id).await?;
-    let (entries, _, _) = crate::session::resolver::read_entries(&rig, &store, session_id).await?;
+    let (entries, _, _, _) =
+        crate::session::resolver::read_entries(&rig, &store, session_id).await?;
 
     // -- Check
     assert_eq!(entries.len(), 4);
@@ -91,6 +93,7 @@ async fn reload_keeps_the_join_after_the_log_folds() -> Result<()> {
             submitted_millis: 1_790_974_800_000,
             keys: Some(keys.clone()),
             records: &[],
+            a2a_task: None,
         })
         .await?;
     let keys = seed(
@@ -107,6 +110,7 @@ async fn reload_keeps_the_join_after_the_log_folds() -> Result<()> {
             submitted_millis: 1_790_974_900_000,
             keys: Some(keys[2..].to_vec()),
             records: &[],
+            a2a_task: None,
         })
         .await?;
 
@@ -115,7 +119,8 @@ async fn reload_keeps_the_join_after_the_log_folds() -> Result<()> {
     let mut conversation = rig_memory::load(&*store, session_id)?;
     conversation.splice(0..2, Vec::new(), rig_memory::summary_author());
     rig_memory::save(&*store, session_id, &mut conversation)?;
-    let (entries, _, _) = crate::session::resolver::read_entries(&rig, &store, session_id).await?;
+    let (entries, _, _, _) =
+        crate::session::resolver::read_entries(&rig, &store, session_id).await?;
 
     // -- Check: the two remaining entries still carry turn 2
     assert_eq!(entries.len(), 2);

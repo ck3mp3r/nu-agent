@@ -43,6 +43,7 @@ async fn live_transcript(
         cwd,
         &facts.status_map(),
         &facts.turns,
+        &facts.completion_records(),
     ))
 }
 
@@ -72,6 +73,7 @@ async fn attach_hydrates_the_transcript_the_live_fold_produces() -> Result<()> {
             submitted_millis: 1_790_974_800_000,
             keys: Some(keys),
             records: &records,
+            a2a_task: None,
         })
         .await?;
 

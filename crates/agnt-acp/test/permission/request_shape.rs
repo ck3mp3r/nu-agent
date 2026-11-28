@@ -54,6 +54,10 @@ async fn test_permission_bridge_sends_session_id_and_tool_call_key() -> Result<(
     let requests = recorder.requests();
     assert_eq!(requests.len(), 1);
     assert_eq!(requests[0].session_id, SESSION);
-    assert_eq!(requests[0].tool_call.tool_call_id.0.as_ref(), TOOL_KEY);
+    assert_eq!(
+        requests[0].tool_call.tool_call_id.0.as_ref(),
+        edit_call().id().as_str(),
+        "the client renders the ACP tool-call id as the call's own id"
+    );
     Ok(())
 }

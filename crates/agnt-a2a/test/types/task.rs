@@ -166,224 +166,40 @@ fn test_incoming_task_text_skips_non_text_parts() -> Result<()> {
 // IncomingTask::to_prompt
 // ---------------------------------------------------------------------------
 
+/// WHEN an incoming task carries text, THE prompt SHALL be that text with the
+/// lane prefix and nothing else.
 #[test]
-fn test_incoming_task_to_prompt_with_sender_url() -> Result<()> {
+fn test_incoming_task_to_prompt_bare_text() -> Result<()> {
     // -- Setup & Fixtures
-    let task = IncomingTask {
-        task_id: "task-1".to_string(),
-        message: Message {
-            role: Role::User,
-            parts: vec![Part::Text {
-                text: "do work".to_string(),
-            }],
-            message_id: "msg-1".to_string(),
-            extensions: None,
-            metadata: None,
-        },
-        sender_url: "http://a.local".to_string(),
-        context_id: None,
-        parent_task_id: None,
-    };
+    let task = incoming_task("do work", "http://a.local", None);
 
     // -- Exec
     let prompt = task.to_prompt();
 
     // -- Check
-    assert!(prompt.starts_with("[A2A] do work\n\nProcess this request and respond with your answer. Your response will be automatically delivered as the task result."));
-    assert!(prompt.ends_with("\n\n---\nTask ID: task-1\nFrom: http://a.local"));
+    assert_eq!(prompt, "[A2A] do work");
     Ok(())
 }
 
+/// WHEN an incoming task carries a sender url and a context id, THE prompt
+/// SHALL still be the bare text: the footer duplicated data the task record
+/// carries structurally.
 #[test]
-fn test_incoming_task_to_prompt_empty_sender_url() -> Result<()> {
+fn test_incoming_task_to_prompt_omits_metadata() -> Result<()> {
     // -- Setup & Fixtures
-    let task = IncomingTask {
-        task_id: "task-1".to_string(),
-        message: Message {
-            role: Role::User,
-            parts: vec![Part::Text {
-                text: "do work".to_string(),
-            }],
-            message_id: "msg-1".to_string(),
-            extensions: None,
-            metadata: None,
-        },
-        sender_url: String::new(),
-        context_id: None,
-        parent_task_id: None,
-    };
+    let task = incoming_task("do work", "http://a.local", Some("ctx-abc"));
 
     // -- Exec
     let prompt = task.to_prompt();
 
     // -- Check
-    assert!(prompt.ends_with("\n\n---\nTask ID: task-1"));
-    assert!(!prompt.contains("From:"));
-    Ok(())
-}
-
-#[test]
-fn test_incoming_task_to_prompt_with_context_id() -> Result<()> {
-    // -- Setup & Fixtures
-    let task = IncomingTask {
-        task_id: "task-1".to_string(),
-        message: Message {
-            role: Role::User,
-            parts: vec![Part::Text {
-                text: "do work".to_string(),
-            }],
-            message_id: "msg-1".to_string(),
-            extensions: None,
-            metadata: None,
-        },
-        sender_url: "http://a.local".to_string(),
-        context_id: Some("ctx-abc".to_string()),
-        parent_task_id: None,
-    };
-
-    // -- Exec
-    let prompt = task.to_prompt();
-
-    // -- Check
-    assert!(prompt.ends_with("\n\n---\nTask ID: task-1\nFrom: http://a.local\nContext: ctx-abc"));
-    Ok(())
-}
-
-#[test]
-fn test_incoming_task_to_prompt_without_context_id_omits_context_line() -> Result<()> {
-    // -- Setup & Fixtures
-    let task = IncomingTask {
-        task_id: "task-1".to_string(),
-        message: Message {
-            role: Role::User,
-            parts: vec![Part::Text {
-                text: "do work".to_string(),
-            }],
-            message_id: "msg-1".to_string(),
-            extensions: None,
-            metadata: None,
-        },
-        sender_url: "http://a.local".to_string(),
-        context_id: None,
-        parent_task_id: None,
-    };
-
-    // -- Exec
-    let prompt = task.to_prompt();
-
-    // -- Check
-    assert!(!prompt.contains("Context:"));
-    Ok(())
-}
-
-// ---------------------------------------------------------------------------
-// A2aCompletionEvent::to_prompt
-// ---------------------------------------------------------------------------
-
-#[test]
-fn test_a2a_completion_event_to_prompt() -> Result<()> {
-    // -- Setup & Fixtures
-    let event = completion_event("task-2", "agent-b", TaskState::Completed, None);
-
-    // -- Exec
-    let prompt = event.to_prompt();
-
-    // -- Check
-    assert_eq!(
-        prompt,
-        "[A2A] Task task-2 by agent-b: COMPLETED. Call tasks_get for details."
-    );
-    assert!(!prompt.contains("Context:"));
-    Ok(())
-}
-
-#[test]
-fn test_a2a_completion_event_to_prompt_with_context_id() -> Result<()> {
-    // -- Setup & Fixtures
-    let event = completion_event("task-2", "agent-b", TaskState::Completed, Some("ctx-abc"));
-
-    // -- Exec
-    let prompt = event.to_prompt();
-
-    // -- Check
-    assert_eq!(
-        prompt,
-        "[A2A] Task task-2 by agent-b: COMPLETED. Call tasks_get for details.\n\nContext: ctx-abc (reuse in tasks_send to continue session, omit for new session)"
-    );
-    Ok(())
-}
-
-#[test]
-fn test_a2a_completion_event_to_prompt_truncates_ids() -> Result<()> {
-    // -- Setup & Fixtures
-    let event = completion_event(
-        "afa1fbf3-1111-2222-3333-444444444444",
-        "lucy",
-        TaskState::Rejected,
-        Some("e92008ee-aaaa-bbbb-cccc-dddddddddddd"),
-    );
-
-    // -- Exec
-    let prompt = event.to_prompt();
-
-    // -- Check
-    assert_eq!(
-        prompt,
-        "[A2A] Task afa1fbf3 by lucy: REJECTED. Call tasks_get for details.\n\nContext: e92008ee (reuse in tasks_send to continue session, omit for new session)"
-    );
-    Ok(())
-}
-
-#[test]
-fn test_a2a_completion_event_to_prompt_state_labels() -> Result<()> {
-    // -- Setup & Fixtures
-    let cases = [
-        (TaskState::Completed, "COMPLETED"),
-        (TaskState::Rejected, "REJECTED"),
-        (TaskState::Failed, "FAILED"),
-        (TaskState::Canceled, "CANCELED"),
-        (TaskState::AuthRequired, "AUTH_REQUIRED"),
-    ];
-
-    // -- Exec & Check
-    for (status, expected) in cases {
-        let event = completion_event("task-2", "agent-b", status, None);
-        let prompt = event.to_prompt();
-        assert_eq!(
-            prompt,
-            format!("[A2A] Task task-2 by agent-b: {expected}. Call tasks_get for details.")
+    for leaked in ["Task ID", "From:", "Context:", "ctx-abc", "http://a.local"] {
+        assert!(
+            !prompt.contains(leaked),
+            "{leaked} must not render, got: {prompt}"
         );
     }
-    Ok(())
-}
-
-#[test]
-fn test_a2a_completion_event_to_prompt_rejected() -> Result<()> {
-    // -- Setup & Fixtures
-    let event = completion_event("task-2", "agent-b", TaskState::Rejected, None);
-
-    // -- Exec
-    let prompt = event.to_prompt();
-
-    // -- Check
-    assert!(prompt.contains("REJECTED"));
-    assert!(prompt.contains("Call tasks_get for details"));
-    assert!(!prompt.contains("COMPLETED"));
-    Ok(())
-}
-
-#[test]
-fn test_a2a_completion_event_to_prompt_failed() -> Result<()> {
-    // -- Setup & Fixtures
-    let event = completion_event("task-2", "agent-b", TaskState::Failed, None);
-
-    // -- Exec
-    let prompt = event.to_prompt();
-
-    // -- Check
-    assert!(prompt.contains("FAILED"));
-    assert!(prompt.contains("Call tasks_get for details"));
-    assert!(!prompt.contains("COMPLETED"));
+    assert_eq!(prompt, "[A2A] do work");
     Ok(())
 }
 
@@ -444,7 +260,7 @@ fn test_a2a_completion_event_carries_the_full_task() -> Result<()> {
 
     // -- Check: the carried task equals the remote's task, field for field.
     assert_eq!(event.task, task);
-    assert_eq!(event.task_id(), task.id);
+    assert_eq!(event.task.id, task.id);
     assert_eq!(event.task.context_id, task.context_id);
     assert_eq!(event.task.status.state, task.status.state);
     assert_eq!(event.agent_name, "peer");
@@ -478,6 +294,26 @@ fn test_a2a_completion_event_keeps_absent_optional_fields_absent() -> Result<()>
 }
 
 // region:    --- Test Support
+
+/// An incoming task whose message carries one text part, with the envelope the
+/// caller names.
+fn incoming_task(text: &str, sender_url: &str, context_id: Option<&str>) -> IncomingTask {
+    IncomingTask {
+        task_id: "task-1".to_string(),
+        message: Message {
+            role: Role::User,
+            parts: vec![Part::Text {
+                text: text.to_string(),
+            }],
+            message_id: "msg-1".to_string(),
+            extensions: None,
+            metadata: None,
+        },
+        sender_url: sender_url.to_string(),
+        context_id: context_id.map(str::to_string),
+        parent_task_id: None,
+    }
+}
 
 /// A completion event whose task carries only what the caller names.
 fn completion_event(

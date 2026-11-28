@@ -94,6 +94,7 @@ async fn test_records_compaction_brackets_summary_stream() -> Result<()> {
                 SessionRecord::Notice(_) => tags.push("notice"),
                 SessionRecord::Session(_) => tags.push("session"),
                 SessionRecord::Turn(TurnRecord::Completed { .. }) => tags.push("turn"),
+                SessionRecord::A2aTask(_) => tags.push("a2a_task"),
             },
             Err(crate::bus::ReceiveError::Closed) => break,
             Err(crate::bus::ReceiveError::Lagged(_)) => {
@@ -245,6 +246,7 @@ async fn test_records_compaction_failure_narrates_failed_not_completed() -> Resu
                 SessionRecord::Notice(_) => tags.push("notice"),
                 SessionRecord::Session(_) => tags.push("session"),
                 SessionRecord::Turn(TurnRecord::Completed { .. }) => tags.push("turn"),
+                SessionRecord::A2aTask(_) => tags.push("a2a_task"),
             },
             Err(crate::bus::ReceiveError::Closed) => break,
             Err(crate::bus::ReceiveError::Lagged(_)) => {

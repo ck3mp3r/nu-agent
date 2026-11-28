@@ -11,10 +11,10 @@
 use rig::conversation::Conversation;
 use rig_memory::summary_author;
 
-use agnt_kernel::bus::LifecycleEvent;
-use agnt_kernel::{CompactionRecord, CompactionSource, NoticeKind, NoticeRecord, SessionRecord};
+use agnt_kernel::bus::{LifecycleEvent, NarrationEvent};
+use agnt_kernel::{CompactionRecord, CompactionSource, NoticeKind, SessionRecord};
 
-use crate::bus::{LifecycleTx, Stream};
+use crate::bus::{LifecycleTx, NarrationTx, Stream};
 use crate::session::CachedMemory;
 
 // region:    --- Types
@@ -52,6 +52,7 @@ pub(crate) async fn uncompact(
     memory: &CachedMemory,
     source: CompactionSource,
     stream: &Stream,
+    narration: &NarrationTx,
     lifecycle: &LifecycleTx,
 ) -> Result<(), String> {
     let result = match memory.rig_store(conversation_id).await {
@@ -75,10 +76,12 @@ pub(crate) async fn uncompact(
             Ok(())
         }
         Err(message) => {
-            let _ = stream.publish(SessionRecord::Notice(NoticeRecord {
+            // A refused undo is footer feedback: it narrates and is never
+            // persisted, so a resumed session replays no warning row.
+            let _ = narration.publish(NarrationEvent::SystemMessage {
                 kind: NoticeKind::Warning,
                 text: format!("Nothing undone: {message}"),
-            }));
+            });
             let _ = lifecycle.publish(LifecycleEvent::UncompactFailed {
                 source,
                 message: message.clone(),

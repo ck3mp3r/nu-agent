@@ -1,5 +1,5 @@
 use crate::state::*;
-use agnt_render::transcript::entry::{MessageEntry, ToolEntry, ToolKind, TranscriptEntry};
+use agnt_render::transcript::entry::{MessageEntry, ToolEntry, TranscriptEntry};
 use agnt_render::transcript::ir::{MessageRole, ToolName};
 use agnt_runtime::protocol::event::PermissionDecision;
 use agnt_runtime::protocol::events::ToolCall;
@@ -35,7 +35,6 @@ fn push_tool_entry(state: &mut AppState, arguments: &str) {
         arguments,
     );
     let entry = TranscriptEntry::Tool(ToolEntry {
-        kind: ToolKind::from_name(&call.name),
         call,
         preview: None,
         result: None,

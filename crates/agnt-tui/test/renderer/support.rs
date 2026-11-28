@@ -4,7 +4,7 @@
 //! buffer, so the assertions name pixels, not intermediate line types.
 
 use agnt_render::transcript::entry::{
-    BannerEntry, MessageEntry, NoticeEntry, TaskEntry, ToolEntry, ToolKind, TranscriptEntry,
+    BannerEntry, MessageEntry, NoticeEntry, TaskEntry, ToolEntry, TranscriptEntry,
 };
 use agnt_render::transcript::ir::{
     ContentKind, Display, DisplaySection, MessageRole, NoticeKind, ToolName,
@@ -226,7 +226,6 @@ pub(crate) fn tool_entry(
     status: ItemStatus,
 ) -> TranscriptEntry {
     TranscriptEntry::Tool(ToolEntry {
-        kind: ToolKind::from_name(&ToolName(name.to_string())),
         call: ToolCall::new(
             ToolName(name.to_string()),
             agnt_runtime::tools::handler::ToolSource::Unknown,

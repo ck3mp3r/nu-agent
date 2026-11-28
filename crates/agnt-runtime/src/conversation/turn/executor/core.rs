@@ -152,6 +152,13 @@ pub struct TurnExecutor<'a, S: SessionManager> {
     /// The persona slug the runtime had loaded, empty when none was loaded.
     /// The settled turn records it as its agent.
     pub agent: String,
+    /// The A2A completion record the turn's dispatch carried, when it carried
+    /// one: the record the settle writes as the turn's `a2a_tasks` fact.
+    ///
+    /// The dispatch payload is parsed once at the runtime boundary and rides
+    /// here as data, so neither the settled turn nor the recovery parses text
+    /// to find it.
+    pub(crate) a2a_task: Option<agnt_kernel::A2aTaskRecord>,
 }
 
 impl<'a, S> TurnExecutor<'a, S>
@@ -176,7 +183,17 @@ where
             compaction,
             response_data: None,
             agent: String::new(),
+            a2a_task: None,
         }
+    }
+
+    /// Carry the completion record the turn's dispatch handed it.
+    ///
+    /// A retry is still the same turn, so every attempt carries the record and
+    /// the settle records it once, with the turn.
+    pub(crate) fn with_a2a_task(mut self, a2a_task: Option<agnt_kernel::A2aTaskRecord>) -> Self {
+        self.a2a_task = a2a_task;
+        self
     }
 
     /// The persona slug the runtime had loaded when the turn runs.

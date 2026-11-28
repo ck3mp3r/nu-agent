@@ -5,7 +5,7 @@
 
 pub(super) use crate::state::{AppState, ToolCallLine, ToolCallStatus};
 pub(super) use agnt_render::transcript::entry::{
-    MessageEntry, TaskEntry, ToolEntry, ToolKind, TranscriptEntry,
+    MessageEntry, TaskEntry, ToolEntry, TranscriptEntry,
 };
 pub(super) use agnt_render::transcript::ir::{
     ContentKind, Display, DisplaySection, MessageRole, ToolName,
@@ -72,7 +72,6 @@ pub(super) fn simple_tool_entry() -> TranscriptEntry {
         "",
     );
     TranscriptEntry::Tool(ToolEntry {
-        kind: ToolKind::from_name(&call.name),
         call,
         preview: None,
         result: None,

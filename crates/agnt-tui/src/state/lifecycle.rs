@@ -4,8 +4,8 @@ use super::*;
 
 use std::time::Instant;
 
-use agnt_render::transcript::entry::{MessageEntry, TranscriptEntry};
-use agnt_render::transcript::ir::MessageRole;
+use agnt_render::transcript::entry::{MessageEntry, NoticeEntry, TranscriptEntry};
+use agnt_render::transcript::ir::{MessageRole, NoticeKind};
 
 pub(crate) const CTRL_C_QUIT_CONFIRM_STATUS: &str = "Ctrl-C again to quit";
 
@@ -140,6 +140,21 @@ impl AppState {
             agent: facts.agent,
         };
         let evicted = self.transcript.push_entry(TranscriptEntry::Message(msg));
+        self.shift_bookkeeping_after_eviction(evicted);
+    }
+
+    /// Place a system notice row: a persisted system line, as the drawer's one
+    /// notice kind.
+    ///
+    /// This is the whole notice lane. A footer warning is transient status-line
+    /// state and never reaches here, so no conversion from a record's transient
+    /// kinds exists and no warning can become a row.
+    pub(crate) fn push_system_notice(&mut self, text: String) {
+        let entry = TranscriptEntry::Notice(NoticeEntry {
+            kind: NoticeKind::System,
+            text,
+        });
+        let evicted = self.transcript.push_entry(entry);
         self.shift_bookkeeping_after_eviction(evicted);
     }
 

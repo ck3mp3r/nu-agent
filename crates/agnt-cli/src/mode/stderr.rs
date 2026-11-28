@@ -112,13 +112,17 @@ where
     if let Some(rx) = &mut a2a.external_completion_rx
         && let Ok(completion) = rx.try_recv()
     {
+        // One render path: the turn's prompt is the record's own derivation and
+        // the model reads the record through the per-turn context, exactly as
+        // the interactive loop dispatches it.
+        let record = completion.record();
         return run_stderr_turn(
             runtime,
             stderr_renderer,
             &cancel_flag,
             None,
-            completion.prompt,
-            None,
+            record.display_line(),
+            completion.payload_json(),
         )
         .await;
     }

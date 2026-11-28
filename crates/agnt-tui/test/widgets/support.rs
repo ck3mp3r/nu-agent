@@ -1,7 +1,7 @@
 //! Shared fixtures for the widget suite.
 
 use agnt_render::transcript::entry::{
-    BannerEntry, MessageEntry, NoticeEntry, TaskEntry, ToolEntry, ToolKind, TranscriptEntry,
+    BannerEntry, MessageEntry, NoticeEntry, TaskEntry, ToolEntry, TranscriptEntry,
 };
 use agnt_render::transcript::ir::{
     ContentKind, Display, DisplaySection, DisplayStats, MessageRole, NoticeKind, ToolName,
@@ -160,7 +160,6 @@ pub(super) fn tool_entry(
     status: ItemStatus,
 ) -> TranscriptEntry {
     TranscriptEntry::Tool(ToolEntry {
-        kind: ToolKind::Generic,
         call: ToolCall::new(
             ToolName("read".to_string()),
             agnt_runtime::tools::handler::ToolSource::Unknown,
@@ -243,15 +242,13 @@ pub(super) fn edit_call() -> ToolCall {
 pub(super) fn edit_gate(diff: &str) -> PermissionRecord {
     PermissionRecord::Requested {
         request_id: RequestId::mint(),
-        call_id: edit_call().id().clone(),
-        tool: "edit".to_string(),
-        source: "builtin".to_string(),
+        call: edit_call(),
         mode: Some("apply".to_string()),
         rule_identity: "tool:edit".to_string(),
         scope: "tool".to_string(),
         target_field: None,
         pattern: "edit".to_string(),
-        summary: "→ a.rs".to_string(),
+        summary: "a.rs".to_string(),
         shows_preview: true,
         preview: Some(diff.to_string()),
     }

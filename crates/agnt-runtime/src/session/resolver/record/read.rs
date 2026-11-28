@@ -2,8 +2,10 @@
 
 // region:    --- Modules
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
+use agnt_kernel::A2aTaskRecord;
 use nu_protocol::LabeledError;
 
 use crate::session::RigStoreConfig;
@@ -20,6 +22,20 @@ use super::store::{open_store, read_facts, read_transcript};
 use crate::session::resolver::StoredEntry;
 
 // endregion: --- Modules
+
+// region:    --- Types
+
+/// The entries a reload reads, with the facts the hydration joins to them: the
+/// status every settled call recorded, the session's turns, and the A2A
+/// completion record each turn carried.
+type ReloadEntries = (
+    Vec<StoredEntry>,
+    ToolStatusMap,
+    Vec<TurnFacts>,
+    HashMap<i64, A2aTaskRecord>,
+);
+
+// endregion: --- Types
 
 // region:    --- Functions
 
@@ -38,7 +54,7 @@ pub(crate) async fn read_entries(
     rig: &RigStoreConfig,
     store: &Arc<dyn rig_memory::Store>,
     session_id: &str,
-) -> Result<(Vec<StoredEntry>, ToolStatusMap, Vec<TurnFacts>), LabeledError> {
+) -> Result<ReloadEntries, LabeledError> {
     let facts = read_facts(rig, session_id).await?;
     let entries = fold_entries(store, session_id, &facts).await?;
     let storage = match open_store(rig).await {
@@ -62,7 +78,9 @@ pub(crate) async fn read_entries(
         }
     };
     if records.is_empty() {
-        return Ok((entries, facts.status_map(), facts.turns));
+        let statuses = facts.status_map();
+        let completions = facts.completion_records();
+        return Ok((entries, statuses, facts.turns, completions));
     }
     entries_from_records(&records, facts)
 }
@@ -78,7 +96,8 @@ pub(crate) async fn read_entries(
 fn entries_from_records(
     records: &[TranscriptRecord],
     facts: SessionFacts,
-) -> Result<(Vec<StoredEntry>, ToolStatusMap, Vec<TurnFacts>), LabeledError> {
+) -> Result<ReloadEntries, LabeledError> {
+    let completions = facts.completion_records();
     // The row's recorded status is what the fold wrote; the fact table answers
     // for a call no row carries. A row therefore wins over a fact that was lost.
     let mut statuses = facts.status_map();
@@ -171,7 +190,12 @@ fn entries_from_records(
             | TranscriptRow::Opaque { .. } => {}
         }
     }
-    Ok((entries, statuses, turns_of(records, facts.turns)))
+    Ok((
+        entries,
+        statuses,
+        turns_of(records, facts.turns),
+        completions,
+    ))
 }
 
 /// The turns the hydration reads: the settled turns, plus one derived from a

@@ -106,7 +106,7 @@ pub const ROWS: &[&str] = &[
     "ARCH-6 agnt-a2a/src/types/serde_helpers.rs:22: `deserialize_rfc3339_flexible` has no consumer outside `agnt-a2a`",
     "ARCH-6 agnt-a2a/src/types/serde_helpers.rs:31: `serialize_opt_rfc3339_z` has no consumer outside `agnt-a2a`",
     "ARCH-6 agnt-a2a/src/types/serde_helpers.rs:45: `deserialize_opt_rfc3339_flexible` has no consumer outside `agnt-a2a`",
-    "ARCH-6 agnt-a2a/src/types/task.rs:167: `TaskEvent` has no consumer outside `agnt-a2a`",
+    "ARCH-6 agnt-a2a/src/types/task.rs:90: `TaskEvent` has no consumer outside `agnt-a2a`",
     "ARCH-6 agnt-a2a/src/types/task_status.rs:13: `TaskStatus` has no consumer outside `agnt-a2a`",
 ];
 

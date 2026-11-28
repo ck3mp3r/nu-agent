@@ -6,7 +6,7 @@ use super::*;
 use crate::session::management::{SessionPersistence, SessionState};
 use crate::session::prefix::dir_prefix;
 
-use agnt_kernel::bus::{CommandFacts, CompactionAvailability, FactRecord};
+use agnt_kernel::bus::{CommandFacts, CompactionAvailability, FactRecord, NarrationEvent};
 use agnt_kernel::{CompactionRecord, NoticeKind, SessionRecord};
 
 use crate::conversation::compaction::availability::{NOTHING_TO_SUMMARIZE, NOTHING_TO_UNDO};
@@ -127,16 +127,16 @@ async fn run_compaction_without_a_session_is_a_noop() -> Result<()> {
 }
 
 /// WHEN `/compact` runs on a session holding no conversation, THEN THE runtime
-/// SHALL publish the pair that says a sweep would cut nothing and SHALL answer
-/// the refusal notice, running no sweep at all: the gate and the sweep's own
-/// planner agree, so the command the surface dims and the answer it prints are
-/// one truth.
+/// SHALL publish the pair that says a sweep would cut nothing and SHALL narrate
+/// the refusal, running no sweep at all: the gate and the sweep's own planner
+/// agree, so the command the surface dims and the answer it prints are one truth.
 #[tokio::test]
 async fn run_compaction_on_an_empty_session_is_a_noop() -> Result<()> {
     // -- Setup & Fixtures: a runtime attached to an empty in-memory conversation.
     let mut fixture = make_runtime(text_model("unused"))?;
     let mut rows = fixture.runtime.bus.stream().subscribe();
     let mut facts = fixture.runtime.bus.facts().subscribe();
+    let mut spoken = fixture.runtime.bus.narration().subscribe();
 
     // -- Exec
     fixture
@@ -155,19 +155,26 @@ async fn run_compaction_on_an_empty_session_is_a_noop() -> Result<()> {
         "an empty session publishes the both-dim pair"
     );
 
-    // -- Check: the refusal is the notice, and no sweep started.
+    // -- Check: the refusal narrates the pair's reason as a footer warning, no
+    // notice record is persisted, and no sweep started.
+    let event = spoken.try_recv()?;
+    let NarrationEvent::SystemMessage { kind, text } = event else {
+        return Err("the refusal narrates a system message".into());
+    };
+    assert_eq!(kind, NoticeKind::Warning, "the narration is a warning");
+    assert_eq!(
+        text, NOTHING_TO_SUMMARIZE,
+        "the narration is the pair's reason"
+    );
     let mut records = Vec::new();
     while let Ok(record) = rows.try_recv() {
         records.push(record);
     }
-    assert_eq!(records.len(), 1, "the refusal answers once: {records:?}");
     assert!(
-        matches!(
-            &records[0],
-            SessionRecord::Notice(notice)
-                if notice.kind == NoticeKind::Warning && notice.text == NOTHING_TO_SUMMARIZE
-        ),
-        "the refusal publishes the pair's reason as a warning: {records:?}"
+        !records
+            .iter()
+            .any(|record| matches!(record, SessionRecord::Notice(_))),
+        "a transient refusal SHALL NOT persist a notice record: {records:?}"
     );
     assert!(
         !records.iter().any(|record| matches!(
@@ -616,6 +623,7 @@ async fn attach_session_stamps_the_joined_turns_facts() -> Result<()> {
             submitted_millis: 1_790_974_800_000,
             keys: Some(keys),
             records: &[],
+            a2a_task: None,
         })
         .await?;
 

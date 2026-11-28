@@ -4,7 +4,7 @@
 //! Sub-files pull them in with `use super::*;`.
 
 pub(super) use agnt_render::transcript::entry::{
-    BannerEntry, MessageEntry, ToolEntry, ToolKind, TranscriptEntry,
+    BannerEntry, MessageEntry, ToolEntry, TranscriptEntry,
 };
 pub(super) use agnt_render::transcript::ir::{
     ContentKind, Display, DisplaySection, MessageRole, ToolName,
@@ -51,7 +51,6 @@ pub(super) fn tool_entry(name: &str, arguments: &str) -> TranscriptEntry {
         arguments,
     );
     TranscriptEntry::Tool(ToolEntry {
-        kind: ToolKind::from_name(&call.name),
         call,
         preview: None,
         result: None,
@@ -67,7 +66,6 @@ pub(super) fn nu_tool_entry(code: &str) -> TranscriptEntry {
         format!(r#"{{"command":"{code}"}}"#),
     );
     TranscriptEntry::Tool(ToolEntry {
-        kind: ToolKind::from_name(&call.name),
         call,
         preview: Some(Display {
             title: Some("nu".to_string()),

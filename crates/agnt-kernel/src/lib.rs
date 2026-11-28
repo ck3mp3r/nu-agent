@@ -6,11 +6,16 @@
 
 // region:    --- Modules
 
+pub mod a2a;
 pub mod builtin;
 pub mod bus;
 pub mod records;
 pub mod vocabulary;
 
+pub use a2a::{
+    A2aTaskRecord, ExternalArtifact, ExternalDataContent, ExternalFileContent, ExternalMessage,
+    ExternalPart, ExternalRole, ExternalTaskRecord, ExternalTaskState, ExternalTaskStatus,
+};
 pub use builtin::{BuiltinKind, ToolKind};
 pub use vocabulary::ToolName;
 
@@ -56,5 +61,9 @@ mod records_compaction_test;
 #[cfg(test)]
 #[path = "../test/records/session.rs"]
 mod records_session_test;
+
+#[cfg(test)]
+#[path = "../test/records/a2a.rs"]
+mod records_a2a_test;
 
 // endregion: --- Tests

@@ -231,7 +231,6 @@ fn diff_tool_entry() -> TranscriptEntry {
         }],
     };
     TranscriptEntry::Tool(ToolEntry {
-        kind: ToolKind::Edit,
         call: ToolCall::new(
             ToolName("edit".to_string()),
             agnt_runtime::tools::handler::ToolSource::Unknown,

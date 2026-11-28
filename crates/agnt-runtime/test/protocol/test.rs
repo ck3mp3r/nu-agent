@@ -8,6 +8,9 @@
 #[path = "test/agents.rs"]
 mod agents;
 
+#[path = "notice_lane.rs"]
+mod notice_lane;
+
 #[path = "projection.rs"]
 mod projection;
 

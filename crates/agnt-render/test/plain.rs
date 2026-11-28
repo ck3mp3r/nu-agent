@@ -3,7 +3,7 @@ use crate::backend::RowRect;
 use crate::gallery::Gallery;
 use crate::plain::PlainBackend;
 use crate::theme::Theme;
-use crate::transcript::entry::{MessageEntry, ToolEntry, ToolKind, TranscriptEntry};
+use crate::transcript::entry::{MessageEntry, ToolEntry, TranscriptEntry};
 use crate::transcript::ir::{ContentKind, Display, DisplaySection, MessageRole, ToolName};
 use crate::transcript::renderer::ItemStatus;
 use agnt_kernel::ToolCall;
@@ -134,7 +134,6 @@ fn user_entry(markdown: &str) -> TranscriptEntry {
 
 fn tool_entry(path: &str, preview: Display) -> TranscriptEntry {
     TranscriptEntry::Tool(ToolEntry {
-        kind: ToolKind::Generic,
         call: ToolCall::new(
             ToolName("read".to_string()),
             agnt_kernel::ToolSource::Unknown,

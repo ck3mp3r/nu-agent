@@ -81,6 +81,7 @@ async fn test_records_session_lifecycle_orders_start_switches_and_close() -> Res
                 SessionRecord::Prompt(_) => tags.push("prompt"),
                 SessionRecord::Notice(_) => tags.push("notice"),
                 SessionRecord::Turn(_) => tags.push("turn"),
+                SessionRecord::A2aTask(_) => tags.push("a2a_task"),
             },
             Err(crate::bus::ReceiveError::Closed) => break,
             Err(crate::bus::ReceiveError::Lagged(_)) => {

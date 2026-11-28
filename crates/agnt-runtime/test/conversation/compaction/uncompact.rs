@@ -7,7 +7,7 @@
 //! newest summary replaced, back in that summary's place — and the two rows every
 //! outcome publishes.
 
-use agnt_kernel::bus::LifecycleEvent;
+use agnt_kernel::bus::{LifecycleEvent, NarrationEvent};
 use agnt_kernel::{CompactionRecord, CompactionSource, NoticeKind, SessionRecord};
 use rig_memory::SummaryState;
 
@@ -108,6 +108,7 @@ async fn uncompact_restores_the_newest_compaction_and_publishes_the_rows() -> Re
         &memory,
         CompactionSource::Manual,
         bus.stream(),
+        bus.narration(),
         bus.lifecycle(),
     )
     .await
@@ -149,15 +150,16 @@ async fn uncompact_restores_the_newest_compaction_and_publishes_the_rows() -> Re
 }
 
 /// WHEN `/uncompact` runs on a session with no compaction, THE undo SHALL refuse
-/// with the reason, publish the notice and the spine's failure row, and write
-/// nothing.
+/// with the reason, narrate the warning — never a record — publish the spine's
+/// failure row, and write nothing.
 #[tokio::test]
-async fn uncompact_without_a_compaction_changes_nothing_and_reports_a_notice() -> Result<()> {
+async fn uncompact_without_a_compaction_changes_nothing_and_narrates_the_refusal() -> Result<()> {
     // -- Setup & Fixtures
     let memory = fixture();
     seed(&memory).await?;
     let bus = Bus::default();
     let mut records = bus.stream().subscribe();
+    let mut spoken = bus.narration().subscribe();
     let mut spine = bus.lifecycle().subscribe();
 
     // -- Exec
@@ -166,6 +168,7 @@ async fn uncompact_without_a_compaction_changes_nothing_and_reports_a_notice() -
         &memory,
         CompactionSource::Manual,
         bus.stream(),
+        bus.narration(),
         bus.lifecycle(),
     )
     .await;
@@ -184,15 +187,20 @@ async fn uncompact_without_a_compaction_changes_nothing_and_reports_a_notice() -
         4,
         "a refused undo writes nothing, got: {unchanged:?}"
     );
-    let session_record = records.recv().await?;
-    let SessionRecord::Notice(notice) = session_record else {
-        return Err("the refusal must publish a notice record".into());
-    };
-    assert_eq!(notice.kind, NoticeKind::Warning);
+    // -- Check: the refusal narrates a warning, and the record lane carries no
+    // notice — a transient refusal is never persisted.
     assert!(
-        notice.text.contains("no compaction to undo"),
-        "the notice carries the reason, got: {}",
-        notice.text
+        records.try_recv().is_err(),
+        "the refusal publishes no record at all"
+    );
+    let event = spoken.recv().await?;
+    let NarrationEvent::SystemMessage { kind, text } = event else {
+        return Err("the refusal must narrate a system message".into());
+    };
+    assert_eq!(kind, NoticeKind::Warning);
+    assert!(
+        text.contains("no compaction to undo"),
+        "the narration carries the reason, got: {text}"
     );
     let row = spine.recv().await?;
     assert!(

@@ -187,6 +187,11 @@ pub enum NarrationEvent {
     InferenceCompleted { usage: Usage },
     /// A hook or the user stopped the run.
     InferenceStopped { reason: String },
+    /// The call's streamed output was provisional and is replaced: the retry's
+    /// own chunks follow. A consumer drops what it streamed for the call still
+    /// in flight and starts the retry clean. The variant is the whole signal —
+    /// no reason text travels, because there is no stop to report.
+    InferenceOutputReset,
     /// One streamed delta of a compaction summary, of the pass `stage` names.
     CompactionSummaryChunk {
         source: CompactionSource,

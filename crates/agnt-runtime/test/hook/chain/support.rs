@@ -302,7 +302,6 @@ pub(super) fn build_hook_with<P: crate::hook::permission_resolver::AsyncPermissi
 // ---------------------------------------------------------------------------
 // Output-repetition hook behavior: warn-only intra-stream, cross-turn ladder
 // ---------------------------------------------------------------------------
-
 /// Test harness running the real `HookChain` through real rig streaming
 /// agents. Rig's stream ends after ONE model turn, so cross-turn scenarios
 /// build a FRESH agent per `turn()` call while the `HookChain` state Arcs

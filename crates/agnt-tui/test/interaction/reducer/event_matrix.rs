@@ -6,6 +6,7 @@ use agnt_runtime::protocol::events::{
     NarrationEvent, PermissionRecord, RequestId, SessionRecord, ToolCall, ToolOutcome, Usage,
 };
 use agnt_runtime::session::tool_status::ToolStatus;
+use agnt_runtime::tools::handler::ToolSource;
 
 /// One matrix row's fold input: a stream record, a narration event, or a step
 /// of the turn spine.
@@ -197,8 +198,8 @@ fn table_driven_ui_event_matrix_covers_all_variants() {
                 assert!(state.status.message.status_line().is_empty());
             }
             "warning_sets_status_line" => {
-                // Warning is narrated, and the narration fold routes it to the
-                // status line.
+                // Warning is narrated: the fold marks the status line and places
+                // the row the persisted record replays.
                 assert_eq!(state.status.message.status_line(), "warned");
             }
             "assistant_message_trims_and_appends" => {
@@ -251,17 +252,13 @@ fn permission_request_table() -> Result<()> {
 
     let request = SessionRecord::Permission(PermissionRecord::Requested {
         request_id: RequestId::from_minted("ask-0000000000000001"),
-        call_id: agnt_runtime::protocol::events::ToolCallId::from_key(
-            "edit\n{\"file\":\"foo.rs\"}",
-        ),
-        tool: "edit(file=foo.rs)".to_string(),
-        source: "closure".to_string(),
+        call: ToolCall::new("edit", ToolSource::Closure, r#"{"file":"foo.rs"}"#),
         mode: Some("apply".to_string()),
         rule_identity: "tool:edit".to_string(),
         scope: "tool".to_string(),
         target_field: None,
         pattern: "edit".to_string(),
-        summary: "→ {...}".to_string(),
+        summary: "{}".to_string(),
         shows_preview: false,
         preview: None,
     });
@@ -286,11 +283,7 @@ fn permission_request_table() -> Result<()> {
         &mut state,
         SessionRecord::Permission(PermissionRecord::Requested {
             request_id: RequestId::from_minted("perm-1"),
-            call_id: agnt_runtime::protocol::events::ToolCallId::from_key(
-                "edit\n{\"path\":\"test.rs\"}",
-            ),
-            tool: "edit".to_string(),
-            source: "builtin".to_string(),
+            call: ToolCall::new("edit", ToolSource::Builtin, r#"{"path":"test.rs"}"#),
             mode: None,
             rule_identity: "tool:edit".to_string(),
             scope: "tool".to_string(),

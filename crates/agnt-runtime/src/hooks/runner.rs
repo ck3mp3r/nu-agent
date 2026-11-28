@@ -13,11 +13,14 @@ use crate::config::{HookEvent, HookEventClass, ResolvedHook};
 use agnt_kernel::bus::{AgentEvent, AgentRx, AgentTx, BroadcastRx, ChannelError, LifecycleEvent};
 use agnt_kernel::{
     AutoResolution, InferenceRecord, PermissionRecord, SessionRecord, ToolErrorKind, ToolRecord,
-    ToolSource, ToolStatus, TurnRecord, Usage,
+    ToolStatus, TurnRecord, Usage,
 };
+
+use crate::tools::handler::ToolSourceText;
 
 use super::context::HookAgentContext;
 use super::envelope::build_envelope;
+use super::label::ToolLabel;
 use super::process::{HookProcess, HookProcessError};
 
 // region:    --- Runner
@@ -346,7 +349,7 @@ async fn run_hook<P>(
                             "tool_started",
                             serde_json::json!({
                                 "name": call.name.0,
-                                "source": tool_source_text(call.source),
+                                "source": call.source.text(),
                                 "arguments": call.arguments,
                             }),
                         ));
@@ -358,7 +361,7 @@ async fn run_hook<P>(
                             "tool_completed",
                             serde_json::json!({
                                 "name": call.name.0,
-                                "source": tool_source_text(call.source),
+                                "source": call.source.text(),
                                 "arguments": call.arguments,
                                 "success": outcome.status == ToolStatus::Success,
                                 "error_kind": outcome.kind.map(error_kind_text),
@@ -511,9 +514,7 @@ fn permission_invocation(
     match record {
         PermissionRecord::Requested {
             request_id,
-            call_id,
-            tool,
-            source,
+            call,
             rule_identity,
             scope,
             pattern,
@@ -529,9 +530,9 @@ fn permission_invocation(
                     "permission_requested",
                     serde_json::json!({
                         "request_id": request_id.as_str(),
-                        "tool": tool,
-                        "tool_key": call_id.as_str(),
-                        "source": source,
+                        "tool": call.tool_label(),
+                        "tool_key": call.id().as_str(),
+                        "source": call.source.text(),
                         "mode": mode,
                         "matched_rule_identity": rule_identity,
                         "scope": scope,
@@ -612,16 +613,6 @@ fn permission_invocation(
                     }),
                 )
             }),
-    }
-}
-
-/// The text a tool source prints in an envelope.
-fn tool_source_text(source: ToolSource) -> &'static str {
-    match source {
-        ToolSource::Closure => "closure",
-        ToolSource::Mcp => "mcp",
-        ToolSource::Builtin => "builtin",
-        ToolSource::Unknown => "unknown",
     }
 }
 

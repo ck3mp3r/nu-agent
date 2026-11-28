@@ -4,7 +4,7 @@
 //! tests (design §3.4/§4.3). Adding a family adds one sample here.
 
 use crate::transcript::entry::{
-    BannerEntry, MessageEntry, NoticeEntry, TaskEntry, ToolEntry, ToolKind, TranscriptEntry,
+    BannerEntry, MessageEntry, NoticeEntry, TaskEntry, ToolEntry, TranscriptEntry,
 };
 use crate::transcript::ir::{
     ContentKind, ContentLine, Display, DisplaySection, DisplayStats, MessageRole, NoticeKind,
@@ -86,7 +86,6 @@ impl Gallery {
                 name: "tool",
                 family: EntryFamily::Tool,
                 entry: TranscriptEntry::Tool(ToolEntry {
-                    kind: ToolKind::Generic,
                     call: ToolCall::new(
                         ToolName("read".to_string()),
                         ToolSource::Unknown,
@@ -109,7 +108,6 @@ impl Gallery {
                 name: "tool-result",
                 family: EntryFamily::Tool,
                 entry: TranscriptEntry::Tool(ToolEntry {
-                    kind: ToolKind::Edit,
                     call: ToolCall::new(
                         ToolName("edit".to_string()),
                         ToolSource::Unknown,
@@ -167,7 +165,6 @@ impl Gallery {
                 name: "tool-diff",
                 family: EntryFamily::Tool,
                 entry: TranscriptEntry::Tool(ToolEntry {
-                    kind: ToolKind::Edit,
                     call: ToolCall::new(
                         ToolName("edit".to_string()),
                         ToolSource::Unknown,

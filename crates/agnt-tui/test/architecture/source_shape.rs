@@ -16,10 +16,10 @@
 //!
 //! Sniffing: the killed shapes are the tool-name prefix test
 //! (`starts_with("edit`), the glyph-string lane match (`"╎"`/`"⚙"` compared as
-//! text), and the status-line extract (`tool[`). A call's family is classified
-//! once at construction through `ToolKind::from_name`, the glyphs live in the
-//! render crate's catalog and never travel back as data, and hydration replays
-//! the session log instead of re-parsing persisted rows.
+//! text), and the status-line extract (`tool[`). A call's family is derived on
+//! use through `ToolCall::kind`, the glyphs live in the render crate's catalog
+//! and never travel back as data, and hydration replays the session log instead
+//! of re-parsing persisted rows.
 //!
 //! Status: a tool call's status is the `ToolStatus` variant the store carries,
 //! never a reading of its result text. The persisted text classifications — the
@@ -34,13 +34,14 @@
 //! constructor.
 //!
 //! Scoped out, and deliberately staying:
-//! - `PermissionRequestContext.tool_key`: the `String` wire key. Its sites route
-//!   through `ToolCallId::new`, so it is not a re-derivation.
-//! - `context.tool`: the display-formatted tool name the prompt carries.
 //! - `UiMessageSnapshot`'s role strings (`"user"`, `"tool"`, `"tool_display"`):
 //!   the transport's role tags, matched once when a snapshot is projected.
 //! - the handler error kinds (`"cancelled"`, `"denied"`): the LLM-facing and
 //!   error-display vocabulary. The status is a variant; this text is content.
+//!
+//! A permission request carries its whole `ToolCall`, so the display-formatted
+//! name and the string wire key it used to carry have no site left to scope
+//! out: the call's id is the key, and every label is derived at the drawer.
 
 use std::path::Path;
 

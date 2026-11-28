@@ -210,51 +210,6 @@ fn test_transcript_store_fold_stream_markdown_at_follows_cap_eviction() -> Resul
     Ok(())
 }
 
-/// The diff gate's answer belongs to one paint window: it is answered once,
-/// reused for every later fold in that window, and open again after the frame
-/// that read the index.
-#[test]
-fn test_transcript_store_diff_gate_answers_once_per_paint_window() -> Result<()> {
-    // -- Setup & Fixtures: a frame has read the index, so a window is open.
-    let width = 60;
-    let mut state = AppState::default();
-    push_assistant(&mut state, "--- a/x");
-    state.transcript.rebuild_height_index(width);
-    state.transcript.ensure_height_index(width);
-    assert_eq!(
-        state.transcript.diff_gate(),
-        None,
-        "a fresh window carries no answer"
-    );
-
-    // -- Exec: the gate answers in this window.
-    state.transcript.set_diff_gate(true);
-
-    // -- Check: the answer is reused until the next frame reads the index.
-    assert_eq!(state.transcript.diff_gate(), Some(true));
-    assert_eq!(state.transcript.diff_gate(), Some(true));
-    state.transcript.ensure_height_index(width);
-    assert_eq!(
-        state.transcript.diff_gate(),
-        None,
-        "the next paint window must ask again"
-    );
-
-    // -- Setup & Fixtures: a block re-keyed onto a new call.
-    state.transcript.set_diff_gate(false);
-    state
-        .transcript
-        .key_assistant_stream(crate::test_support::inference());
-
-    // -- Check: a new call's block carries no answer of the old one.
-    assert_eq!(
-        state.transcript.diff_gate(),
-        None,
-        "a re-keyed block must not inherit the old answer"
-    );
-    Ok(())
-}
-
 // -- Test Support
 
 /// One prose line of the folded fixture text, long enough to wrap at the test

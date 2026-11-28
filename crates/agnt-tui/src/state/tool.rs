@@ -3,7 +3,7 @@
 use std::collections::{HashMap, VecDeque};
 
 use agnt_render::tool_view::ToolView;
-use agnt_render::transcript::entry::{ToolEntry, ToolKind, TranscriptEntry};
+use agnt_render::transcript::entry::{ToolEntry, TranscriptEntry};
 use agnt_render::transcript::ir::Display;
 use agnt_render::transcript::renderer::ItemStatus;
 use agnt_runtime::protocol::events::{ToolCall, ToolCallId, ToolOutcome};
@@ -116,7 +116,6 @@ impl ToolState {
     pub(crate) fn start_tool_call(&mut self, store: &mut TranscriptStore, call: &ToolCall) {
         let status = ItemStatus::InProgress;
         let entry = ToolEntry {
-            kind: ToolKind::from_name(&call.name),
             call: call.clone(),
             preview: None,
             result: None,
@@ -163,28 +162,55 @@ impl ToolState {
         store.set_tool_preview_at(block_index, preview.clone())
     }
 
-    /// Attach a pre-execution preview to the pending call identified by its
-    /// exact call key. A permission request carries the key, not a `ToolCall`,
-    /// so this path matches the key byte-for-byte instead of rebuilding an id.
-    /// Returns whether a preview was set.
-    pub(crate) fn set_preview_for_key(
+    /// Attach the pre-run card the gate record owes the pending call `call`
+    /// names. The drawer needs the call itself and the producer's content,
+    /// never a pre-rendered payload: the card is derived from the call, exactly
+    /// as the live path derives it.
+    ///
+    /// Returns whether a card was set. A call with no card, and a call the
+    /// surface is not tracking, both leave it unchanged.
+    pub(crate) fn set_preview_for_call(
         &mut self,
         store: &mut TranscriptStore,
-        tool_key: &str,
-        preview: &Display,
+        call: &ToolCall,
+        shows_preview: bool,
+        preview: Option<&str>,
     ) -> bool {
-        let Some(id) = self
-            .calls
-            .iter()
-            .rev()
-            .find(|call| {
-                call.status == ToolCallStatus::InProgress && call.key().as_str() == tool_key
-            })
-            .map(|call| call.key().clone())
-        else {
+        // The producer supplies content only when it computed one, and the flag
+        // says whether a card exists at all.
+        if !shows_preview || self.open_call_index(call.id()).is_none() {
+            return false;
+        }
+        let Some(display) = call.preview_body(preview) else {
             return false;
         };
-        self.set_tool_preview(store, &id, preview)
+        self.set_tool_preview(store, call.id(), &display)
+    }
+
+    /// The call the transcript tracks under `key`, when one is open.
+    ///
+    /// A record that names a call by id alone still owes it a card; the call's
+    /// own arguments, which the card is derived from, are the tracked entry's.
+    pub(crate) fn tracked_call(
+        &self,
+        store: &TranscriptStore,
+        key: &ToolCallId,
+    ) -> Option<ToolCall> {
+        let block_index = self.open_call_index(key)?;
+        match store.entries.get(block_index)? {
+            TranscriptEntry::Tool(entry) => Some(entry.call.clone()),
+            _ => None,
+        }
+    }
+
+    /// The transcript entry an open call occupies. A settled call is final, so
+    /// it takes no card.
+    fn open_call_index(&self, key: &ToolCallId) -> Option<usize> {
+        self.calls
+            .iter()
+            .rev()
+            .find(|call| call.status == ToolCallStatus::InProgress && call.key() == key)
+            .and_then(|call| call.block_index)
     }
 
     /// Close the tracked call and stamp the entry's terminal status. Returns

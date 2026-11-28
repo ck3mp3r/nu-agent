@@ -41,6 +41,7 @@ async fn attach_records_the_fold_as_the_session_transcript() -> Result<()> {
             submitted_millis: 1_790_974_800_000,
             keys: Some(keys[..2].to_vec()),
             records: &records,
+            a2a_task: None,
         })
         .await?;
 

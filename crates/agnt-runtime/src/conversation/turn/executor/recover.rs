@@ -326,6 +326,7 @@ where
             submitted_millis,
             keys,
             records,
+            a2a_task: self.a2a_task.clone(),
         };
         if let Err(error) = facts.settle(input).await {
             log::warn!("Failed to record the interrupted turn's facts: {error}");

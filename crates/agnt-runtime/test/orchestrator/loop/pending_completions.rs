@@ -15,17 +15,17 @@ type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 fn test_pending_completions_drain_returns_the_entries_in_arrival_order() -> Result<()> {
     // -- Setup & Fixtures
     let mut buffer = CompletionBuffer::default();
-    buffer.push(completion("task-a", "prompt a"));
-    buffer.push(completion("task-b", "prompt b"));
+    buffer.push(completion("task-a"));
+    buffer.push(completion("task-b"));
 
     // -- Exec
     let drained = buffer.drain();
 
     // -- Check
-    let prompts: Vec<&str> = drained.iter().map(|entry| entry.prompt.as_str()).collect();
+    let ids: Vec<&str> = drained.iter().map(|entry| entry.task_id.as_str()).collect();
     assert_eq!(
-        prompts,
-        vec!["prompt a", "prompt b"],
+        ids,
+        vec!["task-a", "task-b"],
         "the user cancel must get the buffered completions back in arrival order"
     );
     assert!(
@@ -65,11 +65,11 @@ fn test_pending_completions_drain_on_an_empty_buffer_returns_no_entries() -> Res
 fn test_pending_completions_arrival_after_a_drain_keeps_its_normal_dispatch() -> Result<()> {
     // -- Setup & Fixtures
     let mut buffer = CompletionBuffer::default();
-    buffer.push(completion("task-a", "prompt a"));
+    buffer.push(completion("task-a"));
     buffer.drain();
 
     // -- Exec
-    buffer.push(completion("task-b", "prompt b"));
+    buffer.push(completion("task-b"));
 
     // -- Check
     assert!(
@@ -80,7 +80,7 @@ fn test_pending_completions_arrival_after_a_drain_keeps_its_normal_dispatch() ->
         .take_next()
         .ok_or("the post-drain arrival should be buffered")?;
     assert_eq!(
-        next.prompt, "prompt b",
+        next.task_id, "task-b",
         "the post-drain arrival must dispatch in its own turn"
     );
     Ok(())
@@ -93,10 +93,9 @@ fn test_pending_completions_arrival_after_a_drain_keeps_its_normal_dispatch() ->
 /// This module hangs off the production `loop` module rather than the loop test
 /// module, so it builds its own fixture instead of reaching into that suite's
 /// support file.
-fn completion(task_id: &str, prompt: &str) -> ExternalCompletion {
+fn completion(task_id: &str) -> ExternalCompletion {
     ExternalCompletion {
         task_id: task_id.to_string(),
-        prompt: prompt.to_string(),
         agent_label: "peer".to_string(),
         task: ExternalTaskRecord {
             id: task_id.to_string(),

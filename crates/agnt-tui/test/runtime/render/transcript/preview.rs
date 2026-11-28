@@ -92,7 +92,6 @@ fn test_transcript_preview_diff_tint_wins_over_code_surface() -> Result<()> {
         r#"{"path":"a/a.rs"}"#,
     );
     let entry = ToolEntry {
-        kind: ToolKind::from_name(&call.name),
         call,
         preview: Some(Display {
             title: None,

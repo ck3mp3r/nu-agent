@@ -1,13 +1,12 @@
 pub use agnt_kernel::PermissionDecision;
+use agnt_kernel::ToolCall;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PermissionRequestContext {
-    pub tool: String,
-    /// Exact tool-call key (`{tool_name}\n{raw_arguments}`) for the call this
-    /// request refers to. `tool` is a decorated display name and cannot be
-    /// matched against call keys; this field carries the key as data.
-    pub tool_key: String,
-    pub source: String,
+    /// The call the gate saw: its name, its raw arguments and its source, with
+    /// the id derived from the first two. Every label a surface prints comes
+    /// from this value; nothing rendered rides here.
+    pub call: ToolCall,
     pub mode: Option<String>,
     pub matched_rule_identity: String,
     pub scope: String,

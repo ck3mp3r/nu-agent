@@ -131,6 +131,14 @@ pub enum WorkerCommand {
         /// attribution, so the attribution travels with the command instead of
         /// being published by the stage that dispatched it.
         task_id: Option<String>,
+        /// The turn's model-facing data, when the accepted prompt carried any:
+        /// the record a completion notification reports, serialized once by the
+        /// boundary that accepted it.
+        ///
+        /// It rides this slot, never the prompt text, and the router hands it to
+        /// the turn's context: the model reads the record from the per-turn
+        /// channel while the prompt stays the one row the surface draws.
+        payload: Option<String>,
     },
     HandleUiRequest {
         request: UiRequest,

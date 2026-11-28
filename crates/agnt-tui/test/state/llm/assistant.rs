@@ -108,9 +108,9 @@ fn assistant_streaming_append_and_replace() -> Result<()> {
     Ok(())
 }
 
-/// A dry-run diff the tool entry's unified display already shows is redundant:
-/// the dedup reads the last tool entry through the store (typed
-/// `ContentKind::Diff`), so the regurgitating assistant message is dropped.
+/// A1: WHEN the streamed text repeats the nearest tool entry's diff with the
+/// decoration a model writes around it — a label, a fence — THE fold SHALL drop
+/// the block, through the same truncate-and-return the rebuild path used.
 #[test]
 fn assistant_diff_regurgitation_is_suppressed() -> Result<()> {
     // -- Setup & Fixtures: a completed edit carrying the diff display.
@@ -119,9 +119,10 @@ fn assistant_diff_regurgitation_is_suppressed() -> Result<()> {
     let before = state.transcript.len();
 
     // -- Exec
-    reduce_llm(&mut state, assistant_message(REGURGITATED_DIFF));
+    let changed = reduce_llm(&mut state, assistant_message(REGURGITATED_DIFF));
 
-    // -- Check: the message adds no entry; the tool entry is the last entry.
+    // -- Check: the message adds no entry, and the fold reports nothing to paint.
+    assert!(!changed, "a dropped block reports no change");
     assert_eq!(
         state.transcript.len(),
         before,
@@ -131,9 +132,9 @@ fn assistant_diff_regurgitation_is_suppressed() -> Result<()> {
     Ok(())
 }
 
-/// The check walks the store past non-tool entries: an intervening assistant
-/// message no longer blinds it, so a later regurgitation is still suppressed
-/// and the intervening message stays.
+/// The reference is the NEAREST tool entry, so an intervening message does not
+/// blind the matcher: the later regurgitation is still suppressed and the
+/// intervening message stays.
 #[test]
 fn assistant_diff_regurgitation_is_suppressed_after_an_intervening_message() -> Result<()> {
     // -- Setup & Fixtures: a completed edit, one unrelated message, then a new
@@ -155,7 +156,7 @@ fn assistant_diff_regurgitation_is_suppressed_after_an_intervening_message() -> 
     assert_eq!(
         state.transcript.len(),
         2,
-        "an intervening message must not blind the dedup"
+        "an intervening message must not blind the matcher"
     );
     let texts: Vec<String> = state
         .transcript
@@ -168,8 +169,8 @@ fn assistant_diff_regurgitation_is_suppressed_after_an_intervening_message() -> 
     Ok(())
 }
 
-/// Without a tool display there is nothing to dedup: the message is processed
-/// and projected through markdown.
+/// Without a tool display there is nothing to compare against: the message is
+/// processed and projected through markdown.
 #[test]
 fn assistant_diff_regurgitation_is_processed_without_a_tool_display() -> Result<()> {
     // -- Setup & Fixtures
@@ -181,6 +182,81 @@ fn assistant_diff_regurgitation_is_processed_without_a_tool_display() -> Result<
     // -- Check
     assert!(!plain.transcript.entries().is_empty());
     assert!(plain.transcript.entries().iter().any(is_assistant_entry));
+    Ok(())
+}
+
+/// A2: WHEN the streamed text repeats the diff BODY with no header line at
+/// column 0, THE matcher SHALL render it — the raw gate is semantic, not a
+/// heuristic, and a reader expects a quoted change to show.
+#[test]
+fn assistant_diff_body_without_a_header_is_rendered() -> Result<()> {
+    // -- Setup & Fixtures
+    let mut state = AppState::default();
+    completed_edit_with_diff(&mut state);
+
+    // -- Exec
+    let changed = reduce_llm(&mut state, assistant_message("```\n-old\n+new\n```"));
+
+    // -- Check
+    assert!(changed, "a headerless body is prose the reader sees");
+    assert!(state.transcript.entries().iter().any(is_assistant_entry));
+    Ok(())
+}
+
+/// A3: WHEN a header row is indented, THE raw gate SHALL NOT treat it as a
+/// header: the grammar is column-0 exact and never trims.
+#[test]
+fn assistant_indented_diff_header_is_rendered() -> Result<()> {
+    // -- Setup & Fixtures: every header row indented, behind a prose lead so
+    // the chunk's own trim cannot expose one.
+    let mut state = AppState::default();
+    completed_edit_with_diff(&mut state);
+    let indented =
+        "Here is the change:\n --- a/sample.txt\n +++ b/sample.txt\n @@ -1 +1 @@\n-old\n+new\n";
+
+    // -- Exec
+    let changed = reduce_llm(&mut state, assistant_message(indented));
+
+    // -- Check
+    assert!(changed, "an indented header is content, not a header");
+    assert!(state.transcript.entries().iter().any(is_assistant_entry));
+    Ok(())
+}
+
+/// A6: WHEN the nearest tool entry shows no diff — a call after the edit
+/// settled, carrying a code body — THE matcher SHALL render the text, because
+/// the nearest entry is the reference and it carries nothing.
+#[test]
+fn assistant_diff_echo_renders_when_the_nearest_tool_shows_no_diff() -> Result<()> {
+    // -- Setup & Fixtures: the edit that displayed the diff, then a later call
+    // whose display carries a code body only.
+    let mut state = AppState::default();
+    completed_edit_with_diff(&mut state);
+    reduce_llm(&mut state, tool_started(nu_call()));
+    reduce_llm(
+        &mut state,
+        tool_completed(
+            nu_call(),
+            agnt_runtime::protocol::events::ToolOutcome {
+                status: ToolStatus::Success,
+                payload: Some(r#"{"command":"ls"}"#.to_string()),
+                text: r#"{"command":"ls"}"#.to_string(),
+                message: None,
+                kind: None,
+            },
+        ),
+    );
+    reduce_llm(&mut state, inference_started());
+
+    // -- Exec
+    let changed = reduce_llm(&mut state, assistant_message(REGURGITATED_DIFF));
+
+    // -- Check: the nearest entry has no Diff section, so nothing repeats it.
+    assert!(
+        changed,
+        "a diff the nearest tool entry does not show must be rendered"
+    );
+    assert!(state.transcript.entries().iter().any(is_assistant_entry));
     Ok(())
 }
 
@@ -275,9 +351,20 @@ fn test_llm_assistant_message_unrelated_diff_signature_pushes() -> Result<()> {
 // Test Support
 // ---------------------------------------------------------------------------
 
-/// The assistant message that regurgitates the fixture edit's diff.
+/// The assistant message that regurgitates the fixture edit's diff: a label, a
+/// fenced block, and the diff — the decoration a model writes around a change
+/// it repeats.
 const REGURGITATED_DIFF: &str =
     "Dry-run diff:\n```diff\n--- a/sample.txt\n+++ b/sample.txt\n@@ -1 +1 @@\n-old\n+new\n```";
+
+/// A later `nu` call, whose display carries a code body and no diff.
+fn nu_call() -> agnt_runtime::protocol::events::ToolCall {
+    agnt_runtime::protocol::events::ToolCall::new(
+        agnt_render::transcript::ir::ToolName("nu".to_string()),
+        agnt_runtime::tools::handler::ToolSource::Closure,
+        r#"{"command":"ls"}"#,
+    )
+}
 
 /// Fold a start + completion pair for `edit sample.txt` carrying the diff
 /// display the dedup compares against.

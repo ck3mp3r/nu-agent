@@ -79,7 +79,6 @@ fn test_transcript_layout_status_indicator_wraps_within_pane_width() -> Result<(
         "x".repeat(200),
     );
     let entry = TranscriptEntry::Tool(ToolEntry {
-        kind: ToolKind::from_name(&call.name),
         call,
         preview: None,
         result: None,

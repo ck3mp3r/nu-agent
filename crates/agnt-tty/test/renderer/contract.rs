@@ -75,6 +75,7 @@ impl UiRenderer for FakeRenderer {
             RenderInput::Record(SessionRecord::Prompt(_)) => "prompt",
             RenderInput::Record(SessionRecord::Notice(_)) => "notice",
             RenderInput::Record(SessionRecord::Turn(TurnRecord::Completed { .. })) => "completed",
+            RenderInput::Record(SessionRecord::A2aTask(_)) => "a2a_task",
             RenderInput::Narration(NarrationEvent::SystemMessage {
                 kind: NoticeKind::Warning,
                 ..

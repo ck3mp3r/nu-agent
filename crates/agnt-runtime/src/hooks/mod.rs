@@ -8,6 +8,7 @@
 
 mod context;
 mod envelope;
+mod label;
 mod process;
 mod runner;
 

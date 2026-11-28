@@ -16,9 +16,9 @@ use agnt_render::tool_view::ToolView;
 use agnt_render::transcript::entry::ToolEntry;
 use agnt_render::transcript::ir::{ContentKind, DisplaySection};
 use agnt_runtime::protocol::events::{
-    LifecycleEvent, PermissionRecord, RequestId, SessionId, SessionLifecycle, ToolCall, ToolCallId,
-    ToolOutcome,
+    LifecycleEvent, PermissionRecord, RequestId, SessionId, SessionLifecycle, ToolCall, ToolOutcome,
 };
+use agnt_runtime::tools::handler::ToolSource;
 
 /// An `edit` call as the model writes it: the path and the search/replace
 /// operation. The diff the card shows is planned against the file on disk, so
@@ -57,20 +57,18 @@ fn completed(name: &str, arguments: &str, result: &str) -> SessionRecord {
     })
 }
 
-/// The gate record a prompted call narrates: the exact call key plus the
-/// content only the producer can supply. A `nu` card needs no content.
+/// The gate record a prompted call narrates: the call itself plus the content
+/// only the producer can supply. A `nu` card needs no content.
 fn gate(name: &str, arguments: &str, preview: Option<&str>) -> SessionRecord {
     SessionRecord::Permission(PermissionRecord::Requested {
         request_id: RequestId::mint(),
-        call_id: ToolCallId::new(name, arguments),
-        tool: name.to_string(),
-        source: "builtin".to_string(),
+        call: ToolCall::new(name, ToolSource::Builtin, arguments),
         rule_identity: format!("tool:{name}"),
         scope: "tool".to_string(),
         pattern: name.to_string(),
         target_field: None,
         mode: Some("apply".to_string()),
-        summary: format!("→ {name}"),
+        summary: name.to_string(),
         shows_preview: true,
         preview: preview.map(str::to_string),
     })
