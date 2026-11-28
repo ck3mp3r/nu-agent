@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use mdns_sd::ServiceDaemon;
+use mdns_sd::{DaemonEvent, DnsNameChange, Receiver, ServiceDaemon, ServiceEvent};
 use tokio::sync::mpsc;
 use tokio::time::timeout;
 
@@ -10,7 +10,10 @@ use crate::TEST_BLOCKING_TIMEOUT;
 // Import discovery module items — some are pub(crate) and not re-exported
 // via the pub glob in lib.rs.
 use crate::discovery::mdns_discovery::MdnsPeerDiscovery;
-use crate::discovery::{DiscoveryBrowser, DiscoveryService, PeerDiscovery, PeerEvent};
+use crate::discovery::service::build_service_info;
+use crate::discovery::{
+    DiscoveryBrowser, DiscoveryService, PeerDiscovery, PeerEvent, mesh_service_type,
+};
 use crate::{A2aServer, AgentCard, Peer, PeerCache};
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
@@ -458,3 +461,173 @@ async fn rediscover_mdns_when_not_started_returns_none() {
     // -- Check
     assert!(rx.is_none());
 }
+
+// ---------------------------------------------------------------------------
+// Live name-conflict regression (derived per-agent hostnames)
+// ---------------------------------------------------------------------------
+
+/// WHEN two daemons register distinct agents of one mesh through the crate's
+/// real `build_service_info`, THE daemons SHALL settle without a single
+/// `NameChange`: the hostname carries the agent, the port and the mesh tag, so
+/// no A/AAAA claim collides and mdns-sd's conflict renamer never runs.
+///
+/// NOTE: Requires a working mDNS responder (loopback) on the host. Run with
+/// `-- --ignored --test-threads=1`.
+#[ignore]
+#[tokio::test(flavor = "multi_thread")]
+async fn test_distinct_mdns_identities_generate_no_name_change() -> Result<()> {
+    // -- Setup & Fixtures: both monitors attached before any registration, so
+    // no rename can slip past them.
+    let daemon_a = ServiceDaemon::new().map_err(|e| format!("{e:?}"))?;
+    let daemon_b = ServiceDaemon::new().map_err(|e| format!("{e:?}"))?;
+    let monitor_a = daemon_a.monitor().map_err(|e| format!("{e:?}"))?;
+    let monitor_b = daemon_b.monitor().map_err(|e| format!("{e:?}"))?;
+
+    let card_a = test_card("tester-a", 57001);
+    let card_b = test_card("tester-b", 57002);
+    let info_a =
+        build_service_info("tester-a", 57001, &card_a, "mesh-one").map_err(|e| format!("{e:?}"))?;
+    let info_b =
+        build_service_info("tester-b", 57002, &card_b, "mesh-one").map_err(|e| format!("{e:?}"))?;
+
+    let service_type = mesh_service_type("mesh-one");
+    let browse_a = daemon_a
+        .browse(&service_type)
+        .map_err(|e| format!("{e:?}"))?;
+    let browse_b = daemon_b
+        .browse(&service_type)
+        .map_err(|e| format!("{e:?}"))?;
+
+    // -- Exec: register both, then let probing and announcing settle.
+    daemon_a.register(info_a).map_err(|e| format!("{e:?}"))?;
+    daemon_b.register(info_b).map_err(|e| format!("{e:?}"))?;
+    tokio::time::sleep(Duration::from_secs(5)).await;
+
+    // -- Check: each daemon resolves both instances...
+    let seen_a = resolved_fullnames_within(&browse_a, Duration::from_secs(2));
+    let seen_b = resolved_fullnames_within(&browse_b, Duration::from_secs(2));
+    for (label, seen) in [("daemon A", &seen_a), ("daemon B", &seen_b)] {
+        for agent in ["tester-a", "tester-b"] {
+            assert!(
+                seen.iter().any(|fullname| fullname.contains(agent)),
+                "{label} should resolve {agent}, saw {seen:?}"
+            );
+        }
+    }
+
+    // -- Check: ...and neither daemon ever renamed a claim.
+    let changes_a = name_changes_within(&monitor_a, Duration::from_millis(200));
+    let changes_b = name_changes_within(&monitor_b, Duration::from_millis(200));
+    assert!(
+        changes_a.is_empty(),
+        "daemon A renamed a name instead of claiming a distinct one: {changes_a:?} (derived type {service_type})"
+    );
+    assert!(
+        changes_b.is_empty(),
+        "daemon B renamed a name instead of claiming a distinct one: {changes_b:?} (derived type {service_type})"
+    );
+
+    let _ = daemon_a.shutdown();
+    let _ = daemon_b.shutdown();
+    Ok(())
+}
+
+/// WHEN two daemons register the SAME instance name and port under DIFFERENT
+/// mesh keys, THE mesh-one browse SHALL see only mesh-one's records, and
+/// neither daemon SHALL rename anything: the type carries one tag and the
+/// hostname carries the other, so the two claims never meet.
+///
+/// NOTE: Requires a working mDNS responder (loopback) on the host. Run with
+/// `-- --ignored --test-threads=1`.
+#[ignore]
+#[tokio::test(flavor = "multi_thread")]
+async fn test_service_type_scoping_silences_other_meshes() -> Result<()> {
+    // -- Setup & Fixtures: one instance name and port, two meshes.
+    let daemon_a = ServiceDaemon::new().map_err(|e| format!("{e:?}"))?;
+    let daemon_b = ServiceDaemon::new().map_err(|e| format!("{e:?}"))?;
+    let monitor_a = daemon_a.monitor().map_err(|e| format!("{e:?}"))?;
+    let monitor_b = daemon_b.monitor().map_err(|e| format!("{e:?}"))?;
+
+    let card = test_card("tester-b", 57002);
+    let info_one =
+        build_service_info("tester-b", 57002, &card, "mesh-one").map_err(|e| format!("{e:?}"))?;
+    let info_two =
+        build_service_info("tester-b", 57002, &card, "mesh-two").map_err(|e| format!("{e:?}"))?;
+
+    let type_one = mesh_service_type("mesh-one");
+    let type_two = mesh_service_type("mesh-two");
+    assert_ne!(type_one, type_two, "two meshes derive two service types");
+    let browse_a = daemon_a.browse(&type_one).map_err(|e| format!("{e:?}"))?;
+
+    // -- Exec: one agent per mesh, both on the same daemon-set, then settle.
+    daemon_a.register(info_one).map_err(|e| format!("{e:?}"))?;
+    daemon_b.register(info_two).map_err(|e| format!("{e:?}"))?;
+    tokio::time::sleep(Duration::from_secs(5)).await;
+
+    // -- Check: mesh-one's browse answered with mesh-one's records only.
+    let seen = resolved_fullnames_within(&browse_a, Duration::from_secs(2));
+    assert!(
+        !seen.is_empty(),
+        "mesh-one's own registration should resolve, saw {seen:?}"
+    );
+    assert!(
+        seen.iter().all(|fullname| fullname.contains(&type_one)),
+        "a foreign mesh's record answered a mesh-one query: {seen:?}"
+    );
+    assert!(
+        !seen.iter().any(|fullname| fullname.contains(&type_two)),
+        "the other mesh's record arrived at mesh-one's browse: {seen:?}"
+    );
+
+    let changes_a = name_changes_within(&monitor_a, Duration::from_millis(200));
+    let changes_b = name_changes_within(&monitor_b, Duration::from_millis(200));
+    assert!(
+        changes_a.is_empty(),
+        "daemon A renamed a name across meshes: {changes_a:?}"
+    );
+    assert!(
+        changes_b.is_empty(),
+        "daemon B renamed a name across meshes: {changes_b:?}"
+    );
+
+    let _ = daemon_a.shutdown();
+    let _ = daemon_b.shutdown();
+    Ok(())
+}
+
+// region:    --- Test Support
+
+/// Every `NameChange` a daemon monitor reports within `window`.
+fn name_changes_within(monitor: &Receiver<DaemonEvent>, window: Duration) -> Vec<DnsNameChange> {
+    let deadline = std::time::Instant::now() + window;
+    let mut changes = Vec::new();
+    while let Some(remaining) = deadline.checked_duration_since(std::time::Instant::now()) {
+        match monitor.recv_timeout(remaining) {
+            Ok(DaemonEvent::NameChange(change)) => changes.push(change),
+            Ok(_) => {}
+            Err(_) => break,
+        }
+    }
+    changes
+}
+
+/// The distinct fullnames a browse resolves within `window`.
+fn resolved_fullnames_within(browse: &Receiver<ServiceEvent>, window: Duration) -> Vec<String> {
+    let deadline = std::time::Instant::now() + window;
+    let mut fullnames: Vec<String> = Vec::new();
+    while let Some(remaining) = deadline.checked_duration_since(std::time::Instant::now()) {
+        match browse.recv_timeout(remaining) {
+            Ok(ServiceEvent::ServiceResolved(resolved)) => {
+                let fullname = resolved.get_fullname().to_string();
+                if !fullnames.contains(&fullname) {
+                    fullnames.push(fullname);
+                }
+            }
+            Ok(_) => {}
+            Err(_) => break,
+        }
+    }
+    fullnames
+}
+
+// endregion: --- Test Support

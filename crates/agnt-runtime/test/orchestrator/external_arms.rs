@@ -229,9 +229,10 @@ async fn test_external_completion_dispatches_unattributed_turn() -> Result<()> {
         WorkerCommand::ExecuteTurn {
             prompt, task_id, ..
         } => {
+            let (prose, _record) = split_completion_prompt(&prompt)?;
             assert_eq!(
-                prompt, "remote task-9 completed",
-                "the completion turn prompt must be the submitted text"
+                prose, "remote task-9 completed",
+                "the completion turn prompt must start with the submitted text"
             );
             assert_eq!(
                 task_id, None,
@@ -268,8 +269,9 @@ async fn test_external_completion_rx_buffers_while_worker_busy() -> Result<()> {
         WorkerCommand::ExecuteTurn {
             prompt, task_id, ..
         } => {
+            let (prose, _record) = split_completion_prompt(&prompt)?;
             assert_eq!(
-                prompt, "remote task-9 completed",
+                prose, "remote task-9 completed",
                 "the buffered completion must be dispatched once the worker is idle"
             );
             assert_eq!(

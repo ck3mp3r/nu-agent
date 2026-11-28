@@ -83,10 +83,8 @@ pub(crate) async fn handle(ctx: A2aToolContext, params: Value) -> ToolResult {
                 match client.subscribe_task(&url, &task_id).await {
                     Ok(final_task) => {
                         let event = A2aCompletionEvent {
-                            task_id: final_task.id,
+                            task: final_task,
                             agent_name: agent_name.clone(),
-                            status: final_task.status.state,
-                            context_id: final_task.context_id,
                         };
                         if let Err(e) = completion_tx.send(event).await {
                             log::warn!("failed to send A2A completion event: {e}");
@@ -98,10 +96,8 @@ pub(crate) async fn handle(ctx: A2aToolContext, params: Value) -> ToolResult {
                         match get_task(&client, &url, &task_id).await {
                             Ok(task) if task.status.state.is_terminal() => {
                                 let event = A2aCompletionEvent {
-                                    task_id: task.id,
+                                    task,
                                     agent_name: agent_name.clone(),
-                                    status: task.status.state,
-                                    context_id: task.context_id,
                                 };
                                 let _ = completion_tx.send(event).await;
                                 break;

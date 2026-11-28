@@ -98,11 +98,21 @@ async fn test_handle_tasks_send_completion_event_carries_context_id() -> Result<
         .map_err(|_| "completion event should arrive")?
         .ok_or("completion channel should not close")?;
 
-    // -- Check
+    // -- Check: the event carries the whole terminal task, context id included.
     assert_eq!(
-        event.context_id.as_deref(),
+        event.task.context_id.as_deref(),
         Some("ctx-abc"),
         "completion event must carry the task's contextId"
+    );
+    assert_eq!(
+        event.task_id(),
+        task_id,
+        "completion event must carry the task the remote reported"
+    );
+    assert_eq!(
+        event.task.status.state,
+        TaskState::Completed,
+        "the carried task keeps the state the watcher observed"
     );
 
     server.shutdown().await;

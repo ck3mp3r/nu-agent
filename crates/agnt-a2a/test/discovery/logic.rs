@@ -4,7 +4,10 @@ use mdns_sd::{Receiver, ResolvedService, ServiceDaemon, ServiceEvent, ServiceInf
 use tokio::sync::mpsc;
 
 use crate::discovery::static_discovery::StaticPeerDiscovery;
-use crate::discovery::{DiscoveryService, PeerDiscovery, PeerEvent, mdns_name_for_switch};
+use crate::discovery::{
+    DiscoveryService, PeerDiscovery, PeerEvent, mdns_hostname, mdns_name_for_switch,
+    mesh_discovery_tag, mesh_service_type,
+};
 use crate::{AgentCard, Peer};
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
@@ -242,6 +245,193 @@ fn test_mdns_name_for_switch_handles_same_name_different_port() -> Result<()> {
     // Same name but different port — suffix should not be appended.
     let result = mdns_name_for_switch("agent-8080", "agent", 9090);
     assert_eq!(result, "agent");
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Mesh-scoped name derivations
+// ---------------------------------------------------------------------------
+
+/// WHEN mesh_discovery_tag receives a resolved mesh key, THE mesh_discovery_tag
+/// function SHALL return exactly 6 lowercase hex characters.
+#[test]
+fn test_discovery_service_mesh_discovery_tag_is_six_lowercase_hex() -> Result<()> {
+    // -- Exec
+    let tag = mesh_discovery_tag("abc1234");
+
+    // -- Check
+    assert_eq!(tag.len(), 6, "the tag is 6 hex digits, got: {tag}");
+    assert!(
+        tag.chars()
+            .all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c)),
+        "the tag is lowercase hex, got: {tag}"
+    );
+    Ok(())
+}
+
+/// WHEN mesh_discovery_tag sees the same key twice it SHALL answer the same
+/// tag, and different keys SHALL answer different tags.
+#[test]
+fn test_discovery_service_mesh_discovery_tag_is_stable_and_distinct() -> Result<()> {
+    // -- Setup & Fixtures: the derived cwd key and two explicit keys.
+    let derived = crate::mesh_key::default_mesh_key(std::path::Path::new("/work/repo"));
+
+    // -- Exec & Check: equal inputs, equal tags.
+    assert_eq!(
+        mesh_discovery_tag(&derived),
+        mesh_discovery_tag(&derived),
+        "one key derives one tag"
+    );
+
+    // -- Exec & Check: different inputs, different tags.
+    let first = mesh_discovery_tag("mesh-one");
+    let second = mesh_discovery_tag("mesh-two");
+    assert_ne!(first, second, "two meshes never share a tag");
+    Ok(())
+}
+
+/// WHEN mesh_service_type receives a mesh key, THE mesh_service_type function
+/// SHALL return a type whose service-name portion fits the 15-byte limit
+/// mdns-sd enforces.
+#[test]
+fn test_discovery_service_mesh_service_type_fits_the_dns_service_name_limit() -> Result<()> {
+    // -- Exec
+    let ty = mesh_service_type("abc1234");
+
+    // -- Check: the shape mdns-sd accepts, and a name portion under 16 bytes.
+    let name = ty
+        .strip_prefix('_')
+        .and_then(|rest| rest.strip_suffix("._tcp.local."))
+        .ok_or("type should read _<name>._tcp.local.")?;
+    assert_eq!(
+        name,
+        format!("nua2a-{}", mesh_discovery_tag("abc1234")),
+        "the type carries the mesh tag"
+    );
+    assert!(
+        name.len() <= 15,
+        "mdns-sd rejects a service name over 15 bytes, got {name} ({} bytes)",
+        name.len()
+    );
+    Ok(())
+}
+
+/// WHEN mdns_hostname receives an agent, a port and a mesh key, THE mdns_hostname
+/// function SHALL return `{agent}-{port}-{tag}.local.`: unique per agent, port
+/// and mesh, because address claims are network-global.
+#[test]
+fn test_discovery_service_mdns_hostname_carries_agent_port_and_tag() -> Result<()> {
+    // -- Exec
+    let host = mdns_hostname("developer", 61057, "abc1234");
+
+    // -- Check
+    assert_eq!(
+        host,
+        format!("developer-61057-{}.local.", mesh_discovery_tag("abc1234"))
+    );
+    Ok(())
+}
+
+/// WHEN an agent name carries case, separators or runs of punctuation, THE
+/// mdns_hostname function SHALL fold it to one DNS-safe lowercase run.
+#[test]
+fn test_discovery_service_mdns_hostname_sanitizes_the_agent_name() -> Result<()> {
+    // -- Exec
+    let host = mdns_hostname("  Dev_Agent..v2  ", 1234, "abc1234");
+
+    // -- Check: lowercase, punctuation collapsed to one hyphen, ends trimmed.
+    assert_eq!(
+        host,
+        format!("dev-agent-v2-1234-{}.local.", mesh_discovery_tag("abc1234"))
+    );
+    Ok(())
+}
+
+/// WHEN the agent name sanitizes to nothing, THE mdns_hostname function SHALL
+/// fall back to `agent` rather than emit an empty label.
+#[test]
+fn test_discovery_service_mdns_hostname_falls_back_for_an_empty_name() -> Result<()> {
+    // -- Exec & Check
+    for name in ["", "   ", "!!!"] {
+        let host = mdns_hostname(name, 1234, "abc1234");
+        assert_eq!(
+            host,
+            format!("agent-1234-{}.local.", mesh_discovery_tag("abc1234")),
+            "{name:?} falls back to the agent label"
+        );
+    }
+    Ok(())
+}
+
+/// WHEN an agent name is longer than a DNS label allows, THE mdns_hostname
+/// function SHALL cap the label at 63 bytes and still end it with the unique
+/// port and mesh suffix.
+#[test]
+fn test_discovery_service_mdns_hostname_caps_the_label_at_63_bytes() -> Result<()> {
+    // -- Setup & Fixtures: a name far longer than a DNS label.
+    let long_name = "a".repeat(200);
+
+    // -- Exec
+    let host = mdns_hostname(&long_name, 61057, "abc1234");
+
+    // -- Check: the label fits, keeps its unique suffix, and stays DNS-safe.
+    let label = host
+        .strip_suffix(".local.")
+        .ok_or("host is a .local. name")?;
+    assert!(
+        label.len() <= 63,
+        "a DNS label is at most 63 bytes, got {} bytes",
+        label.len()
+    );
+    assert!(
+        label.ends_with(&format!("-61057-{}", mesh_discovery_tag("abc1234"))),
+        "the cap keeps the port and mesh suffix: {label}"
+    );
+    assert!(!label.starts_with('-') && !label.ends_with('-'), "{label}");
+    assert!(
+        label
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'),
+        "the label is DNS-safe, got: {label}"
+    );
+    Ok(())
+}
+
+/// WHEN build_service_info builds a registration, THE build_service_info
+/// function SHALL claim the derived hostname and register under the derived
+/// mesh service type, leaving the TXT properties unchanged.
+#[test]
+fn test_discovery_service_build_service_info_derives_type_and_hostname() -> Result<()> {
+    // -- Setup & Fixtures
+    let port = 61057;
+    let mesh_key = "abc1234";
+    let card = test_card("developer", port);
+
+    // -- Exec
+    let info = crate::discovery::service::build_service_info("developer", port, &card, mesh_key)
+        .map_err(|e| format!("{e:?}"))?;
+
+    // -- Check: the derived pair, not the baked-in constants.
+    assert_eq!(info.get_type(), mesh_service_type(mesh_key));
+    assert_eq!(
+        info.get_hostname(),
+        mdns_hostname("developer", port, mesh_key)
+    );
+    assert_eq!(info.get_port(), port);
+    assert_ne!(info.get_hostname(), "a2a.local.");
+    assert_ne!(info.get_type(), "_nu-agent-a2a._tcp.local.");
+
+    // -- Check: the TXT properties the callers rely on are untouched.
+    assert_eq!(
+        info.get_property_val_str("mesh_key"),
+        Some(mesh_key),
+        "the mesh key still scopes the record"
+    );
+    assert_eq!(
+        info.get_property_val_str("url"),
+        Some(format!("http://127.0.0.1:{port}").as_str()),
+        "the URL property still carries the connection address"
+    );
     Ok(())
 }
 

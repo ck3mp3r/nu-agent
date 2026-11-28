@@ -64,15 +64,16 @@ async fn slash_commands_handoff() -> Result<()> {
     // -- Exec
     driver.advance(&[key(TerminalKey::Enter)]).await?;
 
-    // -- Check: the command is handed off; no transcript echo.
-    assert!(driver.orchestrator_events().iter().any(
-        |event| matches!(event, OrchestratorEvent::PromptSubmitted { text, .. } if text == "/help")
-    ));
+    // -- Check: the command is handed off on the command lane; no transcript echo.
+    assert!(driver.orchestrator_events().iter().any(|event| matches!(
+        event,
+        OrchestratorEvent::CommandSubmitted { text } if text == "/help"
+    )));
     assert_eq!(
         driver
             .coordinator_mut()
             .state
-            .take_next_prompt_for_execution(),
+            .take_next_command_for_execution(),
         None
     );
     assert_eq!(driver.state().phase, UiPhase::Idle);
@@ -98,15 +99,16 @@ async fn slash_commands_handoff() -> Result<()> {
     // -- Exec
     compact.advance(&script).await?;
 
-    // -- Check: the command is handed off; no transcript echo.
-    assert!(compact.orchestrator_events().iter().any(
-        |event| matches!(event, OrchestratorEvent::PromptSubmitted { text, .. } if text == "/compact")
-    ));
+    // -- Check: the command is handed off on the command lane; no transcript echo.
+    assert!(compact.orchestrator_events().iter().any(|event| matches!(
+        event,
+        OrchestratorEvent::CommandSubmitted { text } if text == "/compact"
+    )));
     assert_eq!(
         compact
             .coordinator_mut()
             .state
-            .take_next_prompt_for_execution(),
+            .take_next_command_for_execution(),
         None
     );
     assert!(compact.state().transcript.entries().is_empty());
@@ -187,7 +189,7 @@ async fn immediate_slash_commands_do_not_set_busy_or_spinner() -> Result<()> {
         assert!(
             driver.orchestrator_events().iter().any(|event| matches!(
                 event,
-                OrchestratorEvent::PromptSubmitted { text, .. } if text == command
+                OrchestratorEvent::CommandSubmitted { text } if text == command
             )),
             "loop must hand the slash command to the orchestrator channel"
         );
@@ -195,7 +197,7 @@ async fn immediate_slash_commands_do_not_set_busy_or_spinner() -> Result<()> {
             driver
                 .coordinator_mut()
                 .state
-                .take_next_prompt_for_execution(),
+                .take_next_command_for_execution(),
             None
         );
         assert_eq!(

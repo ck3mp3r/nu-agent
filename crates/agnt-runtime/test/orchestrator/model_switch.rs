@@ -343,13 +343,16 @@ async fn queued_model_switch_applies_after_current_turn_before_next_dispatch() -
     let value = result.map_err(|e| format!("interactive loop: {e}"))?;
 
     assert!(value.is_nothing());
+    // The switch applies at the turn boundary, before the prompt the loop held
+    // for that boundary is dispatched: the queued switch belongs to the turn
+    // that just ended, not to the one the held prompt starts.
     assert_eq!(
         _runtime
             .action_log
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .as_slice(),
-        ["turn:first", "turn:second", "switch:openai/gpt-4o-mini"]
+        ["turn:first", "switch:openai/gpt-4o-mini", "turn:second"]
     );
     Ok(())
 }

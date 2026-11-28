@@ -152,6 +152,17 @@ async fn test_mode_run_stderr_mode_peer_turn_carries_the_task_id() -> Result<()>
         task_id: task.id.clone(),
         context_id: "ctx-peer".to_string(),
         prompt: "a peer question".to_string(),
+        message: agnt_runtime::orchestrator::external::ExternalMessage {
+            role: agnt_runtime::orchestrator::external::ExternalRole::User,
+            parts: vec![agnt_runtime::orchestrator::external::ExternalPart::Text {
+                text: "a peer question".to_string(),
+            }],
+            message_id: "msg-peer-1".to_string(),
+            extensions: None,
+            metadata: None,
+        },
+        sender_url: "http://peer".to_string(),
+        parent_task_id: None,
     })
     .await
     .map_err(|e| format!("the bridged channel must accept the task: {e}"))?;

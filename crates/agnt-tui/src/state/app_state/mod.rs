@@ -182,6 +182,13 @@ impl AppState {
     /// what each gate released, in production order.
     pub fn enqueue_pending_events(&mut self, cancel_controller: &CancelController) {
         let mut events = Vec::new();
+        // The command lane first: a command owns no turn, so it leaves at once
+        // and the prose that stacked behind it keeps waiting.
+        while let Some(command) = self.take_next_command_for_execution() {
+            // The lane names the distinction: the loop never reads the text to
+            // tell a command from prose.
+            events.push(OrchestratorEvent::CommandSubmitted { text: command });
+        }
         while let Some(prompt) = self.take_next_prompt_for_execution() {
             // A surface submit carries no task attribution: the loop owns every
             // external intake, so its own queue dispatches those turns.

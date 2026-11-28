@@ -384,10 +384,7 @@ impl CompletionRig {
         self.completion_tx
             .as_ref()
             .ok_or("the completion channel should be open")?
-            .send(ExternalCompletion {
-                task_id: task_id.to_string(),
-                prompt: prompt.to_string(),
-            })
+            .send(external_completion(task_id, prompt))
             .await
             .map_err(|_| "completion send failed".into())
     }
@@ -435,11 +432,22 @@ impl CompletionRig {
     }
 
     /// Receive the next turn the loop starts, with a timeout.
+    ///
+    /// A completion turn appends the record it carried after a blank line; a
+    /// prose-only turn (an external prompt) has no block. This returns the
+    /// rendering each scenario asserts on; the completion's own tests parse the
+    /// block itself.
     async fn recv_execute_turn(&mut self, what: &str) -> Result<(String, Option<String>)> {
         match recv_worker_command(&mut self.worker_rx, what).await? {
             WorkerCommand::ExecuteTurn {
                 prompt, task_id, ..
-            } => Ok((prompt, task_id)),
+            } => {
+                let prose = match prompt.split_once("\n\n") {
+                    Some((prose, _block)) => prose.to_string(),
+                    None => prompt,
+                };
+                Ok((prose, task_id))
+            }
             _ => Err(format!("{what}: expected ExecuteTurn").into()),
         }
     }

@@ -120,26 +120,33 @@ async fn interactive_loop_processes_input_while_first_turn_is_running() -> TResu
     Ok(())
 }
 
+/// A prompt the user submits while a turn runs is held for the turn end, then
+/// runs on its own turn.
+///
+/// The surface holds the follow-ups it stacks: it queues them and coalesces the
+/// block into one submission at the turn end, so the loop never receives a
+/// second prompt while a turn owns the worker. This fixture stands in for that
+/// surface and sends the one submission the TUI sends.
 #[tokio::test]
-async fn interactive_loop_preserves_fifo_for_prompts_queued_while_active() -> TResult {
+async fn interactive_loop_runs_a_prompt_submitted_during_a_turn_after_it() -> TResult {
     let bus = Bus::default();
     let block_first_turn = Arc::new(AtomicBool::new(false));
     let runtime = LongRunningRuntime::new(Arc::clone(&block_first_turn)).with_bus(bus.clone());
     let active_pump_count = Arc::new(AtomicUsize::new(0));
     let ui = ResponsiveInteractiveUi::new(
         &["first"],
-        &["second", "third"],
+        &["second"],
         &[],
         Arc::clone(&runtime.active),
         Arc::clone(&block_first_turn),
-        3,
+        2,
         Arc::clone(&active_pump_count),
     )
     .with_bus(bus.clone());
     let spawner = ui.make_event_spawner();
 
-    // Unblock the turn once it has started and the fixture has injected every
-    // queued prompt.
+    // Unblock the turn once it has started and the fixture has injected the
+    // held prompt.
     let mut turn_started_rx = runtime.turn_started_rx();
     let mut drained_rx = ui.drained_rx();
     let unblock = Arc::clone(&block_first_turn);
@@ -156,7 +163,7 @@ async fn interactive_loop_preserves_fifo_for_prompts_queued_while_active() -> TR
     )
     .await;
     let _runtime = handed_back(_runtime)?;
-    result.map_err(|e| format!("interactive loop should complete queued prompts: {e}"))?;
+    result.map_err(|e| format!("interactive loop should complete the held prompt: {e}"))?;
 
     assert_eq!(
         _runtime
@@ -164,7 +171,7 @@ async fn interactive_loop_preserves_fifo_for_prompts_queued_while_active() -> TR
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .as_slice(),
-        ["first", "second", "third"]
+        ["first", "second"]
     );
     Ok(())
 }

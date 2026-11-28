@@ -12,7 +12,7 @@ use crate::orchestrator::events::{OrchestratorEvent, WorkerCommand};
 use crate::orchestrator::external::ExternalTaskStore;
 use crate::orchestrator::handlers::{
     CANCELLED_BY_USER_REASON, WORKER_BUSY_REASON, dispatch_pending_completions,
-    dispatch_queued_external_prompt, submit_prompt,
+    dispatch_queued_external_prompt, submit_command, submit_prompt,
 };
 use crate::orchestrator::r#loop::{QuitArm, QuitStep};
 use crate::orchestrator::stages::{
@@ -194,6 +194,14 @@ where
                         // the loop's own queue is the only road an attributed
                         // prompt travels. The prompt runs on its own turn.
                         submit_prompt(text, slash, ui_request, &mut deferred_prompt, ctx).await;
+                    }
+                    OrchestratorEvent::CommandSubmitted { text } => {
+                        // The surface named this text a command at its own submit
+                        // boundary, so the loop never reads it to tell the two
+                        // lanes apart. A command owns no turn: the stage applies
+                        // it now, or queues its effect and says so, whatever the
+                        // worker is doing.
+                        submit_command(text, slash, ctx).await;
                     }
                     OrchestratorEvent::PermissionDecision { decision } => {
                         permission.handle(decision, ctx).await;

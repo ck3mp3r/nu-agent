@@ -12,6 +12,9 @@ mod cancel_restore;
 #[path = "lifecycle/external_display.rs"]
 mod external_display;
 
+#[path = "lifecycle/external_hold.rs"]
+mod external_hold;
+
 #[path = "lifecycle/history.rs"]
 mod history;
 

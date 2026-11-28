@@ -24,12 +24,17 @@ pub(crate) fn build_service_info(
     // The hostname is mandatory for the mDNS SRV record (RFC 6763)
     // but is never resolved — enable_addr_auto populates A records
     // with all host IPs (127.0.0.1 + external interfaces).
-    let hostname = "a2a.local."; // static dummy, DNS-safe, no agent name dependency
+    //
+    // Address claims are network-global, so the hostname carries the agent,
+    // the port and the mesh: two agents of two meshes never claim one name,
+    // and mdns-sd never renames this record mid-run.
+    let hostname = mdns_hostname(agent_name, port, mesh_key);
+    let service_type = mesh_service_type(mesh_key);
 
     let info = ServiceInfo::new(
-        "_nu-agent-a2a._tcp.local.",
+        &service_type,
         agent_name,
-        hostname,
+        &hostname,
         "", // ip — empty at creation, daemon fills in via addr_auto
         port,
         // Pass the slice explicitly — `&[(K, V)]` implements
@@ -93,13 +98,79 @@ fn format_scoped_ip(addr: &mdns_sd::ScopedIp) -> String {
     addr.to_string()
 }
 
-/// Determine the mDNS instance name for an agent switch.
+/// The mesh tag: the first 6 lowercase hex digits of SHA-256 over the resolved
+/// mesh key string.
 ///
+/// The tag is the one place a mesh turns into a name: equal keys answer equal
+/// tags, so every derivation of one mesh agrees, whatever the key's shape (a
+/// derived 7-hex cwd key or an explicit `AGENT_MESH_KEY`).
+///
+/// The derivations below serve this crate's own registration and browsing, so
+/// they stay crate-private: an unconsumed public surface is a violation the
+/// ARCH-6 ledger records, and a registration fix adds none.
+pub(crate) fn mesh_discovery_tag(mesh_key: &str) -> String {
+    use sha2::Digest;
+    let hash = sha2::Sha256::digest(mesh_key.as_bytes());
+    hex::encode(&hash[..])[..6].to_string()
+}
+
+/// The mesh-scoped mDNS service type: `_nua2a-<tag>._tcp.local.`.
+///
+/// A browser queries only its own mesh's type, so one mesh never sees another's
+/// registrations. The name portion measures 12 bytes, inside the 15-byte limit
+/// mdns-sd enforces on a service name (`nua2a-` plus the 6-hex tag).
+pub(crate) fn mesh_service_type(mesh_key: &str) -> String {
+    format!("_nua2a-{}._tcp.local.", mesh_discovery_tag(mesh_key))
+}
+
+/// The per-agent mDNS hostname: `{agent}-{port}-{tag}.local.`.
+///
+/// A/AAAA claims are network-global, so the label carries the agent AND the
+/// mesh: two agents, or two meshes, never claim one address record. The agent
+/// name folds to one DNS-safe run (lowercase, `-` for everything else, runs
+/// collapsed, ends trimmed) and an empty result falls back to `agent`. The
+/// label is capped at 63 bytes — the DNS limit — and the cap cuts the agent
+/// part, never the port and mesh suffix that keep the name unique.
+pub(crate) fn mdns_hostname(agent_name: &str, port: u16, mesh_key: &str) -> String {
+    const LABEL_MAX: usize = 63;
+
+    let mut label = sanitize_agent_label(agent_name);
+    if label.is_empty() {
+        label.push_str("agent");
+    }
+    let suffix = format!("-{port}-{}", mesh_discovery_tag(mesh_key));
+    let room = LABEL_MAX.saturating_sub(suffix.len());
+    if label.len() > room {
+        label.truncate(room);
+        label.truncate(label.trim_end_matches('-').len());
+    }
+
+    format!("{label}{suffix}.local.")
+}
+
+/// Fold an agent name into one DNS-safe label run.
+///
+/// Lowercase, every non-`[a-z0-9]` character becomes `-`, runs collapse to one,
+/// and leading/trailing hyphens are dropped.
+fn sanitize_agent_label(agent_name: &str) -> String {
+    let mut out = String::with_capacity(agent_name.len());
+    for c in agent_name.chars() {
+        let c = c.to_ascii_lowercase();
+        if c.is_ascii_lowercase() || c.is_ascii_digit() {
+            out.push(c);
+        } else if !out.is_empty() && !out.ends_with('-') {
+            out.push('-');
+        }
+    }
+    out.trim_end_matches('-').to_string()
+}
+
+/// Determine the mDNS instance name for an agent switch.
 /// If the old mDNS name had a `-{port}` suffix (applied at startup when
 /// `!has_explicit_name`), the new name must also carry the suffix so that
 /// the mDNS service name remains unique and DNS-legal.
 ///
-/// Returns the new mDNS instance name (without the `._nu-agent-a2a._tcp.local.`
+/// Returns the new mDNS instance name (without the `.{mesh_service_type}`
 /// suffix — that is appended by the caller).
 pub fn mdns_name_for_switch(old_mdns_name: &str, new_agent_name: &str, port: u16) -> String {
     if old_mdns_name.ends_with(&format!("-{port}")) {
@@ -113,7 +184,8 @@ pub fn mdns_name_for_switch(old_mdns_name: &str, new_agent_name: &str, port: u16
 // DiscoveryService — mDNS service registration
 // ---------------------------------------------------------------------------
 
-/// Registers this agent as an mDNS service on `_nu-agent-a2a._tcp.local.`.
+/// Registers this agent as an mDNS service on its mesh's derived type
+/// (`_nua2a-<tag>._tcp.local.`), claiming a per-agent hostname.
 ///
 /// Uses the pure-Rust [`ServiceDaemon`] from the `mdns-sd` crate — no C FFI
 /// dependency (fixes SIGBUS on aarch64 Nix builds).

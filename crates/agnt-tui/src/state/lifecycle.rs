@@ -143,14 +143,33 @@ impl AppState {
         self.shift_bookkeeping_after_eviction(evicted);
     }
 
-    /// Take the next submission for execution.
+    /// Take the next command for execution.
+    ///
+    /// The command lane never holds. A command owns no turn: it queues the effect
+    /// it names and reports the wait itself, so it runs whatever the phase, the
+    /// lock, or the queue says. It pushes no row of its own — the slash-command
+    /// contract pins an untouched transcript — and its facts ride the carrier and
+    /// stop here. Nothing outside this crate takes the lane, so it is crate-private.
+    pub(crate) fn take_next_command_for_execution(&mut self) -> Option<String> {
+        let immediate = self.pending_immediate_submissions.pop_front()?;
+        self.ensure_invariants();
+        Some(immediate.text)
+    }
+
+    /// Take the next prose submission for execution.
+    ///
+    /// The prose lane holds while the input is locked. A turn the surface never
+    /// submitted — a peer's arrival, a buffered remote completion — sets the lock
+    /// and leaves `active_prompt_id` at `None`, so it owns the surface without
+    /// owning a queued prompt and the queue's own guard cannot see it. The turn
+    /// end releases the lock, and the next take drains what stacked.
     pub fn take_next_prompt_for_execution(&mut self) -> Option<String> {
-        if let Some(immediate) = self.pending_immediate_submissions.pop_front() {
-            // The immediate lane runs commands, not prose: it never pushes a row
-            // of its own (the slash-command contract pins an untouched
-            // transcript). Its facts ride the carrier and stop here.
+        // A running turn holds the queue whatever owns it. Stacking stays
+        // allowed: the prompts below wait for the release, and the block they
+        // coalesce into is the one the release delivers.
+        if self.input_locked {
             self.ensure_invariants();
-            return Some(immediate.text);
+            return None;
         }
 
         let (texts, facts) = prompt_queue::PromptQueueLifecycle::new(

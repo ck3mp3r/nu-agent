@@ -59,8 +59,9 @@ async fn new_slash_command_clears_transcript_and_pushes_startup_logo() -> TResul
     Ok(())
 }
 
-/// WHILE a turn runs, WHEN `/new` arrives, THE SlashStage SHALL send the mint
-/// command AND publish exactly one warning naming the deferral.
+/// WHILE a turn runs, WHEN `/new` arrives on the command lane, THE SlashStage
+/// SHALL send the mint command AND publish exactly one warning naming the
+/// deferral.
 ///
 /// The mint takes effect only when the turn ends, and it used to defer in
 /// silence — the "command did not fire" complaint.
@@ -72,13 +73,14 @@ async fn new_slash_command_warns_once_while_turn_busy() -> TResult {
     let active_pump_count = Arc::new(AtomicUsize::new(0));
     let ui = ResponsiveInteractiveUi::new(
         &["first"],
-        &["/new"],
+        &[],
         &[],
         Arc::clone(&runtime.active),
         Arc::clone(&block_first_turn),
         1,
         Arc::clone(&active_pump_count),
     )
+    .with_commands(&["/new"])
     .with_bus(bus.clone());
     let spawner = ui.make_event_spawner();
 
@@ -162,7 +164,7 @@ async fn test_orchestrator_loop_switch_new_switch_applies_both() -> TResult {
             }))
             .await;
         let _ = event_tx
-            .send(OrchestratorEvent::PromptSubmitted {
+            .send(OrchestratorEvent::CommandSubmitted {
                 text: "/new".to_string(),
             })
             .await;

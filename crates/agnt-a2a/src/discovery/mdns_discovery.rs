@@ -7,7 +7,7 @@ use tokio::sync::mpsc;
 use crate::AgentCard;
 use crate::client::A2aClient;
 use crate::discovery::{
-    DiscoveryBrowser, DiscoveryService, PeerEvent, SERVICE_TYPE, build_service_info,
+    DiscoveryBrowser, DiscoveryService, PeerEvent, build_service_info, mesh_service_type,
 };
 
 /// Concrete mDNS-based peer discovery.
@@ -21,10 +21,10 @@ pub struct MdnsPeerDiscovery {
     service: Option<DiscoveryService>,
     browser: Option<DiscoveryBrowser>,
     peer_rx: Option<mpsc::Receiver<PeerEvent>>,
-    /// The full mDNS service name (e.g. `researcher-12345._nu-agent-a2a._tcp.local.`)
+    /// The full mDNS service name (e.g. `researcher-12345._nua2a-a3b2c1._tcp.local.`)
     /// set during [`start`](Self::start) and updated by [`rename`](Self::rename).
     fullname: Option<String>,
-    /// The instance name (without `._nu-agent-a2a._tcp.local.` suffix).
+    /// The instance name (without the `.{mesh_service_type}` suffix).
     /// Stored at `start()` time for use by `reregister()`.
     instance_name: Option<String>,
     /// The port the agent is listening on.
@@ -100,7 +100,7 @@ impl MdnsPeerDiscovery {
         // Capture the full mDNS service name for later unregistration.
         // The fullname is: <instance>.<service_type>.<domain>
         if service.is_some() {
-            self.fullname = Some(format!("{agent_name}._nu-agent-a2a._tcp.local."));
+            self.fullname = Some(format!("{agent_name}.{}", mesh_service_type(mesh_key)));
             self.instance_name = Some(agent_name.to_string());
             self.port = Some(port);
             self.mesh_key = Some(mesh_key.to_string());
@@ -144,7 +144,7 @@ impl MdnsPeerDiscovery {
         }
     }
 
-    /// The full mDNS service name (e.g. `researcher-12345._nu-agent-a2a._tcp.local.`).
+    /// The full mDNS service name (e.g. `researcher-12345._nua2a-a3b2c1._tcp.local.`).
     ///
     /// Returns `None` if mDNS was never started or registration failed.
     pub fn fullname(&self) -> Option<&str> {
@@ -204,7 +204,7 @@ impl MdnsPeerDiscovery {
         match daemon.register(info) {
             Ok(_) => {
                 log::info!("mDNS service re-registered as '{new_name}' on port {port}");
-                self.fullname = Some(format!("{new_name}._nu-agent-a2a._tcp.local."));
+                self.fullname = Some(format!("{new_name}.{}", mesh_service_type(mesh_key)));
                 self.instance_name = Some(new_name.to_string());
                 self.port = Some(port);
                 self.mesh_key = Some(mesh_key.to_string());
@@ -255,9 +255,11 @@ impl MdnsPeerDiscovery {
         // stop_browse is the canonical unsubscribe: it drops the querier sender
         // and purges every pending retransmission, which otherwise keeps a
         // sender clone alive forever. It must run BEFORE the fresh browse —
-        // both share the same service-type key.
-        if let Err(e) = daemon.stop_browse(SERVICE_TYPE) {
-            log::warn!("mDNS rediscover: stop_browse failed for '{SERVICE_TYPE}': {e}");
+        // both share the same service-type key, which is this mesh's derived
+        // type and no longer a shared constant.
+        let service_type = mesh_service_type(&mesh_key);
+        if let Err(e) = daemon.stop_browse(&service_type) {
+            log::warn!("mDNS rediscover: stop_browse failed for '{service_type}': {e}");
         }
 
         match DiscoveryBrowser::browse(daemon, &mesh_key, port, card_client, runtime_handle) {

@@ -9,6 +9,8 @@
 mod attribution;
 #[path = "deferred_prompt/submit.rs"]
 mod submit;
+#[path = "deferred_prompt/turn_active.rs"]
+mod turn_active;
 
 // endregion: --- Modules
 

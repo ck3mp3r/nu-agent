@@ -199,7 +199,7 @@ fn test_surface_baseline_diff_keeps_the_member_half_of_a_mismatched_crate() -> R
         .flat_map(|(_, rows)| recorded(rows))
         .collect();
     let recorded_members = members.len();
-    members.retain(|member| member.site != "agnt-cli/src/mode/mod.rs:342");
+    members.retain(|member| member.site != "agnt-cli/src/mode/mod.rs:444");
     assert_eq!(
         members.len(),
         recorded_members - 1,

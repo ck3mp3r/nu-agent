@@ -71,40 +71,57 @@ impl IncomingTask {
 // A2aCompletionEvent
 // ---------------------------------------------------------------------------
 
-/// A signal-only completion notification delivered when a remote agent
-/// finishes processing a task that was sent via `tasks.send`.
+/// A completion notification delivered when a remote agent finishes
+/// processing a task that was sent via `tasks.send`.
 ///
 /// This is produced by a background SSE watcher and delivered to the agent
 /// runtime via a shared channel, so the LLM sees a completion message on
-/// the next turn without having to poll. The event carries no result payload:
-/// it tells the LLM that the task reached a terminal state and instructs it
-/// to call `tasks_get` for the full structured result.
+/// the next turn without having to poll.
+///
+/// The event carries the terminal [`Task`] whole: the parent task id, the
+/// status message and instant, the history, the artifacts (the result payload),
+/// the creation instant, and the metadata all reach the runtime as the remote
+/// reported them. What a consumer renders from them is the consumer's business,
+/// so no field is dropped on the way in.
 #[derive(Clone, Debug)]
 pub struct A2aCompletionEvent {
-    pub task_id: String,
+    /// The terminal task, as the remote reported it.
+    pub task: Task,
+    /// The label of the local peer the task was sent to.
     pub agent_name: String,
-    pub status: TaskState,
-    /// The multi-turn conversation context identifier of the completed task,
-    /// if the remote agent assigned one. The orchestrator reuses this ID to
-    /// send follow-up tasks into the same session.
-    pub context_id: Option<String>,
 }
 
 impl A2aCompletionEvent {
+    /// The completed task's id.
+    pub fn task_id(&self) -> &str {
+        &self.task.id
+    }
+
+    /// The conversation context id the remote assigned, when it assigned one.
+    /// The orchestrator reuses it to send follow-up tasks into the same session.
+    pub(crate) fn context_id(&self) -> Option<&str> {
+        self.task.context_id.as_deref()
+    }
+
+    /// The terminal state the remote reported.
+    pub(crate) fn status(&self) -> &TaskState {
+        &self.task.status.state
+    }
+
     /// Formats the completion event as a compact signal-only LLM prompt.
     ///
     /// The prompt names the task and agent with 8-char ID prefixes, states the
     /// terminal status as an uppercase label, and instructs the LLM to call
-    /// `tasks_get` for the details. A context line is appended when
-    /// `context_id` is set.
+    /// `tasks_get` for the details. A context line is appended when the carried
+    /// task names one.
     pub fn to_prompt(&self) -> String {
         let mut prompt = format!(
             "[A2A] Task {} by {}: {}. Call tasks_get for details.",
-            short_id(&self.task_id),
+            short_id(self.task_id()),
             self.agent_name,
-            state_label(&self.status)
+            state_label(self.status())
         );
-        if let Some(context_id) = &self.context_id {
+        if let Some(context_id) = self.context_id() {
             prompt.push_str(&format!(
                 "\n\nContext: {} (reuse in tasks_send to continue session, omit for new session)",
                 short_id(context_id)

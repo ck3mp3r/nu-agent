@@ -14,7 +14,10 @@ use crate::conversation::runtime::PendingPermissions;
 use crate::orchestrator::SourceChannels;
 pub(crate) use crate::orchestrator::engine::WORKER_CMD_CAPACITY;
 use crate::orchestrator::events::{OrchestratorEvent, UiRequest, UiRequestResponse, WorkerCommand};
-use crate::orchestrator::external::{ExternalCompletion, ExternalTask, ExternalTaskStore};
+use crate::orchestrator::external::{
+    ExternalCompletion, ExternalMessage, ExternalPart, ExternalRole, ExternalTask,
+    ExternalTaskRecord, ExternalTaskState, ExternalTaskStatus, ExternalTaskStore,
+};
 use crate::orchestrator::stages::{
     OrchestrationContext, PermissionHandler, SessionHandler, SlashHandler, UiRequestHandler,
 };
@@ -384,13 +387,16 @@ impl ExternalTaskStore for MockExternalStore {
     }
 }
 
-/// Build an `ExternalTask` with a resolved context id and a ready-to-submit
-/// prompt.
+/// Build an `ExternalTask` with a resolved context id, a ready-to-submit
+/// prompt, and the typed message that prompt renders.
 pub(super) fn external_task(task_id: &str, context_id: &str, prompt: &str) -> ExternalTask {
     ExternalTask {
         task_id: task_id.to_string(),
         context_id: context_id.to_string(),
         prompt: prompt.to_string(),
+        message: external_text_message(prompt),
+        sender_url: "http://peer.local".to_string(),
+        parent_task_id: None,
     }
 }
 
@@ -400,7 +406,55 @@ pub(super) fn external_completion(task_id: &str, prompt: &str) -> ExternalComple
     ExternalCompletion {
         task_id: task_id.to_string(),
         prompt: prompt.to_string(),
+        agent_label: "peer".to_string(),
+        task: external_task_record(task_id),
     }
+}
+
+/// Build a text-only message, the shape most fixtures send.
+pub(super) fn external_text_message(text: &str) -> ExternalMessage {
+    ExternalMessage {
+        role: ExternalRole::User,
+        parts: vec![ExternalPart::Text {
+            text: text.to_string(),
+        }],
+        message_id: "msg-1".to_string(),
+        extensions: None,
+        metadata: None,
+    }
+}
+
+/// Build a terminal task record named `task_id`, with no optional field set.
+pub(super) fn external_task_record(task_id: &str) -> ExternalTaskRecord {
+    ExternalTaskRecord {
+        id: task_id.to_string(),
+        context_id: None,
+        parent_task_id: None,
+        status: ExternalTaskStatus {
+            state: ExternalTaskState::Completed,
+            timestamp: chrono::Utc::now(),
+            message: None,
+        },
+        history: None,
+        artifacts: vec![],
+        created_at: None,
+        metadata: None,
+    }
+}
+
+/// Split a dispatched completion's turn input into its prose line and the
+/// record block that follows it.
+///
+/// The turn input is the rendering the caller composed, then the carried record
+/// serialized once. The block is the model's data, so a test parses it here
+/// instead of matching rendered text.
+pub(super) fn split_completion_prompt(prompt: &str) -> Result<(String, serde_json::Value)> {
+    let (prose, block) = prompt
+        .split_once("\n\n")
+        .ok_or("a completion turn should carry the prose line and its record block")?;
+    let record = serde_json::from_str::<serde_json::Value>(block)
+        .map_err(|e| format!("the carried record block should parse as JSON: {e}"))?;
+    Ok((prose.to_string(), record))
 }
 
 /// Poll the store until it records a rejection of `task_id`, or fail after 5

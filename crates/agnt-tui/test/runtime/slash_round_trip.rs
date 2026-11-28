@@ -29,7 +29,7 @@ async fn test_runtime_slash_round_trip_typed_new_hands_off() -> Result<()> {
 
     // -- Check: one handoff, no echo row, idle.
     assert_eq!(
-        submitted_texts(&driver),
+        handed_off_commands(&driver),
         vec!["/new"],
         "the loop must hand the command off exactly once"
     );
@@ -73,7 +73,7 @@ async fn test_runtime_slash_round_trip_picker_accept_hands_off() -> Result<()> {
         "accepting an inline slash closes the picker"
     );
     assert_eq!(
-        submitted_texts(&driver),
+        handed_off_commands(&driver),
         vec!["/new"],
         "the picker accept must hand off the same command the typed lane does"
     );
@@ -107,7 +107,7 @@ async fn test_runtime_slash_round_trip_picker_tab_accept_hands_off() -> Result<(
         "Tab closes the inline slash picker"
     );
     assert_eq!(
-        submitted_texts(&driver),
+        handed_off_commands(&driver),
         vec!["/new"],
         "Tab must hand the command off exactly once"
     );
@@ -161,7 +161,7 @@ async fn test_runtime_slash_round_trip_picker_narrow_tab_accepts_highlighted() -
 
     // -- Check: the narrowed list's first row is accepted.
     assert_eq!(
-        submitted_texts(&driver),
+        handed_off_commands(&driver),
         vec!["/help"],
         "the narrowing must reset the highlight to the first narrowed entry"
     );
@@ -286,13 +286,13 @@ fn typed(text: &str) -> Vec<DriveEvent> {
         .collect()
 }
 
-/// The prompt texts the loop handed to the orchestrator channel.
-fn submitted_texts(driver: &RenderLoopDriver) -> Vec<&str> {
+/// The command texts the loop handed to the orchestrator channel.
+fn handed_off_commands(driver: &RenderLoopDriver) -> Vec<&str> {
     driver
         .orchestrator_events()
         .iter()
         .filter_map(|event| match event {
-            OrchestratorEvent::PromptSubmitted { text } => Some(text.as_str()),
+            OrchestratorEvent::CommandSubmitted { text } => Some(text.as_str()),
             _ => None,
         })
         .collect()

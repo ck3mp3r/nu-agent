@@ -21,7 +21,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use agnt_a2a::{
-    A2aCompletionEvent, AgentCard, InMemoryTaskStore, IncomingTask, PeerCache, PeerDiscovery,
+    A2aCompletionEvent, AgentCard, InMemoryTaskStore, IncomingTask, Message, Part, PeerCache,
+    PeerDiscovery, Role, Task, TaskState,
 };
 use agnt_runtime::bus::{AgentEvent, AgentTx};
 use agnt_runtime::config::{PluginConfig, ResolvedHook};
@@ -29,7 +30,11 @@ use agnt_runtime::hooks::{
     HOOK_DRAIN_TIMEOUT, HOOK_EXIT_PAUSE, HookAgentContext, HookProcess, HookSources, NuProcess,
     spawn_agent_hook_runner, spawn_hook_runner,
 };
-use agnt_runtime::orchestrator::external::{ExternalCompletion, ExternalTask, ExternalTaskStore};
+use agnt_runtime::orchestrator::external::{
+    ExternalArtifact, ExternalCompletion, ExternalDataContent, ExternalFileContent,
+    ExternalMessage, ExternalPart, ExternalRole, ExternalTask, ExternalTaskRecord,
+    ExternalTaskState, ExternalTaskStatus, ExternalTaskStore,
+};
 use agnt_runtime::protocol::contracts::UiMessageSnapshot;
 use agnt_runtime::session::management::SessionPersistence;
 use tokio::task::JoinHandle;
@@ -253,6 +258,9 @@ impl A2aContext {
                         task_id,
                         context_id,
                         prompt: incoming.to_prompt(),
+                        message: external_message(&incoming.message),
+                        sender_url: incoming.sender_url.clone(),
+                        parent_task_id: incoming.parent_task_id.clone(),
                     };
                     if tx.send(task).await.is_err() {
                         break;
@@ -266,8 +274,10 @@ impl A2aContext {
             tokio::spawn(async move {
                 while let Some(event) = raw.recv().await {
                     let completion = ExternalCompletion {
-                        task_id: event.task_id.clone(),
+                        task_id: event.task_id().to_string(),
                         prompt: event.to_prompt(),
+                        agent_label: event.agent_name.clone(),
+                        task: external_task_record(&event.task),
                     };
                     if tx.send(completion).await.is_err() {
                         break;
@@ -286,6 +296,98 @@ impl A2aExternalTaskGate {
     /// Adapt `store` to the runtime's external-task rejection seam.
     pub(crate) fn new(store: Arc<InMemoryTaskStore>) -> Self {
         Self(store)
+    }
+}
+
+/// Project one protocol task into the runtime's record, field for field.
+///
+/// The bridge is the one place the two vocabularies meet, so this is the one
+/// conversion: every field the transport carried reaches the runtime, and no
+/// field is dropped to fit a prompt.
+fn external_task_record(task: &Task) -> ExternalTaskRecord {
+    ExternalTaskRecord {
+        id: task.id.clone(),
+        context_id: task.context_id.clone(),
+        parent_task_id: task.parent_task_id.clone(),
+        status: ExternalTaskStatus {
+            state: external_task_state(&task.status.state),
+            timestamp: task.status.timestamp,
+            message: task.status.message.as_ref().map(external_message),
+        },
+        history: task
+            .history
+            .as_ref()
+            .map(|history| history.iter().map(external_message).collect()),
+        artifacts: task.artifacts.iter().map(external_artifact).collect(),
+        created_at: task.created_at,
+        metadata: task.metadata.clone(),
+    }
+}
+
+/// Project one protocol message, every part typed.
+fn external_message(message: &Message) -> ExternalMessage {
+    ExternalMessage {
+        role: external_role(&message.role),
+        parts: message.parts.iter().map(external_part).collect(),
+        message_id: message.message_id.clone(),
+        extensions: message.extensions.clone(),
+        metadata: message.metadata.clone(),
+    }
+}
+
+/// Project one protocol artifact, every part typed.
+fn external_artifact(artifact: &agnt_a2a::Artifact) -> ExternalArtifact {
+    ExternalArtifact {
+        artifact_id: artifact.artifact_id.clone(),
+        name: artifact.name.clone(),
+        parts: artifact.parts.iter().map(external_part).collect(),
+        metadata: artifact.metadata.clone(),
+    }
+}
+
+/// Project one protocol part, keeping its kind and its whole content.
+///
+/// The wrapper matches the wire's own: a file part carries its content under
+/// `file`, a data part under `data`, keyed exactly as the transport keys them.
+fn external_part(part: &Part) -> ExternalPart {
+    match part {
+        Part::Text { text } => ExternalPart::Text { text: text.clone() },
+        Part::File { file } => ExternalPart::File {
+            file: ExternalFileContent {
+                url: file.url.clone(),
+                filename: file.filename.clone(),
+                media_type: file.media_type.clone(),
+            },
+        },
+        Part::Data { data } => ExternalPart::Data {
+            data: ExternalDataContent {
+                media_type: data.media_type.clone(),
+                schema: data.schema.clone(),
+            },
+        },
+    }
+}
+
+/// Project the message author.
+fn external_role(role: &Role) -> ExternalRole {
+    match role {
+        Role::User => ExternalRole::User,
+        Role::Agent => ExternalRole::Agent,
+    }
+}
+
+/// Project the task state, one arm per protocol variant.
+fn external_task_state(state: &TaskState) -> ExternalTaskState {
+    match state {
+        TaskState::Unspecified => ExternalTaskState::Unspecified,
+        TaskState::Submitted => ExternalTaskState::Submitted,
+        TaskState::Working => ExternalTaskState::Working,
+        TaskState::InputRequired => ExternalTaskState::InputRequired,
+        TaskState::Completed => ExternalTaskState::Completed,
+        TaskState::Failed => ExternalTaskState::Failed,
+        TaskState::Canceled => ExternalTaskState::Canceled,
+        TaskState::Rejected => ExternalTaskState::Rejected,
+        TaskState::AuthRequired => ExternalTaskState::AuthRequired,
     }
 }
 

@@ -10,14 +10,11 @@ use crate::client::{A2aClient, A2aHttpClient};
 use crate::{A2aError, AgentCard, peer::Peer};
 
 use super::filter;
-use super::service::{peer_from_service, peer_name_from_fullname};
+use super::service::{mesh_service_type, peer_from_service, peer_name_from_fullname};
 
 // ---------------------------------------------------------------------------
 // DiscoveryBrowser — mDNS service browsing
 // ---------------------------------------------------------------------------
-
-/// The mDNS service type this mesh registers and browses.
-pub(crate) const SERVICE_TYPE: &str = "_nu-agent-a2a._tcp.local.";
 
 /// The card-fetch deadline for one browse resolution.
 ///
@@ -78,8 +75,11 @@ pub enum PeerEvent {
     PeerLost(String),
 }
 
-/// Browses the local network for A2A agents registered on
-/// `_nu-agent-a2a._tcp.local.`.
+/// Browses the local network for A2A agents of this mesh.
+///
+/// The queried type is the mesh-scoped one (`_nua2a-<tag>._tcp.local.`), so the
+/// PTR query targets only this mesh's record namespace: another mesh's agents
+/// never answer, and never enter the filter chain.
 ///
 /// Uses the pure-Rust [`ServiceDaemon`] from the `mdns-sd` crate — no C FFI
 /// dependency.
@@ -119,8 +119,9 @@ impl DiscoveryBrowser {
         card_client: A2aClient,
         runtime_handle: Handle,
     ) -> Result<(Self, mpsc::Receiver<PeerEvent>), A2aError> {
+        let service_type = mesh_service_type(mesh_key);
         let receiver = daemon
-            .browse(SERVICE_TYPE)
+            .browse(service_type.as_str())
             .map_err(|e| A2aError::Internal(format!("mdns-sd browse: {e}")))?;
 
         let (tx, rx) = mpsc::channel::<PeerEvent>(64);

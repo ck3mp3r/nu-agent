@@ -3,6 +3,7 @@ use super::*;
 pub(crate) struct ResponsiveInteractiveUi {
     pub(crate) event_tx: mpsc::Sender<OrchestratorEvent>,
     pub(crate) submitted: std::collections::VecDeque<String>,
+    pub(crate) commands: std::collections::VecDeque<String>,
     pub(crate) model_switch_requests: std::collections::VecDeque<String>,
     pub(crate) quit: Arc<AtomicBool>,
     pub(crate) active: Arc<AtomicBool>,
@@ -37,6 +38,7 @@ impl ResponsiveInteractiveUi {
         Self {
             event_tx,
             submitted,
+            commands: std::collections::VecDeque::new(),
             model_switch_requests,
             quit: Arc::new(AtomicBool::new(false)),
             active,
@@ -47,6 +49,15 @@ impl ResponsiveInteractiveUi {
             drained_tx: Arc::new(drained_tx),
             _bus_task: None,
         }
+    }
+
+    /// The commands this surface injects while the worker is active.
+    ///
+    /// A command travels its own lane: the surface classifies a submission at
+    /// its boundary, and the loop never reads the text to find the distinction.
+    pub(crate) fn with_commands(mut self, commands: &[&str]) -> Self {
+        self.commands = commands.iter().map(|c| c.to_string()).collect();
+        self
     }
 
     /// Signals when the spawner has injected every queued prompt and model
@@ -97,6 +108,7 @@ impl ResponsiveInteractiveUi {
         &self,
     ) -> impl FnOnce(mpsc::Sender<OrchestratorEvent>) + Send + 'static {
         let submitted = self.submitted.clone();
+        let commands = self.commands.clone();
         let model_switch_requests = self.model_switch_requests.clone();
         let active = Arc::clone(&self.active);
         let quit = Arc::clone(&self.quit);
@@ -104,6 +116,7 @@ impl ResponsiveInteractiveUi {
         move |event_tx| {
             let event_tx = event_tx.clone();
             let mut submitted = submitted.clone();
+            let mut commands = commands.clone();
             let mut model_switch_requests = model_switch_requests.clone();
             tokio::spawn(async move {
                 // Send the first (initial) prompt immediately, then gate any
@@ -121,6 +134,11 @@ impl ResponsiveInteractiveUi {
                                 .send(OrchestratorEvent::PromptSubmitted { text: prompt })
                                 .await;
                         }
+                        if let Some(command) = commands.pop_front() {
+                            let _ = event_tx
+                                .send(OrchestratorEvent::CommandSubmitted { text: command })
+                                .await;
+                        }
                         if let Some(spec) = model_switch_requests.pop_front() {
                             let _ = event_tx
                                 .send(OrchestratorEvent::UiRequest(UiRequest::SwitchModel {
@@ -128,7 +146,10 @@ impl ResponsiveInteractiveUi {
                                 }))
                                 .await;
                         }
-                        if submitted.is_empty() && model_switch_requests.is_empty() {
+                        if submitted.is_empty()
+                            && commands.is_empty()
+                            && model_switch_requests.is_empty()
+                        {
                             let _ = drained_tx.send(true);
                         }
                     }

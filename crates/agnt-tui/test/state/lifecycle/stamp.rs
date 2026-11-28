@@ -156,7 +156,7 @@ fn test_lifecycle_live_enqueue_keeps_each_absent_field_absent() -> Result<()> {
     Ok(())
 }
 
-/// WHEN a prompt takes the immediate lane, THE lane SHALL push no row at all:
+/// WHEN a command takes the command lane, THE lane SHALL push no row at all:
 /// it runs a command, and its facts stop at the carrier.
 #[test]
 fn test_lifecycle_immediate_lane_pushes_no_row_and_stops_its_facts() -> Result<()> {
@@ -172,7 +172,7 @@ fn test_lifecycle_immediate_lane_pushes_no_row_and_stops_its_facts() -> Result<(
     );
 
     // -- Exec
-    let text = state.take_next_prompt_for_execution();
+    let text = state.take_next_command_for_execution();
 
     // -- Check: the command is taken, and the transcript stays untouched.
     assert_eq!(text.as_deref(), Some("/compact"));

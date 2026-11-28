@@ -40,6 +40,16 @@ pub enum OrchestratorEvent {
     PromptSubmitted {
         text: String,
     },
+    /// A command the user submitted.
+    ///
+    /// The surface classifies at its submit boundary, so the lane itself names
+    /// the distinction and no consumer reads the text to find it. A command
+    /// owns no turn: the loop hands it to the slash stage whatever the worker is
+    /// doing, and the stage applies it or queues the effect it names. It carries
+    /// no attribution, exactly as a surface prompt does not.
+    CommandSubmitted {
+        text: String,
+    },
     PermissionDecision {
         decision: PermissionDecisionSubmission,
     },

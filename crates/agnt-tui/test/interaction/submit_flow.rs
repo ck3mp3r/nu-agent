@@ -164,10 +164,11 @@ fn test_interaction_submit_dispatches_an_available_compact() -> Result<()> {
     let changed =
         dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Enter), None);
 
-    // -- Check: the command went out, and no block or prompt row was invented.
+    // -- Check: the command went out on its own lane, and no block or prompt row
+    // was invented.
     assert!(changed);
     assert_eq!(
-        state.take_next_prompt_for_execution(),
+        state.take_next_command_for_execution(),
         Some("/compact".to_string()),
         "an available command reaches the orchestrator"
     );

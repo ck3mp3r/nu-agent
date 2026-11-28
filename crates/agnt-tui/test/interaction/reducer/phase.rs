@@ -317,7 +317,6 @@ fn completion_finalize_table() {
     state.input.pending_submit_text = Some("retry".to_string());
     reduce(&mut state, UiInput::KeyPressed { key: Key::Enter }, None);
     assert_eq!(state.phase, UiPhase::Busy);
-    state.input_locked = true;
     let _ = state.take_next_prompt_for_execution();
     assert!(
         state
@@ -327,6 +326,8 @@ fn completion_finalize_table() {
             .any(|entry| entry_text(entry) == "retry"),
         "Second prompt should appear in transcript"
     );
+    // The retry's own turn ends, and the surface settles back to idle.
+    fold_turn_completed(&mut state);
 
     assert_reducer_invariants(&state);
 }

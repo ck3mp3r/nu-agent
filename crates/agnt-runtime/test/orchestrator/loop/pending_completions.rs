@@ -2,7 +2,9 @@
 
 use super::*;
 
-use crate::orchestrator::external::ExternalCompletion;
+use crate::orchestrator::external::{
+    ExternalCompletion, ExternalTaskRecord, ExternalTaskState, ExternalTaskStatus,
+};
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -13,14 +15,8 @@ type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 fn test_pending_completions_drain_returns_the_entries_in_arrival_order() -> Result<()> {
     // -- Setup & Fixtures
     let mut buffer = CompletionBuffer::default();
-    buffer.push(ExternalCompletion {
-        task_id: "task-a".to_string(),
-        prompt: "prompt a".to_string(),
-    });
-    buffer.push(ExternalCompletion {
-        task_id: "task-b".to_string(),
-        prompt: "prompt b".to_string(),
-    });
+    buffer.push(completion("task-a", "prompt a"));
+    buffer.push(completion("task-b", "prompt b"));
 
     // -- Exec
     let drained = buffer.drain();
@@ -69,17 +65,11 @@ fn test_pending_completions_drain_on_an_empty_buffer_returns_no_entries() -> Res
 fn test_pending_completions_arrival_after_a_drain_keeps_its_normal_dispatch() -> Result<()> {
     // -- Setup & Fixtures
     let mut buffer = CompletionBuffer::default();
-    buffer.push(ExternalCompletion {
-        task_id: "task-a".to_string(),
-        prompt: "prompt a".to_string(),
-    });
+    buffer.push(completion("task-a", "prompt a"));
     buffer.drain();
 
     // -- Exec
-    buffer.push(ExternalCompletion {
-        task_id: "task-b".to_string(),
-        prompt: "prompt b".to_string(),
-    });
+    buffer.push(completion("task-b", "prompt b"));
 
     // -- Check
     assert!(
@@ -95,3 +85,34 @@ fn test_pending_completions_arrival_after_a_drain_keeps_its_normal_dispatch() ->
     );
     Ok(())
 }
+
+// region:    --- Test Support
+
+/// A completion for `task_id` carrying the terminal record the loop buffers.
+///
+/// This module hangs off the production `loop` module rather than the loop test
+/// module, so it builds its own fixture instead of reaching into that suite's
+/// support file.
+fn completion(task_id: &str, prompt: &str) -> ExternalCompletion {
+    ExternalCompletion {
+        task_id: task_id.to_string(),
+        prompt: prompt.to_string(),
+        agent_label: "peer".to_string(),
+        task: ExternalTaskRecord {
+            id: task_id.to_string(),
+            context_id: None,
+            parent_task_id: None,
+            status: ExternalTaskStatus {
+                state: ExternalTaskState::Completed,
+                timestamp: chrono::Utc::now(),
+                message: None,
+            },
+            history: None,
+            artifacts: vec![],
+            created_at: None,
+            metadata: None,
+        },
+    }
+}
+
+// endregion: --- Test Support

@@ -260,12 +260,14 @@ where
     *quit_pending && !*ctx.worker_active && completions_empty
 }
 
-/// Submit a prompt from the surface, now or once a blocking request completes.
+/// Submit prose from the surface, now or once the loop can run it.
 ///
-/// A prompt is never discarded. A prompt that arrives while a blocking request
-/// is pending is held and submitted when the request completes and the worker is
-/// idle; a second one replaces it. It carries no attribution: a prompt submitted
-/// by the surface belongs to no external task.
+/// Prose starts a turn, and one turn runs at a time. Prose that arrives while a
+/// turn runs or a blocking request is pending is held and submitted when the
+/// turn ends and the request completes; a second one replaces it. It carries no
+/// attribution: prose submitted by the surface belongs to no external task. A
+/// command never travels this road — it owns no turn, and it arrives already
+/// named by the lane the surface sent it on.
 pub(crate) async fn submit_prompt<S, U>(
     text: String,
     slash: &mut S,
@@ -276,15 +278,32 @@ pub(crate) async fn submit_prompt<S, U>(
     S: SlashHandler,
     U: UiRequestHandler,
 {
-    if ui_request.has_blocking_pending() {
-        log::warn!("prompt deferred while a blocking request is pending");
+    if *ctx.worker_active || ui_request.has_blocking_pending() {
+        log::warn!("prompt deferred while a turn runs or a blocking request is pending");
         *deferred_prompt = Some(text);
         return;
     }
     slash.handle(text, None, ctx).await;
 }
 
-/// Submit the prompt deferred while a blocking UI request was pending.
+/// Submit a command from the surface, now.
+///
+/// A command owns no turn, so no gate applies: the stage applies it or queues the
+/// effect it names, and it says so when that effect waits for the running turn.
+/// The stage owns what a command means and refuses an empty one, so this road
+/// adds neither a parse nor a guard of its own.
+pub(crate) async fn submit_command<S>(
+    text: String,
+    slash: &mut S,
+    ctx: &mut OrchestrationContext<'_>,
+) where
+    S: SlashHandler,
+{
+    slash.handle(text, None, ctx).await;
+}
+
+/// Submit the prompt deferred while a turn ran or a blocking UI request was
+/// pending.
 ///
 /// The prompt is submitted only when the worker is idle, no blocking request
 /// remains pending, and no quit is in flight; otherwise it stays deferred. A
@@ -305,7 +324,7 @@ pub(crate) async fn submit_deferred_prompt<S, U>(
     let Some(text) = deferred_prompt.take() else {
         return;
     };
-    log::info!("submitting the prompt deferred while a blocking request was pending");
+    log::info!("submitting the prompt the loop held");
     slash.handle(text, None, ctx).await;
 }
 
@@ -342,6 +361,9 @@ pub(crate) async fn dispatch_pending_completions<S, U>(
     // id keys the wait, it never becomes an attribution. No other boundary sees
     // this arrival, so the row the surface draws is published here, with the
     // instant the loop dispatched it and no identity the loop cannot reach.
+    //
+    // The row carries the completion's own rendering: it is the line a surface
+    // draws, and the record below is data for the model, not display.
     let _ = ctx.stream.publish(SessionRecord::Prompt(PromptRecord {
         text: completion.prompt.clone(),
         stamps: PromptStamps {
@@ -351,7 +373,15 @@ pub(crate) async fn dispatch_pending_completions<S, U>(
         },
         task_id: None,
     }));
-    slash.handle(completion.prompt, None, ctx).await;
+    // The turn input is that rendering AND the record the boundary carried,
+    // serialized once: the model answers from the result instead of fetching
+    // the task again, and a task with nothing to report still arrives as its
+    // record.
+    let prompt = match completion.payload_json() {
+        Some(record) => format!("{}\n\n{record}", completion.prompt),
+        None => completion.prompt,
+    };
+    slash.handle(prompt, None, ctx).await;
 }
 
 /// Dispatch the next prompt the loop holds for a turn, when the worker is free.
