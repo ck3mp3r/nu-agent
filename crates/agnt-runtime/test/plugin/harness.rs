@@ -252,6 +252,7 @@ fn assemble(
     );
 
     Ok(AgentRuntime {
+        _gate_teardown: None,
         runtime: tokio::runtime::Handle::current(),
         tool_server_handle,
         store_latch: Default::default(),
