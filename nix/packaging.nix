@@ -24,6 +24,11 @@
   # runs after configurePhase, so the override sticks there.
   buildArgs = {
     env.AGENT_GIT_SHA = gitSha;
+    # buildRustCrate per-crate derivations do not run the pkg-config setup
+    # hook, so nothing exports PKG_CONFIG_PATH even when libgit2 is a
+    # nativeBuildInput. Export it directly: libgit2-sys build.rs probes the
+    # system library via pkg-config before falling back to vendoring.
+    env.PKG_CONFIG_PATH = "${pkgs.libgit2.dev}/lib/pkgconfig";
     useNextest = true;
     preBuild = ''export LIBSQLITE3_SYS_USE_PKG_CONFIG=0'';
   };
