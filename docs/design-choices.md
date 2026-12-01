@@ -37,6 +37,16 @@ Forbidden edges:
 - ✅ A new crate when the wall makes an illegal call a compile error.
 - ❌ A crate "to keep things tidy". `agnt-runtime` is a monolith by design — that is what a composition root is.
 
+**The 500-line cap has one sanctioned exception.** A production source file over 500 lines is a hygiene defect, and the fix is the same as any other split. The composition-root assembly files are the exception: the crate-boundary law above outranks the cap there, because those files are the one place the layers meet, and cutting them by topic is a text-split of the façade, not a cut along a forbidden edge.
+
+- `crates/agnt-runtime/src/conversation/runtime.rs`
+- `crates/agnt-runtime/src/conversation/runtime_build.rs`
+- `crates/agnt-runtime/src/conversation/runtime_parts.rs`
+
+The architecture walkers carry these same three paths, split between their two checks: the `ROOT_FILES` constants in `crates/agnt-testkit/src/architecture/assertions/` are what exempt the aggregate name and the whole bus from being counted there. The exception is therefore mechanical and already part of the design. It is recorded here once, so the question does not return at review.
+
+A genuine extraction is still the legitimate path, and it grows no baseline row: move behavior onto a non-aggregate type that owns it, re-cut to the channels it needs, so no extracted file has to name the aggregate and no signature hands out the whole bus. That is an extraction; a text-split of the façade is not.
+
 ---
 
 ## 2. The kernel is a data plane, not a processing stage
