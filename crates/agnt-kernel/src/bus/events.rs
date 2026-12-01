@@ -34,7 +34,7 @@ use crate::records::{
 /// process-scoped event on it would be a category error.
 #[derive(Debug, Clone)]
 pub enum AgentEvent {
-    /// The agent process started. `mode` is "tui", "stderr", or "acp".
+    /// The agent process started. `mode` is "tui", "stderr", "acp", or "pipeline".
     Started { mode: String },
     /// The agent process is shutting down. `reason` is "completed", "error",
     /// or "shutdown".

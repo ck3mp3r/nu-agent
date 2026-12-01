@@ -137,6 +137,65 @@ async fn test_run_inner_stop_handler_journal_lands_when_the_turn_fails() -> Resu
     Ok(())
 }
 
+/// WHEN the input cannot be extracted, THEN the doubled call path SHALL return
+/// the input error and both agent journals SHALL exist on disk when the call
+/// returns: an invocation that announced its start must announce its end.
+#[tokio::test(flavor = "multi_thread")]
+#[serial_test::serial]
+async fn test_run_inner_agent_journals_land_when_the_input_extraction_fails() -> Result<()> {
+    // -- Setup & Fixtures
+    let fixture = Fixture::new().await?;
+    let started = fixture.config_dir.join("plugin-agent-start.txt");
+    let stopped = fixture.config_dir.join("plugin-agent-stop.txt");
+    let module = fixture.config_dir.join("plugins/journaler");
+    std::fs::create_dir_all(&module)?;
+    std::fs::write(module.join("mod.nu"), agent_pair_script(&started, &stopped))?;
+    fixture.write_config(fixture.llm.uri().as_str())?;
+    let engine = MockRunEngine {
+        dir: fixture.temp_path(),
+    };
+    let call = make_call();
+    // An int is neither a prompt string nor a record, so extraction fails.
+    let input = Value::int(42, Span::test_data());
+
+    // -- Exec
+    let result = Agent
+        .run_inner(
+            StoreType::Memory,
+            tokio::runtime::Handle::current(),
+            &engine,
+            &call,
+            &input,
+        )
+        .await;
+
+    // -- Check
+    let error = result
+        .err()
+        .ok_or("a non-string, non-record input must fail extraction")?;
+    assert!(
+        error.to_string().contains("Invalid input type"),
+        "the call must return the extraction error, got: {error}"
+    );
+    let started_body = std::fs::read_to_string(&started).map_err(|e| {
+        format!("the start handler's write must be on disk when run_inner returns: {e}")
+    })?;
+    assert_eq!(
+        started_body.trim(),
+        "started",
+        "the malformed invocation must announce its start"
+    );
+    let stopped_body = std::fs::read_to_string(&stopped).map_err(|e| {
+        format!("the stop handler's write must be on disk when run_inner returns: {e}")
+    })?;
+    assert_eq!(
+        stopped_body.trim(),
+        "stopped",
+        "an extraction failure must not skip the stop handler"
+    );
+    Ok(())
+}
+
 // endregion: --- Tests
 
 // region:    --- Test Support
@@ -223,6 +282,33 @@ def on_agent_stopped [context] {{
 }}
 "#,
         journal.display()
+    )
+}
+
+/// The plugin script for the extract-failure test: both agent handlers declared,
+/// each writing its own absolute journal path.
+fn agent_pair_script(started: &std::path::Path, stopped: &std::path::Path) -> String {
+    format!(
+        r#"
+def plugin_manifest [] {{
+    {{
+        name: "journaler"
+        version: "0.1.0"
+        capabilities: ["on_agent_started" "on_agent_stopped"]
+        tools: []
+    }}
+}}
+
+def on_agent_started [context] {{
+    "started" | save --force '{}'
+}}
+
+def on_agent_stopped [context] {{
+    "stopped" | save --force '{}'
+}}
+"#,
+        started.display(),
+        stopped.display()
     )
 }
 

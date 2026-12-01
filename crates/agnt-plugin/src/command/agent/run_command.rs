@@ -362,6 +362,16 @@ impl super::Agent {
         let agent_tx = AgentTx::new("agent", 16);
         let agent_observer = runtime.observe_agent_events(&agent_tx);
 
+        // The invocation has started. The publish sits before the fallible input
+        // extraction below, so every exit path after the subscribe pairs it with
+        // the stop below: an invocation that announced itself always announces
+        // its end.
+        let _ = agent_tx
+            .send(AgentEvent::Started {
+                mode: "pipeline".to_string(),
+            })
+            .await;
+
         log::debug!(
             "runtime: agent_persona_body_len={:?}, agent_identity={:?}, agent_description={:?}",
             runtime.persona_body_len(),
@@ -370,17 +380,24 @@ impl super::Agent {
         );
 
         // ── Pipeline turn ──────────────────────────────────────────────────────
-        let (prompt, context) = super::input::extract_prompt_and_context(input)?;
-        let turn = agnt_runtime::orchestrator::run_single_turn(
-            &mut runtime,
-            // The one-shot pipeline runs the user's own prompt: it belongs to
-            // no external task, so the turn is unattributed.
-            None,
-            prompt,
-            context,
-            call.head,
-        )
-        .await;
+        // Extraction is inside the bracket: a malformed input fails here, after
+        // the observers subscribed, so its error still leaves through the stop
+        // publish and the drain below.
+        let turn = match super::input::extract_prompt_and_context(input) {
+            Ok((prompt, context)) => {
+                agnt_runtime::orchestrator::run_single_turn(
+                    &mut runtime,
+                    // The one-shot pipeline runs the user's own prompt: it belongs to
+                    // no external task, so the turn is unattributed.
+                    None,
+                    prompt,
+                    context,
+                    call.head,
+                )
+                .await
+            }
+            Err(err) => Err(err),
+        };
 
         // The invocation is over: the process-wide stop is published before the
         // session ends, so every stop handler is queued against an observer that is
