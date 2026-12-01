@@ -207,6 +207,7 @@ where
         cwd,
         paths: crate::test_support::paths_in(temp_dir.path()),
         interactive_pending: None,
+        _gate_teardown: None,
         circuit_breaker: Arc::new(Mutex::new(McpCircuitBreaker::default())),
         doom_state: Arc::new(Mutex::new(DoomLoopState::default())),
         output_repetition: Arc::new(Mutex::new(RepetitionState::default())),

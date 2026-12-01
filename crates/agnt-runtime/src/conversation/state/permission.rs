@@ -1,5 +1,9 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use agnt_kernel::{PermissionRecord, RequestId};
+
+use crate::bus::{FactsTx, Stream, settle_permission};
+use crate::conversation::runtime::PendingPermissions;
 use crate::tools::authz::{PermissionsConfig, PermissionsOverlay, SessionGrantCache};
 
 /// Tracks effective permissions state, the base config (without persona overlays),
@@ -107,6 +111,64 @@ impl PermissionState {
     }
 }
 
+/// Settles the gates still open when the runtime is torn down.
+///
+/// The interactive resolver parks each prompted call on the shared pending map
+/// and awaits the answer there. Every path that resolves a gate removes its
+/// entry before it settles, so an entry still present at drop is a wait nobody
+/// answered: the resolver future was dropped with the runtime on a fatal path.
+/// Draining the map here is what makes a gate's terminal record unconditional —
+/// a plugin that saw the request always sees its resolution.
+pub(crate) struct GateTeardown {
+    pending: PendingPermissions,
+    stream: Stream,
+    facts: FactsTx,
+}
+
+impl GateTeardown {
+    /// Hold the map this guard drains, and the two concerns it publishes on.
+    pub(crate) fn new(pending: PendingPermissions, stream: Stream, facts: FactsTx) -> Self {
+        Self {
+            pending,
+            stream,
+            facts,
+        }
+    }
+}
+
+impl Drop for GateTeardown {
+    fn drop(&mut self) {
+        let abandoned: Vec<String> = self
+            .pending
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .drain()
+            .map(|(request_id, _sender)| request_id)
+            .collect();
+        for request_id in abandoned {
+            log::warn!(
+                "permission gate {request_id} was still open at teardown: settling it as cancelled"
+            );
+            settle_permission(
+                &self.stream,
+                &self.facts,
+                PermissionRecord::Cancelled {
+                    request_id: RequestId::from_minted(request_id),
+                    rule_identity: String::default(),
+                },
+            );
+        }
+    }
+}
+
+// region:    --- Tests
+
 #[cfg(test)]
-#[path = "../../../test/conversation/state/permission.rs"]
-mod permission_test;
+#[path = "../../../test/conversation/state/permission/state.rs"]
+mod permission_state_test;
+
+#[cfg(test)]
+#[path = "../../../test/conversation/state/permission/teardown.rs"]
+mod permission_teardown_test;
+
+// endregion: --- Tests

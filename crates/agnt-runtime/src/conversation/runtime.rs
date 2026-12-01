@@ -31,6 +31,7 @@ use crate::protocol::event::PermissionDecision as ProtocolPermissionDecision;
 pub type PendingPermissions = Arc<Mutex<HashMap<String, OneshotTx<ProtocolPermissionDecision>>>>;
 use crate::catalog::{PickerCatalog, PickerCatalogSource};
 use crate::conversation::state::memory::MemoryOf;
+use crate::conversation::state::permission::GateTeardown;
 use crate::protocol::McpManagement;
 use crate::protocol::contracts::{CoreRuntime, McpUsabilityState};
 use crate::protocol::model_switching::ModelSwitching;
@@ -126,6 +127,12 @@ where
     /// `None` in the composed runtime; the interactive surface installs its map
     /// with [`Self::with_decision_source`].
     interactive_pending: Option<PendingPermissions>,
+    /// Settles the gates still open when this runtime is torn down.
+    ///
+    /// Built where the runtime takes ownership of the pending map, so its drop
+    /// fires with the runtime on every teardown path, a fatal one included. The
+    /// guard is a keep-alive owner: nothing reads it, its `Drop` is the point.
+    _gate_teardown: Option<GateTeardown>,
     /// Circuit breaker for MCP transport failures. Shared across turns so that
     /// consecutive failures within a session accumulate correctly.
     circuit_breaker: Arc<Mutex<McpCircuitBreaker>>,
@@ -1615,6 +1622,7 @@ impl AgentConversationRuntime {
             cwd: config.cwd,
             paths: config.paths,
             interactive_pending: None,
+            _gate_teardown: None,
             circuit_breaker: Arc::new(Mutex::new(McpCircuitBreaker::default())),
             doom_state: Arc::new(Mutex::new(crate::hook::DoomLoopState::default())),
             output_repetition: Arc::new(Mutex::new(
@@ -1684,8 +1692,16 @@ impl crate::conversation::contracts::DecisionSource for AgentConversationRuntime
     /// request and parks the call until the surface answers on the map. `None`
     /// keeps the pre-determined policy, where `ask` resolves to deny.
     fn with_decision_source(self, resolver: Option<PendingPermissions>) -> Self {
+        let gate_teardown = resolver.as_ref().map(|pending| {
+            GateTeardown::new(
+                Arc::clone(pending),
+                self.bus.stream().clone(),
+                self.bus.facts().clone(),
+            )
+        });
         Self {
             interactive_pending: resolver,
+            _gate_teardown: gate_teardown,
             ..self
         }
     }
