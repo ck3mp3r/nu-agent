@@ -72,7 +72,7 @@
     workspaceMember = null;
     packageName = "nu-agent";
     archiveAndHash = false;
-    nativeBuildInputs = [pkgs.pkg-config pkgs.gitMinimal pkgs.cacert];
+    nativeBuildInputs = [pkgs.pkg-config pkgs.libgit2 pkgs.gitMinimal pkgs.cacert];
     extraArgs = buildArgs;
   };
 
@@ -92,7 +92,7 @@
     workspaceMember = null;
     packageName = "archive";
     archiveAndHash = true;
-    nativeBuildInputs = [pkgs.pkg-config pkgs.gitMinimal pkgs.cacert];
+    nativeBuildInputs = [pkgs.pkg-config pkgs.libgit2 pkgs.gitMinimal pkgs.cacert];
     extraArgs = buildArgs;
   };
 
