@@ -106,7 +106,7 @@ pub const ROWS: &[&str] = &[
 pub const MEMBER_ROWS: &[&str] = &[
     "ARCH-6 agnt-tui/src/interaction/cancel.rs:24: `is_cancel_requested` has no consumer outside `agnt-tui`",
     "ARCH-6 agnt-tui/src/interaction/cancel.rs:28: `take_cancel_requested` has no consumer outside `agnt-tui`",
-    "ARCH-6 agnt-tui/src/interactive.rs:186: `take_next_theme_persist_request` has no consumer outside `agnt-tui`",
+    "ARCH-6 agnt-tui/src/interactive.rs:193: `take_next_theme_persist_request` has no consumer outside `agnt-tui`",
     "ARCH-6 agnt-tui/src/rendering/chrome.rs:55: `with_clear` has no consumer outside `agnt-tui`",
     "ARCH-6 agnt-tui/src/rendering/chrome.rs:61: `with_bg` has no consumer outside `agnt-tui`",
     "ARCH-6 agnt-tui/src/rendering/chrome.rs:69: `with_border` has no consumer outside `agnt-tui`",
