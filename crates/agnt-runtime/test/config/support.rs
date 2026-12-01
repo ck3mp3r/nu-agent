@@ -2,7 +2,9 @@
 
 use std::collections::HashMap;
 
-use crate::config::{AgentsConfig, ModelRoleConfig, ModelsCache, PluginConfig, ProviderConfig};
+use crate::config::{
+    AgentsConfig, ModelRoleConfig, ModelsCache, PluginConfig, PluginsConfig, ProviderConfig,
+};
 
 // -- Test Support: build a PluginConfig with a models cache entry for openai/gpt-4
 // (cache limit.output = 4096, matching models_cache_test::make_test_cache).
@@ -60,6 +62,7 @@ pub(super) fn plugin_config_with_cache() -> PluginConfig {
         compaction: None,
         agents: AgentsConfig::default(),
         a2a_enabled: None,
+        on_prompt_budget_tokens: None,
         session_store: None,
         vault: None,
         models_cache: Some(ModelsCache {
@@ -69,7 +72,7 @@ pub(super) fn plugin_config_with_cache() -> PluginConfig {
         mcp: None,
         theme: None,
         highlight_languages: None,
-        hooks: Vec::new(),
+        plugins: PluginsConfig::default(),
         paths: None,
     }
 }

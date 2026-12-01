@@ -22,6 +22,7 @@ mod lane_2;
 mod mcp_panel;
 mod permission_lock;
 mod pickers;
+mod plugin_panel;
 mod render_animation;
 mod render_misc;
 mod renderer_events;

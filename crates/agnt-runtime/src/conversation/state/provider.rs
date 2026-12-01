@@ -58,6 +58,18 @@ impl ProviderState {
         state
     }
 
+    /// Carry the startup plugin configuration
+    /// [`AgentRuntime::load_plugins`](crate::conversation::runtime::AgentRuntime::load_plugins)
+    /// reads.
+    ///
+    /// This writes that one cell. The cached client and its key stay as
+    /// [`Self::with_client`] set them, so the client still serves the turns and
+    /// the plugin host still loads from the configuration.
+    pub fn with_startup_plugin_config(mut self, config: PluginConfig) -> Self {
+        self.startup_plugin_config = Some(config);
+        self
+    }
+
     pub fn config(&self) -> &Config {
         &self.config
     }

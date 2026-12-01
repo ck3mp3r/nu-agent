@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use crate::config::{AgentsConfig, ModelRoleConfig, PluginConfig, ProviderConfig};
+use crate::config::{AgentsConfig, ModelRoleConfig, PluginConfig, PluginsConfig, ProviderConfig};
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -135,6 +135,7 @@ fn plugin_config_with_provider(
         compaction: None,
         agents: AgentsConfig::default(),
         a2a_enabled: None,
+        on_prompt_budget_tokens: None,
         session_store: None,
         vault: None,
         models_cache: None,
@@ -142,7 +143,7 @@ fn plugin_config_with_provider(
         mcp: None,
         theme: None,
         highlight_languages: None,
-        hooks: Vec::new(),
+        plugins: PluginsConfig::default(),
         paths: None,
     }
 }

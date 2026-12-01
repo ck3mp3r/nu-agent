@@ -7,7 +7,7 @@
 pub(super) use std::collections::HashMap;
 
 pub(super) use agnt_runtime::config::{
-    Config, ModelConfig, ModelRoleConfig, PluginConfig, ProviderConfig,
+    Config, ModelConfig, ModelRoleConfig, PluginConfig, PluginsConfig, ProviderConfig,
 };
 pub(super) use nu_plugin::EvaluatedCall;
 pub(super) use nu_protocol::{Span, Spanned, Value};
@@ -69,6 +69,7 @@ pub(super) fn make_plugin_config(models: HashMap<String, ModelRoleConfig>) -> Pl
         compaction: None,
         agents: Default::default(),
         a2a_enabled: None,
+        on_prompt_budget_tokens: None,
         session_store: None,
         vault: None,
         models_cache: None,
@@ -76,7 +77,7 @@ pub(super) fn make_plugin_config(models: HashMap<String, ModelRoleConfig>) -> Pl
         mcp: None,
         theme: None,
         highlight_languages: None,
-        hooks: Vec::new(),
+        plugins: PluginsConfig::default(),
         paths: None,
     }
 }
@@ -117,6 +118,7 @@ pub(super) fn make_plugin_config_with_providers(
         compaction: None,
         agents: Default::default(),
         a2a_enabled: None,
+        on_prompt_budget_tokens: None,
         session_store: None,
         vault: None,
         models_cache: None,
@@ -124,7 +126,7 @@ pub(super) fn make_plugin_config_with_providers(
         mcp: None,
         theme: None,
         highlight_languages: None,
-        hooks: Vec::new(),
+        plugins: PluginsConfig::default(),
         paths: None,
     }
 }

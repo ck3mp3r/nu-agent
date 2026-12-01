@@ -80,7 +80,7 @@ fn make_params(
         paths: crate::test_support::paths_in(&cwd),
         cwd,
         bus: Bus::default(),
-        hook_context: crate::hooks::HookAgentContext::default(),
+        agent_context: crate::agent_context::AgentContext::default(),
         compactor_model: None,
     }
 }

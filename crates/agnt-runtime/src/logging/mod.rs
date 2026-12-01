@@ -16,8 +16,10 @@
 //! The file is the only target: a path that does not open falls back to a
 //! per-process file in the temp directory, so a release binary never drops a log
 //! line and never aborts a run for the sink. Beside it, the [`LogRing`] keeps
-//! the most recent lines in memory, and the ring is appended to the instance's
-//! own file on quit and on panic.
+//! the most recent lines in memory. The file holds every line the logger accepted
+//! as it is written, so the ring is appended to the instance's own file only when
+//! that file holds none of those lines: a silenced run, a fallback target, or a
+//! write that failed.
 
 // region:    --- Modules
 
@@ -238,10 +240,13 @@ impl LogStore {
         }
     }
 
-    /// Append the process ring to the instance file and sync it.
+    /// Append the process ring to the instance file when the file does not
+    /// already hold its lines, then sync it.
     ///
-    /// Both binaries call this when their run ends, so the lines a crash or a
-    /// quit cut short are still on disk.
+    /// Both binaries call this when their run ends. The ring is the evidence the
+    /// file may not hold — a silenced run, a fallback target, or a write that
+    /// failed — so an audible run whose file took every line appends nothing and
+    /// its file carries each line once.
     pub fn flush_process_ring() {
         if let Some(process) = PROCESS_LOG.get() {
             process.ring.flush_into(&process.sink);
@@ -352,6 +357,10 @@ pub fn resolved_level(requested: log::LevelFilter) -> (log::LevelFilter, bool) {
 /// The dump goes to the file only, never to the terminal: the TUI restores the
 /// terminal around a panic, and a line written here would land on the restored
 /// screen. The hook therefore stays off the display path entirely.
+///
+/// The hook appends nothing when the file already holds the ring's lines: the
+/// run-end rule lives on the sink, so a panic in an audible run leaves the file
+/// carrying each line once, exactly as a quit does.
 fn install_process_panic_hook(sink: &FileLogSink, ring: &Arc<LogRing>) {
     static HOOK: Once = Once::new();
     let sink = sink.clone();

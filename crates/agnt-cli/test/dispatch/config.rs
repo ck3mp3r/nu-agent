@@ -6,6 +6,7 @@ use agnt_runtime::config::ConfigLoadError;
 use agnt_runtime::config::StoreTypeConfig;
 use agnt_runtime::config::toml_config::TomlConfigError;
 use agnt_runtime::config::vault::VaultError;
+use agnt_runtime::utils::env_map::EnvMap;
 use agnt_tty::policy::Verbosity;
 
 use crate::Cli;
@@ -95,6 +96,62 @@ fn test_dispatch_config_repetition_guard_values() -> Result<()> {
         apply_cli_flags_from_clap(&mut config, &args);
         assert_eq!(config.repetition_guard, expected, "value={value}");
     }
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_config_plugin_path_flag_reaches_the_config() -> Result<()> {
+    // -- Setup & Fixtures
+    let mut config = Config::default();
+
+    // -- Exec
+    let args = parse_args(&["--plugin-path", "/opt/nu-agent/plugins"])?;
+    apply_cli_flags_from_clap(&mut config, &args);
+
+    // -- Check
+    assert_eq!(args.plugin_path.as_deref(), Some("/opt/nu-agent/plugins"));
+    assert_eq!(config.plugin_path.as_deref(), Some("/opt/nu-agent/plugins"));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_config_plugin_path_flag_wins_over_the_env_level() -> Result<()> {
+    // -- Setup & Fixtures
+    let env = EnvMap::from([("AGENT_PLUGIN_PATH".to_string(), "/from/env".to_string())]);
+    let mut config = Config::from_env(&env, "openai", "gpt-4");
+    assert_eq!(
+        config.plugin_path.as_deref(),
+        Some("/from/env"),
+        "the env level must reach plugin_path before the flag is applied"
+    );
+    let args = parse_args(&["--plugin-path", "/from/flag"])?;
+
+    // -- Exec
+    apply_cli_flags_from_clap(&mut config, &args);
+
+    // -- Check
+    assert_eq!(
+        config.plugin_path.as_deref(),
+        Some("/from/flag"),
+        "the flag is applied last, so it must outrank AGENT_PLUGIN_PATH"
+    );
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_config_plugin_path_absent_leaves_the_config_untouched() -> Result<()> {
+    // -- Setup & Fixtures
+    let args = parse_args(&[])?;
+    let mut config = Config {
+        plugin_path: Some("/from/env".to_string()),
+        ..Config::default()
+    };
+
+    // -- Exec
+    apply_cli_flags_from_clap(&mut config, &args);
+
+    // -- Check
+    assert_eq!(config.plugin_path.as_deref(), Some("/from/env"));
     Ok(())
 }
 

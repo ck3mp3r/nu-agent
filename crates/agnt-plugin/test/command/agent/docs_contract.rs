@@ -69,10 +69,6 @@ fn docs_describe_the_paths_ladder_and_its_rules() -> Result<()> {
         "the docs state the -dev split"
     );
     assert!(
-        docs.contains("**Hooks stay relative to the config file's dir.**"),
-        "the docs state the hook anchoring contract"
-    );
-    assert!(
         docs.contains("**One carve-out: the grammar cache.**")
             && docs.contains(
                 "`{cache base}/tree-sitter/` — no `{APP_DIR_NAME}` segment and no `-dev` split"
@@ -259,7 +255,7 @@ fn help_describes_modal_rounded_border_and_dim_backdrop() -> Result<()> {
 }
 
 #[test]
-fn usage_docs_describe_edit_mode_preview_apply_contract_and_envelope_fields() -> Result<()> {
+fn usage_docs_describe_edit_mode_preview_apply_contract() -> Result<()> {
     let docs = read_usage_docs()?;
     assert!(docs.contains("canonical contract (preview/apply)"));
     assert!(docs.contains("\"mode\": \"preview\""));
@@ -267,34 +263,6 @@ fn usage_docs_describe_edit_mode_preview_apply_contract_and_envelope_fields() ->
     assert!(docs.contains("proposal_id"));
     assert!(docs.contains("would_change"));
     assert!(docs.contains("diagnostics"));
-    assert!(docs.contains("persona slug"));
-    assert!(docs.contains("additive observability fields"));
-    assert!(docs.contains("stamps both values"));
-    assert!(docs.contains("the active model identity, as"));
-    assert!(docs.contains("process-level resolved model"));
-    assert!(docs.contains("`input_tokens` (integer)"));
-    assert!(docs.contains("`cost_complete` (bool)"));
-    assert!(docs.contains("`duration_ms` (integer)"));
-    assert!(docs.contains("the session's cumulative sums across every turn"));
-    assert!(docs.contains("Compaction never resets them"));
-    assert!(docs.contains("`compaction_started`"));
-    assert!(docs.contains("`compaction_completed`"));
-    assert!(docs.contains("`compaction_failed`"));
-    assert!(docs.contains("is not a hook event"));
-    assert!(docs.contains("bypass the orchestrator loop"));
-    assert!(docs.contains("session-load failure"));
-    assert!(docs.contains("runs it post-turn"));
-    Ok(())
-}
-
-#[test]
-fn usage_docs_describe_switch_event_payloads_and_the_double_fire() -> Result<()> {
-    let docs = read_usage_docs()?;
-    assert!(docs.contains("`agent_switched`"));
-    assert!(docs.contains("`model_switched`"));
-    assert!(docs.contains("emits `agent_switched` before `model_switched`"));
-    assert!(docs.contains("The switch events are session-class"));
-    assert!(docs.contains("model override takes effect"));
     Ok(())
 }
 

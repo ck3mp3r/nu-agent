@@ -25,6 +25,8 @@ mod depth_gated;
 mod harness;
 #[path = "runtime/lifecycle.rs"]
 mod lifecycle;
+#[path = "runtime/lifecycle_dispatch.rs"]
+mod lifecycle_dispatch;
 #[path = "runtime/mcp.rs"]
 mod mcp;
 #[path = "runtime/memory.rs"]

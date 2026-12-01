@@ -132,6 +132,12 @@ pub fn resolve_role_config(
     if let Some((provider_name, model_name)) = role_config.model.split_once('/') {
         config.preamble = resolve_preamble_for_model(plugin_config, provider_name, model_name);
     }
+    // The on_prompt budget is a top-level key, not a per-role override: it
+    // applies to the session. Env outranks the file, so the file only fills a
+    // field the environment left unset. The CLI flag is applied after this call.
+    if config.on_prompt_budget_tokens.is_none() {
+        config.on_prompt_budget_tokens = plugin_config.on_prompt_budget_tokens;
+    }
     Ok(config)
 }
 

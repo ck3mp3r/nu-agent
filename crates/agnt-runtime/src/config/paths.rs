@@ -238,7 +238,7 @@ impl Paths {
     /// The directory holding config.toml.
     ///
     /// This is the anchor a relative hook script resolves against.
-    pub fn config_dir(&self) -> &Path {
+    pub(crate) fn config_dir(&self) -> &Path {
         self.config_path.parent().unwrap_or_else(|| Path::new("."))
     }
 

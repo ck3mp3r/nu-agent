@@ -16,6 +16,7 @@ use agnt_runtime::conversation::runtime::AgentConversationRuntime;
 use agnt_runtime::session::RigStoreConfig;
 use chrono::{DateTime, Utc};
 use tokio::sync::Mutex as AsyncMutex;
+use tokio::task::JoinHandle;
 
 use crate::error::Result;
 use crate::runtime::{AcpRuntimeParams, build_acp_runtime};
@@ -65,6 +66,12 @@ pub struct AcpSession {
     /// Held here so the close/delete paths can report it without taking the
     /// runtime lock an in-flight turn holds.
     pub(super) usage: agnt_runtime::hook::TurnUsage,
+    /// The observer task subscribed to the process-wide agent channel, when the
+    /// session's plugins declared an agent-class capability.
+    ///
+    /// Behind its own mutex so the close path can take it without the runtime
+    /// lock an in-flight turn holds.
+    pub(super) agent_observer: StdMutex<Option<JoinHandle<()>>>,
 }
 
 /// The channel hands of one live ACP session.
@@ -99,6 +106,21 @@ impl AcpSession {
     /// The session's cumulative LLM usage, readable without the runtime lock.
     pub(crate) fn usage(&self) -> agnt_runtime::hook::TurnUsageTotals {
         self.usage.totals()
+    }
+
+    /// End the session's plugins: give the session's queued observations their
+    /// bounded moment, and drain the agent-channel observer the session started.
+    pub(crate) async fn end_plugins(&self) {
+        self.runtime.lock().await.shutdown_plugins().await;
+        let observer = self
+            .agent_observer
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .take();
+        if let Some(observer) = observer {
+            let _ =
+                tokio::time::timeout(agnt_runtime::plugin::PLUGIN_DRAIN_TIMEOUT, observer).await;
+        }
     }
 }
 
@@ -158,5 +180,7 @@ pub struct AcpSessionManager<R: RuntimeBuilder> {
     pub(super) models_cache: Option<Arc<ModelsCache>>,
     pub(super) client_fs: Arc<StdMutex<Option<ClientFsState>>>,
     pub(super) agent_name: Option<String>,
-    pub(super) hooks: Vec<agnt_runtime::config::ResolvedHook>,
+    /// The process-wide agent channel every session's plugins subscribe to. It is
+    /// created once at serve time, so it lives here rather than on a session.
+    pub(super) agent_tx: Option<agnt_runtime::bus::AgentTx>,
 }

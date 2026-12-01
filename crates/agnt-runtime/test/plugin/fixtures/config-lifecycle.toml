@@ -1,0 +1,7 @@
+# Scenario: a plugin whose turn-complete handler writes a durable journal file.
+
+[permissions]
+"*" = "allow"
+
+[plugins]
+path = "plugins/lifecycle"

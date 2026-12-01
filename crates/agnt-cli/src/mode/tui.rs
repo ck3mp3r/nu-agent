@@ -7,9 +7,9 @@ use agnt_a2a::{
     AgentCard, Peer, PeerCache, PeerDiscovery, mdns_name_for_switch, rebuild_card_for_switch,
     skill_from_persona,
 };
-use agnt_runtime::bus::OneshotTx;
+use agnt_runtime::bus::{AgentTx, OneshotTx};
 use agnt_runtime::catalog::PickerCatalogSource;
-use agnt_runtime::conversation::contracts::{DecisionSource, RuntimeAccess};
+use agnt_runtime::conversation::contracts::{DecisionSource, PluginSession, RuntimeAccess};
 use agnt_runtime::orchestrator::{AgentSwitchHook, LoopConfig, run};
 use agnt_runtime::protocol::McpManagement;
 use agnt_runtime::protocol::contracts::CoreRuntime;
@@ -31,7 +31,7 @@ use crate::error::{Error, Result};
 
 use super::{
     AgentLifecycle, TuiHydrationInput, TuiModeOptions, apply_turn_event_to_store,
-    run_with_agent_lifecycle, spawn_configured_hooks_with_nu,
+    run_with_agent_lifecycle,
 };
 
 // region:    --- Types
@@ -107,21 +107,18 @@ where
         + DecisionSource
         + RuntimeAccess
         + PickerCatalogSource
+        + PluginSession
         + Send
         + 'static,
 {
-    // Agent events are process-scoped: publish Started before the first turn
-    // runs and spawn the agent-class hook runner once for this process.
-    let agent_lifecycle = AgentLifecycle::start_configured(
-        "tui",
-        runtime.startup_plugin_config(),
-        runtime
-            .mcp_caller_cwd()
-            .unwrap_or(std::path::Path::new(".")),
-        runtime.paths().config_dir(),
-        runtime.hook_context(),
-    )
-    .await;
+    // Agent events are process-scoped: the channel exists once, and the session's
+    // plugins subscribe to it before the start is published.
+    let agent_tx = AgentTx::new("agent", 16);
+    let observers = runtime
+        .observe_agent_events(&agent_tx)
+        .into_iter()
+        .collect();
+    let agent_lifecycle = AgentLifecycle::start(agent_tx, "tui", observers).await;
 
     run_with_agent_lifecycle(agent_lifecycle, "completed", || {
         run_tui_mode_inner(runtime, prompt, context, ui_policy, hydration, options)
@@ -147,6 +144,7 @@ where
         + DecisionSource
         + RuntimeAccess
         + PickerCatalogSource
+        + PluginSession
         + Send
         + 'static,
 {
@@ -290,27 +288,16 @@ where
         mesh_key: options.a2a.mesh_key.clone(),
     };
 
-    // Start the user hook runner before the loop so the first prompt's events
-    // are observed. Zero hooks spawns nothing.
-    let hook_bus = runtime.bus_handle();
-    let _hook_handles = spawn_configured_hooks_with_nu(
-        runtime.startup_plugin_config(),
-        agnt_runtime::hooks::HookSources {
-            stream: hook_bus.stream(),
-            lifecycle: hook_bus.lifecycle(),
-        },
-        runtime
-            .mcp_caller_cwd()
-            .unwrap_or(std::path::Path::new(".")),
-        runtime.paths().config_dir(),
-        runtime.hook_context(),
-    );
-
     terminal_lifecycle
         .enter()
         .map_err(|e| Error::Custom(format!("Failed to enter terminal raw mode: {e}")))?;
 
-    let result = if hydration.should_hydrate {
+    // The plugin load facts are published before the render loop subscribes to
+    // the UI-state channel, so they are dropped. Seed the `/plugins` rows here,
+    // before `make_render_loop_spawner` moves the coordinator into the loop.
+    tui_ui.set_plugin_summary(runtime.plugin_summary());
+
+    let (runtime, result) = if hydration.should_hydrate {
         // The startup `HydrateTranscript` event is published before the render
         // loop subscribes to the UI-state channel, so it is dropped. Push the
         // persisted transcript directly, before `make_render_loop_spawner`
@@ -329,7 +316,7 @@ where
             .with_external_task_store(external_task_store.clone())
             .with_event_sink(tui_ui.make_render_loop_spawner(runtime.bus_handle()))
             .with_on_agent_switch(on_agent_switch);
-        run(runtime, config).await.map_err(Error::from)
+        run(runtime, config).await
     } else {
         let config = LoopConfig::default()
             .with_bus(runtime.bus_handle())
@@ -340,11 +327,24 @@ where
             .with_external_task_store(external_task_store.clone())
             .with_event_sink(tui_ui.make_render_loop_spawner(runtime.bus_handle()))
             .with_on_agent_switch(on_agent_switch);
-        run(runtime, config).await.map_err(Error::from)
+        run(runtime, config).await
     };
 
     let _ = terminal_lifecycle.restore();
-    result
+
+    // The session is over: give the session-class observer the bounded moment its
+    // queued observations need before the process exits. A loop that handed no
+    // runtime back never reached that point, so it logs that the observations
+    // could not land.
+    match runtime {
+        Some(mut runtime) => runtime.shutdown_plugins().await,
+        None => {
+            log::warn!(
+                "the session's plugin observations were not drained: the orchestrator loop handed no runtime back"
+            );
+        }
+    }
+    result.map_err(Error::from)
 }
 
 // region:    --- Support

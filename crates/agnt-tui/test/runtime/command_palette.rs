@@ -23,7 +23,7 @@ fn command_palette_table_and_inline_slash() -> Result<()> {
         .collect::<Vec<_>>();
     assert_eq!(
         actions,
-        vec!["Help", "Status", "MCPs", "Skills", "Models", "Agents"]
+        vec!["Help", "Status", "MCPs", "Skills", "Plugins", "Models"]
     );
     assert!(model.rows.iter().all(|row| row[2].is_empty()));
     assert_eq!(model.selected, Some(0));
@@ -104,7 +104,7 @@ async fn command_palette_marks_clipped_labels_at_minimum_popup_width() -> Result
     // -- Setup & Fixtures: the palette open on the longest label (Sessions).
     let mut driver = RenderLoopDriver::new(26, 30);
     open_command_palette_for_test(&mut driver.coordinator_mut().state);
-    let downs = (0..6)
+    let downs = (0..7)
         .map(|_| DriveEvent::Key(TerminalEvent::Key(TerminalKey::Down)))
         .collect::<Vec<_>>();
 
@@ -136,7 +136,7 @@ async fn command_palette_renders_full_labels_at_feasible_width() -> Result<()> {
     // -- Setup & Fixtures: the palette open on the longest label (Sessions).
     let mut driver = RenderLoopDriver::new(120, 30);
     open_command_palette_for_test(&mut driver.coordinator_mut().state);
-    let downs = (0..6)
+    let downs = (0..7)
         .map(|_| DriveEvent::Key(TerminalEvent::Key(TerminalKey::Down)))
         .collect::<Vec<_>>();
 

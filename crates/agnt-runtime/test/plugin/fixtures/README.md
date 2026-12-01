@@ -1,0 +1,100 @@
+# Plugin journey fixtures
+
+These files are test data. They are the executable contract for the plugin
+host: every scenario config names the plugin directory that `test/plugin/journey.rs`
+drives through a real `AgentConversationRuntime`.
+
+## A plugin
+
+A plugin is one directory holding a `mod.nu`. The host discovers every such
+subdirectory of the plugin directory, parses each `mod.nu` once at load time,
+and calls `plugin_manifest`. That command returns one record:
+
+```nu
+def plugin_manifest [] {
+    {
+        name: "greeter"
+        version: "0.1.0"
+        capabilities: ["tool"]
+        tools: [
+            { name: "greet" description: "..." parameters: { type: "object" } }
+        ]
+    }
+}
+```
+
+- `name` and `version` name the plugin. The directory name is incidental: the
+  manifest is the declaration.
+- `capabilities` lists the wire names of the `PluginCapability` variants the
+  plugin declares: `tool`, `on_prompt`, and the past-tense `on_` lifecycle names
+  (`on_turn_completed`, `on_agent_started`, `on_agent_stopped`, …). The kernel's
+  capability enum is the full list.
+- `tools` lists the tools the plugin exposes. Each entry has a `name`, a
+  `description` for the model, and a JSON-schema `parameters` record.
+
+The manifest is data only. The host converts it to a `PluginManifest` and owns
+registration; the script owns no display and no registration.
+
+## Handler commands
+
+Each declared capability names one command by convention. The host calls it; a
+plugin that declares a capability without the command is a load failure. Every
+command except a tool's is the capability's own wire name.
+
+| Capability | Command | Returns |
+|---|---|---|
+| `tool` | one command per declared tool name | the tool's value |
+| `on_prompt` | `on_prompt` | the augmentation string to compose into the prompt |
+| `on_turn_completed` | `on_turn_completed` | anything; its failure fails the turn |
+| `on_agent_started` | `on_agent_started` | anything |
+| `on_agent_stopped` | `on_agent_stopped` | anything |
+
+The handler context is one record. It always carries `cwd` (the session working
+directory); it carries `prompt` for the turn-scoped capabilities (`on_prompt`,
+`on_turn_completed`).
+
+When each handler runs:
+
+- `on_agent_started`: when the process publishes `AgentEvent::Started` on the
+  agent channel; the observer subscribed to it delivers the record.
+- `on_prompt`: before the model call of every turn.
+- `on_turn_completed`: when the turn's spine row reaches the session bus, awaited
+  under the handler's deadline; a failure is logged and never fails the turn.
+- `on_agent_stopped`: when the process publishes `AgentEvent::Shutdown`. The
+  surface drains the observer at exit, so a handler has run when the end path
+  returns. Nothing drives it from a turn.
+
+## A scenario config
+
+Each `config-<scenario>.toml` is a real `config.toml`. Its `[plugins].path` names
+the plugin directory this scenario loads, relative to the config file's own
+directory. Every subdirectory of that directory holding a `mod.nu` is one plugin
+of the scenario, and discovery answers them sorted by name, so a scenario that
+needs an order names its plugin directories accordingly.
+
+`[permissions]` sets `"*" = "allow"`, so a journey tests plugins and not the
+permission UI.
+
+## The plugins
+
+Each plugin lives at `plugins/<scenario>/<plugin>/mod.nu`.
+
+| Plugin | Scenario |
+|---|---|
+| `greeter` | two declared tools (`greet`, `add`) |
+| `recall` | one handler that echoes the prompt into its augmentation |
+| `refusing-recall` | one handler that always fails (fail-open) |
+| `flood` | one handler whose augmentation fills the budget |
+| `late-recall` | one handler discovered after the flood (must never run) |
+| `farewell` | one handler on shutdown, and nothing else |
+| `journal` | agent start, turn complete and agent stop write journal files |
+| `failing-journal` | a turn-complete handler that always fails |
+| `sheller` | a tool that shells out through the host `exec` Decl |
+| `config-reader` | a handler that reads the resolved config through `agent-config` (the host bridge test) |
+| `broken` | a plugin whose `mod.nu` cannot parse |
+
+## The shell-out bridge name
+
+nushell's parser reserves `run` as a keyword, so the host's shell-out Decl is
+named `exec` and a plugin calls `exec <command line>`. A plain
+`nu --ide-check` therefore lints a shelling-out plugin clean.

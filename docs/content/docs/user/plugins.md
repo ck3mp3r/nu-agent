@@ -1,0 +1,444 @@
++++
+title = "Plugins"
+weight = 3
+draft = false
+template = "docs/page.html"
+
+[extra]
+toc = true
++++
+
+A plugin is a directory that holds one Nushell script, `mod.nu`. The script
+declares what the plugin brings: tools, a prompt supplement, and lifecycle
+notifications. The host reads the declaration once and installs each declared
+part on the seam that serves it.
+
+A plugin runs in-process, in a Nushell engine the session builds for it. It
+reaches no new capability: the host decides what a script can call, and the
+permission gate still covers every tool call.
+
+## Discovery
+
+The plugin directory holds one subdirectory per plugin. That subdirectory holds
+the plugin's `mod.nu`, and any sibling file that `mod.nu` uses:
+
+```text
+plugins/
+  greeter/
+    mod.nu
+    helpers.nu
+```
+
+The host scans one directory. Every subdirectory that holds a `mod.nu` is one
+plugin; a subdirectory without one is not a plugin and is skipped silently, and a
+directory that does not exist holds no plugins. Neither case is an error. The
+plugins load in directory-name order.
+
+Nothing in `config.toml` names a plugin: the plugin's own manifest declares its
+name, version, capabilities and tools.
+
+The plugin directory resolves in this order, highest first:
+
+1. `--plugin-path <dir>`
+2. `AGENT_PLUGIN_PATH`
+3. `[plugins].path` in `config.toml` — relative to the config directory, or absolute
+4. the config directory's own `plugins` subdirectory
+
+`discover_plugins` (`crates/agnt-runtime/src/plugin/discovery.rs`) scans the
+directory. `PluginsConfig::resolve_dir` (`crates/agnt-runtime/src/config/plugin.rs`)
+picks it.
+
+See [`[plugins]`](@/docs/user/configuration.md#plugins) for the table reference.
+
+## The plugin script
+
+The plugin's `mod.nu` declares itself with the `plugin_manifest` command. That
+command returns one record:
+
+```nu
+def plugin_manifest [] {
+    {
+        name: "greeter"
+        version: "0.1.0"
+        capabilities: ["tool" "on_agent_stopped"]
+        tools: [
+            {
+                name: "greet"
+                description: "Greet one person by name."
+                parameters: {
+                    type: "object"
+                    properties: {
+                        name: { type: "string" description: "The name to greet." }
+                    }
+                    required: ["name"]
+                }
+            }
+        ]
+    }
+}
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `name` | string | The plugin's name, as its handler failures report it. |
+| `version` | string | The plugin's own version. The host carries it and does not read it. |
+| `capabilities` | list of capability names | The seams this plugin feeds. Each name occurs once. |
+| `tools` | list of tool records | Each tool has `name`, `description`, and a JSON Schema `parameters` record. |
+
+The host parses the script once, at load time, and keeps the converted manifest.
+No seam reads the script again.
+
+The script is the plugin's `mod.nu`. The host reads it from its own path, so a
+`use` statement resolves against the plugin's directory and not the session's
+working directory: `use helpers.nu *` finds the `helpers.nu` that sits beside the
+`mod.nu`.
+
+`MANIFEST_COMMAND` in `crates/agnt-runtime/src/plugin/declaration.rs` names the
+command. The same file holds the parse that converts the record and checks it.
+
+### Capability names
+
+The capability name is the wire name of a `PluginCapability` variant
+(`crates/agnt-kernel/src/plugin.rs`). A name that matches no variant fails the
+load, so a misspelled capability never runs as an unknown capability.
+
+| Capability | Command the host calls |
+|---|---|
+| `tool` | one command per declared tool name |
+| `on_prompt` | `on_prompt` |
+| `on_turn_started` | `on_turn_started` |
+| `on_turn_completed` | `on_turn_completed` |
+| `on_tool_started` | `on_tool_started` |
+| `on_tool_completed` | `on_tool_completed` |
+| `on_session_started` | `on_session_started` |
+| `on_session_ended` | `on_session_ended` |
+| `on_permission_requested` | `on_permission_requested` |
+| `on_permission_decision_timed_out` | `on_permission_decision_timed_out` |
+| `on_permission_decision_submitted` | `on_permission_decision_submitted` |
+| `on_permission_decision_ignored` | `on_permission_decision_ignored` |
+| `on_permission_request_cancelled` | `on_permission_request_cancelled` |
+| `on_permission_auto_resolved` | `on_permission_auto_resolved` |
+| `on_compaction_started` | `on_compaction_started` |
+| `on_compaction_completed` | `on_compaction_completed` |
+| `on_compaction_failed` | `on_compaction_failed` |
+| `on_agent_switched` | `on_agent_switched` |
+| `on_model_switched` | `on_model_switched` |
+| `on_agent_started` | `on_agent_started` |
+| `on_agent_stopped` | `on_agent_stopped` |
+
+Every capability but `tool` names one command, and that command is the
+capability's own wire name, so the script spells one name and not two. A `tool`
+capability names no single command: every declared tool name is one.
+
+The command name is a convention, not a field: the host derives it from the
+capability. A declared capability whose command the script does not define fails
+the load. A declared tool whose name is not a command the script defines fails the
+load too. The same check rejects a capability the manifest lists twice, because
+every seam iterates the list: a repeated `on_prompt` would augment each prompt
+twice.
+
+### Handler context
+
+The host binds a command's arguments by parameter name. An `on_prompt` or
+lifecycle command takes one positional parameter named `context`; a script that
+names it anything else fails the call. A declared tool takes the parameters named
+in its schema.
+
+| Command | Context record |
+|---|---|
+| a declared tool | the tool's own parameters, by the names in its schema |
+| `on_prompt` | `prompt` (the turn's prompt) and `augmentation` (what the handlers before it composed) |
+| the lifecycle commands | `cwd`, `prompt`, `agent`, `model`, `session_id`, `timestamp`, and `payload` — the record below |
+
+A lifecycle handler's answer is discarded. An `on_prompt` handler's answer is the
+augmentation text, or nothing, which contributes nothing.
+
+#### The lifecycle context
+
+Every lifecycle handler reads one `LifecycleContext`
+(`crates/agnt-runtime/src/plugin/events.rs`). The observer stamps the record once
+per event, so a handler reads what the producer knew and derives nothing itself.
+
+| Field | Value |
+|---|---|
+| `cwd` | The session's working directory, as the handler sees it. |
+| `prompt` | The prompt of the turn the observer last saw start. It is empty until the first turn starts, and empty for `on_agent_started` and `on_agent_stopped`. |
+| `agent` | The agent identity active at dispatch, or `null` when the host does not know it. |
+| `model` | The model identity active at dispatch, or `null` when the host does not know it. |
+| `session_id` | The session the event belongs to. It is empty until a session starts, and empty for the two agent-class events. |
+| `timestamp` | When the producer dispatched the event, as RFC 3339. |
+| `payload` | The event's own data, as the record the bus carried it in holds it. See the keys below. |
+
+#### `payload` keys
+
+The `payload` value is the record's own data: raw arguments, counts, deltas, and
+enumerated names. It holds no rendered text and no truncated copy, so a handler
+derives whatever it prints. `payload` is `null` for an event whose record names no
+data of its own. `crates/agnt-runtime/src/plugin/observer/payload.rs` holds the
+mapping.
+
+| Capability | `payload` keys |
+|---|---|
+| `on_turn_started` | `task_id` |
+| `on_turn_completed` | `tool_calls`, `input_tokens`, `output_tokens`, `total_tokens`, `cost`, `cost_complete`, `duration_ms` |
+| `on_tool_started` | `name`, `source`, `arguments` |
+| `on_tool_completed` | `name`, `source`, `arguments`, `success`, `error_kind`, `message` |
+| `on_session_started` | `session_id`, `hydrated` |
+| `on_session_ended` | `session_id`, `input_tokens`, `output_tokens`, `total_tokens`, `cost`, `cost_complete` |
+| `on_permission_requested` | `request_id`, `tool_key`, `source`, `mode`, `matched_rule_identity`, `scope`, `target_field`, `pattern`, `summary` |
+| `on_permission_decision_submitted` | `request_id`, `decision`, `matched_rule_identity` |
+| `on_permission_decision_timed_out` | `request_id` |
+| `on_permission_decision_ignored` | `request_id`, `reason` |
+| `on_permission_request_cancelled` | `request_id`, `matched_rule_identity` |
+| `on_permission_auto_resolved` | `matched_rule_identity`, `action`, `reason` |
+| `on_compaction_started` | `source` |
+| `on_compaction_completed` | `source`, `summary` |
+| `on_compaction_failed` | `source`, `message` |
+| `on_agent_switched` | `from`, `to` |
+| `on_model_switched` | `from`, `to` |
+| `on_agent_started` | `mode` |
+| `on_agent_stopped` | `reason` |
+
+A key that names an enumeration carries the variant's wire name: a tool `source`
+is `closure`, `builtin`, `mcp`, or `unknown`; an `error_kind` is `invalid_args`,
+`timeout`, `cancelled`, `not_found`, `permission_denied`, `rate_limited`,
+`provider`, `network`, `other`, or `denied`; a compaction `source` is `auto` or
+`manual`; an `action` is `allow` or `deny`.
+
+## The three seams
+
+### 1. Tools
+
+Every record in `tools` becomes a tool on the session's tool server. The model
+calls it like any other tool, and the host evaluates the script's command of that
+name with the model's JSON arguments. The host registers these entries from the
+`tools` list itself; the `tool` capability announces the contribution in the
+manifest. The command's positional parameter names must match the property names in
+the declared schema; the values bind by name.
+
+The command's answer becomes the tool result. A tool therefore passes the same
+permission gate, the same result truncation, and the same transcript rendering as a
+builtin tool. `PluginHost::register_tools`
+(`crates/agnt-runtime/src/plugin/loader.rs`) builds the dynamic tool;
+`positional_arguments` (`crates/agnt-runtime/src/plugin/engine/session.rs`) binds
+the arguments.
+
+### 2. The `on_prompt` filter
+
+A plugin that declares `on_prompt` supplements the system prompt of every turn.
+The handler runs before the model call, in load order, and reads what the
+handlers before it composed.
+
+The composed augmentation fills a token budget. Four characters count as one
+token. An augmentation that would cross the budget is cut at it, and no handler
+declared after it runs. `PromptFilters::compose`
+(`crates/agnt-runtime/src/plugin/on_prompt.rs`) runs the step.
+
+The budget resolves in this order, highest first:
+
+1. `--on-prompt-budget-tokens <int>`
+2. `AGENT_ON_PROMPT_BUDGET_TOKENS`
+3. `on_prompt_budget_tokens` in `config.toml`
+4. the built-in default `4096` — `ON_PROMPT_BUDGET_TOKENS` in
+   `crates/agnt-runtime/src/plugin/on_prompt.rs`
+
+See [`on_prompt` budget](@/docs/user/configuration.md#on-prompt-budget).
+
+A handler that errors is logged and skipped. The turn continues with the prompt
+the other handlers composed, so a failing plugin never stops a turn.
+
+### 3. Lifecycle notifications
+
+The nineteen lifecycle capabilities subscribe to the session's own events. The
+observer delivers each one in-process, in load order, and awaits the handler under
+a wall-clock deadline.
+
+| Capability | Moment |
+|---|---|
+| `on_turn_started`, `on_turn_completed` | The turn's own steps, from the session's lifecycle spine. |
+| `on_tool_started`, `on_tool_completed` | One tool call's start and end, from the session stream. |
+| `on_session_started`, `on_session_ended` | The session opens and closes. |
+| `on_permission_*` | One permission decision's six outcomes. |
+| `on_compaction_started`, `on_compaction_completed`, `on_compaction_failed` | A compaction sweep. |
+| `on_agent_switched`, `on_model_switched` | The session switched agent or model. |
+| `on_agent_started`, `on_agent_stopped` | The process started and is shutting down. |
+
+Every handler is observe-only. It may journal, announce, or audit, and none of
+that is a write the turn depends on: a handler that fails, or runs past its
+deadline, is logged and the turn and session continue. Every matching handler
+runs even when an earlier one failed, so one plugin's failure never silences
+another plugin.
+
+The observer (`crates/agnt-runtime/src/plugin/observer/`) folds two channels:
+the session's `Stream` and `LifecycleTx` for the seventeen session-class events,
+and the process-wide agent channel for the two agent-class ones. The session's
+handlers are dispatched by `LifecycleHandlers::dispatch`
+(`crates/agnt-runtime/src/plugin/events.rs`).
+
+## Host commands
+
+The session's engine registers three commands beside the Nushell families. They
+are the only route to host state.
+
+### `log`
+
+```nu
+log info "greeter started"
+```
+
+`log <level> <message>` writes one line to the host's log sink, with the target
+`plugin`. The level is one of `error`, `warn`, `info`, `debug`, `trace`. The sink is
+the `log` crate, so the line lands in the instance log file beside the host's own
+lines. `LogDecl` (`crates/agnt-runtime/src/plugin/host/log.rs`) implements it.
+
+### `agent-config`
+
+```nu
+agent-config theme | get theme
+agent-config session-store
+```
+
+`agent-config [field]` reads the session's resolved configuration. It is read-only:
+there is no setter, and the record holds no provider block, no vault entry and no
+raw `[permissions]` table.
+
+| Field | Value |
+|---|---|
+| `agents` | record with `planner-enabled`, `maker-enabled`, `default`, `fallback` |
+| `plugins` | the `[plugins]` table as written: `path` and `exec-timeout` |
+| `theme` | the configured theme, or null |
+| `a2a-enabled` | bool |
+| `session-store` | `sqlite` or `memory` |
+| `highlight-languages` | the configured list, or null |
+
+With no argument the command returns the whole record. An unknown field name is an
+error that lists the readable fields. `AgentConfigDecl`
+(`crates/agnt-runtime/src/plugin/host/config.rs`) implements it.
+
+### `exec`
+
+```nu
+exec "git status --short"
+exec "npm test" --timeout 300
+```
+
+`exec <command> [--timeout <seconds>]` runs one command line through the platform
+shell (`sh -c` on Unix, `cmd /C` elsewhere) and returns a record with `exit_code`,
+`stdout`, and `stderr`. The child starts in the session's working directory. The
+wall clock defaults to 120 seconds.
+
+On Unix the child leads its own process group. A cancelled turn or an expired
+deadline kills the whole group, so no process the command started survives it.
+Elsewhere the child leads no group and the agent sends no kill signal: it drains
+the streams, waits for the child to exit, and a process the command started can
+outlive the call. Both cases answer the script with an error.
+
+`ExecDecl` (`crates/agnt-runtime/src/plugin/host/exec.rs`) implements it. The
+session registers this command, never Nushell's process-replacing `exec`.
+
+## What a script can call
+
+The engine registers the real Nushell command families: data filters, strings,
+math, formats, conversions, bytes, paths, date and hash, generators and env,
+filesystem, and network. A script that reaches for `open`, `where`, `each`,
+`from json`, or `http get` finds the command it would find in Nushell itself.
+
+The engine registers no process or terminal family: `exit`, the job family,
+`start`, `watch`, the clipboard, input, and index families are absent.
+Registration is the gate — a command that is not registered does not exist in the
+session. `register_surface` (`crates/agnt-runtime/src/plugin/engine/surface.rs`)
+holds the list.
+
+A script runs an external binary with `^binary` (or `run-external`), because the
+engine registers nushell's `run-external`. The child gets the session's env, not
+the host's raw process env: that env is a copy of the host environment with
+`$env.PWD` set to the session's working directory, so a bare name resolves and a
+marker reads as it does in the host. Unlike `exec`, the child leads no process
+group, so a cancelled turn does not reach it.
+
+Each plugin runs in an engine of its own, so its declarations, variables, and env
+reach no other plugin and never the host process. `$env.X = …` lands in that
+plugin's stack. The env starts as a copy of the host process environment —
+`PATH`, `HOME`, the markers a multiplexer exports (`HERDR_PANE_ID`,
+`HERDR_SOCKET_PATH`, `HERDR_SESSION`, `REX_BLOCK`), and every other variable the
+host names — with `$env.PWD` overwritten by the session's working directory. The
+handover is read-only and one way: a plugin can read every variable the host
+exports, including any token or credential in it, and nothing a plugin writes to
+its `$env` reaches the host.
+
+## Failure behavior
+
+| Failure | Result |
+|---|---|
+| A subdirectory holds no `mod.nu` | It is not a plugin; discovery skips it silently. |
+| The plugin directory does not exist | The session loads no plugins. |
+| The plugin's `mod.nu` cannot be read or parsed | The plugin is logged and skipped; the remaining plugins load. |
+| The manifest is not a record, or a field is missing or wrong-typed | The plugin is skipped. |
+| A capability name matches no variant, or repeats | The plugin is skipped. |
+| A declared capability or tool names no command the script defines | The plugin is skipped. |
+| A declared tool name is empty | The plugin is skipped. |
+| A tool call fails | The tool result carries the error; the turn continues. |
+| An `on_prompt` handler fails | The handler is logged and skipped; the turn continues. |
+| A lifecycle handler fails, or runs past `exec_timeout` | The handler is logged and the next one runs; the turn and the session continue. |
+
+The load contract is fail-open per plugin: the host logs a plugin it cannot load
+and installs the rest. `PluginHost::load`
+(`crates/agnt-runtime/src/plugin/loader.rs`) is the one place that decides it.
+
+The deadline that bounds one handler is `exec_timeout` in the `[plugins]` table,
+in milliseconds; unset, it is `10000` (ten seconds). See
+[`[plugins]`](@/docs/user/configuration.md#plugins) for the key.
+
+## Worked example
+
+Create the script at `{config dir}/plugins/greeter/mod.nu`:
+
+```nu
+# A plugin with one tool and one shutdown notification.
+
+def plugin_manifest [] {
+    {
+        name: "greeter"
+        version: "0.1.0"
+        capabilities: ["tool" "on_agent_stopped"]
+        tools: [
+            {
+                name: "greet"
+                description: "Greet one person by name."
+                parameters: {
+                    type: "object"
+                    properties: {
+                        name: { type: "string" description: "The name to greet." }
+                    }
+                    required: ["name"]
+                }
+            }
+        ]
+    }
+}
+
+# The body of the declared `greet` tool. The parameter name is the property
+# name the model fills.
+def greet [name: string] {
+    $"hello, ($name)!"
+}
+
+# The session's last call. `cwd` is the session working directory.
+def on_agent_stopped [context] {
+    log info $"greeter stopped in ($context.cwd)"
+}
+```
+
+Nothing goes in `config.toml`: the host discovers the directory. To keep the
+plugin directory elsewhere, name it:
+
+```toml
+[plugins]
+path = "/srv/nu-agent/plugins"   # a relative value joins the config directory
+```
+
+Start a session. The host loads the plugin before the first turn. The model then
+sees a `greet` tool beside the builtin tools, and the model can call it with
+`{"name": "Ada"}`, which answers `hello, Ada!`. When the session ends, the host
+delivers `on_agent_stopped` and the instance log file gains the line
+`greeter stopped in <cwd>`.

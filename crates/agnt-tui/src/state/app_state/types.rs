@@ -3,6 +3,8 @@
 
 use std::time::{Duration, Instant};
 
+use agnt_kernel::PluginCapability;
+
 use crate::state::status::NEUTRAL_MESSAGE_TTL;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,6 +59,7 @@ pub enum CommandPaletteAction {
     Status,
     Mcps,
     Skills,
+    Plugins,
     Models,
     Agents,
     Sessions,
@@ -69,6 +72,7 @@ impl CommandPaletteAction {
         Self::Status,
         Self::Mcps,
         Self::Skills,
+        Self::Plugins,
         Self::Models,
         Self::Agents,
         Self::Sessions,
@@ -82,6 +86,7 @@ impl CommandPaletteAction {
             Self::Status => "Status",
             Self::Mcps => "MCPs",
             Self::Skills => "Skills",
+            Self::Plugins => "Plugins",
             Self::Models => "Models",
             Self::Agents => "Agents",
             Self::Sessions => "Sessions",
@@ -96,6 +101,7 @@ impl CommandPaletteAction {
             Self::Status => "View runtime status",
             Self::Mcps => "Enable or disable MCP servers",
             Self::Skills => "List available skills",
+            Self::Plugins => "List loaded and skipped plugins",
             Self::Models => "Switch the active model",
             Self::Agents => "Switch the active agent",
             Self::Sessions => "Switch to an existing session",
@@ -110,6 +116,7 @@ impl CommandPaletteAction {
             Self::Status => Some(InfoPanel::Status),
             Self::Mcps => Some(InfoPanel::Mcps),
             Self::Skills => Some(InfoPanel::Skills),
+            Self::Plugins => Some(InfoPanel::Plugins),
             Self::Models => None,
             Self::Agents => None,
             Self::Sessions => None,
@@ -124,6 +131,7 @@ pub enum InfoPanel {
     Status,
     Mcps,
     Skills,
+    Plugins,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -169,6 +177,21 @@ impl McpServerUsabilityState {
             Self::Failed => "🔴",
         }
     }
+}
+
+/// One plugin the host reported: what it declares about itself, and whether it
+/// runs.
+///
+/// A plugin has no toggle, so `loaded` carries the whole disposition: `false`
+/// names the plugin the host skipped, and `error` is the reason it did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PluginEntry {
+    pub name: String,
+    pub version: String,
+    pub capabilities: Vec<PluginCapability>,
+    pub tools: Vec<String>,
+    pub loaded: bool,
+    pub error: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

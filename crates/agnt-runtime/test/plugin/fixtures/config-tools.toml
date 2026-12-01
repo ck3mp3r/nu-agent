@@ -1,0 +1,7 @@
+# Scenario: a plugin that declares two tools.
+
+[permissions]
+"*" = "allow"
+
+[plugins]
+path = "plugins/tools"

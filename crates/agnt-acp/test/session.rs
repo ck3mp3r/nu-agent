@@ -32,6 +32,13 @@ mod lifecycle;
 #[path = "session/load_resume.rs"]
 mod load_resume;
 
+#[path = "session/plugin_stop.rs"]
+mod plugin_stop;
+
+#[cfg(all(test, feature = "integration"))]
+#[path = "session/plugin_stop_production.rs"]
+mod plugin_stop_production;
+
 #[path = "session/prompt.rs"]
 mod prompt;
 

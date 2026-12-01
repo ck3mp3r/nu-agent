@@ -66,6 +66,9 @@ pub fn apply_cli_flags_from_clap(config: &mut Config, args: &AgentArgs) {
     if let Some(base_url) = &args.base_url {
         config.base_url = Some(base_url.clone());
     }
+    if let Some(plugin_path) = &args.plugin_path {
+        config.plugin_path = Some(plugin_path.clone());
+    }
     if let Some(temperature) = args.temperature {
         config.temperature = Some(temperature);
     }

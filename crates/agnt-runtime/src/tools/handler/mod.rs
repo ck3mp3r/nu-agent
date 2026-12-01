@@ -11,7 +11,6 @@ pub mod pre_authorize;
 pub mod read;
 mod resolve;
 pub mod skill;
-mod source_text;
 pub mod tmux_common;
 pub mod tmux_layout;
 pub mod tmux_pane;
@@ -28,7 +27,6 @@ pub use conversion::{json_to_nu_value, nu_value_to_json};
 pub use dispatch::llm_visible_tool_definitions;
 pub use pre_authorize::PreAuthorizeOutput;
 pub(crate) use pre_authorize::pre_authorize_fs_tool;
-pub(crate) use source_text::ToolSourceText;
 pub use types::execution_error_for_kind;
 pub use types::{McpToolRegistry, ToolErrorKind, ToolHandlerError, ToolSource};
 

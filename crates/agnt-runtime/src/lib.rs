@@ -7,16 +7,17 @@
 
 // region:    --- Modules
 
+pub mod agent_context;
 pub mod bus;
 pub mod catalog;
 pub(crate) mod child_priority;
 pub mod config;
 pub mod conversation;
 pub mod hook;
-pub mod hooks;
 pub mod llm;
 pub mod logging;
 pub mod orchestrator;
+pub mod plugin;
 pub mod protocol;
 pub mod session;
 pub mod theme_pref;

@@ -3,6 +3,7 @@
 
 use super::RuntimeCoordinator;
 use crate::state::{McpServerState, McpServerUsabilityState};
+use agnt_runtime::bus::FactRecord;
 use agnt_runtime::protocol::skills::DiscoverableSkill as ProtocolDiscoverableSkill;
 use agnt_runtime::tools::mcp::runtime::McpServerLifecycle;
 
@@ -49,6 +50,16 @@ impl RuntimeCoordinator {
                     .mcp
                     .set_mcp_server_state_by_name_with_reason(&name, state, reason);
             }
+        }
+    }
+
+    /// Fold the runtime's plugin summary: one loaded or skipped row per plugin,
+    /// in load order. The facts the host published before the render loop
+    /// subscribed are seeded here instead. No render is marked: the loop marks
+    /// and paints when it starts.
+    pub(crate) fn set_plugin_summary(&mut self, summary: Vec<FactRecord>) {
+        for fact in summary {
+            self.state.status.reduce_fact_record(fact);
         }
     }
 

@@ -4,7 +4,8 @@
 use std::collections::HashMap;
 
 use crate::config::{
-    AgentsConfig, ModelConfig, ModelLimits, ModelRoleConfig, PluginConfig, ProviderConfig,
+    AgentsConfig, ModelConfig, ModelLimits, ModelRoleConfig, PluginConfig, PluginsConfig,
+    ProviderConfig,
 };
 use crate::test_support::env_map;
 
@@ -64,6 +65,7 @@ fn test_plugin_config_resolve_model_role_level_overrides() -> Result<()> {
             compaction: None,
             agents: AgentsConfig::default(),
             a2a_enabled: None,
+            on_prompt_budget_tokens: None,
             session_store: None,
             vault: None,
             models_cache: None,
@@ -71,7 +73,7 @@ fn test_plugin_config_resolve_model_role_level_overrides() -> Result<()> {
             mcp: None,
             theme: None,
             highlight_languages: None,
-            hooks: Vec::new(),
+            plugins: PluginsConfig::default(),
             paths: None,
         }
     };
@@ -246,6 +248,7 @@ fn test_resolve_model_role_max_output_tokens_overrides_model_limit() -> Result<(
         compaction: None,
         agents: AgentsConfig::default(),
         a2a_enabled: None,
+        on_prompt_budget_tokens: None,
         session_store: None,
         vault: None,
         models_cache: None,
@@ -253,7 +256,7 @@ fn test_resolve_model_role_max_output_tokens_overrides_model_limit() -> Result<(
         mcp: None,
         theme: None,
         highlight_languages: None,
-        hooks: Vec::new(),
+        plugins: PluginsConfig::default(),
         paths: None,
     };
 
@@ -284,6 +287,7 @@ fn plugin_config_with_role(role: ModelRoleConfig) -> PluginConfig {
         compaction: None,
         agents: AgentsConfig::default(),
         a2a_enabled: None,
+        on_prompt_budget_tokens: None,
         session_store: None,
         vault: None,
         models_cache: None,
@@ -291,7 +295,7 @@ fn plugin_config_with_role(role: ModelRoleConfig) -> PluginConfig {
         mcp: None,
         theme: None,
         highlight_languages: None,
-        hooks: Vec::new(),
+        plugins: PluginsConfig::default(),
         paths: None,
     }
 }

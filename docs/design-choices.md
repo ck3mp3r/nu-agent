@@ -99,7 +99,7 @@ A display payload built by the producer is the defect. Relocating it to a third 
 - ✅ User-visible strings are frozen: whoever owns the text reproduces it byte-for-byte.
 - ❌ Branching behaviour on a name string, a message prefix, or a serialized token.
 
-**A layer that needs text declares its own trait on the kernel type.** The session-grant cache keys on the `ToolSource` variant, not on its label. `ToolSourceText` in `agnt-runtime` writes the hook envelope's `source`; `ToolSourceLabel` in `agnt-tty` writes the tool lines. Neither trait crosses to the other layer, and the kernel supplies no mapping.
+**A layer that needs text declares its own trait on the kernel type.** The session-grant cache keys on the `ToolSource` variant, not on its label. `ToolSourceLabel` in `agnt-tty` writes the tool lines; the session-grant cache matches the variant. The trait stays inside the layer that draws, and the kernel supplies no mapping.
 
 ---
 

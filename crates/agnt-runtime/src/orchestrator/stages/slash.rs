@@ -96,6 +96,9 @@ impl SlashHandler for SlashStage {
             SlashParseResult::Command(SlashCommand::Skills) => {
                 self.request_panel(SharedUiAction::Skills, ctx);
             }
+            SlashParseResult::Command(SlashCommand::Plugins) => {
+                self.request_panel(SharedUiAction::Plugins, ctx);
+            }
             SlashParseResult::Unknown(command) => {
                 let _ = ctx.narration.publish(NarrationEvent::SystemMessage {
                     kind: NoticeKind::Warning,

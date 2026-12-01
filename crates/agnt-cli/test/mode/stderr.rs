@@ -35,7 +35,7 @@ fn test_paths() -> agnt_runtime::config::Paths {
 struct PeerTurnRuntime {
     bus: agnt_runtime::bus::Bus,
     paths: agnt_runtime::config::Paths,
-    hook_context: agnt_runtime::hooks::HookAgentContext,
+    agent_context: agnt_runtime::agent_context::AgentContext,
     task_ids: Vec<Option<String>>,
     turn_end: Option<TurnEnd>,
 }
@@ -45,7 +45,7 @@ impl PeerTurnRuntime {
         Self {
             bus,
             paths: test_paths(),
-            hook_context: agnt_runtime::hooks::HookAgentContext::default(),
+            agent_context: agnt_runtime::agent_context::AgentContext::default(),
             task_ids: Vec::new(),
             turn_end: None,
         }
@@ -80,8 +80,8 @@ impl RuntimeAccess for PeerTurnRuntime {
         &self.paths
     }
 
-    fn hook_context(&self) -> &agnt_runtime::hooks::HookAgentContext {
-        &self.hook_context
+    fn agent_context(&self) -> &agnt_runtime::agent_context::AgentContext {
+        &self.agent_context
     }
 
     fn bus_handle(&self) -> agnt_runtime::bus::Bus {
@@ -130,6 +130,23 @@ impl RuntimeAccess for PeerTurnRuntime {
 }
 
 impl SessionPersistence for PeerTurnRuntime {}
+
+impl agnt_runtime::conversation::contracts::PluginSession for PeerTurnRuntime {
+    async fn load_plugins(&mut self) {}
+
+    fn observe_agent_events(
+        &self,
+        _agent_tx: &agnt_runtime::bus::AgentTx,
+    ) -> Option<tokio::task::JoinHandle<()>> {
+        None
+    }
+
+    async fn shutdown_plugins(&mut self) {}
+
+    fn plugin_summary(&self) -> Vec<agnt_runtime::bus::FactRecord> {
+        Vec::new()
+    }
+}
 
 /// WHEN stderr mode drains a peer task, THE turn's `TurnStarted`/`TurnCompleted`
 /// spine rows SHALL carry that task's id, THE store SHALL transition through the

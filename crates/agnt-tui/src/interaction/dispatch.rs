@@ -81,34 +81,46 @@ pub(crate) fn rewrite_action(state: &mut AppState, key: Key) -> KeyLens {
 }
 
 /// The info-panel lens: the panel keeps its own scroll cursor and, for the MCP
-/// panel, its query. The frame repaints only while the dirty flag is set, so a
-/// mutation reports whether it changed what the panel draws — a move that wraps
-/// onto the same row changes nothing.
+/// and plugin panels, its own query and selection. The frame repaints only while
+/// the dirty flag is set, so a mutation reports whether it changed what the panel
+/// draws — a move that wraps onto the same row changes nothing.
 fn rewrite_panel_key(state: &mut AppState, panel: InfoPanel, key: Key) -> KeyLens {
-    if panel != InfoPanel::Mcps {
-        return match key {
-            Key::Esc => KeyLens::Escape,
-            Key::CtrlC => KeyLens::Quit,
-            Key::Up | Key::CtrlP | Key::CtrlK => {
-                state.info_panel_scroll = state.info_panel_scroll.saturating_sub(1);
-                KeyLens::Consumed(true)
-            }
-            Key::Down | Key::CtrlN | Key::CtrlJ => {
-                state.info_panel_scroll = state.info_panel_scroll.saturating_add(1);
-                KeyLens::Consumed(true)
-            }
-            Key::PageUp | Key::CtrlU => {
-                state.info_panel_scroll = state.info_panel_scroll.saturating_sub(PANEL_PAGE_LINES);
-                KeyLens::Consumed(true)
-            }
-            Key::PageDown | Key::CtrlD => {
-                state.info_panel_scroll = state.info_panel_scroll.saturating_add(PANEL_PAGE_LINES);
-                KeyLens::Consumed(true)
-            }
-            _ => KeyLens::Consumed(false),
-        };
+    match panel {
+        InfoPanel::Mcps => rewrite_mcp_panel_key(state, key),
+        InfoPanel::Plugins => rewrite_plugin_panel_key(state, key),
+        _ => rewrite_scroll_panel_key(state, key),
     }
+}
 
+/// The scroll-panel lens: the panels whose content is one wrapped stack keep a
+/// scroll cursor and nothing else.
+fn rewrite_scroll_panel_key(state: &mut AppState, key: Key) -> KeyLens {
+    match key {
+        Key::Esc => KeyLens::Escape,
+        Key::CtrlC => KeyLens::Quit,
+        Key::Up | Key::CtrlP | Key::CtrlK => {
+            state.info_panel_scroll = state.info_panel_scroll.saturating_sub(1);
+            KeyLens::Consumed(true)
+        }
+        Key::Down | Key::CtrlN | Key::CtrlJ => {
+            state.info_panel_scroll = state.info_panel_scroll.saturating_add(1);
+            KeyLens::Consumed(true)
+        }
+        Key::PageUp | Key::CtrlU => {
+            state.info_panel_scroll = state.info_panel_scroll.saturating_sub(PANEL_PAGE_LINES);
+            KeyLens::Consumed(true)
+        }
+        Key::PageDown | Key::CtrlD => {
+            state.info_panel_scroll = state.info_panel_scroll.saturating_add(PANEL_PAGE_LINES);
+            KeyLens::Consumed(true)
+        }
+        _ => KeyLens::Consumed(false),
+    }
+}
+
+/// The MCP panel lens: the selection moves over the filtered rows, Enter and
+/// Space toggle the selected server, and every other character filters.
+fn rewrite_mcp_panel_key(state: &mut AppState, key: Key) -> KeyLens {
     match key {
         Key::Esc => {
             state.status.mcp.clear_mcp_panel_query();
@@ -145,6 +157,47 @@ fn rewrite_panel_key(state: &mut AppState, panel: InfoPanel, key: Key) -> KeyLen
             KeyLens::Consumed(true)
         }
         Key::Backspace => KeyLens::Consumed(state.status.mcp.backspace_mcp_panel_query_char()),
+        _ => KeyLens::Consumed(false),
+    }
+}
+
+/// The plugin panel lens: the selection moves over the filtered rows and every
+/// other character filters. The panel is read-only, so Space filters like every
+/// other character instead of acting on the row.
+fn rewrite_plugin_panel_key(state: &mut AppState, key: Key) -> KeyLens {
+    match key {
+        Key::Esc => {
+            state.status.plugin.clear_plugin_panel_query();
+            KeyLens::Escape
+        }
+        Key::CtrlC => KeyLens::Quit,
+        Key::Up | Key::CtrlP | Key::CtrlK => {
+            let before = state.status.plugin.selection;
+            state.status.plugin.plugin_panel_move_up();
+            KeyLens::Consumed(state.status.plugin.selection != before)
+        }
+        Key::Down | Key::CtrlN | Key::CtrlJ => {
+            let before = state.status.plugin.selection;
+            state.status.plugin.plugin_panel_move_down();
+            KeyLens::Consumed(state.status.plugin.selection != before)
+        }
+        Key::PageUp | Key::CtrlU => {
+            let before = state.status.plugin.selection;
+            state.status.plugin.plugin_panel_page_up();
+            KeyLens::Consumed(state.status.plugin.selection != before)
+        }
+        Key::PageDown | Key::CtrlD => {
+            let before = state.status.plugin.selection;
+            state.status.plugin.plugin_panel_page_down();
+            KeyLens::Consumed(state.status.plugin.selection != before)
+        }
+        Key::Char(ch) => {
+            state.status.plugin.append_plugin_panel_query_char(ch);
+            KeyLens::Consumed(true)
+        }
+        Key::Backspace => {
+            KeyLens::Consumed(state.status.plugin.backspace_plugin_panel_query_char())
+        }
         _ => KeyLens::Consumed(false),
     }
 }

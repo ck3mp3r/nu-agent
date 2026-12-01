@@ -32,7 +32,7 @@ fn mcp_details_height_step_table() -> Result<()> {
     // -- Exec & Check
     for (h, want) in expected {
         assert_eq!(
-            super::mcp_details_height_for_inner_height(h),
+            super::details_height_for_inner_height(h),
             want,
             "inner_height={h}"
         );
@@ -62,7 +62,7 @@ fn mcp_panel_layout_controls_and_visible_count() -> Result<()> {
 
     // -- Exec
     let inner_height = 8u16;
-    let details_height = super::mcp_details_height_for_inner_height(inner_height);
+    let details_height = super::details_height_for_inner_height(inner_height);
     let table_height = inner_height
         .saturating_sub(1)
         .saturating_sub(details_height);

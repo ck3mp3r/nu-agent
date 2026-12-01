@@ -349,6 +349,8 @@ pub(super) fn test_config() -> Config {
         max_tool_calls_per_subturn: None,
         additional_params: None,
         a2a_enabled: None,
+        on_prompt_budget_tokens: None,
+        plugin_path: None,
         session_store_type: None,
         pricing: None,
     }

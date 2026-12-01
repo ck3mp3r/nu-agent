@@ -1,5 +1,6 @@
 //! The bounded in-memory ring beside the file: the last lines a run produced,
-//! kept until a quit or a panic appends them to the file.
+//! kept as the evidence the file may not hold until a quit or a panic appends
+//! them to it.
 
 use std::collections::VecDeque;
 use std::sync::Mutex as StdMutex;
@@ -36,6 +37,12 @@ impl LogRing {
 
     /// Append the buffered lines and the dump marker to `sink`, then sync it.
     ///
+    /// The dump is evidence only: it runs when the sink's file holds none of the
+    /// lines the ring holds — a silenced target, a fallback target, or a failed
+    /// write ([`FileLogSink::needs_ring_dump`]). An audible target that accepted
+    /// every write already holds each line once, so nothing is appended and the
+    /// file carries no dump block.
+    ///
     /// The ring empties as it dumps, so a quit followed by a panic does not
     /// write the same lines twice. An empty ring writes nothing at all.
     ///
@@ -43,6 +50,9 @@ impl LogRing {
     /// keeps its file silent line by line, but the dump is the evidence it was
     /// recording *for*, so it lands regardless of the resolved level.
     pub(super) fn flush_into(&self, sink: &FileLogSink) {
+        if !sink.needs_ring_dump() {
+            return;
+        }
         let lines = {
             let mut ring = self.lock();
             std::mem::take(&mut *ring)
@@ -57,7 +67,12 @@ impl LogRing {
             dump.push('\n');
         }
         dump.push_str(&format!("---- ring dump (last {count} lines) ----\n"));
-        let _ = sink.write_unsilenced(dump.as_bytes());
+        if let Err(error) = sink.write_unsilenced(dump.as_bytes()) {
+            log::warn!(
+                "Failed to append the ring dump to {}: {error}",
+                sink.path().display()
+            );
+        }
     }
 
     // --- Support ---

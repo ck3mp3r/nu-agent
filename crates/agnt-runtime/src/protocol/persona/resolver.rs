@@ -13,7 +13,7 @@ pub struct PersonaSummary {
 }
 
 /// Trait for resolving persona files
-pub trait PersonaFileResolver {
+pub(crate) trait PersonaFileResolver {
     /// Resolves a persona file by name, returning the path and contents
     fn resolve(&self, persona_name: &str) -> Result<(PathBuf, String), PersonaError>;
 }

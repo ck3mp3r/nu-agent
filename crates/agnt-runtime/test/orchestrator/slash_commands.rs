@@ -481,7 +481,7 @@ async fn slash_commands_reuse_command_palette_action_handlers() -> TResult {
         ..Default::default()
     };
     let ui = FakeInteractiveUi::with_prompts(&[
-        "/help", "/status", "/mcp", "/models", "/agent", "/skills", "/stats",
+        "/help", "/status", "/mcp", "/models", "/agent", "/skills", "/plugins", "/stats",
     ])
     .with_bus(bus.clone());
 
@@ -508,6 +508,7 @@ async fn slash_commands_reuse_command_palette_action_handlers() -> TResult {
             SharedUiAction::Models,
             SharedUiAction::Agents,
             SharedUiAction::Skills,
+            SharedUiAction::Plugins,
             SharedUiAction::RenderStats,
         ]
     );

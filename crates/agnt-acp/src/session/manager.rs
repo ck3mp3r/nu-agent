@@ -48,7 +48,7 @@ impl<R: RuntimeBuilder> AcpSessionManager<R> {
             models_cache: None,
             client_fs: Arc::new(StdMutex::new(None)),
             agent_name: None,
-            hooks: Vec::new(),
+            agent_tx: None,
         }
     }
 
@@ -62,12 +62,12 @@ impl<R: RuntimeBuilder> AcpSessionManager<R> {
         self
     }
 
-    /// Attach the user hooks every session starts a runner for.
+    /// Attach the process-wide agent channel every session's plugins subscribe to.
     ///
-    /// The hooks are resolved once at serve time; each session spawns its own
-    /// runner on its own bus, so a hook observes that session's events only.
-    pub fn with_hooks(mut self, hooks: Vec<agnt_runtime::config::ResolvedHook>) -> Self {
-        self.hooks = hooks;
+    /// The channel is created once at serve time, because the process starts and
+    /// stops once while sessions come and go.
+    pub fn with_agent_channel(mut self, agent_tx: agnt_runtime::bus::AgentTx) -> Self {
+        self.agent_tx = Some(agent_tx);
         self
     }
 

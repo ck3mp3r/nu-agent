@@ -15,9 +15,6 @@ mod lifecycle;
 #[path = "single_turn.rs"]
 mod single_turn;
 
-#[path = "spawn.rs"]
-mod spawn;
-
 #[path = "stderr.rs"]
 mod stderr;
 
@@ -30,7 +27,6 @@ use super::*;
 
 use agnt_a2a::{InMemoryTaskStore, Task, TaskState};
 use agnt_runtime::bus::{AgentEvent, AgentTx, LifecycleEvent};
-use agnt_runtime::config::{HookEvent, ResolvedHook};
 use nu_protocol::{Span, Value};
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;

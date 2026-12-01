@@ -12,6 +12,7 @@ pub enum SlashCommand {
     Session,
     Theme,
     Skills,
+    Plugins,
 }
 
 impl SlashCommand {
@@ -29,6 +30,7 @@ impl SlashCommand {
             SlashCommand::Session => "/session",
             SlashCommand::Theme => "/theme",
             SlashCommand::Skills => "/skills",
+            SlashCommand::Plugins => "/plugins",
         }
     }
 
@@ -46,6 +48,7 @@ impl SlashCommand {
             SlashCommand::Session => "Switch to an existing session",
             SlashCommand::Theme => "Switch color theme",
             SlashCommand::Skills => "List available skills",
+            SlashCommand::Plugins => "List loaded and skipped plugins",
         }
     }
 }
@@ -70,7 +73,7 @@ pub enum SlashParseResult {
     Unknown(String),
 }
 
-pub const SLASH_COMMAND_ORDER: [SlashCommand; 12] = [
+pub const SLASH_COMMAND_ORDER: [SlashCommand; 13] = [
     SlashCommand::Compact,
     SlashCommand::Uncompact,
     SlashCommand::Mcp,
@@ -83,6 +86,7 @@ pub const SLASH_COMMAND_ORDER: [SlashCommand; 12] = [
     SlashCommand::Session,
     SlashCommand::Theme,
     SlashCommand::Skills,
+    SlashCommand::Plugins,
 ];
 
 pub fn filter_inline_slash_suggestions(input: &str) -> Vec<SlashCommand> {
@@ -121,6 +125,7 @@ pub fn parse_slash_command(input: &str) -> SlashParseResult {
         "/session" => Some(SlashCommand::Session),
         "/theme" => Some(SlashCommand::Theme),
         "/skills" => Some(SlashCommand::Skills),
+        "/plugins" => Some(SlashCommand::Plugins),
         _ => {
             // Check for /session <id> prefix match
             if command.starts_with("/session ") {

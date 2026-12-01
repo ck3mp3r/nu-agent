@@ -13,6 +13,8 @@ pub struct StatusState {
     pub(crate) tokens: TokenUsage,
     pub(crate) identity: IdentityState,
     pub(crate) mcp: McpSkillsState,
+    /// The plugins the host reported, loaded or skipped.
+    pub(crate) plugin: PluginState,
     /// Whether each gated command can run now: the runtime's answer, published as
     /// one fact, and the one input every gated command's availability derives from
     /// — so the row a surface offers and the refusal it prints cannot disagree
@@ -214,6 +216,20 @@ impl StatusState {
                 self.command_availability = facts;
                 changed
             }
+            FactRecord::PluginLoaded {
+                name,
+                version,
+                capabilities,
+                tools,
+            } => {
+                self.plugin
+                    .set_plugin_loaded(name, version, capabilities, tools);
+                true
+            }
+            FactRecord::PluginSkipped { name, error } => {
+                self.plugin.set_plugin_skipped(name, error);
+                true
+            }
             FactRecord::WorkerPhase(_)
             | FactRecord::PermissionGate(_)
             | FactRecord::SessionUsage(_) => false,
@@ -268,7 +284,8 @@ impl CommandAvailability for SlashCommand {
             | Self::New
             | Self::Session
             | Self::Theme
-            | Self::Skills => Availability::Available,
+            | Self::Skills
+            | Self::Plugins => Availability::Available,
         }
     }
 }

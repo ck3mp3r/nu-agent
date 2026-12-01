@@ -174,9 +174,17 @@ where
         ),
     );
 
+    let tool_server_handle = rig::tool::server::ToolServer::new().run();
+
     Ok(AgentRuntime {
         runtime: tokio::runtime::Handle::current(),
-        tool_server_handle: rig::tool::server::ToolServer::new().run(),
+        plugin_host: crate::plugin::PluginHost::new(
+            cwd.clone(),
+            tool_server_handle.clone(),
+            bus.clone(),
+            crate::config::PluginConfig::default(),
+        ),
+        tool_server_handle,
         store_latch: Default::default(),
         mcp_state: McpState::new(
             None,
@@ -224,7 +232,7 @@ where
         multi_agent: MultiAgentState::new(Vec::new(), AgentsConfig::default()),
         dyn_model: crate::conversation::state::provider::ModelSlot::from_model(model.erase()),
         compaction,
-        hook_context: crate::hooks::HookAgentContext::default(),
+        agent_context: crate::agent_context::AgentContext::default(),
     })
 }
 

@@ -26,8 +26,7 @@
 
 - Press `Ctrl-P` to open the command palette.
 - Type to filter, then press `Enter`.
-- Use it to open Help, Status, MCPs, or Skills.
-- Use it to open Help, Status, MCPs, Skills, or Models.
+- Use it to open Help, Status, MCPs, Skills, Plugins, or Models.
 - Press `Esc` to close the palette.
 
 # Inline slash suggestions
@@ -37,8 +36,8 @@
 - Suggestions are non-modal and independent of the command palette popup/table/state.
 - If the slash prefix is removed, suggestions close cleanly without falling back to command palette.
 - Up/Down selects a suggestion; `Enter` submits the selected slash command.
-- Supported commands: `/compact`, `/uncompact`, `/mcp`, `/help`, `/stats`, `/status`, `/models`, `/agent`, `/new`, `/session`, `/theme`, `/skills`.
-- `/help`, `/status`, and `/mcp` map to the same handlers as Ctrl-P actions.
+- Supported commands: `/compact`, `/uncompact`, `/mcp`, `/help`, `/stats`, `/status`, `/models`, `/agent`, `/new`, `/session`, `/theme`, `/skills`, `/plugins`.
+- `/help`, `/status`, `/mcp`, `/skills`, and `/plugins` map to the same handlers as Ctrl-P actions.
 - `/models` and Ctrl-P `Models` use the same shared model-picker action path.
 - Unknown slash commands warn deterministically and continue the loop.
 
@@ -50,6 +49,13 @@
 - `failed`: startup/runtime check failed.
 - In MCPs panel, use `j`/`k` or arrows, then `Enter` to toggle.
 - Toggles are session-only (not written to config).
+
+# Plugins panel
+
+- Open the plugin list from the command palette (`Ctrl-P` -> Plugins) or `/plugins`.
+- Each row shows the plugin's name, version, capabilities, and tool count.
+- A plugin the host skipped is drawn in the error style, and its details pane carries the reason.
+- Type to filter, `Up`/`Down` or `PgUp`/`PgDn` to move, `Esc` to close.
 
 # Slash commands
 
@@ -72,7 +78,7 @@
 # Modal presentation
 
 - Modal surfaces use a consolidated layout policy by panel kind.
-- Help uses larger readable layout; Status uses compact layout; MCP/Skills/Models use balanced defaults.
+- Help uses larger readable layout; Status uses compact layout; MCP/Skills/Plugins/Models use balanced defaults.
 - Modal frames use rounded borders.
 - Modal-open states apply dimmed backdrop treatment for non-modal regions.
 

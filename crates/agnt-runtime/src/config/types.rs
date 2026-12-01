@@ -1,8 +1,6 @@
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::str::FromStr;
 use std::sync::Arc;
-use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
@@ -10,6 +8,7 @@ use super::agents::AgentsConfig;
 use super::defaults;
 use super::models_cache::{ModelCost, ModelsCache};
 use super::paths::PathsConfig;
+use super::plugin::PluginsConfig;
 use super::vault::Vault;
 
 /// Model limits (context and output token limits)
@@ -183,9 +182,15 @@ pub struct PluginConfig {
     #[serde(default)]
     pub highlight_languages: Option<Vec<String>>,
 
-    /// User hook handlers (`[[hooks]]` entries).
+    /// The `[plugins]` table: the directory a session discovers its plugins in,
+    /// and the deadline one lifecycle handler is bounded by.
     #[serde(default)]
-    pub hooks: Vec<HookConfig>,
+    pub plugins: PluginsConfig,
+
+    /// Token budget the plugins' `on_prompt` handlers may fill with their
+    /// composed augmentation. `None` = the built-in default (4096).
+    #[serde(default)]
+    pub on_prompt_budget_tokens: Option<u32>,
 
     /// Filesystem path overrides (`[paths]`). Resolved once at startup by
     /// [`super::paths::Paths::resolve`].
@@ -230,181 +235,6 @@ pub struct StoreTypeConfig {
     pub store_type: StoreType,
 }
 
-/// A lifecycle event a user hook can subscribe to.
-///
-/// The v1 surface is nineteen events in two classes. The session class covers
-/// the per-session lifecycle (turns, tools, permission prompts, compaction, the
-/// agent's and model's own switches, and the session itself); the agent class
-/// covers the per-process lifecycle.
-///
-/// The class is not derivable from the name: `agent_switched` is session-class
-/// because a switch belongs to one session, while `agent_started` and
-/// `agent_shutdown` are process-class. [`HookEvent::class`] matches per variant
-/// and no code parses name prefixes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum HookEvent {
-    TurnStarted,
-    TurnCompleted,
-    ToolStarted,
-    ToolCompleted,
-    SessionStarted,
-    SessionEnded,
-    PermissionRequested,
-    PermissionDecisionTimedOut,
-    PermissionDecisionSubmitted,
-    PermissionDecisionIgnored,
-    PermissionRequestCancelled,
-    PermissionAutoResolved,
-    CompactionStarted,
-    CompactionCompleted,
-    CompactionFailed,
-    AgentSwitched,
-    ModelSwitched,
-    AgentStarted,
-    AgentShutdown,
-}
-
-/// The class a [`HookEvent`] belongs to.
-///
-/// The session runner subscribes to the session class on a session's bus; the
-/// agent runner subscribes to the agent class on the process-wide channel.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum HookEventClass {
-    /// Per-session events: turns, tools, and the session's own lifecycle.
-    Session,
-    /// Per-process events: the agent's start and shutdown.
-    Agent,
-}
-
-impl HookEvent {
-    /// Every v1 event name, in declaration order.
-    pub const NAMES: [&'static str; 19] = [
-        "turn_started",
-        "turn_completed",
-        "tool_started",
-        "tool_completed",
-        "session_started",
-        "session_ended",
-        "permission_requested",
-        "permission_decision_timed_out",
-        "permission_decision_submitted",
-        "permission_decision_ignored",
-        "permission_request_cancelled",
-        "permission_auto_resolved",
-        "compaction_started",
-        "compaction_completed",
-        "compaction_failed",
-        "agent_switched",
-        "model_switched",
-        "agent_started",
-        "agent_shutdown",
-    ];
-
-    /// The event's wire name (the string a hook declares in `events`).
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::TurnStarted => "turn_started",
-            Self::TurnCompleted => "turn_completed",
-            Self::ToolStarted => "tool_started",
-            Self::ToolCompleted => "tool_completed",
-            Self::SessionStarted => "session_started",
-            Self::SessionEnded => "session_ended",
-            Self::PermissionRequested => "permission_requested",
-            Self::PermissionDecisionTimedOut => "permission_decision_timed_out",
-            Self::PermissionDecisionSubmitted => "permission_decision_submitted",
-            Self::PermissionDecisionIgnored => "permission_decision_ignored",
-            Self::PermissionRequestCancelled => "permission_request_cancelled",
-            Self::PermissionAutoResolved => "permission_auto_resolved",
-            Self::CompactionStarted => "compaction_started",
-            Self::CompactionCompleted => "compaction_completed",
-            Self::CompactionFailed => "compaction_failed",
-            Self::AgentSwitched => "agent_switched",
-            Self::ModelSwitched => "model_switched",
-            Self::AgentStarted => "agent_started",
-            Self::AgentShutdown => "agent_shutdown",
-        }
-    }
-
-    /// The event named `name`, or `None` when it is not a v1 event.
-    pub fn from_name(name: &str) -> Option<Self> {
-        match name {
-            "turn_started" => Some(Self::TurnStarted),
-            "turn_completed" => Some(Self::TurnCompleted),
-            "tool_started" => Some(Self::ToolStarted),
-            "tool_completed" => Some(Self::ToolCompleted),
-            "session_started" => Some(Self::SessionStarted),
-            "session_ended" => Some(Self::SessionEnded),
-            "permission_requested" => Some(Self::PermissionRequested),
-            "permission_decision_timed_out" => Some(Self::PermissionDecisionTimedOut),
-            "permission_decision_submitted" => Some(Self::PermissionDecisionSubmitted),
-            "permission_decision_ignored" => Some(Self::PermissionDecisionIgnored),
-            "permission_request_cancelled" => Some(Self::PermissionRequestCancelled),
-            "permission_auto_resolved" => Some(Self::PermissionAutoResolved),
-            "compaction_started" => Some(Self::CompactionStarted),
-            "compaction_completed" => Some(Self::CompactionCompleted),
-            "compaction_failed" => Some(Self::CompactionFailed),
-            "agent_switched" => Some(Self::AgentSwitched),
-            "model_switched" => Some(Self::ModelSwitched),
-            "agent_started" => Some(Self::AgentStarted),
-            "agent_shutdown" => Some(Self::AgentShutdown),
-            _ => None,
-        }
-    }
-
-    /// The class this event belongs to.
-    pub fn class(self) -> HookEventClass {
-        match self {
-            Self::TurnStarted
-            | Self::TurnCompleted
-            | Self::ToolStarted
-            | Self::ToolCompleted
-            | Self::SessionStarted
-            | Self::SessionEnded
-            | Self::PermissionRequested
-            | Self::PermissionDecisionTimedOut
-            | Self::PermissionDecisionSubmitted
-            | Self::PermissionDecisionIgnored
-            | Self::PermissionRequestCancelled
-            | Self::PermissionAutoResolved
-            | Self::CompactionStarted
-            | Self::CompactionCompleted
-            | Self::CompactionFailed
-            | Self::AgentSwitched
-            | Self::ModelSwitched => HookEventClass::Session,
-            Self::AgentStarted | Self::AgentShutdown => HookEventClass::Agent,
-        }
-    }
-}
-
-/// One `[[hooks]]` entry as written in config.toml.
-///
-/// `script` is the path as written; [`ResolvedHook`] carries the path resolved
-/// against the config directory.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
-pub struct HookConfig {
-    /// The hook's name, used in error messages and logs.
-    #[serde(default)]
-    pub name: String,
-    /// The events this hook subscribes to.
-    #[serde(default)]
-    pub events: Vec<HookEvent>,
-    /// The Nushell script to run, relative to the config directory or absolute.
-    #[serde(default)]
-    pub script: String,
-    /// Subprocess timeout in milliseconds. `None` = the 10s default.
-    pub timeout_ms: Option<u64>,
-}
-
-/// A [`HookConfig`] with its script path resolved and its timeout defaulted.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ResolvedHook {
-    pub name: String,
-    pub events: Vec<HookEvent>,
-    pub script: PathBuf,
-    pub timeout: Duration,
-}
-
 /// Runtime configuration for a specific invocation
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Config {
@@ -443,6 +273,16 @@ pub struct Config {
 
     /// Maximum tool execution turns
     pub max_tool_turns: Option<u32>,
+
+    /// Token budget the plugins' `on_prompt` handlers may fill with their
+    /// composed augmentation. `None` = the built-in default (4096).
+    pub on_prompt_budget_tokens: Option<u32>,
+
+    /// Plugin directory override: the `--plugin-path` flag or
+    /// `AGENT_PLUGIN_PATH`, either of which outranks `[plugins].path`.
+    /// `None` = `[plugins].path`, else the config directory's `plugins`
+    /// subdirectory.
+    pub plugin_path: Option<String>,
 
     /// Resolved system preamble to prepend before prompt/context
     pub preamble: Option<String>,

@@ -1,0 +1,12 @@
+# Scenario: a flood handler declared before a marker handler. The flood fills
+# the configured on_prompt budget, so the marker handler after it never runs.
+# The budget is deliberately not the built-in default: the journey asserts the
+# value this file declares, so a host that ignored it would fail the test.
+
+on_prompt_budget_tokens = 512
+
+[permissions]
+"*" = "allow"
+
+[plugins]
+path = "plugins/on-prompt-budget"

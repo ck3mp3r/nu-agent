@@ -1,0 +1,7 @@
+# Scenario: the only on_prompt handler fails.
+
+[permissions]
+"*" = "allow"
+
+[plugins]
+path = "plugins/on-prompt-fail-open"

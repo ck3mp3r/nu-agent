@@ -1,5 +1,43 @@
 use crate::conversation::runtime::PendingPermissions;
 
+/// The plugin moments a surface drives, at the two ends of its session.
+///
+/// A surface calls [`Self::load_plugins`] once its runtime exists and before it
+/// dispatches a turn, and [`Self::shutdown_plugins`] as the session's last call.
+/// The load installs the plugins a config declares and takes the catalog the
+/// turn dispatches on; the shutdown gives the session's queued observations
+/// their bounded moment. Neither can fail, because a plugin observes and never
+/// writes: its failures are logged, and the session runs on.
+///
+/// [`Self::observe_agent_events`] is the third moment, and the only one a surface
+/// owns because it owns the channel: the process-wide agent lifecycle is created
+/// at mode entry, before any session, so the session's plugins subscribe to it
+/// here rather than inside the session's bus.
+pub trait PluginSession {
+    /// Install the session's plugins, then take the catalog the turn dispatches on.
+    fn load_plugins(&mut self) -> impl Future<Output = ()> + Send;
+
+    /// Subscribe the session's plugins to the process-wide agent channel.
+    ///
+    /// Answers the observer task, or `None` when the session loaded no plugin
+    /// that declared an agent-class capability.
+    fn observe_agent_events(
+        &self,
+        agent_tx: &crate::bus::AgentTx,
+    ) -> Option<tokio::task::JoinHandle<()>>;
+
+    /// End the session: give the session's queued observations their bounded moment.
+    fn shutdown_plugins(&mut self) -> impl Future<Output = ()> + Send;
+
+    /// The session's plugin load summary: one record per plugin the host loaded
+    /// or skipped, in load order.
+    ///
+    /// The facts concern replays nothing to a subscriber that attaches after the
+    /// publish, and the load runs before any surface subscribes, so a surface
+    /// seeds its plugin view from this summary rather than from the ring.
+    fn plugin_summary(&self) -> Vec<crate::bus::FactRecord>;
+}
+
 /// The composition-time choice a surface makes about its runtime.
 ///
 /// Settled before the first turn and never changed during a run: which decision
@@ -20,8 +58,8 @@ pub trait RuntimeAccess {
     /// The resolved application paths.
     fn paths(&self) -> &crate::config::Paths;
 
-    /// The agent snapshot every hook envelope is stamped with.
-    fn hook_context(&self) -> &crate::hooks::HookAgentContext;
+    /// The agent snapshot this session publishes its identity from.
+    fn agent_context(&self) -> &crate::agent_context::AgentContext;
 
     /// The shared cancellation bus, cloned for a turn or a surface.
     fn bus_handle(&self) -> crate::bus::Bus;

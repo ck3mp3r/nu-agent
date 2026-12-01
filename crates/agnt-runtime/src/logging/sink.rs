@@ -32,6 +32,9 @@ struct SinkState {
     /// Set while the run asks for silence: writes are accepted and discarded,
     /// so nothing reaches the file.
     silenced: bool,
+    /// Set once a write or a flush could not reach the file, so the bytes it
+    /// carried exist only in the ring.
+    failed: bool,
 }
 
 /// The logger target: every line goes to the file sink and into the ring.
@@ -66,6 +69,7 @@ impl FileLogSink {
                 path,
                 file: Some(file),
                 silenced: false,
+                failed: false,
             })),
             notice: None,
         })
@@ -83,11 +87,13 @@ impl FileLogSink {
                 path,
                 file: Some(file),
                 silenced: false,
+                failed: false,
             },
             Err(_) => SinkState {
                 path,
                 file: None,
                 silenced: false,
+                failed: false,
             },
         };
         Self {
@@ -106,6 +112,18 @@ impl FileLogSink {
     /// Why the sink is the last-resort one, when it is.
     pub(super) fn notice(&self) -> Option<&str> {
         self.notice.as_deref()
+    }
+
+    /// Whether the ring must be appended when the run ends.
+    ///
+    /// The ring holds the lines the file could not take: a silenced target keeps
+    /// none of them by contract, a fallback target may never have opened, and a
+    /// failed write lost the bytes it carried. An audible target that accepted
+    /// every write already holds every line, so a dump there would hold each
+    /// line twice.
+    pub(super) fn needs_ring_dump(&self) -> bool {
+        let state = self.lock();
+        state.silenced || state.failed || self.notice.is_some()
     }
 
     // --- Mutators ---
@@ -183,7 +201,13 @@ impl Write for FileLogSink {
         if state.silenced {
             return Ok(buf.len());
         }
-        open_target(&mut state)?.write(buf)
+        let written = open_target(&mut state).and_then(|file| file.write(buf));
+        // A line the file did not take is a line only the ring holds, and the
+        // ring dumps at run end when that happens.
+        if written.is_err() {
+            state.failed = true;
+        }
+        written
     }
 
     fn flush(&mut self) -> io::Result<()> {
@@ -191,10 +215,14 @@ impl Write for FileLogSink {
         if state.silenced {
             return Ok(());
         }
-        match &mut state.file {
+        let flushed = match &mut state.file {
             Some(file) => file.flush(),
             None => Ok(()),
+        };
+        if flushed.is_err() {
+            state.failed = true;
         }
+        flushed
     }
 }
 
@@ -253,11 +281,21 @@ impl LoggingWriter {
 
 impl Write for LoggingWriter {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        let written = self.sink.write(buf)?;
-        if let Some(accepted) = buf.get(..written) {
-            self.record(accepted);
+        match self.sink.write(buf) {
+            Ok(written) => {
+                if let Some(accepted) = buf.get(..written) {
+                    self.record(accepted);
+                }
+                Ok(written)
+            }
+            Err(error) => {
+                // The file took nothing, so the ring is the only record of the
+                // line. The sink marks itself failed, and the run-end dump
+                // writes the ring back into the file.
+                self.record(buf);
+                Err(error)
+            }
         }
-        Ok(written)
     }
 
     fn flush(&mut self) -> io::Result<()> {

@@ -84,6 +84,6 @@ The input can be a plain string, or a record with `prompt` and an optional
 
 ## What's next?
 
-- [Usage](@/docs/user/usage.md) — the full command surface: sessions, hooks, permissions, and the TUI.
+- [Usage](@/docs/user/usage.md) — the full command surface: sessions, permissions, and the TUI.
 - [Configuration](@/docs/user/configuration.md) — config.toml, secret storage, the models cache, and precedence.
 - [MCP](@/docs/integration/mcp.md) — wire nu-agent to MCP servers for extra tools.

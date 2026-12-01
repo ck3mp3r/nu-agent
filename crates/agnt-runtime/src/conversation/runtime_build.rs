@@ -2,11 +2,11 @@ use std::sync::{Arc, Mutex};
 
 use nu_protocol::LabeledError;
 
+use crate::agent_context::AgentContext;
 use crate::bus::Bus;
 use crate::config::{AgentsConfig, Config, ModelRoleConfig, PluginConfig, vault::Vault};
 use crate::conversation::runtime::AgentConversationRuntime;
 use crate::conversation::runtime_parts::RuntimeParts;
-use crate::hooks::HookAgentContext;
 use crate::protocol::persona::PersonaSummary;
 use crate::tools::authz::{PermissionsConfig, PermissionsOverlay};
 use crate::tools::closure::{ClosureEvaluator, ClosureRegistry};
@@ -55,12 +55,12 @@ pub struct RuntimeBuildParams {
     /// a config or persona directory.
     pub paths: crate::config::Paths,
     pub bus: Bus,
-    /// The agent snapshot every hook envelope is stamped with.
+    /// The agent snapshot the session publishes its identity from.
     ///
-    /// The caller creates it and clones it into the hook runners. The runtime
-    /// writes the model identity here on construction and refreshes both cells
-    /// on every persona or model switch.
-    pub hook_context: HookAgentContext,
+    /// The caller creates it and hands it over. The runtime writes the model
+    /// identity here on construction and refreshes both cells on every persona or
+    /// model switch.
+    pub agent_context: AgentContext,
     /// The compactor's erased model, when the composition root builds it itself.
     ///
     /// `None` shares the runtime's own model slot, so the compactor follows

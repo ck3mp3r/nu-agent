@@ -133,6 +133,60 @@ fn test_loader_resolve_preamble_for_model_falls_back_to_builtin_defaults() {
     );
 }
 
+/// WHEN the environment sets the on_prompt budget, THE loader SHALL keep it
+/// over the config.toml value.
+#[test]
+fn test_loader_on_prompt_budget_env_outranks_the_file() -> Result<()> {
+    // -- Setup & Fixtures
+    let mut plugin_config = plugin_config_with_roles(&[("default", "ollama/llama3")]);
+    plugin_config.on_prompt_budget_tokens = Some(512);
+    let env = EnvMap::from([(
+        "AGENT_ON_PROMPT_BUDGET_TOKENS".to_string(),
+        "256".to_string(),
+    )]);
+
+    // -- Exec
+    let config = resolve_role_config(&plugin_config, None, &env)
+        .map_err(|e| format!("should resolve: {e}"))?;
+
+    // -- Check
+    assert_eq!(config.on_prompt_budget_tokens, Some(256));
+    Ok(())
+}
+
+/// WHEN the environment sets no on_prompt budget, THE loader SHALL take the
+/// config.toml value.
+#[test]
+fn test_loader_on_prompt_budget_falls_back_to_the_file() -> Result<()> {
+    // -- Setup & Fixtures
+    let mut plugin_config = plugin_config_with_roles(&[("default", "ollama/llama3")]);
+    plugin_config.on_prompt_budget_tokens = Some(512);
+
+    // -- Exec
+    let config = resolve_role_config(&plugin_config, None, &EnvMap::new())
+        .map_err(|e| format!("should resolve: {e}"))?;
+
+    // -- Check
+    assert_eq!(config.on_prompt_budget_tokens, Some(512));
+    Ok(())
+}
+
+/// WHEN no source sets the on_prompt budget, THE loader SHALL leave it unset:
+/// the built-in default belongs to the filter, not to the loader.
+#[test]
+fn test_loader_on_prompt_budget_unset_stays_none() -> Result<()> {
+    // -- Setup & Fixtures
+    let plugin_config = plugin_config_with_roles(&[("default", "ollama/llama3")]);
+
+    // -- Exec
+    let config = resolve_role_config(&plugin_config, None, &EnvMap::new())
+        .map_err(|e| format!("should resolve: {e}"))?;
+
+    // -- Check
+    assert_eq!(config.on_prompt_budget_tokens, None);
+    Ok(())
+}
+
 // endregion: --- Tests
 
 // region:    --- Test Support

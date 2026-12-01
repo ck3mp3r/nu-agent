@@ -17,7 +17,6 @@ pub use turn_terminal::{TaskTerminal, apply_turn_event_to_store, apply_turn_term
 
 // endregion: --- Modules
 
-use std::path::Path;
 use std::sync::Arc;
 
 use agnt_a2a::{
@@ -25,11 +24,6 @@ use agnt_a2a::{
     PeerDiscovery, Role, Task, TaskState,
 };
 use agnt_runtime::bus::{AgentEvent, AgentTx};
-use agnt_runtime::config::{PluginConfig, ResolvedHook};
-use agnt_runtime::hooks::{
-    HOOK_DRAIN_TIMEOUT, HOOK_EXIT_PAUSE, HookAgentContext, HookProcess, HookSources, NuProcess,
-    spawn_agent_hook_runner, spawn_hook_runner,
-};
 use agnt_runtime::orchestrator::external::{
     ExternalArtifact, ExternalCompletion, ExternalDataContent, ExternalFileContent,
     ExternalMessage, ExternalPart, ExternalRole, ExternalTask, ExternalTaskRecord,
@@ -111,54 +105,6 @@ pub struct TuiModeOptions {
 
 // region:    --- Functions
 
-/// Start the session-class hook runner for the configured hooks.
-///
-/// Returns the spawned tasks, empty when no hooks are configured — the zero-hook
-/// case costs nothing and touches no file. A hook config that fails to resolve
-/// is logged and skipped: hooks are observe-only, so a bad entry never blocks
-/// the turn. `context` is the agent snapshot every envelope is stamped with.
-/// `config_dir` is the directory the config was loaded from: a relative hook
-/// script joins it.
-pub fn spawn_configured_hooks<P>(
-    config: Option<&PluginConfig>,
-    sources: HookSources<'_>,
-    cwd: &Path,
-    config_dir: &Path,
-    context: &HookAgentContext,
-    process: P,
-) -> Vec<JoinHandle<()>>
-where
-    P: HookProcess + Send + Sync + 'static + Clone,
-{
-    let hooks = resolve_hooks_or_empty(config, config_dir);
-    if hooks.is_empty() {
-        return Vec::new();
-    }
-    log::debug!("Starting {} hook runner(s)", hooks.len());
-    spawn_hook_runner(sources, &hooks, cwd, context, process)
-}
-
-/// Resolve the configured hooks, or an empty list when the config is absent or
-/// fails to resolve.
-///
-/// Hooks are observe-only, so a bad entry never blocks the turn: the failure is
-/// logged and the caller proceeds with no hooks.
-fn resolve_hooks_or_empty(config: Option<&PluginConfig>, config_dir: &Path) -> Vec<ResolvedHook> {
-    let Some(config) = config else {
-        return Vec::new();
-    };
-    if config.hooks.is_empty() {
-        return Vec::new();
-    }
-    match agnt_runtime::config::resolve_hooks(config, config_dir) {
-        Ok(hooks) => hooks,
-        Err(e) => {
-            log::warn!("Failed to resolve hooks: {e}");
-            Vec::new()
-        }
-    }
-}
-
 /// The shutdown reason for a mode result: `ok_reason` on success, `"error"`
 /// otherwise.
 pub fn shutdown_reason<T, E>(
@@ -188,17 +134,6 @@ where
         .await;
     agent_lifecycle.drain().await;
     result
-}
-
-/// Start the configured hooks with the production [`NuProcess`].
-pub fn spawn_configured_hooks_with_nu(
-    config: Option<&PluginConfig>,
-    sources: HookSources<'_>,
-    cwd: &Path,
-    config_dir: &Path,
-    context: &HookAgentContext,
-) -> Vec<JoinHandle<()>> {
-    spawn_configured_hooks(config, sources, cwd, config_dir, context, NuProcess)
 }
 
 /// Attach the session derived from an A2A `contextId`.
@@ -411,23 +346,17 @@ impl ExternalTaskStore for A2aExternalTaskGate {
 // region:    --- AgentLifecycle
 
 impl AgentLifecycle {
-    /// Publish `AgentEvent::Started` and spawn the agent-class hook runner.
+    /// Publish `AgentEvent::Started` and keep the observer tasks to drain.
     ///
     /// Takes ownership of `agent_tx` so [`drain`](Self::drain) can close the
-    /// channel and let the runners finish.
-    pub(crate) async fn start<P>(
+    /// channel and let the observers finish. `observers` are the tasks the
+    /// session's plugins subscribed with, so the surface drains what it started.
+    pub(crate) async fn start(
         agent_tx: AgentTx,
         mode: &str,
-        hooks: &[ResolvedHook],
-        cwd: &Path,
-        context: &HookAgentContext,
-        process: P,
-    ) -> Self
-    where
-        P: HookProcess + Send + Sync + 'static + Clone,
-    {
-        let handles = spawn_agent_hook_runner(&agent_tx, hooks, cwd, context, process);
-        log::debug!("Starting {} agent hook runner(s)", handles.len());
+        observers: Vec<JoinHandle<()>>,
+    ) -> Self {
+        log::debug!("Starting {} plugin observer(s)", observers.len());
         let _ = agent_tx
             .send(AgentEvent::Started {
                 mode: mode.to_string(),
@@ -435,28 +364,8 @@ impl AgentLifecycle {
             .await;
         Self {
             tx: agent_tx,
-            handles,
+            handles: observers,
         }
-    }
-
-    /// Publish `AgentEvent::Started` for `mode` with the configured hooks.
-    pub async fn start_configured(
-        mode: &str,
-        config: Option<&PluginConfig>,
-        cwd: &Path,
-        config_dir: &Path,
-        context: &HookAgentContext,
-    ) -> Self {
-        let hooks = resolve_hooks_or_empty(config, config_dir);
-        Self::start(
-            AgentTx::new("agent", 16),
-            mode,
-            &hooks,
-            cwd,
-            context,
-            NuProcess,
-        )
-        .await
     }
 
     /// Publish `AgentEvent::Shutdown` with `reason`.
@@ -469,16 +378,16 @@ impl AgentLifecycle {
             .await;
     }
 
-    /// Close the agent channel and wait for the spawned runners to finish.
+    /// Close the agent channel and wait for the spawned observers to finish.
     ///
-    /// Returns the number of spawned runners, not the number that completed:
-    /// a runner still busy when its wait expires is abandoned. The wait is one
-    /// deadline shared by every runner, so N runners never delay exit past
-    /// [`HOOK_DRAIN_TIMEOUT`].
+    /// Returns the number of spawned observers, not the number that completed:
+    /// an observer still busy when its wait expires is abandoned. The wait is one
+    /// deadline shared by every observer, so N observers never delay exit past
+    /// [`PLUGIN_DRAIN_TIMEOUT`](agnt_runtime::plugin::PLUGIN_DRAIN_TIMEOUT).
     pub(crate) async fn drain(self) -> usize {
         let drained = self.handles.len();
         drop(self.tx);
-        let deadline = tokio::time::Instant::now() + HOOK_DRAIN_TIMEOUT;
+        let deadline = tokio::time::Instant::now() + agnt_runtime::plugin::PLUGIN_DRAIN_TIMEOUT;
         for handle in self.handles {
             let _ = tokio::time::timeout_at(deadline, handle).await;
         }

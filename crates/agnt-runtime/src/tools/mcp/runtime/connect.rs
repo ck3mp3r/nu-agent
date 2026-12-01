@@ -147,7 +147,7 @@ pub(crate) async fn connect_server(
             for (k, v) in env {
                 cmd.env(k, v);
             }
-            let transport = spawn_stdio_transport(cmd, server_name)?;
+            let transport = spawn_stdio_transport(cmd, server_name, LogStderr)?;
 
             let (service, raw_tools) =
                 bounded_connect("stdio", connect_deadline, handler.connect(transport)).await?;
@@ -262,31 +262,57 @@ pub(crate) async fn connect_server(
 
 // region:    --- Support
 
+/// The destination of a stdio child's stderr lines.
+///
+/// The production sink writes each line to the `log` crate at warn level, and the
+/// seam takes the sink as a parameter so a test can capture the lines directly.
+/// The `log` facade installs one logger per process and silently drops a second
+/// install, so a capture that depends on the registry competes with every other
+/// test in the shared binary; an injected sink does not.
+trait StderrSink: Send + 'static {
+    fn record_stderr(&self, server_name: &str, line: &str);
+}
+
+/// The production sink: one warn record per child stderr line, tagged with its
+/// server.
+struct LogStderr;
+
+impl StderrSink for LogStderr {
+    fn record_stderr(&self, server_name: &str, line: &str) {
+        log::warn!("MCP server '{server_name}': {line}");
+    }
+}
+
 /// Spawn the stdio transport for `cmd` with the child's stderr piped and pumped
-/// into the log.
+/// into `sink`.
 ///
 /// The child is a foreign program: it writes its own diagnostics — a clap usage
 /// dump, a panic trace, a warning — to stderr. Inheriting stderr would let those
 /// bytes reach the terminal the TUI owns and paint outside the frame, so the
-/// transport pipes them and this seam forwards each line to the log sink, tagged
-/// with its server.
-fn spawn_stdio_transport(
+/// transport pipes them and this seam forwards each line to the sink, tagged with
+/// its server.
+fn spawn_stdio_transport<S: StderrSink>(
     cmd: tokio::process::Command,
     server_name: &str,
+    sink: S,
 ) -> Result<rmcp::transport::TokioChildProcess, String> {
     let (transport, child_stderr) = rmcp::transport::TokioChildProcess::builder(cmd)
         .stderr(std::process::Stdio::piped())
         .spawn()
         .map_err(|e| format!("failed to build stdio transport: {e}"))?;
     if let Some(child_stderr) = child_stderr {
-        spawn_stderr_pump(server_name.to_string(), child_stderr);
+        spawn_stderr_pump(server_name.to_string(), child_stderr, sink);
     }
     Ok(transport)
 }
 
-/// Pump the child's stderr into the log, one warn per line, tagged with its
+/// Pump the child's stderr into `sink`, one line per record, tagged with its
 /// server. The task ends at EOF, when the child closes the stream.
-fn spawn_stderr_pump(server_name: String, child_stderr: tokio::process::ChildStderr) {
+fn spawn_stderr_pump<S: StderrSink>(
+    server_name: String,
+    child_stderr: tokio::process::ChildStderr,
+    sink: S,
+) {
     tokio::spawn(async move {
         let mut reader = tokio::io::BufReader::new(child_stderr);
         let mut buffer = Vec::new();
@@ -298,7 +324,7 @@ fn spawn_stderr_pump(server_name: String, child_stderr: tokio::process::ChildStd
                     let line = String::from_utf8_lossy(&buffer);
                     let line = line.trim_end_matches(['\r', '\n']);
                     if !line.is_empty() {
-                        log::warn!("MCP server '{server_name}': {line}");
+                        sink.record_stderr(&server_name, line);
                     }
                 }
                 Err(e) => {

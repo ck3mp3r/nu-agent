@@ -1,0 +1,37 @@
+//! The plugin host: the scripts a session loads, and the declarations they make.
+//!
+//! A plugin is one `.nu` script. The host reads a script's declaration once, when
+//! the session starts, and keeps the resulting manifest; every seam downstream —
+//! tool registration, the prompt filter, the lifecycle notifications — reads that
+//! manifest and never the script again.
+
+// region:    --- Modules
+
+pub mod declaration;
+pub(crate) mod discovery;
+pub mod engine;
+pub mod events;
+pub mod host;
+mod json;
+mod loader;
+pub mod observer;
+pub(crate) mod on_prompt;
+
+pub use engine::EmbeddedEngine;
+pub use host::HostServices;
+pub use loader::PluginHost;
+pub use observer::PLUGIN_DRAIN_TIMEOUT;
+
+// endregion: --- Modules
+
+// region:    --- Tests
+
+#[cfg(test)]
+#[path = "../../test/plugin/declaration.rs"]
+mod declaration_test;
+
+#[cfg(test)]
+#[path = "../../test/plugin/docs_contract.rs"]
+mod docs_contract_test;
+
+// endregion: --- Tests

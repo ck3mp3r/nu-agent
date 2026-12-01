@@ -3,8 +3,8 @@
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-use agnt_runtime::bus::CancelEvent;
-use agnt_runtime::conversation::contracts::RuntimeAccess;
+use agnt_runtime::bus::{AgentTx, CancelEvent};
+use agnt_runtime::conversation::contracts::{PluginSession, RuntimeAccess};
 use agnt_runtime::orchestrator::run_single_turn;
 use agnt_runtime::protocol::contracts::CoreRuntime;
 use agnt_runtime::session::management::SessionPersistence;
@@ -16,8 +16,8 @@ use nu_protocol::{Span, Value};
 use crate::error::{Error, Result};
 
 use super::{
-    A2aContext, AgentLifecycle, HOOK_EXIT_PAUSE, TaskTerminal, apply_turn_terminal,
-    attach_a2a_context_session, run_with_agent_lifecycle, spawn_configured_hooks_with_nu,
+    A2aContext, AgentLifecycle, TaskTerminal, apply_turn_terminal, attach_a2a_context_session,
+    run_with_agent_lifecycle,
 };
 
 /// Run a single turn in stderr mode.
@@ -26,10 +26,10 @@ use super::{
 /// CLI-provided `prompt`. When neither is present, `prompt` must be `Some`.
 ///
 /// Publishes the process-wide `AgentEvent::Started`/`Shutdown` pair around the
-/// turn and starts the user hook runners before it. Both drains are
-/// best-effort: the hook tasks are detached and the process exits as soon as
-/// this returns, so an in-flight hook subprocess gets a bounded moment to
-/// finish.
+/// turn, and subscribes the session's plugins to it before the start is
+/// published. The drain is best-effort: the observer tasks are detached and the
+/// process exits as soon as this returns, so a queued observation gets a bounded
+/// moment to land.
 pub async fn run_stderr_mode<R>(
     runtime: &mut R,
     prompt: Option<String>,
@@ -39,45 +39,25 @@ pub async fn run_stderr_mode<R>(
     a2a: A2aContext,
 ) -> Result<Value>
 where
-    R: CoreRuntime + RuntimeAccess + SessionPersistence,
+    R: CoreRuntime + RuntimeAccess + SessionPersistence + PluginSession,
 {
-    let config = runtime.startup_plugin_config();
-    let cwd = runtime
-        .mcp_caller_cwd()
-        .unwrap_or(std::path::Path::new("."));
-
-    // Zero hooks spawns nothing.
-    let hook_bus = runtime.bus_handle();
-    let hook_handles = spawn_configured_hooks_with_nu(
-        config,
-        agnt_runtime::hooks::HookSources {
-            stream: hook_bus.stream(),
-            lifecycle: hook_bus.lifecycle(),
-        },
-        cwd,
-        runtime.paths().config_dir(),
-        runtime.hook_context(),
-    );
-    let agent_lifecycle = AgentLifecycle::start_configured(
-        "stderr",
-        config,
-        cwd,
-        runtime.paths().config_dir(),
-        runtime.hook_context(),
-    )
-    .await;
+    // Agent events are process-scoped: the channel exists once, and the session's
+    // plugins subscribe to it before the start is published.
+    let agent_tx = AgentTx::new("agent", 16);
+    let observers = runtime
+        .observe_agent_events(&agent_tx)
+        .into_iter()
+        .collect();
+    let agent_lifecycle = AgentLifecycle::start(agent_tx, "stderr", observers).await;
 
     let result = run_with_agent_lifecycle(agent_lifecycle, "completed", || {
         run_stderr_mode_inner(runtime, prompt, context, ui_policy, stderr_is_tty, a2a)
     })
     .await;
 
-    // Best-effort hook drain: the turn's events are already published, so a
-    // short pause lets a running hook subprocess complete before the process
-    // exits. Gated on the handles so the zero-hook path pays nothing.
-    if !hook_handles.is_empty() {
-        tokio::time::sleep(HOOK_EXIT_PAUSE).await;
-    }
+    // The session is over: give the session-class observer the bounded moment its
+    // queued observations need before the process exits.
+    runtime.shutdown_plugins().await;
 
     result
 }

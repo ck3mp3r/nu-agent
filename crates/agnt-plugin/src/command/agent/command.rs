@@ -160,6 +160,18 @@ CLI flags override front matter values. Front matter overrides plugin config."
                 None,
             )
             .named(
+                "on-prompt-budget-tokens",
+                nu_protocol::SyntaxShape::Int,
+                "Token budget the plugins' on_prompt augmentation may fill (default: 4096)",
+                None,
+            )
+            .named(
+                "plugin-path",
+                nu_protocol::SyntaxShape::String,
+                "Directory holding the session's plugins (default: the config directory's plugins subdirectory)",
+                None,
+            )
+            .named(
                 "tools",
                  nu_protocol::SyntaxShape::Record(vec![].into()),
                 "Record of tool closures: {name: closure, ...}",

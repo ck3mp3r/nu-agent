@@ -1,0 +1,7 @@
+# Scenario: a plugin whose tool shells out through the host's `exec` Decl.
+
+[permissions]
+"*" = "allow"
+
+[plugins]
+path = "plugins/shell-out"

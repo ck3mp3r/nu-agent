@@ -96,7 +96,7 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
             "ARCH-4 agnt-render/src/transcript/ir.rs:48: `NoticeKind` is declared 2 times in the workspace",
             "ARCH-4 agnt-kernel/src/records.rs:433: `PermissionDecision` is declared 2 times in the workspace",
             "ARCH-4 agnt-runtime/src/hook/permission_resolver.rs:60: `PermissionDecision` is declared 2 times in the workspace",
-            "ARCH-4 agnt-tui/src/state/app_state/types.rs:33: `ToolCallStatus` is declared 2 times in the workspace",
+            "ARCH-4 agnt-tui/src/state/app_state/types.rs:35: `ToolCallStatus` is declared 2 times in the workspace",
             "ARCH-4 agnt-storage/src/services/tool_calls.rs:20: `ToolCallStatus` is declared 2 times in the workspace",
             "ARCH-4 agnt-tty/src/renderer/ui_renderer.rs:8: `RenderInput` is declared 2 times in the workspace",
             "ARCH-4 agnt-tui/src/interaction/reducer/fold.rs:25: `RenderInput` is declared 2 times in the workspace",
@@ -105,12 +105,12 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
     (
         ARCH_8,
         &[
-            "ARCH-8 agnt-acp/src/session/types.rs:61: `Bus` is a struct field",
+            "ARCH-8 agnt-acp/src/session/types.rs:62: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/conversation/builder.rs:508: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/conversation/compaction/compactor.rs:174: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/conversation/compaction/compactor.rs:199: `Bus` is a parameter",
             "ARCH-8 agnt-runtime/src/conversation/compaction/compactor.rs:220: `Bus` is a parameter",
-            "ARCH-8 agnt-runtime/src/conversation/contracts.rs:27: `Bus` is a return type",
+            "ARCH-8 agnt-runtime/src/conversation/contracts.rs:57: `Bus` is a return type",
             "ARCH-8 agnt-runtime/src/conversation/runtime_build.rs:57: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/conversation/turn/execute.rs:421: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/conversation/turn/execute.rs:670: `Bus` is a parameter",
@@ -121,6 +121,12 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
             "ARCH-8 agnt-runtime/src/orchestrator/config.rs:125: `Bus` is a parameter",
             "ARCH-8 agnt-runtime/src/orchestrator/config.rs:211: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/orchestrator/config.rs:34: `Bus` is a struct field",
+            // Ruled sanctioned: `PluginHost` retains the session `Bus` so the
+            // observer task folds `stream` + `lifecycle`. The host already took
+            // the whole `Bus` (the parameter row below); this field is that
+            // retention, not new composition-root authority.
+            "ARCH-8 agnt-runtime/src/plugin/loader.rs:79: `Bus` is a struct field",
+            "ARCH-8 agnt-runtime/src/plugin/loader.rs:125: `Bus` is a parameter",
             "ARCH-8 agnt-tui/src/interactive.rs:212: `Bus` is a parameter",
         ],
     ),
@@ -129,8 +135,8 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
     (
         ARCH_9B,
         &[
-            "ARCH-9.b agnt-cli/src/dispatch/a2a.rs:170: reqwest::Client::builder",
-            "ARCH-9.b agnt-cli/src/main.rs:305: rustls::crypto::ring::default_provider::install_default",
+            "ARCH-9.b agnt-cli/src/dispatch/a2a.rs:171: reqwest::Client::builder",
+            "ARCH-9.b agnt-cli/src/main.rs:310: rustls::crypto::ring::default_provider::install_default",
             "ARCH-9.b agnt-plugin/src/main.rs:9: rustls::crypto::ring::default_provider::install_default",
             "ARCH-9.b agnt-runtime/src/config/models_cache.rs:109: reqwest::blocking::Client::new",
             "ARCH-9.b agnt-runtime/src/conversation/providers.rs:29: ensure_crypto_provider",
@@ -151,10 +157,10 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
             "ARCH-10 agnt-acp/src/session/support.rs:21: AgentConversationRuntime",
             "ARCH-10 agnt-acp/src/session/support.rs:32: AgentConversationRuntime",
             "ARCH-10 agnt-acp/src/session/support.rs:9: AgentConversationRuntime",
-            "ARCH-10 agnt-acp/src/session/types.rs:115: AgentConversationRuntime",
-            "ARCH-10 agnt-acp/src/session/types.rs:122: AgentConversationRuntime",
+            "ARCH-10 agnt-acp/src/session/types.rs:137: AgentConversationRuntime",
+            "ARCH-10 agnt-acp/src/session/types.rs:144: AgentConversationRuntime",
             "ARCH-10 agnt-acp/src/session/types.rs:15: AgentConversationRuntime",
-            "ARCH-10 agnt-acp/src/session/types.rs:62: AgentConversationRuntime",
+            "ARCH-10 agnt-acp/src/session/types.rs:63: AgentConversationRuntime",
         ],
     ),
     (ARCH_11B, &[]),

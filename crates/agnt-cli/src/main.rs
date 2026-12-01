@@ -241,6 +241,11 @@ pub struct AgentArgs {
     #[arg(long, global = true)]
     pub base_url: Option<String>,
 
+    /// Directory holding the session's plugins (default: the config directory's
+    /// plugins subdirectory).
+    #[arg(long, global = true)]
+    pub plugin_path: Option<String>,
+
     /// Sampling temperature (0.0 to 2.0).
     #[arg(long, global = true)]
     pub temperature: Option<f64>,

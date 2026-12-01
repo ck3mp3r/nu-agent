@@ -16,6 +16,7 @@ fn parse_slash_command_exact_matches() {
         ("/session", SlashCommand::Session),
         ("/SESSION", SlashCommand::Session),
         ("/session abc123", SlashCommand::Session),
+        ("/plugins", SlashCommand::Plugins),
     ];
 
     for (input, expected) in cases {
@@ -64,6 +65,7 @@ fn inline_slash_filter_is_prefix_based_and_deterministic() {
             SlashCommand::Session,
             SlashCommand::Theme,
             SlashCommand::Skills,
+            SlashCommand::Plugins,
         ]
     );
     assert_eq!(
@@ -81,6 +83,10 @@ fn inline_slash_filter_is_prefix_based_and_deterministic() {
     assert_eq!(
         filter_inline_slash_suggestions("/st"),
         vec![SlashCommand::Stats, SlashCommand::Status]
+    );
+    assert_eq!(
+        filter_inline_slash_suggestions("/p"),
+        vec![SlashCommand::Plugins]
     );
     assert!(filter_inline_slash_suggestions("/x").is_empty());
     assert!(filter_inline_slash_suggestions("hello").is_empty());
@@ -103,6 +109,7 @@ fn slash_command_catalog_exports_expected_labels_and_order() {
             SlashCommand::Session,
             SlashCommand::Theme,
             SlashCommand::Skills,
+            SlashCommand::Plugins,
         ]
     );
 
@@ -118,6 +125,7 @@ fn slash_command_catalog_exports_expected_labels_and_order() {
     assert_eq!(SlashCommand::Session.label(), "/session");
     assert_eq!(SlashCommand::Theme.label(), "/theme");
     assert_eq!(SlashCommand::Skills.label(), "/skills");
+    assert_eq!(SlashCommand::Plugins.label(), "/plugins");
 
     assert!(!SlashCommand::Compact.summary().is_empty());
     assert!(!SlashCommand::Uncompact.summary().is_empty());
@@ -135,6 +143,10 @@ fn slash_command_catalog_exports_expected_labels_and_order() {
     assert!(!SlashCommand::Session.summary().is_empty());
     assert!(!SlashCommand::Theme.summary().is_empty());
     assert!(!SlashCommand::Skills.summary().is_empty());
+    assert_eq!(
+        SlashCommand::Plugins.summary(),
+        "List loaded and skipped plugins"
+    );
 
     assert_eq!(SlashCommand::Agent.label(), "/agent");
     assert_eq!(SlashCommand::Agent.summary(), "Switch agent persona");
@@ -150,7 +162,7 @@ fn extract_session_id_variants() {
 }
 
 /// Each slash row names the outcome the user wants, never the mechanism that
-/// carries it: no "Open … panel" copy, and the twelve rows in canonical order.
+/// carries it: no "Open … panel" copy, and the thirteen rows in canonical order.
 #[test]
 fn test_slash_command_summaries_name_outcomes() -> Result<()> {
     // -- Setup & Fixtures
@@ -167,6 +179,7 @@ fn test_slash_command_summaries_name_outcomes() -> Result<()> {
         "Switch to an existing session",
         "Switch color theme",
         "List available skills",
+        "List loaded and skipped plugins",
     ];
 
     // -- Exec

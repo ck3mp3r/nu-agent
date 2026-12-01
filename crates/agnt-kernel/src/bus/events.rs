@@ -18,6 +18,7 @@
 //! The process, turn, session, and external enums below predate the contract
 //! and retire into [`LifecycleEvent`] as its publishers move.
 
+use crate::plugin::PluginCapability;
 use crate::records::{
     CompactionSource, InferenceId, NoticeKind, PermissionDecision, PermissionRecord, RequestId,
     SummaryStage, Usage,
@@ -89,6 +90,7 @@ pub enum SharedUiAction {
     Sessions,
     Themes,
     Skills,
+    Plugins,
     RenderStats,
 }
 
@@ -247,6 +249,24 @@ pub enum FactRecord {
     /// something to cut, `/uncompact` while a summary waits to be put back. One
     /// read answers both, so no surface can see the two disagree.
     CommandAvailability(CommandFacts),
+    /// One plugin the host loaded, with what it declares about itself.
+    ///
+    /// The variant carries the disposition: a consumer that acts on the
+    /// difference between loaded and skipped matches it, and no `loaded` flag
+    /// makes the two disagree. `tools` carries tool names only — a schema is
+    /// the host's registration payload, and a snapshot that copied it would
+    /// ship one record per declared tool to every surface.
+    PluginLoaded {
+        name: String,
+        version: String,
+        capabilities: Vec<PluginCapability>,
+        tools: Vec<String>,
+    },
+    /// One plugin the host did not load, and the failure that stopped it.
+    ///
+    /// `error` is content, not classification: the variant says the plugin is
+    /// not running, and the layer that prints the reason owns its sentence.
+    PluginSkipped { name: String, error: String },
 }
 
 /// What the worker is doing now.

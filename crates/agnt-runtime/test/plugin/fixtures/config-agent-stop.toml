@@ -1,0 +1,7 @@
+# Scenario: a plugin that declares on_agent_stopped and nothing else.
+
+[permissions]
+"*" = "allow"
+
+[plugins]
+path = "plugins/agent-stop"

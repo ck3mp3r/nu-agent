@@ -22,7 +22,8 @@ use std::collections::HashMap;
 
 use super::support::plugin_config_with_cache;
 use crate::config::{
-    AgentsConfig, ModelConfig, ModelLimits, ModelRoleConfig, PluginConfig, ProviderConfig,
+    AgentsConfig, ModelConfig, ModelLimits, ModelRoleConfig, PluginConfig, PluginsConfig,
+    ProviderConfig,
 };
 use crate::utils::env_map::EnvMap;
 

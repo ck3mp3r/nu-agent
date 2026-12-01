@@ -230,7 +230,7 @@ async fn switch_agent_resets_session_grants_and_tool_definitions() -> Result<()>
 }
 
 #[tokio::test]
-async fn switch_agent_stamps_the_persona_slug_on_the_hook_context() -> Result<()> {
+async fn switch_agent_stamps_the_persona_slug_on_the_agent_context() -> Result<()> {
     // -- Setup & Fixtures
     let mut fixture = make_runtime(text_model("unused"))?;
     fixture.write_persona("named", NAMED_PERSONA)?;
@@ -244,12 +244,12 @@ async fn switch_agent_stamps_the_persona_slug_on_the_hook_context() -> Result<()
 
     // -- Check
     assert_eq!(
-        fixture.runtime.hook_context.persona().as_deref(),
+        fixture.runtime.agent_context.persona().as_deref(),
         Some("named"),
         "the envelope carries the slug, not the front-matter display name"
     );
     assert_eq!(
-        fixture.runtime.hook_context.model(),
+        fixture.runtime.agent_context.model(),
         "mock/mock-model",
         "a persona without a model override keeps the active model identity"
     );

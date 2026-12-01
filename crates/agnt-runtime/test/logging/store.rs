@@ -344,8 +344,9 @@ fn test_logging_store_fallback_names_the_unresolved_ladder() -> Result<()> {
 }
 
 /// WHEN the process log installs, THEN the instance file SHALL open with the
-/// identity header, SHALL keep one header for a second `start`, and SHALL still
-/// carry it when the run's level silences the file.
+/// identity header, SHALL keep one header for a second `start`, SHALL carry each
+/// audible line once with no `ring dump` block at the quit flush, and SHALL still
+/// carry the header and the ring dump when the run's level silences the file.
 ///
 /// One test drives the process-global log, so it runs alone.
 #[test]
@@ -409,6 +410,22 @@ fn test_logging_store_start_installs_the_instance_log_with_its_header() -> Resul
         "{content}"
     );
     assert!(content.contains("second call"), "{content}");
+
+    // -- Exec: the audible run ends through the quit flush
+    LogStore::flush_process_ring();
+
+    // -- Check: each line once, no dump block
+    let content = std::fs::read_to_string(&file)?;
+    assert_eq!(
+        content.matches("kept until quit").count(),
+        1,
+        "an audible line lands once: {content}"
+    );
+    assert_eq!(content.matches("second call").count(), 1, "{content}");
+    assert!(
+        !content.contains("---- ring dump"),
+        "an audible run appends no dump: {content}"
+    );
 
     // -- Exec: the run is an `off` run — the file is silenced
     let before = std::fs::read_to_string(&file)?;

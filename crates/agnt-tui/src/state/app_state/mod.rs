@@ -19,6 +19,8 @@ pub use types::{
     PromptFacts, PromptStatus, QueuedPrompt, ToolCallLine, ToolCallStatus, TranscriptRole, UiPhase,
 };
 
+pub(crate) use types::PluginEntry;
+
 pub(crate) use support::QUIT_CONFIRM_WINDOW;
 
 // endregion: --- Modules

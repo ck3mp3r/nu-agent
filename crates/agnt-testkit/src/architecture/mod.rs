@@ -23,6 +23,10 @@
 //!   baseline's shrink-only direction is checked rather than reviewed. The check
 //!   takes injected inputs and runs no process; the only code that runs `git` is
 //!   its driver in `test/architecture/monotonicity/`.
+//!
+//! - A branch that edits this directory re-measures: the ledger growth the
+//!   monotonicity gate exempts for that branch is sanctioned, and the commit
+//!   changing the walk states the ruling and the new totals.
 
 // region:    --- Modules
 

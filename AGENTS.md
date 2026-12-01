@@ -124,13 +124,11 @@ In the Nix dev shell these are wrapped as `tests` (unit only), `tests-all` (unit
 
 The pre-push hook runs the full suite: `cargo clippy --all-features --tests -- -D warnings` lints all test code including integration modules, then `cargo nextest run --features integration --profile ci` runs everything and writes `target/nextest/ci/junit.xml`, and finally `cargo test --doc --workspace` runs all doctests.
 
-Integration test modules:
+The `#[cfg(all(test, feature = "integration"))]` gating in code is authoritative — there is no hand-maintained list of integration test modules. Find the files that carry the gate with:
 
-- `agnt-a2a` — `test/server/`, `test/agent/`, `test/client/a2a_client.rs`, `test/client/functions.rs`, `test/client/shared.rs`, `test/client/transport_headers.rs`, `test/discovery/test.rs`, `test/tools/test.rs`
-- `agnt-acp` — `test/runtime/`
-- `agnt-cli` — `test/integration/`, plus the `acp_e2e` `[[test]]` target (`test/acp_e2e.rs`) gated by `required-features = ["integration"]` — the workspace's first true test target
-- `agnt-runtime` — `test/conversation/turn/test.rs`, `test/conversation/turn/executor/`, `test/conversation/providers_integration.rs`, `test/conversation/providers_credentials.rs`, `test/conversation/runtime_build_integration/test.rs`, `test/config/cmd_refs_process.rs`, `test/config/loader_integration.rs`, `test/hooks/runner_session/lag_telemetry_gated.rs`, `test/session/rig_blobs.rs`, `test/tools/handler/nu_cancel.rs`, `test/tools/mcp/oauth_callback.rs`
-- `agnt-plugin` — `test/command/session/clear.rs`, `test/command/session/inspect.rs`, `test/command/session/list.rs`
+```bash
+grep -rl 'feature = "integration"' crates/*/src crates/*/test
+```
 
 All other test modules are unit tests. `agnt-tui` and `agnt-tty` have no integration test modules.
 
@@ -375,6 +373,12 @@ Parallel agents will corrupt each other's builds and produce interleaved file ed
 - Wait for it to complete before delegating the next
 - Researcher and reviewer agents may run in parallel with each other, but never alongside a developer
 
+### No Terminating Processes You Did Not Start
+
+**No agent — orchestrator, developer, researcher, or reviewer — SHALL terminate any process it did not start itself. This includes other agents' processes, the agent harness/mesh, and any long-running process not owned by the agent's own task.**
+
+A blocked task is reported to the owner of the process. It is never resolved by killing that process.
+
 ### Review Before Commit
 
 **Always run a review before `git commit`. No exceptions.**
@@ -458,7 +462,7 @@ the dead code.
 
 - ❌ NO: `Box<dyn Trait>`, `&dyn Trait`, trait objects in internal code
 - ✅ YES: Generics with trait bounds `T: Trait`
-- ✅ EXCEPTION: nu-plugin API boundary, rig's `ModelHandle`/`ConversationMemory`, and crate-level DI boundaries (`dyn ClosureEvaluator`, `dyn RuntimeBuilder`) can use dynamic dispatch (required by the framework or for testability)
+- ✅ EXCEPTION: nu-plugin API boundary, rig's `ModelHandle`/`ConversationMemory`, and crate-level DI boundaries (`dyn ClosureEvaluator`, `dyn RuntimeBuilder`, `Box<dyn WorkUnit>` in the agnt-storage engine mailbox) can use dynamic dispatch (required by the framework, for testability, or because the generic alternative is an enum coupling every storage work kind)
 - Follow SOLID principles throughout:
   - **S**ingle Responsibility: One reason to change
   - **O**pen/Closed: Open for extension, closed for modification
@@ -608,6 +612,7 @@ A review is the judgement the author cannot supply about their own work. It is n
 - ✅ **The laws**: no `#[allow(...)]`, no `unwrap()`/`expect()`, no new dependency edge, no test-only code in production, symbol truth from the AST tools.
 - ✅ **The baseline ledgers only shrink**: diff `crates/agnt-testkit/test/architecture/baselines_arch6/` and the `BASELINES` table in `crates/agnt-testkit/test/architecture/support.rs` against the branch point, keyed by row with its line number stripped — lines drift, rows do not. A row the branch point did not record is growth, and growth needs a recorded ruling: a re-measure commit that touches the walk under `crates/agnt-testkit/src/architecture/`, or an explicit decision in the task. The monotonicity gate catches net growth only, so a row swapped in where the same source file drained another is the reviewer's to catch.
 - ✅ **Test adequacy**: does a test fail *without* this change? If the behaviour is unpinned, say so — that is a finding.
+- ✅ **Modularity**: a change that grows a production source file already over the 500-line limit is a violation. Flag it and schedule a split into a topical submodule — do not accept the growth inline.
 - ❌ Re-running the full suite the developer already ran on the same tree. It answers a question the diff already answers, and it makes the reviewer certify behaviour, which a green suite cannot do.
 - ❌ Restating the developer's report as the verdict. A review that agrees with the report has verified nothing.
 - ❌ **Leaving a flagged finding unfixed because it is pre-existing.** "Pre-existing" states where a violation came from, not whether it gets fixed. A reviewer may record origin in the verdict, but every flagged violation leaves the review as its own created fix task — a verdict that records a violation without scheduling its fix has failed.

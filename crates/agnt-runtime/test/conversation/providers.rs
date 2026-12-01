@@ -32,7 +32,9 @@ fn client_cache_key_type_is_four_tuple() {
 fn plugin_config_read_timeout_secs_propagates_to_resolved_config() -> Result<()> {
     use std::collections::HashMap;
 
-    use crate::config::{AgentsConfig, ModelRoleConfig, PluginConfig, ProviderConfig};
+    use crate::config::{
+        AgentsConfig, ModelRoleConfig, PluginConfig, PluginsConfig, ProviderConfig,
+    };
 
     let mut providers = HashMap::new();
     providers.insert(
@@ -65,6 +67,7 @@ fn plugin_config_read_timeout_secs_propagates_to_resolved_config() -> Result<()>
         compaction: None,
         agents: AgentsConfig::default(),
         a2a_enabled: None,
+        on_prompt_budget_tokens: None,
         session_store: None,
         vault: None,
         models_cache: None,
@@ -72,7 +75,7 @@ fn plugin_config_read_timeout_secs_propagates_to_resolved_config() -> Result<()>
         mcp: None,
         theme: None,
         highlight_languages: None,
-        hooks: Vec::new(),
+        plugins: PluginsConfig::default(),
         paths: None,
     };
 
@@ -97,7 +100,9 @@ fn plugin_config_read_timeout_secs_propagates_to_resolved_config() -> Result<()>
 fn plugin_config_without_read_timeout_secs_resolves_to_none() -> Result<()> {
     use std::collections::HashMap;
 
-    use crate::config::{AgentsConfig, ModelRoleConfig, PluginConfig, ProviderConfig};
+    use crate::config::{
+        AgentsConfig, ModelRoleConfig, PluginConfig, PluginsConfig, ProviderConfig,
+    };
 
     let mut providers = HashMap::new();
     providers.insert(
@@ -129,6 +134,7 @@ fn plugin_config_without_read_timeout_secs_resolves_to_none() -> Result<()> {
         compaction: None,
         agents: AgentsConfig::default(),
         a2a_enabled: None,
+        on_prompt_budget_tokens: None,
         session_store: None,
         vault: None,
         models_cache: None,
@@ -136,7 +142,7 @@ fn plugin_config_without_read_timeout_secs_resolves_to_none() -> Result<()> {
         mcp: None,
         theme: None,
         highlight_languages: None,
-        hooks: Vec::new(),
+        plugins: PluginsConfig::default(),
         paths: None,
     };
 

@@ -7,7 +7,6 @@
 
 mod cmd_refs;
 mod discovery;
-mod hooks;
 mod load;
 mod paths;
 mod pricing;

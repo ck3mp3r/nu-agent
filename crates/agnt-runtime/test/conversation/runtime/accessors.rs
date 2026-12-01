@@ -37,6 +37,8 @@ fn accessor_provider_returns_provider_string() {
         max_tool_calls_per_subturn: None,
         additional_params: None,
         a2a_enabled: None,
+        on_prompt_budget_tokens: None,
+        plugin_path: None,
         session_store_type: None,
         pricing: None,
     };
@@ -79,6 +81,8 @@ fn accessor_model_returns_model_string() {
         max_tool_calls_per_subturn: None,
         additional_params: None,
         a2a_enabled: None,
+        on_prompt_budget_tokens: None,
+        plugin_path: None,
         session_store_type: None,
         pricing: None,
     };
@@ -119,6 +123,8 @@ fn accessor_max_context_tokens_returns_none_when_unset() {
         max_tool_calls_per_subturn: None,
         additional_params: None,
         a2a_enabled: None,
+        on_prompt_budget_tokens: None,
+        plugin_path: None,
         session_store_type: None,
         pricing: None,
     };
@@ -162,6 +168,8 @@ fn accessor_max_context_tokens_returns_value_when_set() {
         max_tool_calls_per_subturn: None,
         additional_params: None,
         a2a_enabled: None,
+        on_prompt_budget_tokens: None,
+        plugin_path: None,
         session_store_type: None,
         pricing: None,
     };
@@ -205,6 +213,8 @@ fn accessor_startup_plugin_config_returns_none_when_default() {
         max_tool_calls_per_subturn: None,
         additional_params: None,
         a2a_enabled: None,
+        on_prompt_budget_tokens: None,
+        plugin_path: None,
         session_store_type: None,
         pricing: None,
     };

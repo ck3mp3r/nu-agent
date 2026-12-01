@@ -2,16 +2,20 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
+use tokio::task::JoinHandle;
+
 use agnt_kernel::CompactionSource;
 use nu_protocol::{LabeledError, Span};
 
 use crate::hook::agent_hook::DoomLoopState;
+use crate::plugin::on_prompt::{Augmentation, PromptBudget};
 use crate::protocol::contracts::UiMessageSnapshot;
 use crate::session::SessionInfo;
 use crate::tools::closure::ClosureEvaluator;
 use crate::tools::mcp::circuit_breaker::McpCircuitBreaker;
 use agnt_kernel::bus::{
-    CommandFacts, CompactionAvailability, FactRecord, LifecycleEvent, NarrationEvent, OneshotTx,
+    AgentTx, CommandFacts, CompactionAvailability, FactRecord, LifecycleEvent, NarrationEvent,
+    OneshotTx,
 };
 use agnt_kernel::{CompactionRecord, NoticeKind, SessionId, SessionLifecycle, SessionRecord};
 
@@ -38,15 +42,17 @@ fn build_system_preamble(
     config_preamble: Option<&str>,
     agent_persona: Option<&str>,
     context: Option<&str>,
+    prompt_augmentation: Option<&str>,
     agents_chain: Option<&str>,
     available_skills: Option<&str>,
 ) -> Option<String> {
     log::trace!(
-        "build_system_preamble: cwd={}, config_preamble={}, agent_persona={}, context={}, agents_chain={}, available_skills={}",
+        "build_system_preamble: cwd={}, config_preamble={}, agent_persona={}, context={}, prompt_augmentation={}, agents_chain={}, available_skills={}",
         cwd.is_some(),
         config_preamble.is_some(),
         agent_persona.is_some(),
         context.is_some(),
+        prompt_augmentation.is_some(),
         agents_chain.is_some(),
         available_skills.is_some()
     );
@@ -56,6 +62,7 @@ fn build_system_preamble(
         config_preamble,
         agent_persona,
         context,
+        prompt_augmentation,
         agents_chain,
         available_skills,
     ]
@@ -96,6 +103,10 @@ where
     mcp_state: super::state::mcp::McpState,
     permission_state: super::state::permission::PermissionState,
     engine: Arc<dyn ClosureEvaluator>,
+    /// The session's plugin host: the plugins it loaded, and the seams they feed —
+    /// the prompt filters, the lifecycle handlers, and the tools it registered.
+    /// Its handler lists are empty until the host loads the session's plugins.
+    plugin_host: crate::plugin::PluginHost,
     final_session_id: Option<String>,
     cwd: PathBuf,
     /// The resolved application paths.
@@ -141,12 +152,12 @@ where
     session_usage: crate::hook::TurnUsage,
     /// Shared cancellation bus threaded through the turn pipeline.
     bus: crate::bus::Bus,
-    /// The agent snapshot every hook envelope is stamped with.
+    /// The agent snapshot this session publishes its identity from.
     ///
-    /// Shared with the hook runners, which read it when they build an envelope.
     /// The constructor writes the model identity; `switch_model` and
-    /// `switch_agent` refresh both cells from the post-switch state.
-    hook_context: crate::hooks::HookAgentContext,
+    /// `switch_agent` refresh both cells from the post-switch state, and the
+    /// turn reads the persona slug as the agent name it runs under.
+    agent_context: crate::agent_context::AgentContext,
     // ── Domain managers ──────────────────────────────────────────────────────
     provider: Prov,
     tools: Tools,
@@ -249,6 +260,19 @@ where
 
         self.permission_state.emit_startup_summary_once();
 
+        // The plugins supplement the prompt before the model sees it. The
+        // handlers compose under the budget the configuration chain resolved —
+        // the CLI flag, the environment, config.toml, then the built-in default —
+        // and a handler that fails is skipped, so the turn always proceeds.
+        let prompt_augmentation = self
+            .plugin_host
+            .prompt()
+            .compose(
+                &prompt,
+                PromptBudget::resolve(self.provider.provider_config().on_prompt_budget_tokens),
+            )
+            .await;
+
         // Build system preamble from cached components
         let cwd_str = self.cwd.to_str().map(|s| format!("Working directory: {s}"));
         let preamble = build_system_preamble(
@@ -256,6 +280,7 @@ where
             self.provider.provider_config().preamble.as_deref(),
             self.persona.agent_persona_body(),
             context.as_deref(),
+            prompt_augmentation.as_ref().map(Augmentation::text),
             self.persona.cached_agents_chain(),
             self.persona.cached_available_skills(),
         );
@@ -319,7 +344,7 @@ where
                 self.dyn_model.cell(),
                 self.compaction.clone(),
             )
-            .with_agent(self.hook_context.persona().unwrap_or_default())
+            .with_agent(self.agent_context.persona().unwrap_or_default())
             .with_a2a_task(a2a_task);
 
             let outcome = if let Some(pending) = self.interactive_pending.as_ref() {
@@ -496,7 +521,7 @@ where
         // surface here. An in-flight turn keeps the model it already cloned.
         self.dyn_model.mark_pending();
         // Hook envelopes follow the active model.
-        self.hook_context.set_model(self.active_model_identity());
+        self.agent_context.set_model(self.active_model_identity());
         // Every successful switch publishes, so a hook observes the change. The
         // send is best effort: the switch already took effect, and a closed bus
         // must not undo it. Both failure returns above sit before this point.
@@ -533,7 +558,7 @@ where
     async fn switch_agent(&mut self, agent_name: &str) -> Result<String, String> {
         // The persona in use before the switch, so the switch event can report
         // where the session came from. `None` when no persona was loaded.
-        let agent_from = self.hook_context.persona();
+        let agent_from = self.agent_context.persona();
         // The identity the persona's model override replaced, when one took
         // effect. The override is published as its own switch event.
         let mut model_from: Option<String> = None;
@@ -636,8 +661,8 @@ where
         // Hook envelopes follow the new persona slug and the model it resolved
         // to: `switch_agent` applies the persona's model override, so both
         // cells are read from the post-switch state.
-        self.hook_context.set_persona(Some(agent_name.to_string()));
-        self.hook_context.set_model(self.active_model_identity());
+        self.agent_context.set_persona(Some(agent_name.to_string()));
+        self.agent_context.set_model(self.active_model_identity());
 
         // Every successful switch publishes, so a hook observes the change.
         // Both sends are best effort: the switch already took effect. A persona
@@ -1255,9 +1280,9 @@ where
         Arc::clone(&self.engine)
     }
 
-    /// The agent snapshot every hook envelope is stamped with.
-    pub fn hook_context(&self) -> &crate::hooks::HookAgentContext {
-        &self.hook_context
+    /// The agent snapshot this session publishes its identity from.
+    pub fn agent_context(&self) -> &crate::agent_context::AgentContext {
+        &self.agent_context
     }
 
     // ── Session surface ──────────────────────────────────────────────
@@ -1352,6 +1377,72 @@ where
     // ── End Phase I accessor methods ────────────────────────────────
 }
 
+// region:    --- Plugin session
+
+impl<Prov, Tools, Sess, Persona, Multi> AgentRuntime<Prov, Tools, Sess, Persona, Multi>
+where
+    Prov: ProviderManager,
+    Tools: ToolManager,
+    Sess: SessionManager<
+            InnerMemory = crate::session::CachedMemory,
+            Memory = crate::conversation::state::memory::MemoryOf,
+        >,
+    Persona: PersonaManager,
+    Multi: MultiAgentManager,
+{
+    /// Install the session's plugins, then take the catalog the turn dispatches on.
+    ///
+    /// The order is the loader's contract: a plugin registers its tools into the
+    /// tool server while it loads, so the catalog is read after the load, and the
+    /// tools a discovered plugin declares reach the turn. A directory that holds no
+    /// plugin leaves the catalog exactly as composed.
+    ///
+    /// The directory resolves in this order, highest first: the `--plugin-path`
+    /// flag, `AGENT_PLUGIN_PATH`, `[plugins].path`, then the config directory's
+    /// own `plugins` subdirectory.
+    ///
+    /// The load is fail-open: the host logs and skips a plugin that cannot load,
+    /// so the session runs with the plugins that did. Nothing here can fail a
+    /// session, so the seam answers nothing.
+    pub async fn load_plugins(&mut self) {
+        let Some(config) = self.provider.startup_plugin_config() else {
+            return;
+        };
+        let plugins_dir = config.plugins.resolve_dir(
+            self.paths.config_dir(),
+            self.provider.provider_config().plugin_path.as_deref(),
+        );
+        self.plugin_host
+            .load(&plugins_dir, self.agent_context.clone())
+            .await;
+        self.tools
+            .adopt_registered(self.tool_server_handle.snapshot().definitions());
+    }
+
+    /// Subscribe the session's plugins to the process-wide agent channel.
+    ///
+    /// The session's own events already ride its bus; the two agent-class
+    /// notifications do not, because the process starts and stops once while
+    /// sessions come and go. The session's snapshot travels with the
+    /// subscription, because a process-wide record carries no identity of its
+    /// own: the observer reads the persona and model from it at each dispatch.
+    ///
+    /// Answers the observer task, or `None` when no plugin declared an
+    /// agent-class capability: the zero-handler case spawns nothing.
+    pub fn observe_agent_events(&self, agent_tx: &AgentTx) -> Option<JoinHandle<()>> {
+        self.plugin_host
+            .observe_agent(agent_tx, self.agent_context.clone())
+    }
+
+    /// End the session: give the session's queued observations their bounded
+    /// moment before the process exits.
+    pub async fn shutdown_plugins(&mut self) {
+        self.plugin_host.shutdown().await;
+    }
+}
+
+// endregion: --- Plugin session
+
 // region:    --- Constructors
 
 use super::runtime_build::RuntimeBuildParams;
@@ -1398,10 +1489,10 @@ impl AgentConversationRuntime {
         let max_tool_result_bytes = active_config
             .max_tool_result_bytes
             .unwrap_or(defaults::MAX_TOOL_RESULT_BYTES);
-        // The hook envelopes stamp the model the runtime starts on. Every switch
+        // The agent snapshot reports the model the runtime starts on. Every switch
         // refreshes it from the post-switch state.
-        let hook_context = config.hook_context;
-        hook_context.set_model(crate::protocol::picker::format_active_model_identity(
+        let agent_context = config.agent_context;
+        agent_context.set_model(crate::protocol::picker::format_active_model_identity(
             &active_config.provider,
             &active_config.model,
         ));
@@ -1470,6 +1561,20 @@ impl AgentConversationRuntime {
 
         let compaction = compactor;
 
+        // The session's plugins: the composition root loads them through this host
+        // ([`PluginHost::load`]), which installs each declared handler and spawns
+        // the session observer as its last step. Delivery is the observer's; load
+        // dispatches no notification. A runtime composed with a host that loaded
+        // nothing runs no plugin, and fires no notification on an empty list. The
+        // host carries the resolved config, so a plugin's `agent-config` reads what
+        // the user configured rather than an empty default.
+        let plugin_host = crate::plugin::PluginHost::new(
+            config.cwd.clone(),
+            config.tool_server_handle.clone(),
+            bus.clone(),
+            config.plugin_config.clone().unwrap_or_default(),
+        );
+
         Ok(Self {
             runtime: config.runtime,
             tool_server_handle: config.tool_server_handle,
@@ -1485,6 +1590,7 @@ impl AgentConversationRuntime {
                 config.vault,
             ),
             engine,
+            plugin_host,
             final_session_id: config.final_session_id,
             permission_state: PermissionState::new(
                 config.base_permissions,
@@ -1507,7 +1613,7 @@ impl AgentConversationRuntime {
             repetition_guard,
             meter: crate::hook::AnchorMeter::default(),
             bus,
-            hook_context,
+            agent_context,
             session_usage: crate::hook::TurnUsage::default(),
             store_latch: Default::default(),
             dyn_model,
@@ -1580,8 +1686,8 @@ impl crate::conversation::contracts::RuntimeAccess for AgentConversationRuntime 
         Self::paths(self)
     }
 
-    fn hook_context(&self) -> &crate::hooks::HookAgentContext {
-        Self::hook_context(self)
+    fn agent_context(&self) -> &crate::agent_context::AgentContext {
+        Self::agent_context(self)
     }
 
     fn bus_handle(&self) -> crate::bus::Bus {
@@ -1629,8 +1735,32 @@ impl crate::conversation::contracts::RuntimeAccess for AgentConversationRuntime 
     }
 }
 
+impl crate::conversation::contracts::PluginSession for AgentConversationRuntime {
+    async fn load_plugins(&mut self) {
+        Self::load_plugins(self).await
+    }
+
+    fn observe_agent_events(&self, agent_tx: &AgentTx) -> Option<JoinHandle<()>> {
+        Self::observe_agent_events(self, agent_tx)
+    }
+
+    async fn shutdown_plugins(&mut self) {
+        Self::shutdown_plugins(self).await
+    }
+
+    fn plugin_summary(&self) -> Vec<crate::bus::FactRecord> {
+        self.plugin_host.summary().to_vec()
+    }
+}
+
 // endregion: --- Seams
 
 #[cfg(test)]
 #[path = "../../test/conversation/runtime.rs"]
 mod runtime_test;
+
+/// The plugin journey's harness hand-constructs this runtime, so its tests are
+/// declared here, beside the fields they set. The files live in `test/plugin/`.
+#[cfg(test)]
+#[path = "../../test/plugin/mod.rs"]
+mod plugin_test;

@@ -1,0 +1,8 @@
+# Scenario: a plugin that cannot parse, declared before a healthy one. The
+# loader skips the broken entry and still loads the greeter's tools.
+
+[permissions]
+"*" = "allow"
+
+[plugins]
+path = "plugins/broken-alongside"

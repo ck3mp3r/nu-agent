@@ -99,7 +99,7 @@ impl<R: RuntimeBuilder> AcpSessionManager<R> {
         // stay deliberately absent here — no context-window gate, no
         // compaction-threshold refresh, no session state record — which is
         // pre-existing behavior, not an omission of this publish.
-        runtime.hook_context().set_model(to.clone());
+        runtime.agent_context().set_model(to.clone());
         let _ = session
             .bus
             .lifecycle()

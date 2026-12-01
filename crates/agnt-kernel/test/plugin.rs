@@ -1,0 +1,235 @@
+//! The plugin manifest contract: the declared record parses into kernel data,
+//! round-trips through JSON, and rejects a capability it does not know.
+
+use std::str::FromStr;
+
+use super::{PluginCapability, PluginManifest};
+use crate::test_support::Result;
+
+// region:    --- Fixtures
+
+/// The record a plugin declaring two tools plus an `on_prompt` and an
+/// `on_turn_completed` handler returns — the shape `tools.nu` returns.
+const DECLARED: &str = r#"{
+    "name": "greeter",
+    "version": "0.1.0",
+    "capabilities": ["tool", "on_prompt", "on_turn_completed"],
+    "tools": [
+        {
+            "name": "greet",
+            "description": "Greet someone by name.",
+            "parameters": {
+                "type": "object",
+                "properties": { "name": { "type": "string", "description": "The name to greet." } },
+                "required": ["name"]
+            }
+        },
+        {
+            "name": "add",
+            "description": "Add two integers.",
+            "parameters": {
+                "type": "object",
+                "properties": { "x": { "type": "integer" }, "y": { "type": "integer" } },
+                "required": ["x", "y"]
+            }
+        }
+    ]
+}"#;
+
+/// Every capability with the wire name a manifest declares for it.
+const WIRE_NAMES: [(PluginCapability, &str); 21] = [
+    (PluginCapability::Tool, "tool"),
+    (PluginCapability::OnPrompt, "on_prompt"),
+    (PluginCapability::OnTurnStarted, "on_turn_started"),
+    (PluginCapability::OnTurnCompleted, "on_turn_completed"),
+    (PluginCapability::OnToolStarted, "on_tool_started"),
+    (PluginCapability::OnToolCompleted, "on_tool_completed"),
+    (PluginCapability::OnSessionStarted, "on_session_started"),
+    (PluginCapability::OnSessionEnded, "on_session_ended"),
+    (
+        PluginCapability::OnPermissionRequested,
+        "on_permission_requested",
+    ),
+    (
+        PluginCapability::OnPermissionDecisionTimedOut,
+        "on_permission_decision_timed_out",
+    ),
+    (
+        PluginCapability::OnPermissionDecisionSubmitted,
+        "on_permission_decision_submitted",
+    ),
+    (
+        PluginCapability::OnPermissionDecisionIgnored,
+        "on_permission_decision_ignored",
+    ),
+    (
+        PluginCapability::OnPermissionRequestCancelled,
+        "on_permission_request_cancelled",
+    ),
+    (
+        PluginCapability::OnPermissionAutoResolved,
+        "on_permission_auto_resolved",
+    ),
+    (
+        PluginCapability::OnCompactionStarted,
+        "on_compaction_started",
+    ),
+    (
+        PluginCapability::OnCompactionCompleted,
+        "on_compaction_completed",
+    ),
+    (PluginCapability::OnCompactionFailed, "on_compaction_failed"),
+    (PluginCapability::OnAgentSwitched, "on_agent_switched"),
+    (PluginCapability::OnModelSwitched, "on_model_switched"),
+    (PluginCapability::OnAgentStarted, "on_agent_started"),
+    (PluginCapability::OnAgentStopped, "on_agent_stopped"),
+];
+
+// endregion: --- Fixtures
+
+// region:    --- Tests
+
+/// The declared capability set parses into the variants its wire names name, and
+/// each declared tool keeps its name, its description and its JSON schema.
+#[test]
+fn test_plugin_manifest_parse_yields_the_declared_capabilities_and_tools() -> Result<()> {
+    // -- Setup & Fixtures
+    let declared = serde_json::from_str::<PluginManifest>(DECLARED)
+        .map_err(|error| format!("the declared manifest must parse: {error}"))?;
+
+    // -- Exec
+    let parsed = vec![
+        PluginCapability::Tool,
+        PluginCapability::OnPrompt,
+        PluginCapability::OnTurnCompleted,
+    ];
+
+    // -- Check
+    assert_eq!(declared.name, "greeter", "the declared name must survive");
+    assert_eq!(
+        declared.version, "0.1.0",
+        "the declared version must survive"
+    );
+    assert_eq!(
+        declared.capabilities, parsed,
+        "the declared capability set must parse in declaration order"
+    );
+    for (capability, name) in WIRE_NAMES {
+        assert_eq!(
+            PluginCapability::from_str(name),
+            Ok(capability),
+            "'{name}' must parse to {capability:?}"
+        );
+    }
+
+    let names: Vec<&str> = declared
+        .tools
+        .iter()
+        .map(|tool| tool.name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        vec!["greet", "add"],
+        "every declared tool must parse"
+    );
+    let greet = declared
+        .tools
+        .first()
+        .ok_or("the greeter must declare `greet`")?;
+    assert_eq!(greet.description, "Greet someone by name.");
+    assert_eq!(greet.parameters["type"], serde_json::json!("object"));
+    assert_eq!(
+        greet.parameters["properties"]["name"]["type"],
+        serde_json::json!("string"),
+        "the nested parameter schema must survive the parse"
+    );
+    assert_eq!(
+        greet.parameters["required"],
+        serde_json::json!(["name"]),
+        "the required list must survive the parse"
+    );
+    Ok(())
+}
+
+/// The manifest is pure data: it serializes to JSON and deserializes back to an
+/// equal value, and the text still carries the wire names a manifest declares.
+#[test]
+fn test_plugin_manifest_manifest_round_trips_through_json() -> Result<()> {
+    // -- Setup & Fixtures
+    let manifest = serde_json::from_str::<PluginManifest>(DECLARED)
+        .map_err(|error| format!("the declared manifest must parse: {error}"))?;
+
+    // -- Exec
+    let text = serde_json::to_string(&manifest)
+        .map_err(|error| format!("the manifest must serialize: {error}"))?;
+    let again = serde_json::from_str::<PluginManifest>(&text)
+        .map_err(|error| format!("the serialized manifest must parse: {error}"))?;
+    let raw = serde_json::from_str::<serde_json::Value>(&text)
+        .map_err(|error| format!("the serialized manifest must be JSON: {error}"))?;
+
+    // -- Check
+    assert_eq!(again, manifest, "a round trip must yield the same manifest");
+    assert_eq!(
+        raw["capabilities"],
+        serde_json::json!(["tool", "on_prompt", "on_turn_completed"]),
+        "the round trip must carry the declared wire names"
+    );
+    assert_eq!(
+        raw["tools"][0]["name"],
+        serde_json::json!("greet"),
+        "the round trip must carry every declared tool"
+    );
+    Ok(())
+}
+
+/// A declared capability name that matches no variant is an error, both through
+/// the text parse and through the JSON a manifest arrives in.
+#[test]
+fn test_plugin_capability_parse_rejects_an_unknown_name() -> Result<()> {
+    // -- Setup & Fixtures
+    let unknown = "telepathy";
+    let declared = r#"{
+        "name": "broken",
+        "version": "0.1.0",
+        "capabilities": ["telepathy"],
+        "tools": []
+    }"#;
+
+    // -- Exec
+    let parsed = PluginCapability::from_str(unknown);
+    let manifest = serde_json::from_str::<PluginManifest>(declared);
+
+    // -- Check
+    assert!(parsed.is_err(), "'{unknown}' must not name a capability");
+    assert!(
+        manifest.is_err(),
+        "a manifest declaring '{unknown}' must not parse"
+    );
+    Ok(())
+}
+
+/// The retired wires name no capability: each renamed variant answers its
+/// past-tense wire name only, so a manifest still declaring the old one fails.
+#[test]
+fn test_plugin_capability_parse_rejects_the_retired_wire_names() -> Result<()> {
+    // -- Setup & Fixtures
+    let retired = [
+        "on_turn_complete",
+        "on_agent_start",
+        "on_agent_stop",
+        "on-turn-complete",
+        "on-agent-start",
+        "on-agent-stop",
+    ];
+
+    // -- Exec & Check
+    for name in retired {
+        assert!(
+            PluginCapability::from_str(name).is_err(),
+            "the retired wire '{name}' must not name a capability"
+        );
+    }
+    Ok(())
+}
+
+// endregion: --- Tests

@@ -13,9 +13,7 @@ use agent_client_protocol::schema::v1::{
 };
 use agent_client_protocol::{Agent, Stdio, on_receive_notification, on_receive_request};
 use agnt_runtime::bus::{AgentEvent, AgentTx};
-use agnt_runtime::config::{AgentsConfig, ModelsCache, PluginConfig, toml_config};
-use agnt_runtime::hooks::HookAgentContext;
-use agnt_runtime::protocol::persona::{FsPersonaResolver, PersonaFileResolver};
+use agnt_runtime::config::{ModelsCache, toml_config};
 
 use crate::{
     AcpError, AcpSessionManager, ClientFsState, DefaultRuntimeBuilder, Result, agent_capabilities,
@@ -56,7 +54,6 @@ pub async fn serve(agent: Option<String>) -> Result<()> {
     agnt_runtime::logging::LogStore::retarget_process(&paths.log_dir);
     let grammar_stores =
         Arc::new(agnt_runtime::tools::handler::tree_sitter::GrammarStores::from_paths(&paths));
-    let config_dir = paths.config_dir();
     let models_cache = match ModelsCache::load_from(&paths.models_cache_path) {
         Ok(cache) => Some(Arc::new(cache)),
         Err(err) => {
@@ -65,55 +62,21 @@ pub async fn serve(agent: Option<String>) -> Result<()> {
         }
     };
     let client_fs: Arc<StdMutex<Option<ClientFsState>>> = Arc::new(StdMutex::new(None));
-    // Resolve the user hooks once: every session starts a runner for them on
-    // its own bus. A config that fails to load or resolve leaves hooks empty,
-    // so the server still serves. The same load supplies the model identity the
-    // process-level agent hook envelopes carry.
-    let (hooks, agent_hook_context) = match &loaded {
-        Ok(config) => {
-            let hooks = match agnt_runtime::config::resolve_hooks(config, config_dir) {
-                Ok(hooks) => hooks,
-                Err(err) => {
-                    log::warn!("Failed to resolve hooks: {err}");
-                    Vec::new()
-                }
-            };
-            let context = HookAgentContext::default()
-                .with_persona(persona_slug(
-                    agent.as_deref(),
-                    &paths.agents_dir,
-                    &config.agents,
-                ))
-                .with_model(active_model_identity(config));
-            (hooks, context)
-        }
-        Err(err) => {
-            log::warn!("Failed to load config.toml for hooks: {err}");
-            (Vec::new(), HookAgentContext::default())
-        }
-    };
     // The rig-memory store of each session is the store path the resolution
     // carries.
     let rig = agnt_runtime::session::RigStoreConfig::new(agnt_runtime::config::StoreType::Sqlite)
         .with_store_path(paths.store_path.clone());
     // Agent events are process-scoped, so they ride a standalone channel rather
-    // than the per-session bus. The agent-class hook runner is spawned once for
-    // this process; hooks with no agent-class event spawn nothing.
+    // than the per-session bus. Every session's plugins subscribe to it as the
+    // session opens.
     let agent_tx = AgentTx::new("agent", 16);
-    let agent_hook_handles = agnt_runtime::hooks::spawn_agent_hook_runner(
-        &agent_tx,
-        &hooks,
-        &std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from(".")),
-        &agent_hook_context,
-        agnt_runtime::hooks::NuProcess,
-    );
     let sessions: SharedSessions = Arc::new(
         AcpSessionManager::new(rig, paths, tokio::runtime::Handle::current())
             .with_grammar_stores(grammar_stores)
             .with_models_cache(models_cache)
             .with_client_fs(Arc::clone(&client_fs))
             .with_agent_name(agent)
-            .with_hooks(hooks),
+            .with_agent_channel(agent_tx.clone()),
     );
     let _ = agent_tx
         .send(AgentEvent::Started {
@@ -298,8 +261,11 @@ pub async fn serve(agent: Option<String>) -> Result<()> {
 
     // Best-effort shutdown: the pair is emitted on normal exit only. No
     // process-wide signal handler exists, so SIGTERM/SIGKILL produce no
-    // emission. The drain shares one deadline across the runners, so a slow
-    // hook never delays exit past it.
+    // emission.
+    //
+    // The stop is published before the sessions end, so `on_agent_stopped`
+    // reaches every live session's plugins; ending them drains the observers that
+    // carry it, one shared deadline across all of them.
     let reason = if result.is_ok() { "shutdown" } else { "error" };
     let _ = agent_tx
         .send(AgentEvent::Shutdown {
@@ -307,10 +273,7 @@ pub async fn serve(agent: Option<String>) -> Result<()> {
         })
         .await;
     drop(agent_tx);
-    let deadline = tokio::time::Instant::now() + agnt_runtime::hooks::HOOK_DRAIN_TIMEOUT;
-    for handle in agent_hook_handles {
-        let _ = tokio::time::timeout_at(deadline, handle).await;
-    }
+    sessions.shutdown_all().await;
     result?;
 
     Ok(())
@@ -325,39 +288,6 @@ fn lock_client_fs(
     client_fs: &Arc<StdMutex<Option<ClientFsState>>>,
 ) -> std::sync::MutexGuard<'_, Option<ClientFsState>> {
     client_fs.lock().unwrap_or_else(|e| e.into_inner())
-}
-
-/// The persona slug `agent` names, or `None` when it names no persona.
-///
-/// The process-level agent hook envelopes carry this slug: agent events are
-/// process-scoped, so they cannot read a session's snapshot.
-fn persona_slug(
-    agent: Option<&str>,
-    agents_dir: &std::path::Path,
-    agents_config: &AgentsConfig,
-) -> Option<String> {
-    let name = agent?;
-    let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
-    let resolver = FsPersonaResolver::new(cwd, agents_dir.to_path_buf(), agents_config.clone());
-    resolver.resolve(name).ok().map(|_| name.to_string())
-}
-
-/// The `provider/model` identity of the config's default role.
-///
-/// Returns an empty string when the role does not resolve: the server cannot
-/// serve a session then either, and a hook envelope must never fail a run.
-fn active_model_identity(plugin_config: &PluginConfig) -> String {
-    let env = agnt_runtime::utils::env_map::process_env();
-    match agnt_runtime::config::resolve_role_config(plugin_config, None, &env) {
-        Ok(config) => agnt_runtime::protocol::picker::format_active_model_identity(
-            &config.provider,
-            &config.model,
-        ),
-        Err(err) => {
-            log::warn!("Failed to resolve the active model for hook envelopes: {err}");
-            String::new()
-        }
-    }
 }
 
 // endregion: --- Support

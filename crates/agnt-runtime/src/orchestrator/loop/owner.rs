@@ -406,7 +406,15 @@ fn panic_payload_text(payload: &(dyn std::any::Any + Send)) -> &str {
 // region:    --- Entry
 
 /// The one public loop entry: compose a [`Loop`] and drive it to completion.
-pub async fn run<R, F, H, S>(runtime: R, config: LoopConfig<F, H, S>) -> Result<Value, LabeledError>
+///
+/// The runtime comes back with the outcome, because the surface that ends the
+/// session makes its last call on it — the plugin host delivers `on_agent_stopped`
+/// there. It is `None` when the worker task failed: its frame held the runtime,
+/// so a failed join leaves nothing to hand back.
+pub async fn run<R, F, H, S>(
+    runtime: R,
+    config: LoopConfig<F, H, S>,
+) -> (Option<R>, Result<Value, LabeledError>)
 where
     R: CoreRuntime
         + McpManagement
@@ -420,8 +428,7 @@ where
     H: AgentSwitchHook + Clone + Send + 'static,
     S: ExternalTaskStore,
 {
-    let (_runtime, result) = Loop::compose(runtime, config).run().await;
-    result
+    Loop::compose(runtime, config).run().await
 }
 
 // endregion: --- Entry

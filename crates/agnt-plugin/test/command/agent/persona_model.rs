@@ -46,6 +46,7 @@ fn apply_persona_model_overrides_plugin_config() -> Result<()> {
         compaction: None,
         agents: Default::default(),
         a2a_enabled: None,
+        on_prompt_budget_tokens: None,
         session_store: None,
         vault: None,
         models_cache: None,
@@ -53,7 +54,7 @@ fn apply_persona_model_overrides_plugin_config() -> Result<()> {
         mcp: None,
         theme: None,
         highlight_languages: None,
-        hooks: Vec::new(),
+        plugins: agnt_runtime::config::PluginsConfig::default(),
         paths: None,
     };
 
@@ -171,6 +172,7 @@ fn apply_persona_model_clears_provider_kind() -> Result<()> {
         compaction: None,
         agents: Default::default(),
         a2a_enabled: None,
+        on_prompt_budget_tokens: None,
         session_store: None,
         vault: None,
         models_cache: None,
@@ -178,7 +180,7 @@ fn apply_persona_model_clears_provider_kind() -> Result<()> {
         mcp: None,
         theme: None,
         highlight_languages: None,
-        hooks: Vec::new(),
+        plugins: agnt_runtime::config::PluginsConfig::default(),
         paths: None,
     };
 

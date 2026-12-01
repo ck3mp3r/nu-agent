@@ -59,7 +59,7 @@ pub(super) fn make_params(
         session_id: None,
         client_fs: None,
         agent_name: None,
-        hook_context: agnt_runtime::hooks::HookAgentContext::default(),
+        agent_context: agnt_runtime::agent_context::AgentContext::default(),
     }
 }
 

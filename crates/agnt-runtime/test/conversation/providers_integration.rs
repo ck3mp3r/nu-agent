@@ -52,6 +52,8 @@ async fn build_copilot_client_no_auth_returns_ok() -> Result<()> {
         max_tool_calls_per_subturn: None,
         additional_params: None,
         a2a_enabled: None,
+        on_prompt_budget_tokens: None,
+        plugin_path: None,
         session_store_type: None,
         pricing: None,
     };
@@ -105,6 +107,8 @@ async fn build_copilot_client_oauth_path_succeeds_at_build_time() -> Result<()> 
         max_tool_calls_per_subturn: None,
         additional_params: None,
         a2a_enabled: None,
+        on_prompt_budget_tokens: None,
+        plugin_path: None,
         session_store_type: None,
         pricing: None,
     };

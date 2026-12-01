@@ -9,6 +9,7 @@ fn test_resolve_model_invalid_format() -> Result<()> {
         compaction: None,
         agents: AgentsConfig::default(),
         a2a_enabled: None,
+        on_prompt_budget_tokens: None,
         session_store: None,
         vault: None,
         models_cache: None,
@@ -16,7 +17,7 @@ fn test_resolve_model_invalid_format() -> Result<()> {
         mcp: None,
         theme: None,
         highlight_languages: None,
-        hooks: Vec::new(),
+        plugins: PluginsConfig::default(),
         paths: None,
     };
 
@@ -57,6 +58,7 @@ fn test_resolve_model_resolves_without_provider_or_model_config() -> Result<()> 
         compaction: None,
         agents: AgentsConfig::default(),
         a2a_enabled: None,
+        on_prompt_budget_tokens: None,
         session_store: None,
         vault: None,
         models_cache: None,
@@ -64,7 +66,7 @@ fn test_resolve_model_resolves_without_provider_or_model_config() -> Result<()> 
         mcp: None,
         theme: None,
         highlight_languages: None,
-        hooks: Vec::new(),
+        plugins: PluginsConfig::default(),
         paths: None,
     };
     let with_provider = PluginConfig {
@@ -88,6 +90,7 @@ fn test_resolve_model_resolves_without_provider_or_model_config() -> Result<()> 
         compaction: None,
         agents: AgentsConfig::default(),
         a2a_enabled: None,
+        on_prompt_budget_tokens: None,
         session_store: None,
         vault: None,
         models_cache: None,
@@ -95,7 +98,7 @@ fn test_resolve_model_resolves_without_provider_or_model_config() -> Result<()> 
         mcp: None,
         theme: None,
         highlight_languages: None,
-        hooks: Vec::new(),
+        plugins: PluginsConfig::default(),
         paths: None,
     };
 

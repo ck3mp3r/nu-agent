@@ -1,9 +1,7 @@
 //! The stdio transport's stderr capture: a child's own diagnostics reach the log
 //! sink, tagged with its server, and never the terminal.
 
-use std::sync::Mutex;
-
-use log::{Level, Metadata, Record};
+use std::sync::{Arc, Mutex};
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -11,46 +9,43 @@ type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 const CLAP_DUMP: &str = "error: unexpected argument '--add-paths' found";
 const USAGE_LINE: &str = "Usage: nu-mcp --add-path <ADD_PATHS>";
 
-/// The records the capture sink received. Every test asserts on its own
-/// server-tagged text, so parallel tests cannot interfere.
-static LOGGED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+/// A sink that keeps every line the pump hands it, with its server tag.
+///
+/// The buffer is one test's own, reached through a clone of the shared handle: the
+/// capture needs no process-global `log` logger, so parallel tests cannot steal it
+/// and the outcome does not depend on test ordering.
+#[derive(Clone)]
+struct CaptureSink {
+    lines: Arc<Mutex<Vec<(String, String)>>>,
+}
 
-struct CaptureSink;
-
-impl log::Log for CaptureSink {
-    fn enabled(&self, _metadata: &Metadata<'_>) -> bool {
-        true
+impl CaptureSink {
+    fn new() -> Self {
+        Self {
+            lines: Arc::new(Mutex::new(Vec::new())),
+        }
     }
 
-    fn log(&self, record: &Record<'_>) {
-        if record.level() > Level::Warn {
-            return;
-        }
-        let mut logged = LOGGED
+    /// Whether `server` tagged a line carrying `needle`.
+    fn captured(&self, server: &str, needle: &str) -> bool {
+        let lines = self
+            .lines
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        logged.push(record.args().to_string());
+        lines
+            .iter()
+            .any(|(tag, line)| tag == server && line.contains(needle))
     }
-
-    fn flush(&self) {}
 }
 
-static SINK: CaptureSink = CaptureSink;
-
-fn install_sink() {
-    // A global logger installs once per test binary; a second call reports
-    // AlreadyInitialized and leaves the first sink in place.
-    let _ = log::set_logger(&SINK);
-    log::set_max_level(log::LevelFilter::Warn);
-}
-
-fn logged_tagged(server: &str, needle: &str) -> bool {
-    let logged = LOGGED
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    logged
-        .iter()
-        .any(|line| line.contains(server) && line.contains(needle))
+impl super::StderrSink for CaptureSink {
+    fn record_stderr(&self, server_name: &str, line: &str) {
+        let mut lines = self
+            .lines
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        lines.push((server_name.to_string(), line.to_string()));
+    }
 }
 
 /// WHEN a stdio MCP child writes a diagnostic to its stderr, THE transport SHALL
@@ -59,7 +54,7 @@ fn logged_tagged(server: &str, needle: &str) -> bool {
 #[tokio::test(flavor = "multi_thread")]
 async fn test_mcp_stdio_child_stderr_reaches_the_log_sink() -> Result<()> {
     // -- Setup & Fixtures: a child that writes the clap dump to stderr and exits.
-    install_sink();
+    let sink = CaptureSink::new();
     let mut cmd = tokio::process::Command::new("sh");
     cmd.arg("-c").arg(
         "printf \"error: unexpected argument '--add-paths' found\\n\\nUsage: nu-mcp \
@@ -67,14 +62,12 @@ async fn test_mcp_stdio_child_stderr_reaches_the_log_sink() -> Result<()> {
     );
 
     // -- Exec
-    let transport = super::spawn_stdio_transport(cmd, "nu")?;
+    let transport = super::spawn_stdio_transport(cmd, "nu", sink.clone())?;
 
     // -- Check: the capture lands within a second, both lines, server-tagged.
     let mut found = false;
     for _ in 0..200 {
-        if logged_tagged("MCP server 'nu'", CLAP_DUMP)
-            && logged_tagged("MCP server 'nu'", USAGE_LINE)
-        {
+        if sink.captured("nu", CLAP_DUMP) && sink.captured("nu", USAGE_LINE) {
             found = true;
             break;
         }

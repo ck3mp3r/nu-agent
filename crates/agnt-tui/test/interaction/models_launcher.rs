@@ -7,7 +7,7 @@ fn models_palette_and_slash_share_action_handler() -> Result<()> {
     // The command palette Models action opens the inline model picker.
     let mut state = AppState::default();
     let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlP), None);
-    for _ in 0..4 {
+    for _ in 0..5 {
         let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Down), None);
     }
     let selected = state
@@ -47,7 +47,7 @@ fn models_palette_and_slash_share_action_handler() -> Result<()> {
         &TerminalEvent::Key(TerminalKey::CtrlP),
         None,
     );
-    for _ in 0..4 {
+    for _ in 0..5 {
         let _ = dispatch_terminal_event(
             &mut palette_state,
             &TerminalEvent::Key(TerminalKey::Down),
@@ -68,7 +68,7 @@ fn models_palette_and_slash_share_action_handler() -> Result<()> {
     // The palette Models action does not bypass the shared models action path.
     let mut state = AppState::default();
     let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlP), None);
-    for _ in 0..4 {
+    for _ in 0..5 {
         let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Down), None);
     }
     let changed =
@@ -96,7 +96,7 @@ fn models_launcher_opens_picker_while_worker_active() -> Result<()> {
     );
 
     let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlP), None);
-    for _ in 0..4 {
+    for _ in 0..5 {
         let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Down), None);
     }
     let changed =

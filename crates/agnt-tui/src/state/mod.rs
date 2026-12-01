@@ -9,6 +9,7 @@ mod llm;
 mod mcp;
 mod permission;
 mod picker;
+mod plugin;
 mod prompt_queue;
 mod scroll;
 pub mod selection;
@@ -28,6 +29,7 @@ pub use llm::*;
 pub use mcp::*;
 pub use permission::*;
 pub use picker::*;
+pub(crate) use plugin::*;
 pub use scroll::*;
 pub use status::*;
 pub use tool::*;
@@ -65,6 +67,10 @@ mod permission_test;
 #[cfg(test)]
 #[path = "../../test/state/mcp.rs"]
 mod mcp_test;
+
+#[cfg(test)]
+#[path = "../../test/state/plugin.rs"]
+mod plugin_test;
 
 #[cfg(test)]
 #[path = "../../test/state/picker.rs"]

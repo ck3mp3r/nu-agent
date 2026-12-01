@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::Mutex as StdMutex;
 use std::sync::atomic::AtomicBool;
 
 use agent_client_protocol::schema::v1::LoadSessionResponse;
@@ -77,13 +78,16 @@ impl<R: RuntimeBuilder> AcpSessionManager<R> {
     /// The session stays in the store: closing is not deleting. Returns
     /// [`AcpError::SessionNotFound`] when no live session has that id.
     ///
-    /// Publishes [`LifecycleEvent::SessionEnded`] on the session's bus before the bus
-    /// drops, so a session-lifecycle hook sees the close.
+    /// The plugin host delivers `on_agent_stopped` on the session's runtime, awaited,
+    /// before the runtime is dropped, so a handler's write has landed when this
+    /// returns. Publishes [`LifecycleEvent::SessionEnded`] on the session's bus
+    /// before the bus drops, so a session-lifecycle hook sees the close.
     pub async fn close_session(&self, id: &str) -> Result<()> {
         let session = self
             .sessions()
             .remove(id)
             .ok_or_else(|| AcpError::SessionNotFound(id.to_string()))?;
+        session.end_plugins().await;
         let usage = session.usage();
         let _ = session
             .channels()
@@ -111,6 +115,7 @@ impl<R: RuntimeBuilder> AcpSessionManager<R> {
     pub async fn delete_session(&self, id: &str) -> Result<()> {
         let live = self.sessions().remove(id);
         if let Some(session) = &live {
+            session.end_plugins().await;
             let usage = session.usage();
             let _ = session
                 .channels()
@@ -172,10 +177,10 @@ impl<R: RuntimeBuilder> AcpSessionManager<R> {
     ) -> Result<()> {
         let client_fs = self.client_fs().clone();
         // One agent snapshot per session: the runtime writes it on construction
-        // and on every persona or model switch; the session's hook runner reads
-        // it when it builds an envelope.
-        let hook_context = agnt_runtime::hooks::HookAgentContext::default();
-        let runtime = self
+        // and on every persona or model switch, and the session reads the active
+        // identity from it.
+        let agent_context = agnt_runtime::agent_context::AgentContext::default();
+        let mut runtime = self
             .runtime_builder
             .build(AcpRuntimeParams {
                 cwd: cwd.clone(),
@@ -187,9 +192,21 @@ impl<R: RuntimeBuilder> AcpSessionManager<R> {
                 session_id: Some(session_id.to_string()),
                 client_fs,
                 agent_name: self.agent_name.clone(),
-                hook_context: hook_context.clone(),
+                agent_context,
             })
             .await?;
+
+        // The session's plugins load before it takes a prompt: the host registers
+        // their tools and the runtime reads the catalog the turn dispatches on
+        // after the load. A plugin that cannot load is logged and skipped.
+        runtime.load_plugins().await;
+        // The process-wide agent channel is not part of a session's bus, so the
+        // session's plugins subscribe to it here.
+        let agent_observer = self
+            .agent_tx
+            .as_ref()
+            .and_then(|agent_tx| runtime.observe_agent_events(agent_tx));
+
         let bus = runtime.bus_handle();
         let usage = runtime.session_usage_handle();
         self.sessions().insert(
@@ -202,22 +219,9 @@ impl<R: RuntimeBuilder> AcpSessionManager<R> {
                 bus: bus.clone(),
                 runtime: Arc::new(AsyncMutex::new(runtime)),
                 usage,
+                agent_observer: StdMutex::new(agent_observer),
             }),
         );
-        // Each session owns its bus, so each session starts its own hook
-        // runner. Zero hooks spawns nothing.
-        if !self.hooks.is_empty() {
-            let _handles = agnt_runtime::hooks::spawn_hook_runner(
-                agnt_runtime::hooks::HookSources {
-                    stream: bus.stream(),
-                    lifecycle: bus.lifecycle(),
-                },
-                &self.hooks,
-                &cwd,
-                &hook_context,
-                agnt_runtime::hooks::NuProcess,
-            );
-        }
         // `hydrated` reports whether the store already holds this session's
         // log, so a session-lifecycle hook can tell a fresh session from a
         // resumed one. A store that cannot be read is treated as not hydrated.
@@ -261,5 +265,24 @@ impl<R: RuntimeBuilder> AcpSessionManager<R> {
             .iter()
             .map(|message| (**message).clone())
             .collect())
+    }
+
+    /// End every live session: each one's plugin host delivers `on_agent_stopped`,
+    /// awaited, before the session is dropped.
+    ///
+    /// This is the ACP connection's exit path: a client that never closed its
+    /// sessions still gets their stop handlers run. A session closed or deleted
+    /// earlier is already gone from the registry, so it is not stopped twice.
+    /// Gives every live session's queued observations their bounded moment. A
+    /// session closed or deleted earlier is already gone from the registry, so it
+    /// is not stopped twice.
+    pub(crate) async fn shutdown_all(&self) {
+        let sessions = {
+            let mut live = self.sessions();
+            live.drain().map(|(_, session)| session).collect::<Vec<_>>()
+        };
+        for session in &sessions {
+            session.end_plugins().await;
+        }
     }
 }

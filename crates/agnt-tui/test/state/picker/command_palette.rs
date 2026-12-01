@@ -11,7 +11,7 @@ fn command_palette_order_and_fuzzy_matching() -> Result<()> {
 
     // -- Exec & Check: the canonical order.
     let canonical = vec![
-        "Help", "Status", "MCPs", "Skills", "Models", "Agents", "Sessions", "Theme",
+        "Help", "Status", "MCPs", "Skills", "Plugins", "Models", "Agents", "Sessions", "Theme",
     ];
     assert_eq!(palette_ids(&state)?, canonical);
     assert!(palette_ids(&state)?.contains(&"Models".to_string()));
@@ -56,7 +56,7 @@ fn command_palette_order_and_fuzzy_matching() -> Result<()> {
 }
 
 /// Each palette row names the outcome the user wants, never the mechanism that
-/// carries it: no "Open … picker" copy, and the eight actions in canonical order.
+/// carries it: no "Open … picker" copy, and the nine actions in canonical order.
 #[test]
 fn test_command_palette_action_summaries_name_outcomes() -> Result<()> {
     // -- Setup & Fixtures
@@ -65,6 +65,7 @@ fn test_command_palette_action_summaries_name_outcomes() -> Result<()> {
         "View runtime status",
         "Enable or disable MCP servers",
         "List available skills",
+        "List loaded and skipped plugins",
         "Switch the active model",
         "Switch the active agent",
         "Switch to an existing session",

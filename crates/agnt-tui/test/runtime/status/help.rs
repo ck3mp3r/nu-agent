@@ -150,6 +150,54 @@ pub(crate) fn mcp_table_model_for_test(
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PluginsTableModelForTest {
+    pub controls_line: String,
+    pub columns: Vec<String>,
+    /// One row per visible plugin: the four cells, and whether the host skipped
+    /// the plugin the row names.
+    pub rows: Vec<([String; 4], bool)>,
+    pub selected: Option<usize>,
+    pub overflow_cue: Option<String>,
+}
+
+pub(crate) fn plugins_table_model_for_test(
+    state: &AppState,
+    table_width: u16,
+    table_height: u16,
+) -> PluginsTableModelForTest {
+    let model = crate::runtime::panels::plugins_table_model(state, table_width, table_height);
+    PluginsTableModelForTest {
+        controls_line: model.controls_line,
+        columns: model.columns,
+        rows: model
+            .rows
+            .into_iter()
+            .map(|row| (row.cells, row.skipped))
+            .collect(),
+        selected: model.selected,
+        overflow_cue: model.overflow_cue,
+    }
+}
+
+pub(crate) fn plugins_selected_details_lines_for_test(state: &AppState) -> Vec<String> {
+    crate::runtime::panels::plugins_selected_details_lines(state)
+        .into_iter()
+        .map(|line| line.to_string())
+        .collect()
+}
+
+pub(crate) fn plugins_painted_details_rows_for_test(
+    state: &AppState,
+    details_height: u16,
+    details_width: u16,
+) -> Vec<String> {
+    crate::runtime::panels::plugins_painted_details_rows(state, details_height, details_width)
+        .into_iter()
+        .map(|row| row.to_string())
+        .collect()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct CommandPaletteTableModelForTest {
     pub query_line: String,
     pub columns: Vec<String>,

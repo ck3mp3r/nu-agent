@@ -33,7 +33,7 @@ pub(super) use agent_client_protocol::schema::v1::{
 pub(super) use agent_client_protocol::{Agent, Channel, Client, ConnectionTo};
 pub(super) use agnt_kernel::{CompactionRecord, SessionRecord};
 pub(super) use agnt_runtime::bus::{Bus, CancelEvent, LifecycleEvent, LifecycleRx, OneshotTx};
-pub(super) use agnt_runtime::config::{AgentsConfig, Config, ModelsCache};
+pub(super) use agnt_runtime::config::{AgentsConfig, Config, ModelsCache, PluginConfig};
 pub(super) use agnt_runtime::conversation::contracts::DecisionSource;
 pub(super) use agnt_runtime::conversation::providers::CachedProviderClient;
 pub(super) use agnt_runtime::conversation::runtime_build::RuntimeBuildParams;
@@ -87,6 +87,9 @@ pub(super) struct MockRuntimeBuilder {
     stream_turns: usize,
     /// The chain's auto-compaction threshold. `None` disables the decision.
     threshold_tokens: Option<usize>,
+    /// The startup plugin configuration the built runtime carries. `None` loads
+    /// no plugin, so the session's plugin host stays empty.
+    plugin_config: Option<PluginConfig>,
 }
 
 impl Default for MockRuntimeBuilder {
@@ -98,6 +101,7 @@ impl Default for MockRuntimeBuilder {
             usage_for_session: None,
             stream_turns: 1,
             threshold_tokens: None,
+            plugin_config: None,
         }
     }
 }
@@ -125,6 +129,16 @@ impl MockRuntimeBuilder {
         self.threshold_tokens = Some(tokens);
         self
     }
+
+    /// Carry `plugin_config` as the session's startup plugin configuration.
+    ///
+    /// The runtime's plugin host reads it on the load and the host's
+    /// `agent-config` bridge answers from it, so a session built here loads the
+    /// plugins the config declares.
+    pub(super) fn with_plugins(mut self, plugin_config: PluginConfig) -> Self {
+        self.plugin_config = Some(plugin_config);
+        self
+    }
 }
 
 impl RuntimeBuilder for MockRuntimeBuilder {
@@ -142,7 +156,7 @@ impl RuntimeBuilder for MockRuntimeBuilder {
             session_id,
             client_fs,
             agent_name,
-            hook_context,
+            agent_context,
         } = params;
         if let Some(captured) = &self.captured_client_fs {
             captured
@@ -198,17 +212,16 @@ impl RuntimeBuilder for MockRuntimeBuilder {
             max_output_tokens: Some(1_024),
             ..Config::default()
         };
-        let provider =
-            ProviderState::with_client(config.clone(), CachedProviderClient::Mock(model));
-        let engine: Arc<dyn agnt_runtime::tools::closure::ClosureEvaluator> =
-            Arc::new(crate::AcpEngineStub);
         // The composed runtime gates on rig's `reserve_tokens` and the turn's own
         // spec, so the builder states how many tokens of that window the decision
         // must leave free for the count it wants to trip it.
         let reserve_tokens = self
             .threshold_tokens
             .map(|tokens| MOCK_CONTEXT_TOKENS.saturating_sub(tokens) as u64);
-        let plugin_config = agnt_runtime::config::PluginConfig {
+        // The startup plugin configuration the session carries: the caller's own
+        // when it set one, so the host loads the plugins it declares, and always
+        // with the compaction settings this fixture plans against.
+        let plugin_config = PluginConfig {
             compaction: Some(agnt_runtime::config::CompactionSettings {
                 reserve_tokens: reserve_tokens.unwrap_or_default(),
                 enabled: reserve_tokens.is_some(),
@@ -216,8 +229,17 @@ impl RuntimeBuilder for MockRuntimeBuilder {
                 // side-call summarizes rather than finding nothing to do.
                 keep_recent_tokens: 1,
             }),
-            ..Default::default()
+            ..self.plugin_config.clone().unwrap_or_default()
         };
+        let provider = match &self.plugin_config {
+            Some(plugin_config) => {
+                ProviderState::with_client(config.clone(), CachedProviderClient::Mock(model))
+                    .with_startup_plugin_config(plugin_config.clone())
+            }
+            None => ProviderState::with_client(config.clone(), CachedProviderClient::Mock(model)),
+        };
+        let engine: Arc<dyn agnt_runtime::tools::closure::ClosureEvaluator> =
+            Arc::new(crate::AcpEngineStub);
 
         let runtime = AgentConversationRuntime::compose(
             RuntimeParts {
@@ -261,7 +283,7 @@ impl RuntimeBuilder for MockRuntimeBuilder {
                 cwd,
                 paths,
                 bus,
-                hook_context,
+                agent_context,
                 compactor_model: Some(Arc::new(Mutex::new(compactor_model.erase()))),
             },
         )

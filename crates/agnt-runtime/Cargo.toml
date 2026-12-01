@@ -25,6 +25,10 @@ libc = { workspace = true }
 libloading = "0.9"
 log = { workspace = true }
 noyalib = { workspace = true }
+nu-cmd-lang = { workspace = true }
+nu-command = { workspace = true }
+nu-engine = { workspace = true }
+nu-parser = { workspace = true }
 nu-plugin = { workspace = true }
 nu-protocol = { workspace = true }
 pulldown-cmark = { workspace = true }

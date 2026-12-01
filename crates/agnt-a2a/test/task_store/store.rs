@@ -25,7 +25,7 @@ mod push_configs;
 
 // Binds a loopback webhook stub, so it belongs to the integration set even
 // though it lives beside the pure store suites.
-#[cfg(feature = "integration")]
+#[cfg(all(test, feature = "integration"))]
 #[path = "store/push_delivery.rs"]
 mod push_delivery;
 

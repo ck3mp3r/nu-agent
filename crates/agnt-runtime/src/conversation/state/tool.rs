@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use super::super::managers::ToolManager;
 use crate::tools::authz::PermissionsConfig;
 use crate::tools::closure::ClosureRegistry;
@@ -39,6 +41,29 @@ impl ToolState {
         self.tool_definitions = self.baseline_tool_definitions.clone();
     }
 
+    /// Adopt every `registered` definition the catalog does not carry yet.
+    ///
+    /// The tool server holds what the session registered; the catalog is the set
+    /// the turn dispatches on. A plugin registers its tools into the server while
+    /// it loads, so this is how a plugin's tools reach the catalog — and the
+    /// baseline, so an agent switch keeps them. A definition the catalog already
+    /// carries is left where it is, so a session that registered nothing new keeps
+    /// the catalog it was built with.
+    fn adopt_registered(&mut self, registered: &[Arc<ToolDefinition>]) {
+        for definition in registered {
+            if self
+                .tool_definitions
+                .iter()
+                .any(|known| known.name == definition.name)
+            {
+                continue;
+            }
+            let definition = (**definition).clone();
+            self.tool_definitions.push(definition.clone());
+            self.baseline_tool_definitions.push(definition);
+        }
+    }
+
     pub fn active_definitions(
         &self,
         mcp_registry: &McpToolRegistry,
@@ -63,6 +88,10 @@ impl ToolManager for ToolState {
 
     fn reset_to_baseline(&mut self) {
         self.reset_to_baseline()
+    }
+
+    fn adopt_registered(&mut self, registered: &[Arc<ToolDefinition>]) {
+        self.adopt_registered(registered)
     }
 
     fn active_definitions(

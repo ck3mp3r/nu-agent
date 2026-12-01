@@ -141,8 +141,10 @@ fn test_logging_ring_keeps_the_last_capacity_lines() -> Result<()> {
         ring.push(&format!("line {index}"));
     }
 
-    // -- Exec
-    ring.flush_into(&FileLogSink::open(path.clone())?);
+    // -- Exec: a silenced run's file holds none of the lines, so the ring dumps
+    let sink = FileLogSink::open(path.clone())?;
+    sink.set_silenced(true);
+    ring.flush_into(&sink);
 
     // -- Check: the oldest 50 lines are gone, the marker closes the dump
     let content = std::fs::read_to_string(&path)?;
@@ -163,8 +165,10 @@ fn test_logging_ring_flush_writes_nothing_when_empty() -> Result<()> {
     let path = temp.path().join("agent-1.log");
     let ring = LogRing::default();
 
-    // -- Exec
-    ring.flush_into(&FileLogSink::open(path.clone())?);
+    // -- Exec: even a run that dumps has nothing to dump
+    let sink = FileLogSink::open(path.clone())?;
+    sink.set_silenced(true);
+    ring.flush_into(&sink);
 
     // -- Check: an empty ring adds no marker line
     assert_eq!(std::fs::read_to_string(&path)?, "");
@@ -188,10 +192,82 @@ fn test_logging_writer_tees_complete_lines_to_the_sink_and_the_ring() -> Result<
     // -- Check: the sink holds the bytes verbatim, the ring whole lines only
     assert_eq!(std::fs::read_to_string(&path)?, "first line\nsecond line\n");
     let dump_path = temp.path().join("dump.log");
-    ring.flush_into(&FileLogSink::open(dump_path.clone())?);
+    let dump_sink = FileLogSink::open(dump_path.clone())?;
+    dump_sink.set_silenced(true);
+    ring.flush_into(&dump_sink);
     assert_eq!(
         std::fs::read_to_string(&dump_path)?,
         "first line\nsecond line\n---- ring dump (last 2 lines) ----\n"
+    );
+    Ok(())
+}
+
+/// WHEN an audible run's file took every line, THEN the run-end dump SHALL append
+/// nothing: the file already holds each line once, written live.
+#[test]
+fn test_logging_ring_flush_appends_nothing_to_an_audible_file() -> Result<()> {
+    // -- Setup & Fixtures
+    let temp = tempfile::tempdir()?;
+    let path = temp.path().join("agent-1.log");
+    let sink = FileLogSink::open(path.clone())?;
+    let ring = Arc::new(LogRing::default());
+    let mut writer = LoggingWriter::new(sink.clone(), Arc::clone(&ring));
+    writer.write_all(b"first line\nsecond line\n")?;
+    writer.flush()?;
+
+    // -- Exec: the run ends
+    ring.flush_into(&sink);
+
+    // -- Check: each line once, no dump block
+    assert_eq!(
+        std::fs::read_to_string(&path)?,
+        "first line\nsecond line\n",
+        "an audible file carries each line once"
+    );
+    assert!(
+        !sink.needs_ring_dump(),
+        "an audible file that took every line needs no dump"
+    );
+    Ok(())
+}
+
+/// WHEN a write cannot reach the file, THEN the sink SHALL ask for the run-end
+/// dump, and the ring SHALL hold the line the file refused.
+///
+/// Only Linux carries an always-full device: `/dev/full` opens like a file and
+/// refuses every write, which is the one target that drives this branch. No
+/// portable target refuses a write after its open succeeds and keeps a fallback
+/// notice unset, so this test exists where the device does and nowhere else —
+/// it never claims a pass it did not earn.
+#[cfg(target_os = "linux")]
+#[test]
+fn test_logging_ring_flush_follows_a_failed_write() -> Result<()> {
+    // -- Setup & Fixtures
+    let sink = FileLogSink::open("/dev/full")?;
+    let ring = Arc::new(LogRing::default());
+    let mut writer = LoggingWriter::new(sink.clone(), Arc::clone(&ring));
+
+    // -- Exec: the line is recorded, and the device refuses it
+    let written = writer.write_all(b"the disk refused this line\n");
+
+    // -- Check: the failure is reported and licenses the dump
+    assert!(written.is_err(), "the write does not reach the device");
+    assert!(
+        sink.needs_ring_dump(),
+        "a lost write keeps the ring as evidence"
+    );
+
+    // -- Exec: the run ends into a file that takes the dump
+    let temp = tempfile::tempdir()?;
+    let dump_path = temp.path().join("agent-1.log");
+    let dump_sink = FileLogSink::open(dump_path.clone())?;
+    dump_sink.set_silenced(true);
+    ring.flush_into(&dump_sink);
+
+    // -- Check: the refused line survives the run
+    assert_eq!(
+        std::fs::read_to_string(&dump_path)?,
+        "the disk refused this line\n---- ring dump (last 1 lines) ----\n"
     );
     Ok(())
 }
@@ -213,30 +289,29 @@ fn test_logging_writer_records_the_fallback_as_the_first_ring_line() -> Result<(
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
     let path = temp.path().join("nu-agent-log-1.log");
-    let sink = FileLogSink::open(path.clone())?;
+    let reason = "/blocked/logs/agent-alpha-1.log: Not a directory";
+    let sink = FileLogSink::fallback(path.clone(), reason.to_string());
     let ring = Arc::new(LogRing::default());
     let writer = LoggingWriter::new(sink.clone(), Arc::clone(&ring));
 
     // -- Exec
-    writer.record_fallback("/blocked/logs/agent-alpha-1.log: Not a directory");
+    writer.record_fallback(reason);
     ring.flush_into(&sink);
 
     // -- Check: the notice names the file and the reason, ahead of any other line
     let content = std::fs::read_to_string(&path)?;
-    let expected = format!(
-        "log sink fell back to {}: /blocked/logs/agent-alpha-1.log: Not a directory",
-        path.display()
-    );
+    let expected = format!("log sink fell back to {}: {reason}", path.display());
     assert_eq!(content.lines().next(), Some(expected.as_str()));
     Ok(())
 }
 
 #[test]
 fn test_logging_panic_hook_dumps_the_ring_before_the_previous_hook() -> Result<()> {
-    // -- Setup & Fixtures: a previous hook that appends its own witness line
+    // -- Setup & Fixtures: an `off` run, whose ring is the only record
     let temp = tempfile::tempdir()?;
     let path = temp.path().join("agent-1.log");
     let sink = FileLogSink::open(path.clone())?;
+    sink.set_silenced(true);
     let ring = Arc::new(LogRing::default());
     ring.push("buffered before the panic");
     let pinned = first_panic_hook();
@@ -322,7 +397,9 @@ fn test_logging_silenced_sink_keeps_nothing_while_the_ring_records() -> Result<(
     // -- Check: the file kept the line before the silence and nothing after it.
     assert_eq!(std::fs::read_to_string(&path)?, "audible line\n");
     let dump_path = temp.path().join("dump.log");
-    ring.flush_into(&FileLogSink::open(dump_path.clone())?);
+    let dump_sink = FileLogSink::open(dump_path.clone())?;
+    dump_sink.set_silenced(true);
+    ring.flush_into(&dump_sink);
     let dumped = std::fs::read_to_string(&dump_path)?;
     assert!(
         dumped.contains("warn while off"),

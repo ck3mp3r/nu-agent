@@ -64,6 +64,9 @@ impl Config {
         let repetition_guard: Option<bool> = parse_env_var(env, "AGENT_REPETITION_GUARD");
         let read_timeout_secs: Option<u64> = parse_env_var(env, "AGENT_READ_TIMEOUT_SECS");
         let a2a_enabled: Option<bool> = parse_env_var(env, "AGENT_A2A_ENABLED");
+        let on_prompt_budget_tokens: Option<u32> =
+            parse_env_var(env, "AGENT_ON_PROMPT_BUDGET_TOKENS");
+        let plugin_path = env.get("AGENT_PLUGIN_PATH").cloned();
 
         let session_store_type = session_store_type_from_env(env);
 
@@ -101,6 +104,8 @@ impl Config {
             additional_params: None,
             a2a_enabled,
             session_store_type,
+            on_prompt_budget_tokens,
+            plugin_path,
             // The pricing ladder's config outcome is config-file only: no
             // env var sets a price.
             pricing: None,

@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use agnt_runtime::hooks::HookAgentContext;
+use agnt_runtime::agent_context::AgentContext;
 use agnt_runtime::session::RigStoreConfig;
 use agnt_runtime::tools::mcp::config::McpServerConfig;
 
@@ -54,5 +54,5 @@ pub struct AcpRuntimeParams {
     /// The session handler creates it and clones it into the session's hook
     /// runner. The runtime writes the model identity on construction; the
     /// startup `switch_agent` flow then writes the persona slug.
-    pub hook_context: HookAgentContext,
+    pub agent_context: AgentContext,
 }

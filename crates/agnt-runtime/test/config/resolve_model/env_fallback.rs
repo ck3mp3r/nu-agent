@@ -34,6 +34,7 @@ fn test_resolve_model_with_env_fallback() -> Result<()> {
         compaction: None,
         agents: AgentsConfig::default(),
         a2a_enabled: None,
+        on_prompt_budget_tokens: None,
         session_store: None,
         vault: None,
         models_cache: None,
@@ -41,7 +42,7 @@ fn test_resolve_model_with_env_fallback() -> Result<()> {
         mcp: None,
         theme: None,
         highlight_languages: None,
-        hooks: Vec::new(),
+        plugins: PluginsConfig::default(),
         paths: None,
     };
 

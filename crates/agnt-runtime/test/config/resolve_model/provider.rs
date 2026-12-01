@@ -25,6 +25,7 @@ fn test_resolve_model_merges_provider_and_model_fields() -> Result<()> {
         compaction: None,
         agents: AgentsConfig::default(),
         a2a_enabled: None,
+        on_prompt_budget_tokens: None,
         session_store: None,
         vault: None,
         models_cache: None,
@@ -32,7 +33,7 @@ fn test_resolve_model_merges_provider_and_model_fields() -> Result<()> {
         mcp: None,
         theme: None,
         highlight_languages: None,
-        hooks: Vec::new(),
+        plugins: PluginsConfig::default(),
         paths: None,
     };
 
@@ -75,6 +76,7 @@ fn test_resolve_model_merges_provider_and_model_fields() -> Result<()> {
         compaction: None,
         agents: AgentsConfig::default(),
         a2a_enabled: None,
+        on_prompt_budget_tokens: None,
         session_store: None,
         vault: None,
         models_cache: None,
@@ -82,7 +84,7 @@ fn test_resolve_model_merges_provider_and_model_fields() -> Result<()> {
         mcp: None,
         theme: None,
         highlight_languages: None,
-        hooks: Vec::new(),
+        plugins: PluginsConfig::default(),
         paths: None,
     };
 

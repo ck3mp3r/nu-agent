@@ -55,3 +55,7 @@ mod tool_defs_test;
 #[cfg(test)]
 #[path = "../../../test/command/agent/docs_contract.rs"]
 mod docs_contract_test;
+
+#[cfg(all(test, feature = "integration"))]
+#[path = "../../../test/command/agent/run_command_wiring.rs"]
+mod run_command_wiring_test;

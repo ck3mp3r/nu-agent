@@ -36,6 +36,8 @@ fn openai_wiremock_config(server_uri: &str, model: &str) -> crate::config::Confi
         max_tool_calls_per_subturn: None,
         additional_params: None,
         a2a_enabled: None,
+        on_prompt_budget_tokens: None,
+        plugin_path: None,
         session_store_type: None,
         pricing: None,
     }

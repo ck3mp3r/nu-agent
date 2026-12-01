@@ -9,6 +9,7 @@
 pub mod a2a;
 pub mod builtin;
 pub mod bus;
+pub mod plugin;
 pub mod records;
 pub mod vocabulary;
 
@@ -17,6 +18,7 @@ pub use a2a::{
     ExternalPart, ExternalRole, ExternalTaskRecord, ExternalTaskState, ExternalTaskStatus,
 };
 pub use builtin::{BuiltinKind, ToolKind};
+pub use plugin::{PluginCapability, PluginManifest, PluginTool, UnknownCapability};
 pub use vocabulary::ToolName;
 
 pub use records::{
@@ -37,6 +39,10 @@ pub(crate) mod test_support;
 #[cfg(test)]
 #[path = "../test/builtin.rs"]
 mod builtin_test;
+
+#[cfg(test)]
+#[path = "../test/plugin.rs"]
+mod plugin_test;
 
 #[cfg(test)]
 #[path = "../test/bus/test.rs"]

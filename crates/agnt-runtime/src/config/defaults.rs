@@ -70,5 +70,5 @@ pub const OUTPUT_BUDGET_RAISE_CAP: u32 = 32768;
 /// detection). True = enabled.
 pub const REPETITION_GUARD_ENABLED: bool = true;
 
-/// Default timeout for a user hook subprocess, in milliseconds.
-pub const HOOK_TIMEOUT_MS: u64 = 10_000;
+/// Default wall-clock bound for one plugin lifecycle handler, in milliseconds.
+pub const PLUGIN_EXEC_TIMEOUT_MS: u64 = 10_000;

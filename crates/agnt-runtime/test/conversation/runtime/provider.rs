@@ -37,6 +37,8 @@ fn provider_dispatch_unsupported_provider_returns_error() {
         max_tool_calls_per_subturn: None,
         additional_params: None,
         a2a_enabled: None,
+        on_prompt_budget_tokens: None,
+        plugin_path: None,
         session_store_type: None,
         pricing: None,
     };
@@ -85,6 +87,8 @@ fn client_cache_key_contains_provider_and_model() {
         max_tool_calls_per_subturn: None,
         additional_params: None,
         a2a_enabled: None,
+        on_prompt_budget_tokens: None,
+        plugin_path: None,
         session_store_type: None,
         pricing: None,
     };
@@ -141,6 +145,8 @@ fn client_cache_key_includes_base_url_when_set() {
         max_tool_calls_per_subturn: None,
         additional_params: None,
         a2a_enabled: None,
+        on_prompt_budget_tokens: None,
+        plugin_path: None,
         session_store_type: None,
         pricing: None,
     };
@@ -197,6 +203,8 @@ fn active_model_identity_returns_provider_slash_model() {
         max_tool_calls_per_subturn: None,
         additional_params: None,
         a2a_enabled: None,
+        on_prompt_budget_tokens: None,
+        plugin_path: None,
         session_store_type: None,
         pricing: None,
     };
@@ -283,6 +291,8 @@ fn provider_state_client_cache_key_contains_provider_and_api_key() {
         max_tool_calls_per_subturn: None,
         additional_params: None,
         a2a_enabled: None,
+        on_prompt_budget_tokens: None,
+        plugin_path: None,
         session_store_type: None,
         pricing: None,
     };

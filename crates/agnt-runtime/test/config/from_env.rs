@@ -155,3 +155,28 @@ fn test_from_env_reads_remaining_agent_vars() -> Result<()> {
     assert_eq!(empty.max_tool_turns, None);
     Ok(())
 }
+
+/// WHEN `AGENT_PLUGIN_PATH` is set, THEN `Config::from_env` SHALL carry it into
+/// `plugin_path`, the level that outranks `[plugins].path`; WHEN it is unset,
+/// THEN `plugin_path` SHALL stay `None` so the file's own key decides.
+#[test]
+fn test_from_env_reads_the_plugin_path() -> Result<()> {
+    // -- Setup & Fixtures
+    let set = env_map(&[("AGENT_PLUGIN_PATH", "/opt/nu-agent/plugins")]);
+
+    // -- Exec
+    let config = Config::from_env(&set, "openai", "gpt-4");
+
+    // -- Check
+    assert_eq!(
+        config.plugin_path.as_deref(),
+        Some("/opt/nu-agent/plugins"),
+        "AGENT_PLUGIN_PATH must reach the config's plugin_path"
+    );
+    let unset = Config::from_env(&EnvMap::new(), "openai", "gpt-4");
+    assert_eq!(
+        unset.plugin_path, None,
+        "an unset AGENT_PLUGIN_PATH must leave the file's own key in charge"
+    );
+    Ok(())
+}

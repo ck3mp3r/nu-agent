@@ -145,7 +145,7 @@ fn agent_slash_and_palette_share_same_action_handler() -> Result<()> {
         &TerminalEvent::Key(TerminalKey::CtrlP),
         None,
     );
-    for _ in 0..5 {
+    for _ in 0..6 {
         let _ = dispatch_terminal_event(
             &mut palette_state,
             &TerminalEvent::Key(TerminalKey::Down),

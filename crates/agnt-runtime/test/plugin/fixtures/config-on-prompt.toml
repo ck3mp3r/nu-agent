@@ -1,0 +1,7 @@
+# Scenario: one plugin augments the prompt.
+
+[permissions]
+"*" = "allow"
+
+[plugins]
+path = "plugins/on-prompt"

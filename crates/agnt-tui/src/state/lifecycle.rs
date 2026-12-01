@@ -418,6 +418,8 @@ impl AppState {
 
         self.status.mcp.clamp_mcp_panel_selection();
 
+        self.status.plugin.clamp_selection();
+
         // With ListState, viewport invariants are managed by ratatui automatically
 
         prompt_queue::PromptQueueLifecycle::new(

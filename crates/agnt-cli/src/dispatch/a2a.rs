@@ -9,6 +9,7 @@ use std::io::IsTerminal;
 use std::sync::Arc;
 
 use agnt_a2a::{AgentBuilder, Skill};
+use agnt_runtime::agent_context::AgentContext;
 use agnt_runtime::config::defaults;
 use agnt_runtime::conversation::builder::{
     AgentRuntimeBuilder, BuildInput, ToolAssembly, assemble_tool_definitions,
@@ -17,15 +18,15 @@ use agnt_runtime::conversation::runtime_build::{
     RuntimeBuildParams, apply_persona_config, apply_persona_model, build_preamble_cache,
     build_runtime,
 };
-use agnt_runtime::hooks::HookAgentContext;
+use agnt_runtime::plugin::{EmbeddedEngine, HostServices};
 use agnt_runtime::session::resolver::{
     DefaultSessionResolver, SessionResolutionInput, SessionResolver,
 };
-use agnt_runtime::tools::closure::{ClosureEvaluator, ClosureRegistry, NoopEvaluator};
+use agnt_runtime::tools::closure::{ClosureEvaluator, ClosureRegistry};
 use agnt_runtime::tools::handler::McpToolRegistry;
 use agnt_runtime::tools::mcp::config::McpConfig;
 use agnt_runtime::types::{ToolAnnotations, ToolDefinition, ToolName, ToolServer};
-use nu_protocol::Span;
+use nu_protocol::{Signals, Span};
 
 use crate::A2aArgs;
 use crate::AgentArgs;
@@ -130,9 +131,9 @@ pub async fn run_a2a(args: &AgentArgs, a2a: &A2aArgs) -> Result<()> {
     let messaging_identity = persona_resolution.messaging_identity;
     let agent_permissions_overlay = persona_resolution.agent_permissions_overlay;
 
-    // The hook envelopes stamp the persona slug; the runtime fills in the model
+    // The agent snapshot carries the persona slug; the runtime fills in the model
     // on construction and refreshes both cells on every switch.
-    let hook_context = HookAgentContext::default().with_persona(agent_slug);
+    let agent_context = AgentContext::default().with_persona(agent_slug);
 
     apply_persona_model(
         &mut config,
@@ -275,7 +276,16 @@ pub async fn run_a2a(args: &AgentArgs, a2a: &A2aArgs) -> Result<()> {
     // Signal bus shared by tool registration and the runtime.
     let bus = agnt_runtime::bus::Bus::default();
 
-    let engine: Arc<dyn ClosureEvaluator> = Arc::new(NoopEvaluator);
+    // The session's own Nushell: plugin scripts run in it, in-process. The CLI
+    // owns the engine, so nothing here reaches `nu_plugin_agent`.
+    let engine: Arc<dyn ClosureEvaluator> = Arc::new(
+        EmbeddedEngine::new(
+            cwd.clone(),
+            Signals::empty(),
+            HostServices::new(plugin_config.clone()),
+        )
+        .map_err(|e| Error::Custom(format!("Failed to build the plugin engine: {e}")))?,
+    );
 
     let () = AgentRuntimeBuilder::new(BuildInput {
         tool_server_handle: &tool_server_handle,
@@ -339,11 +349,17 @@ pub async fn run_a2a(args: &AgentArgs, a2a: &A2aArgs) -> Result<()> {
         cwd: cwd.clone(),
         paths,
         bus: bus.clone(),
-        hook_context,
+        agent_context,
         compactor_model: None,
     })
     .await
     .map_err(Error::from)?;
+
+    // Install the session's plugins before the first turn. The load registers their
+    // tools and the runtime reads the catalog the turn dispatches on after it, so a
+    // discovered plugin's tool is dispatchable from the first peer task. The load is
+    // fail-open: a plugin that cannot load is logged and skipped.
+    runtime.load_plugins().await;
 
     // ── Extract A2A receivers into the mode context ──────────────────────
     // The mode functions consume the bridged channels to inject incoming A2A

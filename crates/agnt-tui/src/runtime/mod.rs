@@ -16,6 +16,7 @@ pub use backend::{
 };
 pub use coordinator::*;
 pub use layout::*;
+#[cfg(test)]
 use panels::*;
 pub use renderer::TuiRuntimeRenderer;
 pub(crate) use status::format::SPINNER_CADENCE_MS;

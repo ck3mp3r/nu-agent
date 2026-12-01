@@ -12,6 +12,18 @@ strip = false
 [profile.dev]
 debug = "line-tables-only"
 
+# Optimized dev build: LTO strips the nu-command code the engine never
+# registers (`__text` 71.5 MB -> 40.2 MB, and `__eh_frame` under the 16 MB
+# ld64 limit).
+# A custom profile must name `inherits`; `dev` keeps `panic = "unwind"` and
+# unstripped symbols (`release` carries `strip` and `panic = "abort"`).
+[profile.dev-opt]
+inherits = "dev"
+opt-level = 2
+lto = "thin"
+codegen-units = 1
+debug = "line-tables-only"
+
 [workspace]
 members = ["crates/*", "crates/agnt-storage"]
 resolver = "2"
@@ -36,6 +48,15 @@ agnt-tty = { path = "crates/agnt-tty" }
 nu-plugin = "0.117.0"
 nu-protocol = "0.117.0"
 nu-parser = "0.117.0"
+nu-cmd-lang = "0.117.0"
+nu-engine = "0.117.0"
+# The plugin engine registers the real command families: filesystem (`os`) and
+# network (`network`), never the database (`sqlite`) or the random commands.
+nu-command = { version = "0.117.0", default-features = false, features = [
+  "os",
+  "network",
+  "rustls-tls",
+] }
 
 # LLM / AI
 rig = { version = "0.47", default-features = false, features = ["agent", "derive", "reqwest", "test-utils"] }

@@ -91,7 +91,7 @@ async fn switch_model_publishes_model_switched() -> Result<()> {
         "a successful model switch must publish exactly one model_switched"
     );
     assert_eq!(
-        fixture.runtime.hook_context.model(),
+        fixture.runtime.agent_context.model(),
         "ollama/small",
         "the publish must follow the envelope stamp, so a hook sees the new model"
     );
@@ -132,12 +132,12 @@ async fn switch_agent_with_a_model_override_publishes_agent_then_model() -> Resu
         "a persona model override that takes effect publishes both events in order"
     );
     assert_eq!(
-        fixture.runtime.hook_context.persona().as_deref(),
+        fixture.runtime.agent_context.persona().as_deref(),
         Some("large-agent"),
         "the agent envelope must carry the new slug"
     );
     assert_eq!(
-        fixture.runtime.hook_context.model(),
+        fixture.runtime.agent_context.model(),
         "ollama/large",
         "the model envelope must carry the overridden model"
     );

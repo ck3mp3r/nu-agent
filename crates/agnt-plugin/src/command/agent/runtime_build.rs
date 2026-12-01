@@ -76,7 +76,7 @@ fn map_config_load_error(err: config::ConfigLoadError, call: &EvaluatedCall) -> 
 ///
 /// These are the highest-priority overrides, applied last in the resolution chain.
 /// Fields: --api-key, --base-url, --temperature, --max-context-tokens,
-/// --max-output-tokens, --max-turns
+/// --max-output-tokens, --max-turns, --on-prompt-budget-tokens, --plugin-path
 pub(crate) fn apply_cli_flags(config: &mut Config, call: &EvaluatedCall) {
     if let Some(api_key) = get_string_flag(call, "api-key") {
         config.api_key = Some(api_key);
@@ -118,6 +118,18 @@ pub(crate) fn apply_cli_flags(config: &mut Config, call: &EvaluatedCall) {
         .and_then(|i| if i >= 0 { Some(i as u32) } else { None })
     {
         config.max_tool_turns = Some(max_turns);
+    }
+    if let Some(budget) = call
+        .get_flag::<Value>("on-prompt-budget-tokens")
+        .ok()
+        .flatten()
+        .and_then(|v| v.as_int().ok())
+        .and_then(|i| if i >= 0 { Some(i as u32) } else { None })
+    {
+        config.on_prompt_budget_tokens = Some(budget);
+    }
+    if let Some(plugin_path) = get_string_flag(call, "plugin-path") {
+        config.plugin_path = Some(plugin_path);
     }
 
     // --repetition-guard: enable/disable repetition guard ("on"/"off").

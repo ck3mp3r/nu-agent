@@ -111,6 +111,13 @@ impl TuiInteractiveUi {
         self.renderer.set_mcp_lifecycle_projection(projection);
     }
 
+    /// Seed the `/plugins` panel rows from the runtime's plugin summary. The
+    /// host publishes the load facts before the render loop subscribes, so the
+    /// rows arrive here instead.
+    pub fn set_plugin_summary(&mut self, summary: Vec<agnt_runtime::bus::FactRecord>) {
+        self.renderer.set_plugin_summary(summary);
+    }
+
     pub fn set_skills_projection(
         &mut self,
         skills: Vec<agnt_runtime::protocol::skills::DiscoverableSkill>,

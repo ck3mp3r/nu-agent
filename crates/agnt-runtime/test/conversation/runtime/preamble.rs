@@ -11,6 +11,7 @@ fn build_system_preamble_joins_non_empty_parts() -> Result<()> {
         Some("preamble text"),
         None,
         Some("context text"),
+        None,
         Some("agents chain"),
         Some("available skills"),
     );
@@ -29,6 +30,7 @@ fn build_system_preamble_includes_cwd_first() -> Result<()> {
     let result = super::super::build_system_preamble(
         Some("Working directory: /tmp/project"),
         Some("config preamble"),
+        None,
         None,
         None,
         None,
@@ -55,7 +57,7 @@ fn build_system_preamble_includes_cwd_first() -> Result<()> {
 
 #[test]
 fn build_system_preamble_returns_none_when_all_empty() {
-    let result = super::super::build_system_preamble(None, None, None, None, None, None);
+    let result = super::super::build_system_preamble(None, None, None, None, None, None, None);
     assert!(result.is_none());
 }
 
@@ -64,6 +66,7 @@ fn build_system_preamble_handles_partial_inputs() -> Result<()> {
     let result = super::super::build_system_preamble(
         None,
         Some("preamble"),
+        None,
         None,
         None,
         Some("agents"),
@@ -84,6 +87,7 @@ fn build_system_preamble_includes_persona_in_correct_position() -> Result<()> {
         Some("config preamble"),
         Some("agent persona"),
         Some("context text"),
+        None,
         Some("agents chain"),
         Some("available skills"),
     );
@@ -118,8 +122,15 @@ fn build_system_preamble_includes_persona_in_correct_position() -> Result<()> {
 
 #[test]
 fn build_system_preamble_persona_only() -> Result<()> {
-    let result =
-        super::super::build_system_preamble(None, None, Some("persona only"), None, None, None);
+    let result = super::super::build_system_preamble(
+        None,
+        None,
+        Some("persona only"),
+        None,
+        None,
+        None,
+        None,
+    );
 
     assert!(result.is_some());
     let text = result.ok_or("build_system_preamble should yield a Some")?;

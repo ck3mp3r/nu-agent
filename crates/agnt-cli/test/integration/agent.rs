@@ -9,6 +9,8 @@
 
 // region:    --- Modules
 
+#[path = "agent/plugins.rs"]
+mod plugins;
 #[path = "agent/turn_budget.rs"]
 mod turn_budget;
 

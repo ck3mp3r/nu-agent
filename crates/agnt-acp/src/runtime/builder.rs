@@ -44,7 +44,7 @@ pub async fn build_acp_runtime(params: AcpRuntimeParams) -> Result<AgentConversa
         session_id,
         client_fs,
         agent_name,
-        hook_context,
+        agent_context,
     } = params;
 
     // -- Config resolution (shared with the plugin path)
@@ -57,7 +57,7 @@ pub async fn build_acp_runtime(params: AcpRuntimeParams) -> Result<AgentConversa
     // The hook envelopes stamp the model the session starts on. The startup
     // `switch_agent` below then writes the persona slug and the model the
     // persona resolves to.
-    hook_context.set_model(
+    agent_context.set_model(
         agnt_runtime::protocol::picker::format_active_model_identity(
             &config.provider,
             &config.model,
@@ -287,7 +287,7 @@ pub async fn build_acp_runtime(params: AcpRuntimeParams) -> Result<AgentConversa
             cwd,
             paths,
             bus,
-            hook_context,
+            agent_context,
             compactor_model: Some(compactor_model),
         },
     )

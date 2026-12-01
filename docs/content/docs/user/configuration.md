@@ -73,8 +73,28 @@ Top-level sections:
 - `theme` — default TUI theme (optional, see [Theme](#theme))
 - `highlight_languages` — languages the transcript renderer highlights (optional,
   see [Highlight languages](#highlight-languages))
-- `[[hooks]]` — user hook handlers (optional, see [Hooks](#hooks))
+- `[plugins]` — the directory the session discovers its plugins in, and the
+  handler deadline (optional, see [Plugins](#plugins))
+- `on_prompt_budget_tokens` — token budget the plugins' `on_prompt` augmentation may fill
+  (optional, default `4096`, see [`on_prompt` budget](#on-prompt-budget))
 - `cmd_timeout_secs` — timeout in seconds for a `cmd:` reference (optional, see [`cmd:` reference syntax](#cmd-reference-syntax))
+
+#### `on_prompt` budget
+
+A plugin that declares the `on_prompt` capability supplements every turn's
+system prompt. `on_prompt_budget_tokens` caps the composed augmentation in
+tokens; four characters count as one token. See [Plugins](@/docs/user/plugins.md)
+for the handler that composes it.
+
+```toml
+on_prompt_budget_tokens = 4096
+```
+
+Precedence, highest first: `--on-prompt-budget-tokens` >
+`AGENT_ON_PROMPT_BUDGET_TOKENS` > `on_prompt_budget_tokens` in `config.toml` >
+the built-in default `4096`. An augmentation that would cross the budget is cut
+at it, and no handler declared after it runs. A handler that fails is logged and
+skipped, so the turn continues with the prompt the other handlers composed.
 
 #### Paths
 
@@ -128,11 +148,8 @@ The block has exactly three keys: `data_home`, `cache_home`, `state_home`. Rules
   point-of-use XDG resolution.
 - **The `-dev` split.** `APP_DIR_NAME` is `nu-agent-dev` in debug builds and
   `nu-agent` in release builds. The split applies to every derived path,
-  including the config file's app directory: `.env`, hooks, and `agents/` anchor
-  with it.
-- **Hooks stay relative to the config file's dir.** A relative `script` in
-  `[[hooks]]` resolves against the directory holding `config.toml` (see
-  [Hooks](#hooks)).
+  including the config file's app directory: `.env` and `agents/` anchor with
+  it.
 
 ### Theme
 
@@ -422,179 +439,61 @@ a2a_enabled = true
 
 Enable A2A (agent-to-agent) JSON-RPC 2.0 over HTTP. Default is `false`.
 
-### Hooks
+### Plugins
 
-A `[[hooks]]` entry runs a Nushell script when the agent publishes a lifecycle event. Hooks are observe-only: they never change the turn, the tool result, or the agent output.
+A plugin is a subdirectory of the plugin directory, holding the plugin's own
+`mod.nu`. That script declares tools, a prompt supplement, and lifecycle
+notifications, and the host installs each declared part when the session starts.
+Discovery needs no entry: every subdirectory that holds a `mod.nu` is one plugin,
+and the plugin's manifest declares its own name.
 
 ```toml
-[[hooks]]
-name = "herdr"
-events = ["turn_started", "turn_completed"]
-script = "hooks/herdr.nu"
-timeout_ms = 5000
+[plugins]
+path = "plugins"
+exec_timeout = 10000
 ```
 
 Fields:
 
-- `name` — required, non-empty. Identifies the hook in log messages.
-- `events` — required array of event names. An empty array is valid and starts no runner. See [Hook events](#hook-events).
-- `script` — required, non-empty. Path to a Nushell script. A relative path resolves against the directory that holds `config.toml`; an absolute path is used as written.
-- `timeout_ms` — optional. Subprocess timeout in milliseconds. Default `10000`.
+- `path` — the directory holding one subdirectory per plugin. A relative path
+  resolves against the directory that holds `config.toml`; an absolute path is used
+  as written. Omit it to use the config directory's own `plugins` subdirectory.
+- `exec_timeout` — wall-clock bound one plugin lifecycle handler may take, in
+  milliseconds. Omit it to use the built-in default `10000`.
 
-#### Hook events
+An unknown key in the table, or an entry array in place of the table, rejects the
+whole `config.toml`: the table is parsed with `deny_unknown_fields`, so a
+misspelled key never sits there overriding nothing.
 
-Nineteen event names are valid, in two classes.
+The plugin directory resolves in this order, highest first:
 
-Session class — per-session events:
+1. `--plugin-path <dir>`
+2. `AGENT_PLUGIN_PATH`
+3. `path` in the `[plugins]` table
+4. the config directory's own `plugins` subdirectory
 
-- `turn_started`
-- `turn_completed`
-- `tool_started`
-- `tool_completed`
-- `session_started`
-- `session_ended`
-- `permission_requested`
-- `permission_decision_timed_out`
-- `permission_decision_submitted`
-- `permission_decision_ignored`
-- `permission_request_cancelled`
-- `permission_auto_resolved`
-- `compaction_started` — fires when a context compaction begins, with its source.
-- `compaction_completed` — fires when compaction finishes, with a summary preview.
-- `compaction_failed` — fires when compaction errors, with the message.
-- `agent_switched` — fires when a user switches the persona, with the slug it left and the slug now active.
-- `model_switched` — fires when a user switches the model, with the identity it left and the identity now active.
+Discovery is fail-open. A subdirectory without a `mod.nu` is not a plugin and is
+skipped silently, an absent plugin directory holds no plugins, and a plugin whose
+script does not load is logged and skipped while the remaining plugins load.
 
-Agent class — per-process events:
+A plugin that declares `on_prompt` composes into the system prompt under the
+[`on_prompt` budget](#on-prompt-budget). See [Plugins](@/docs/user/plugins.md) for
+the script shape, the handler commands, and the host commands.
 
-- `agent_started`
-- `agent_shutdown`
+#### Plugin handler deadline
 
-A hook that declares only session-class events runs on the session hook runner. A hook that declares only agent-class events runs on the process-wide agent hook runner. A hook that declares both runs on both runners. The class is not derivable from the name: `agent_switched` is session-class because a switch belongs to one session, while the `agent_` prefix marks per-process events only for `agent_started` and `agent_shutdown`.
+`exec_timeout` bounds one lifecycle handler's evaluation, in milliseconds. It is
+the wall-clock ceiling an observe-only handler may take before the harness stops
+waiting and logs the deadline.
 
-#### The `permission_requested` event
+```toml
+[plugins]
+exec_timeout = 10000
+```
 
-`permission_requested` fires when the agent asks the user to approve a tool call. It fires once per prompt, after the agent publishes the request and before the user answers.
-
-The event fires in TUI mode and in ACP mode. It never fires in stderr mode: that mode resolves permissions by policy and never prompts.
-
-Payload fields:
-
-- `request_id` — the prompt's identifier.
-- `tool` — the tool's display name.
-- `tool_key` — the exact call key, `{tool_name}\n{raw_arguments}`.
-- `source` — the tool's source.
-- `mode` — the call's `mode` argument, or null.
-- `matched_rule_identity` — the rule that produced the prompt.
-- `scope` — the rule's scope.
-- `target_field` — the argument field the rule matched, or null.
-- `pattern` — the rule's pattern.
-- `summary` — the one-line summary shown on the card.
-
-The payload carries no rendered preview. The card's diff preview is a UI artifact and is not part of the envelope.
-
-#### The switch events
-
-`agent_switched` fires when the user switches the persona. `model_switched` fires when the user switches the model. Both fire after the switch took effect, and both carry the session id they belong to.
-
-The events fire in TUI interactive mode, from the agent and model pickers, and in ACP mode, from the client's config options. They never fire in stderr mode, TUI single-turn, or the plugin: none of those has a switch path. In ACP the startup default-agent load is not a switch, and it publishes before the session hook runner subscribes, so no hook observes it.
-
-Payload fields:
-
-- `from` — the value in use before the switch. For `agent_switched` it is a persona slug, or null when the session had no persona. For `model_switched` it is a `provider/model` identity and is always present.
-- `to` — the value now active: the persona slug or the `provider/model` identity.
-
-Re-selecting the current value still counts as a switch, so the payload reports `from` equal to `to`. The envelope's `agent` and `model` fields report the post-switch state, because the runner stamps them after the switch.
-
-A persona switch whose model override takes effect emits `agent_switched` before `model_switched` on the same channel: two user-meaningful facts changed, so a hook sees two invocations.
-
-#### The `permission_decision_timed_out` event
-
-`permission_decision_timed_out` fires when an unanswered permission card reaches its decision timeout. The agent then auto-denies the call. See `decision_timeout_secs` under [Permissions](#permissions).
-
-The event fires in TUI mode and in ACP mode. It never fires in stderr mode: that mode resolves permissions by policy and never prompts.
-
-Payload fields:
-
-- `request_id` — the timed-out prompt's identifier. It matches the `request_id` of the earlier `permission_requested` event for the same card.
-
-The payload carries no tool identity. Correlate with the `permission_requested` event by `request_id`.
-
-#### The `permission_decision_submitted` event
-
-`permission_decision_submitted` fires when a decision reaches the permission resolver for a prompted request. It fires once per answered card, before the agent applies the decision.
-
-The event fires in TUI mode and in ACP mode. It never fires in stderr mode: that mode resolves permissions by policy and never prompts.
-
-The event reports every decision that reaches the resolver, whatever its origin. The payload carries no origin field. These all arrive as a submitted decision:
-
-- the TUI user's answer to the card
-- the ACP client's answer to the `session/request_permission` prompt
-- an ACP reject-always memory deny, which the bridge answers without prompting
-- the ACP drain-end forced deny, which the bridge answers when the session drains
-
-A request that times out or is cancelled publishes no submitted event. Those paths return before the decision funnel, so `permission_decision_timed_out` owns the timeout moment and `permission_request_cancelled` owns the cancel moment.
-
-Payload fields:
-
-- `request_id` — the answered prompt's identifier. It matches the `request_id` of the earlier `permission_requested` event for the same card.
-- `decision` — `"allow_once"`, `"allow_always"`, or `"deny"`.
-- `matched_rule_identity` — the rule that produced the prompt. It matches the `matched_rule_identity` of the earlier `permission_requested` event for the same card.
-
-#### The `permission_decision_ignored` event
-
-`permission_decision_ignored` fires when a decision is submitted for a request that is no longer pending. The request timed out, was cancelled, was already resolved, or its turn ended. The agent drops the decision, so the event makes the drop observable.
-
-The event fires in TUI mode and in ACP mode. It never fires in stderr mode: that mode resolves permissions by policy, never prompts, and so has no decision submission path.
-
-Payload fields:
-
-- `request_id` — the dropped decision's request identifier. It matches the `request_id` of the earlier `permission_requested` event for the same card.
-- `reason` — why the decision was dropped. The v1 reason set is closed: `"request_not_pending"` is the only value. Neither emission site can tell a timeout from a cancel from an already-resolved request, so the event states only that the request was not pending.
-
-The payload carries no decision and no tool identity. Correlate with the `permission_requested` event by `request_id`.
-
-#### The `permission_request_cancelled` event
-
-`permission_request_cancelled` fires when the turn is cancelled while a permission prompt is open. The agent abandons the pending request and denies the call, so the event makes the abandoned prompt observable.
-
-The event fires in TUI mode and in ACP mode. It never fires in stderr mode: that mode resolves permissions by policy and never prompts.
-
-Payload fields:
-
-- `request_id` — the abandoned prompt's identifier. It matches the `request_id` of the earlier `permission_requested` event for the same card.
-- `matched_rule_identity` — the rule that produced the prompt. It matches the `matched_rule_identity` of the earlier `permission_requested` event for the same card.
-
-The payload carries no decision: no decision exists at the moment of the cancel. Correlate with the `permission_requested` event by `request_id`.
-
-#### The `permission_auto_resolved` event
-
-`permission_auto_resolved` fires when the policy resolves a tool call without prompting the user. The agent then executes the call or blocks it, and the event makes that policy decision observable.
-
-The event fires in all three modes. It is the only permission event that fires in stderr mode: that mode resolves every call by policy and never prompts. In TUI and ACP mode it fires for every call the policy resolves without a prompt; a call the policy sends to the prompt publishes `permission_requested` instead.
-
-Payload fields:
-
-- `matched_rule_identity` — the rule that resolved the call.
-- `action` — `"allow"` or `"deny"`.
-- `reason` — the rule-derived denial reason, or null. It is set only when `action` is `"deny"`.
-
-The payload carries no tool identity. `tool_started` precedes this event on the same channel, so a hook correlates by order or subscribes to both events.
-
-**Volume and opt-in.** The event fires once per policy-resolved tool call: every tool call in stderr mode, and every non-asked call in TUI and ACP mode. A hook that declares it runs a subprocess for each of those calls. The subprocess spawns only when the hook declares `permission_auto_resolved` in `events`, so a hook that does not declare it pays nothing. Declare it only for hooks that need the policy decision itself, and keep the handler short.
-
-#### Validation errors
-
-The agent rejects `config.toml` at load time when:
-
-- `hooks` is not an array of tables
-- an entry has an empty or missing `name`
-- an entry has an empty or missing `script`
-- an entry has no `events` array
-- an event name is not a string
-- an event name is not one of the nineteen names above
-
-The error names the hook and the offending event, and lists the valid names. A hook that fails to resolve at runtime is logged and skipped. Hooks never block a turn.
+Unset, it is `10000` (ten seconds). A handler that runs past it is logged and the
+next one runs; the turn and the session continue. The file is the only input: no
+CLI flag and no environment variable override it.
 
 ## Permissions
 
@@ -1087,7 +986,7 @@ When a provider block's name equals its cache section key (for example `ollama-c
 
 When resolving the runtime config for a model, values are filled from the highest-priority source that sets them, falling through to the next. Highest to lowest:
 
-1. **CLI flags** — `--model`, `--api-key`, `--base-url`, `--temperature`, `--max-context-tokens`, `--max-output-tokens`, `--max-turns`, and `--repetition-guard` override all config
+1. **CLI flags** — `--model`, `--api-key`, `--base-url`, `--temperature`, `--max-context-tokens`, `--max-output-tokens`, `--max-turns`, `--on-prompt-budget-tokens`, and `--repetition-guard` override all config
 2. **Persona front matter** — a persona's `model:` field selects a role or literal model
 3. **Role-level config** — the `[models.<role>]` record for the selected role (e.g. `models.heavy`)
 4. **Provider/model-level config** — `[providers.<name>]` and `[providers.<name>.models.<model>]`
@@ -1130,6 +1029,8 @@ Environment variables still work as a fallback when `config.toml` and the Vault 
 - `AGENT_REPETITION_GUARD` — enable repetition guard (tool-call + output repetition detection); `true`/`false` (default `true`)
 - `AGENT_READ_TIMEOUT_SECS` — HTTP read timeout in seconds (default 120). 0 disables.
 - `AGENT_A2A_ENABLED` — enable A2A (default `false`)
+- `AGENT_PLUGIN_PATH` — plugin directory; it outranks `[plugins].path` and is outranked by `--plugin-path`
+- `AGENT_ON_PROMPT_BUDGET_TOKENS` — token budget the plugins' `on_prompt` augmentation may fill (default `4096`); it outranks `on_prompt_budget_tokens` in `config.toml`
 - `AGENT_SESSION_STORE_TYPE` — `sqlite` or `memory`
 - `{PROVIDER}_API_KEY` — e.g. `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` (for providers with direct env naming)
 

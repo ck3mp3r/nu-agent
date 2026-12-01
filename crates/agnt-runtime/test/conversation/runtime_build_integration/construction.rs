@@ -34,18 +34,18 @@ async fn test_runtime_build_build_runtime_constructs_runtime_from_params() -> Re
 }
 
 #[tokio::test]
-async fn test_runtime_build_build_runtime_stamps_the_hook_context_model() -> Result<()> {
+async fn test_runtime_build_build_runtime_stamps_the_agent_context_model() -> Result<()> {
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
     let store_type = StoreType::Memory;
-    let hook_context = crate::hooks::HookAgentContext::default();
+    let agent_context = crate::agent_context::AgentContext::default();
     let mut params = make_params(
         temp.path().to_path_buf(),
         offline_config(),
         None,
         store_type,
     );
-    params.hook_context = hook_context.clone();
+    params.agent_context = agent_context.clone();
 
     // -- Exec
     let runtime = build_runtime(params)
@@ -54,17 +54,17 @@ async fn test_runtime_build_build_runtime_stamps_the_hook_context_model() -> Res
 
     // -- Check
     assert_eq!(
-        runtime.hook_context().model(),
+        runtime.agent_context().model(),
         "ollama/llama3",
         "the runtime stamps the model identity it starts on"
     );
     assert_eq!(
-        hook_context.model(),
+        agent_context.model(),
         "ollama/llama3",
         "the caller's handle is the one the runtime writes"
     );
     assert!(
-        hook_context.persona().is_none(),
+        agent_context.persona().is_none(),
         "build_runtime does not invent a persona slug"
     );
     Ok(())

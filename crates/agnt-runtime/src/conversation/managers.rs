@@ -117,6 +117,13 @@ pub trait ToolManager {
     /// Revert tool definitions to the baseline set captured at startup.
     fn reset_to_baseline(&mut self);
 
+    /// Adopt every `registered` definition the catalog does not carry yet.
+    ///
+    /// A plugin registers its tools into the tool server while it loads, after
+    /// the catalog was assembled, so the session takes them in once the load has
+    /// run.
+    fn adopt_registered(&mut self, registered: &[std::sync::Arc<ToolDefinition>]);
+
     /// Return the LLM-visible tool definitions filtered by MCP registry and permissions.
     fn active_definitions(
         &self,
