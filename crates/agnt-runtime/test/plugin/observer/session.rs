@@ -22,7 +22,7 @@ use tokio::task::JoinHandle;
 use super::{ContextObservation, ContextProbe, OBSERVER_WAIT};
 use crate::agent_context::AgentContext;
 use crate::plugin::events::{LifecycleEvent, LifecycleHandlers};
-use crate::plugin::observer::spawn_session;
+use crate::plugin::observer::{ObserverStop, spawn_session};
 
 // endregion: --- Modules
 
@@ -333,6 +333,7 @@ impl SessionFixture {
             handlers,
             PathBuf::from("/work"),
             snapshot.clone(),
+            ObserverStop::default(),
         );
         Self {
             stream,

@@ -29,6 +29,7 @@ use agnt_runtime::orchestrator::external::{
     ExternalMessage, ExternalPart, ExternalRole, ExternalTask, ExternalTaskRecord,
     ExternalTaskState, ExternalTaskStatus, ExternalTaskStore,
 };
+use agnt_runtime::plugin::SessionObserver;
 use agnt_runtime::protocol::contracts::UiMessageSnapshot;
 use agnt_runtime::session::management::SessionPersistence;
 use tokio::task::JoinHandle;
@@ -45,6 +46,8 @@ use crate::error::Result;
 /// skipped entirely when no hook subscribes to an agent-class event.
 pub struct AgentLifecycle {
     tx: AgentTx,
+    /// The session-class observer task, drained before the stop is published.
+    session: Option<SessionObserver>,
     handles: Vec<JoinHandle<()>>,
 }
 
@@ -130,9 +133,8 @@ where
 {
     let result = body().await;
     agent_lifecycle
-        .shutdown(shutdown_reason(&result, ok_reason))
+        .finish(shutdown_reason(&result, ok_reason))
         .await;
-    agent_lifecycle.drain().await;
     result
 }
 
@@ -351,9 +353,11 @@ impl AgentLifecycle {
     /// Takes ownership of `agent_tx` so [`drain`](Self::drain) can close the
     /// channel and let the observers finish. `observers` are the tasks the
     /// session's plugins subscribed with, so the surface drains what it started.
+    /// `session` is the session-class task, which drains first at exit.
     pub(crate) async fn start(
         agent_tx: AgentTx,
         mode: &str,
+        session: Option<SessionObserver>,
         observers: Vec<JoinHandle<()>>,
     ) -> Self {
         log::debug!("Starting {} plugin observer(s)", observers.len());
@@ -364,6 +368,7 @@ impl AgentLifecycle {
             .await;
         Self {
             tx: agent_tx,
+            session,
             handles: observers,
         }
     }
@@ -376,6 +381,21 @@ impl AgentLifecycle {
                 reason: reason.to_string(),
             })
             .await;
+    }
+
+    /// End the run in the one order the two observer classes have.
+    ///
+    /// The session-class observer drains first: the beats queued behind the
+    /// session's own turn land before the release the stop publishes, so a
+    /// resolution or turn-completed beat is never abandoned behind it. Then the
+    /// stop is published and the agent-class observers drain under one deadline.
+    pub(crate) async fn finish(mut self, reason: &str) -> usize {
+        let deadline = tokio::time::Instant::now() + agnt_runtime::plugin::PLUGIN_DRAIN_TIMEOUT;
+        if let Some(session) = self.session.take() {
+            session.drain(deadline).await;
+        }
+        self.shutdown(reason).await;
+        self.drain().await
     }
 
     /// Close the agent channel and wait for the spawned observers to finish.

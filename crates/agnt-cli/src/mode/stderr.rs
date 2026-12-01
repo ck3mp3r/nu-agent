@@ -44,11 +44,12 @@ where
     // Agent events are process-scoped: the channel exists once, and the session's
     // plugins subscribe to it before the start is published.
     let agent_tx = AgentTx::new("agent", 16);
+    let session = runtime.observe_session_events();
     let observers = runtime
         .observe_agent_events(&agent_tx)
         .into_iter()
         .collect();
-    let agent_lifecycle = AgentLifecycle::start(agent_tx, "stderr", observers).await;
+    let agent_lifecycle = AgentLifecycle::start(agent_tx, "stderr", session, observers).await;
 
     let result = run_with_agent_lifecycle(agent_lifecycle, "completed", || {
         run_stderr_mode_inner(runtime, prompt, context, ui_policy, stderr_is_tty, a2a)

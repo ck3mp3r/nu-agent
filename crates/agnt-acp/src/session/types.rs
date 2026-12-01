@@ -13,6 +13,7 @@ use agnt_runtime::bus::{Bus, CancelTx, Control, Lifecycle, Narration, Stream};
 use agnt_runtime::config::ModelsCache;
 use agnt_runtime::config::Paths;
 use agnt_runtime::conversation::runtime::AgentConversationRuntime;
+use agnt_runtime::plugin::SessionObserver;
 use agnt_runtime::session::RigStoreConfig;
 use chrono::{DateTime, Utc};
 use tokio::sync::Mutex as AsyncMutex;
@@ -66,6 +67,12 @@ pub struct AcpSession {
     /// Held here so the close/delete paths can report it without taking the
     /// runtime lock an in-flight turn holds.
     pub(super) usage: agnt_runtime::hook::TurnUsage,
+    /// The observer task subscribed to the session's own bus, when its plugins
+    /// declared a session-class capability.
+    ///
+    /// Behind its own mutex for the reason the agent-class one is: the close path
+    /// takes it without the runtime lock an in-flight turn holds.
+    pub(super) session_observer: StdMutex<Option<SessionObserver>>,
     /// The observer task subscribed to the process-wide agent channel, when the
     /// session's plugins declared an agent-class capability.
     ///
@@ -108,9 +115,11 @@ impl AcpSession {
         self.usage.totals()
     }
 
-    /// End the session's plugins: give the session's queued observations their
-    /// bounded moment, and drain the agent-channel observer the session started.
+    /// End the session's plugins: the session-class beats land first, then the
+    /// agent stop's release, then both observer tasks end.
     pub(crate) async fn end_plugins(&self) {
+        let deadline = tokio::time::Instant::now() + agnt_runtime::plugin::PLUGIN_DRAIN_TIMEOUT;
+        self.drain_session_observer(deadline).await;
         self.runtime.lock().await.shutdown_plugins().await;
         let observer = self
             .agent_observer
@@ -120,6 +129,22 @@ impl AcpSession {
         if let Some(observer) = observer {
             let _ =
                 tokio::time::timeout(agnt_runtime::plugin::PLUGIN_DRAIN_TIMEOUT, observer).await;
+        }
+    }
+
+    /// Ask the session-class observer to deliver what is queued and end, awaited
+    /// until `deadline`.
+    ///
+    /// The connection publishes its agent stop after this, so the beats queued
+    /// behind the session's own turn are never abandoned behind the release.
+    pub(crate) async fn drain_session_observer(&self, deadline: tokio::time::Instant) {
+        let observer = self
+            .session_observer
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .take();
+        if let Some(observer) = observer {
+            observer.drain(deadline).await;
         }
     }
 }

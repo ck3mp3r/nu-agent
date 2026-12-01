@@ -105,12 +105,12 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
     (
         ARCH_8,
         &[
-            "ARCH-8 agnt-acp/src/session/types.rs:62: `Bus` is a struct field",
+            "ARCH-8 agnt-acp/src/session/types.rs:63: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/conversation/builder.rs:508: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/conversation/compaction/compactor.rs:174: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/conversation/compaction/compactor.rs:199: `Bus` is a parameter",
             "ARCH-8 agnt-runtime/src/conversation/compaction/compactor.rs:220: `Bus` is a parameter",
-            "ARCH-8 agnt-runtime/src/conversation/contracts.rs:65: `Bus` is a return type",
+            "ARCH-8 agnt-runtime/src/conversation/contracts.rs:77: `Bus` is a return type",
             "ARCH-8 agnt-runtime/src/conversation/runtime_build.rs:57: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/conversation/turn/execute.rs:421: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/conversation/turn/execute.rs:670: `Bus` is a parameter",
@@ -125,8 +125,8 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
             // observer task folds `stream` + `lifecycle`. The host already took
             // the whole `Bus` (the parameter row below); this field is that
             // retention, not new composition-root authority.
-            "ARCH-8 agnt-runtime/src/plugin/loader.rs:80: `Bus` is a struct field",
-            "ARCH-8 agnt-runtime/src/plugin/loader.rs:133: `Bus` is a parameter",
+            "ARCH-8 agnt-runtime/src/plugin/loader/construct.rs:29: `Bus` is a parameter",
+            "ARCH-8 agnt-runtime/src/plugin/loader/mod.rs:75: `Bus` is a struct field",
             "ARCH-8 agnt-tui/src/interactive.rs:219: `Bus` is a parameter",
         ],
     ),
@@ -157,10 +157,10 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
             "ARCH-10 agnt-acp/src/session/support.rs:21: AgentConversationRuntime",
             "ARCH-10 agnt-acp/src/session/support.rs:32: AgentConversationRuntime",
             "ARCH-10 agnt-acp/src/session/support.rs:9: AgentConversationRuntime",
-            "ARCH-10 agnt-acp/src/session/types.rs:137: AgentConversationRuntime",
-            "ARCH-10 agnt-acp/src/session/types.rs:144: AgentConversationRuntime",
+            "ARCH-10 agnt-acp/src/session/types.rs:162: AgentConversationRuntime",
+            "ARCH-10 agnt-acp/src/session/types.rs:169: AgentConversationRuntime",
             "ARCH-10 agnt-acp/src/session/types.rs:15: AgentConversationRuntime",
-            "ARCH-10 agnt-acp/src/session/types.rs:63: AgentConversationRuntime",
+            "ARCH-10 agnt-acp/src/session/types.rs:64: AgentConversationRuntime",
         ],
     ),
     (ARCH_11B, &[]),

@@ -87,7 +87,8 @@ impl<R: RuntimeBuilder> AcpSessionManager<R> {
             .sessions()
             .remove(id)
             .ok_or_else(|| AcpError::SessionNotFound(id.to_string()))?;
-        session.end_plugins().await;
+        // The end is published before the observers end, so the session's own
+        // observer folds it: it is the last session-class beat of this bus.
         let usage = session.usage();
         let _ = session
             .channels()
@@ -100,6 +101,7 @@ impl<R: RuntimeBuilder> AcpSessionManager<R> {
                 cost: usage.cost,
                 cost_complete: usage.cost_complete,
             });
+        session.end_plugins().await;
         Ok(())
     }
 
@@ -115,7 +117,8 @@ impl<R: RuntimeBuilder> AcpSessionManager<R> {
     pub async fn delete_session(&self, id: &str) -> Result<()> {
         let live = self.sessions().remove(id);
         if let Some(session) = &live {
-            session.end_plugins().await;
+            // The end is published before the observers end, so the session's own
+            // observer folds it: it is the last session-class beat of this bus.
             let usage = session.usage();
             let _ = session
                 .channels()
@@ -128,6 +131,7 @@ impl<R: RuntimeBuilder> AcpSessionManager<R> {
                     cost: usage.cost,
                     cost_complete: usage.cost_complete,
                 });
+            session.end_plugins().await;
         }
         let rig = self
             .rig
@@ -200,6 +204,10 @@ impl<R: RuntimeBuilder> AcpSessionManager<R> {
         // their tools and the runtime reads the catalog the turn dispatches on
         // after the load. A plugin that cannot load is logged and skipped.
         runtime.load_plugins().await;
+        // The session-class observer rides the session's own bus, so the session
+        // keeps its task: the connection drains it before it publishes the agent
+        // stop, and the close path drains it with the rest.
+        let session_observer = runtime.observe_session_events();
         // The process-wide agent channel is not part of a session's bus, so the
         // session's plugins subscribe to it here.
         let agent_observer = self
@@ -219,6 +227,7 @@ impl<R: RuntimeBuilder> AcpSessionManager<R> {
                 bus: bus.clone(),
                 runtime: Arc::new(AsyncMutex::new(runtime)),
                 usage,
+                session_observer: StdMutex::new(session_observer),
                 agent_observer: StdMutex::new(agent_observer),
             }),
         );
@@ -283,6 +292,24 @@ impl<R: RuntimeBuilder> AcpSessionManager<R> {
         };
         for session in &sessions {
             session.end_plugins().await;
+        }
+    }
+
+    /// End every live session's session-class observer, awaited.
+    ///
+    /// The connection publishes its agent stop after this, so the beats queued
+    /// behind each session's own turn land before the release. One deadline
+    /// bounds every session's wait, so N sessions never delay exit past it. A
+    /// session that was closed or deleted earlier is already gone from the
+    /// registry.
+    pub(crate) async fn drain_session_observers(&self) {
+        let sessions = {
+            let live = self.sessions();
+            live.values().cloned().collect::<Vec<_>>()
+        };
+        let deadline = tokio::time::Instant::now() + agnt_runtime::plugin::PLUGIN_DRAIN_TIMEOUT;
+        for session in &sessions {
+            session.drain_session_observer(deadline).await;
         }
     }
 }

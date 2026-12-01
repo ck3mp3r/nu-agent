@@ -8,6 +8,7 @@ use agnt_kernel::CompactionSource;
 use nu_protocol::{LabeledError, Span};
 
 use crate::hook::agent_hook::DoomLoopState;
+use crate::plugin::observer::SessionObserver;
 use crate::plugin::on_prompt::{Augmentation, PromptBudget};
 use crate::protocol::contracts::UiMessageSnapshot;
 use crate::session::SessionInfo;
@@ -1434,8 +1435,17 @@ where
             .observe_agent(agent_tx, self.agent_context.clone())
     }
 
-    /// End the session: give the session's queued observations their bounded
-    /// moment before the process exits.
+    /// Take the session-class observer task, so a surface drains the session's
+    /// own beats before it publishes the process-wide agent stop.
+    ///
+    /// Answers the observer task, or `None` when no plugin declared a
+    /// session-class capability.
+    pub fn observe_session_events(&mut self) -> Option<SessionObserver> {
+        self.plugin_host.take_session_observer()
+    }
+
+    /// End the session: the session's observer delivers what is queued and ends,
+    /// bounded by the drain deadline, before the process exits.
     pub async fn shutdown_plugins(&mut self) {
         self.plugin_host.shutdown().await;
     }
@@ -1742,6 +1752,10 @@ impl crate::conversation::contracts::PluginSession for AgentConversationRuntime 
 
     fn observe_agent_events(&self, agent_tx: &AgentTx) -> Option<JoinHandle<()>> {
         Self::observe_agent_events(self, agent_tx)
+    }
+
+    fn observe_session_events(&mut self) -> Option<SessionObserver> {
+        Self::observe_session_events(self)
     }
 
     async fn shutdown_plugins(&mut self) {

@@ -91,7 +91,7 @@ impl AgentSwitchHook for TuiAgentSwitchHook {
 ///
 /// The interactive loop reads prompts from the TUI input pane.
 pub async fn run_tui_mode<T>(
-    runtime: T,
+    mut runtime: T,
     prompt: Option<String>,
     context: Option<String>,
     ui_policy: UiPolicy,
@@ -114,11 +114,12 @@ where
     // Agent events are process-scoped: the channel exists once, and the session's
     // plugins subscribe to it before the start is published.
     let agent_tx = AgentTx::new("agent", 16);
+    let session = runtime.observe_session_events();
     let observers = runtime
         .observe_agent_events(&agent_tx)
         .into_iter()
         .collect();
-    let agent_lifecycle = AgentLifecycle::start(agent_tx, "tui", observers).await;
+    let agent_lifecycle = AgentLifecycle::start(agent_tx, "tui", session, observers).await;
 
     run_with_agent_lifecycle(agent_lifecycle, "completed", || {
         run_tui_mode_inner(runtime, prompt, context, ui_policy, hydration, options)

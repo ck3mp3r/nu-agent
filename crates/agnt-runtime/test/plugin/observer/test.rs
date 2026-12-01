@@ -26,7 +26,7 @@ use crate::agent_context::AgentContext;
 use crate::plugin::events::{
     LifecycleContext, LifecycleError, LifecycleEvent, LifecycleHandler, LifecycleHandlers,
 };
-use crate::plugin::observer::{spawn_agent, spawn_session};
+use crate::plugin::observer::{ObserverStop, spawn_agent, spawn_session};
 
 mod session;
 
@@ -159,6 +159,7 @@ async fn test_plugin_observer_turn_payload_includes_records_queued_at_the_turns_
         handlers,
         PathBuf::from("/work"),
         AgentContext::default(),
+        ObserverStop::default(),
     );
     let call = ToolCall::new("nu", ToolSource::Builtin, r#"{"script":"ls"}"#);
 
@@ -221,6 +222,116 @@ async fn test_plugin_observer_turn_payload_includes_records_queued_at_the_turns_
     assert_eq!(payload["cost_complete"], json!(true));
     assert_eq!(payload["duration_ms"], json!(1500));
     task.abort();
+    Ok(())
+}
+
+/// WHEN the observer holds beats queued behind a running handler and the host sets
+/// the stop flag, THE observer SHALL deliver those beats and end on its own,
+/// without waiting for the session's channels to close.
+#[tokio::test]
+async fn test_plugin_observer_session_stop_delivers_the_queued_beats_then_ends() -> Result<()> {
+    // -- Setup & Fixtures
+    let stream = Stream::new();
+    let lifecycle = Lifecycle::new();
+    let entered = Arc::new(Notify::new());
+    let release = Arc::new(Notify::new());
+    let records = Arc::new(Mutex::new(Vec::new()));
+    let delivered = Arc::new(Notify::new());
+    let probe = || ObserverProbe {
+        entered: Arc::clone(&entered),
+        release: Arc::clone(&release),
+        records: Arc::clone(&records),
+        delivered: Arc::clone(&delivered),
+    };
+    let handlers = LifecycleHandlers::new([
+        (LifecycleEvent::TurnStarted, probe()),
+        (LifecycleEvent::TurnCompleted, probe()),
+        (LifecycleEvent::ToolStarted, probe()),
+    ]);
+    let stop = ObserverStop::default();
+    let task = spawn_session(
+        &stream,
+        &lifecycle,
+        handlers,
+        PathBuf::from("/work"),
+        AgentContext::default(),
+        stop.clone(),
+    );
+    let call = ToolCall::new("nu", ToolSource::Builtin, r#"{"script":"ls"}"#);
+
+    // -- Exec
+    lifecycle.publish(SessionEvent::TurnStarted {
+        prompt: "list the files".to_string(),
+        task_id: None,
+    })?;
+    // The observer is inside the turn-start dispatch, so the beats published
+    // below are still queued when the flag is set.
+    tokio::time::timeout(OBSERVER_WAIT, entered.notified()).await?;
+    stream.publish(SessionRecord::Tool(ToolRecord::Started { call }))?;
+    lifecycle.publish(SessionEvent::TurnCompleted {
+        task_id: None,
+        duration_ms: 1500,
+    })?;
+    stop.request();
+    release.notify_one();
+    // Nothing closes the rings here: the observer ends because it was asked to.
+    tokio::time::timeout(OBSERVER_WAIT, task).await??;
+
+    // -- Check
+    let payloads = records
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner())
+        .clone();
+    assert_eq!(
+        payloads.len(),
+        2,
+        "the tool beat and the turn's end must both land before the task ends"
+    );
+    assert_eq!(payloads[1]["duration_ms"], json!(1500));
+    Ok(())
+}
+
+/// WHEN no stop is requested, THE observer SHALL still end when the session's
+/// channels close, and SHALL deliver the beats queued before the close.
+#[tokio::test]
+async fn test_plugin_observer_session_ends_when_the_channels_close() -> Result<()> {
+    // -- Setup & Fixtures
+    let stream = Stream::new();
+    let lifecycle = Lifecycle::new();
+    let records = Arc::new(Mutex::new(Vec::new()));
+    let handlers = LifecycleHandlers::new([(
+        LifecycleEvent::TurnStarted,
+        ContextProbe {
+            records: Arc::clone(&records),
+            delivered: None,
+        },
+    )]);
+    let task = spawn_session(
+        &stream,
+        &lifecycle,
+        handlers,
+        PathBuf::from("/work"),
+        AgentContext::default(),
+        ObserverStop::default(),
+    );
+
+    // -- Exec
+    lifecycle.publish(SessionEvent::TurnStarted {
+        prompt: "list the files".to_string(),
+        task_id: None,
+    })?;
+    drop(lifecycle);
+    tokio::time::timeout(OBSERVER_WAIT, task).await??;
+
+    // -- Check
+    let delivered = records
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner())
+        .len();
+    assert_eq!(
+        delivered, 1,
+        "the beat queued before the close must land before the task ends"
+    );
     Ok(())
 }
 

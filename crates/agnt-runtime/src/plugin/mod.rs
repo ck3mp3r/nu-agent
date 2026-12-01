@@ -20,7 +20,7 @@ pub(crate) mod on_prompt;
 pub use engine::EmbeddedEngine;
 pub use host::HostServices;
 pub use loader::PluginHost;
-pub use observer::PLUGIN_DRAIN_TIMEOUT;
+pub use observer::{PLUGIN_DRAIN_TIMEOUT, SessionObserver};
 
 // endregion: --- Modules
 

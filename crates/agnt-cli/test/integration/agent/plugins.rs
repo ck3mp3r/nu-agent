@@ -41,6 +41,49 @@ def on_agent_stopped [context] {{
     )
 }
 
+/// The plugin script that records the exit order: each exit beat appends one
+/// line to one journal, so the file's line order is the order the beats landed.
+/// The turn-class beat and the agent-class release are the two handlers this
+/// pins.
+fn ordering_script(journal: &std::path::Path) -> String {
+    format!(
+        r#"
+def plugin_manifest [] {{
+    {{
+        name: "ordering"
+        version: "0.1.0"
+        capabilities: ["tool" "on_turn_started" "on_turn_completed" "on_agent_stopped"]
+        tools: [
+            {{
+                name: "plugin-mark"
+                description: "Write the plugin's own line."
+                parameters: {{ type: "object" properties: {{}} }}
+            }}
+        ]
+    }}
+}}
+
+def plugin-mark [] {{
+    "marked"
+}}
+
+def on_turn_started [context] {{
+    sleep 400ms
+}}
+
+def on_turn_completed [context] {{
+    $"completed(char nl)" | save --append --force '{}'
+}}
+
+def on_agent_stopped [context] {{
+    $"stopped(char nl)" | save --append --force '{}'
+}}
+"#,
+        journal.display(),
+        journal.display()
+    )
+}
+
 // endregion: --- Test Support
 
 // region:    --- Tests
@@ -89,6 +132,50 @@ async fn test_integration_agent_plugin_tool_reaches_the_catalog_and_stops_at_end
         journal.trim(),
         "stopped",
         "the stop handler's write must be on disk when run_agent returns"
+    );
+    Ok(())
+}
+
+/// WHEN a plugin declares a session-class beat and an agent-class release, THEN the
+/// `completed` line SHALL already be on disk when THE `run_agent` call returns and
+/// the `stopped` line SHALL follow it: the exit drains the session observer before
+/// it publishes the agent stop.
+#[tokio::test]
+#[serial_test::serial]
+async fn test_integration_agent_plugin_session_beat_lands_before_the_stop() -> Result<()> {
+    // -- Setup & Fixtures
+    let env = support::TestEnv::new().await?;
+    let config_path = env.config_path();
+    let config_dir = config_path
+        .parent()
+        .ok_or("the resolved config path must name a directory")?;
+    let journal = config_dir.join("plugin-exit-order.txt");
+    let module = config_dir.join("plugins/ordering");
+    std::fs::create_dir_all(&module)?;
+    std::fs::write(module.join("mod.nu"), ordering_script(&journal))?;
+    env.write_config(&format!(
+        "[models.default]\nmodel = \"ollama/llama3\"\n\n[providers.ollama]\nbase_url = \"{}\"\n\n[permissions]\n\"*\" = \"allow\"\n",
+        env.llm().uri()
+    ))?;
+    agnt_testkit::mount_text_response(env.llm(), "ordering ok", None).await;
+    let cli = support::parse_cli(&["hello"])?;
+
+    // -- Exec
+    dispatch::run_agent(&cli.args, cli.prompt.clone(), &cli.ui)
+        .await
+        .map_err(|e| format!("the plugin session must complete: {e}"))?;
+
+    // -- Check
+    let recorded = std::fs::read_to_string(&journal)
+        .map_err(|e| format!("both exit handlers must have written their line: {e}"))?;
+    let lines: Vec<&str> = recorded
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .collect();
+    assert_eq!(
+        lines,
+        vec!["completed", "stopped"],
+        "the session-class beat must land before the agent stop publishes; got: {recorded:?}"
     );
     Ok(())
 }

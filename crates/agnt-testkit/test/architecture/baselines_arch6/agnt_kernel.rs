@@ -13,7 +13,6 @@ pub const ROWS: &[&str] = &[
 /// consumer outside it.
 pub const MEMBER_ROWS: &[&str] = &[
     "ARCH-6 agnt-kernel/src/builtin.rs:84: `of_name` has no consumer outside `agnt-kernel`",
-    "ARCH-6 agnt-kernel/src/bus/cancel.rs:26: `request` has no consumer outside `agnt-kernel`",
     "ARCH-6 agnt-kernel/src/bus/channel.rs:166: `with_metrics` has no consumer outside `agnt-kernel`",
     "ARCH-6 agnt-kernel/src/bus/channel.rs:243: `channel_with_metrics` has no consumer outside `agnt-kernel`",
     "ARCH-6 agnt-kernel/src/bus/channel.rs:313: `channel_with_metrics` has no consumer outside `agnt-kernel`",

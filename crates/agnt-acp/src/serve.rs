@@ -263,9 +263,12 @@ pub async fn serve(agent: Option<String>) -> Result<()> {
     // process-wide signal handler exists, so SIGTERM/SIGKILL produce no
     // emission.
     //
-    // The stop is published before the sessions end, so `on_agent_stopped`
-    // reaches every live session's plugins; ending them drains the observers that
-    // carry it, one shared deadline across all of them.
+    // The sessions' own beats land before the stop is published: each live
+    // session's session-class observer delivers what is queued and ends first,
+    // so `on_agent_stopped` never pre-empts a resolution or turn-completed beat.
+    // Then the stop reaches every live session's plugins, and ending them drains
+    // the observers that carry it, one shared deadline across all of them.
+    sessions.drain_session_observers().await;
     let reason = if result.is_ok() { "shutdown" } else { "error" };
     let _ = agent_tx
         .send(AgentEvent::Shutdown {

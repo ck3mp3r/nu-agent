@@ -13,9 +13,21 @@ use crate::conversation::runtime::PendingPermissions;
 /// owns because it owns the channel: the process-wide agent lifecycle is created
 /// at mode entry, before any session, so the session's plugins subscribe to it
 /// here rather than inside the session's bus.
+///
+/// The two classes end in a fixed order: [`Self::observe_session_events`] hands
+/// the surface the session-class task, so an exit drains the beats queued behind
+/// the session's own turn before it publishes the agent stop.
 pub trait PluginSession {
     /// Install the session's plugins, then take the catalog the turn dispatches on.
     fn load_plugins(&mut self) -> impl Future<Output = ()> + Send;
+
+    /// Take the session-class observer task, so the surface drains it before the
+    /// agent stop it publishes.
+    ///
+    /// The task belongs to the session's bus, which the runtime owns: the host
+    /// spawns it with the load, and this call hands it out. Answers `None` when
+    /// the session loaded no plugin that declared a session-class capability.
+    fn observe_session_events(&mut self) -> Option<crate::plugin::observer::SessionObserver>;
 
     /// Subscribe the session's plugins to the process-wide agent channel.
     ///

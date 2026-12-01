@@ -399,13 +399,16 @@ impl super::Agent {
             Err(err) => Err(err),
         };
 
-        // The invocation is over: the process-wide stop is published before the
-        // session ends, so every stop handler is queued against an observer that is
-        // already subscribed (`serve` publishes in this order), and the observer's
-        // close is what ends its drain. The session's queued observations get their
-        // bounded moment, then the observer gets the shared drain deadline: a
-        // handler that outlasts it is abandoned, never awaited open-ended. A turn
-        // that failed keeps its own error and stops with the failure reason.
+        // The invocation is over. The session's own beats land first: its
+        // observer is asked to deliver what is queued and end, bounded by the
+        // drain deadline, so a resolution or turn-completed beat is never
+        // abandoned behind the release below. Then the process-wide stop is
+        // published, so every stop handler is queued against an observer that is
+        // already subscribed (`serve` publishes in this order), and the
+        // observer's close is what ends its drain: a handler that outlasts the
+        // shared deadline is abandoned, never awaited open-ended. A turn that
+        // failed keeps its own error and stops with the failure reason.
+        runtime.shutdown_plugins().await;
         let reason = if turn.is_ok() { "shutdown" } else { "error" };
         let _ = agent_tx
             .send(AgentEvent::Shutdown {
@@ -413,7 +416,6 @@ impl super::Agent {
             })
             .await;
         drop(agent_tx);
-        runtime.shutdown_plugins().await;
         if let Some(observer) = agent_observer
             && tokio::time::timeout(PLUGIN_DRAIN_TIMEOUT, observer)
                 .await

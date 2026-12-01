@@ -141,6 +141,10 @@ impl agnt_runtime::conversation::contracts::PluginSession for PeerTurnRuntime {
         None
     }
 
+    fn observe_session_events(&mut self) -> Option<agnt_runtime::plugin::SessionObserver> {
+        None
+    }
+
     async fn shutdown_plugins(&mut self) {}
 
     fn plugin_summary(&self) -> Vec<agnt_runtime::bus::FactRecord> {

@@ -39,13 +39,16 @@ pub(crate) use payload::{session_event, stream_event};
 pub(crate) use turn::TurnFold;
 
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use agnt_kernel::bus::{
     AgentRx, AgentTx, ChannelError, LifecycleEvent as SessionEvent, ReceiveError, SessionRecord,
-    Stream, Subscription, TryReceiveError,
+    Stream, StrictSubscription, Subscription, TryReceiveError,
 };
 use agnt_kernel::records::TurnRecord;
+use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 
 use crate::agent_context::AgentContext;
@@ -66,17 +69,77 @@ use super::events::{LifecycleContext, LifecycleEvent, LifecycleHandler, Lifecycl
 /// abandoned rather than allowed to hold the exit.
 pub const PLUGIN_DRAIN_TIMEOUT: Duration = Duration::from_secs(2);
 
-/// How long a mode pauses, with no handle to await, so a session-class handler
-/// already running lands its observation before the process exits.
-///
-/// A session's observer task outlives the mode's call: the mode owns no handle to
-/// it, because the runtime owns the task. The pause is the bounded moment that
-/// task gets.
-pub(crate) const PLUGIN_EXIT_PAUSE: Duration = Duration::from_millis(250);
-
 // endregion: --- Constants
 
 // region:    --- Types
+
+/// The handle that ends one observer task.
+///
+/// A session's observer ends when its bus closes, which at process exit can be
+/// later than the moment its queued beats matter: a beat the release handler
+/// must not pre-empt would arrive behind it. Setting this flag lets the task
+/// deliver what is queued at that instant and return, so an exit waits for the
+/// beats instead of pausing and hoping.
+#[derive(Clone, Default)]
+pub(crate) struct ObserverStop {
+    flag: Arc<AtomicBool>,
+    /// Wakes the task out of its select: a flag written while the task parks on
+    /// an empty channel is otherwise invisible to it.
+    signal: Arc<Notify>,
+}
+
+impl ObserverStop {
+    /// Ask the task to deliver what is queued and end.
+    pub(crate) fn request(&self) {
+        self.flag.store(true, Ordering::Release);
+        self.signal.notify_one();
+    }
+
+    /// Whether the task has been asked to end.
+    pub(crate) fn is_requested(&self) -> bool {
+        self.flag.load(Ordering::Acquire)
+    }
+
+    /// Resolve once the task has been asked to end.
+    ///
+    /// The flag is read first, so a request that landed before this call does
+    /// not wait on a signal meant for a later one.
+    pub(crate) async fn ended(&self) {
+        if self.is_requested() {
+            return;
+        }
+        self.signal.notified().await;
+    }
+}
+
+/// The session-class observer task a surface drains at exit.
+///
+/// Held beside the agent-class handles because the two classes end in a fixed
+/// order: the session-class beats land first, then the agent stop's release.
+pub struct SessionObserver {
+    stop: ObserverStop,
+    task: JoinHandle<()>,
+}
+
+impl SessionObserver {
+    /// A drainable observer over `task`, ending when `stop` is requested.
+    pub(crate) fn new(stop: ObserverStop, task: JoinHandle<()>) -> Self {
+        Self { stop, task }
+    }
+
+    /// Ask the task to deliver what is queued and end, then wait for it until
+    /// `deadline`.
+    ///
+    /// The caller owns the deadline, so one drain over N observers shares one
+    /// bound ([`PLUGIN_DRAIN_TIMEOUT`]). A handler that outlasts it is abandoned,
+    /// never awaited open-ended, and logged once.
+    pub async fn drain(self, deadline: tokio::time::Instant) {
+        self.stop.request();
+        if tokio::time::timeout_at(deadline, self.task).await.is_err() {
+            log::warn!("the plugin session handlers did not drain within {PLUGIN_DRAIN_TIMEOUT:?}");
+        }
+    }
+}
 
 /// What one poll of the lifecycle spine answered.
 ///
@@ -100,7 +163,9 @@ enum SpineRecord {
 /// Spawn the session-class observer over `stream` and `lifecycle`.
 ///
 /// Subscribes before the task starts, so no event published after this call is
-/// missed. The task ends when either channel closes or the runtime shuts down.
+/// missed. The task ends when either channel closes or `stop` is requested: a
+/// request lets it deliver the beats queued at that instant and return, so the
+/// exit that asked never waits on a bus that stays open.
 ///
 /// `agent_context` is the session's snapshot: every record stamped here reads the
 /// identity at its own dispatch, so a persona or model switch between two records
@@ -111,6 +176,7 @@ pub(crate) fn spawn_session<H>(
     handlers: LifecycleHandlers<H>,
     cwd: PathBuf,
     agent_context: AgentContext,
+    stop: ObserverStop,
 ) -> JoinHandle<()>
 where
     H: LifecycleHandler + 'static,
@@ -121,11 +187,30 @@ where
         let mut context = context_of(cwd);
         let mut turn = TurnFold::default();
         loop {
+            // A stop request ends the task, but not before the beats queued at
+            // that instant land: the release handler runs after them.
+            if stop.is_requested() {
+                drain_queued(
+                    &mut stream,
+                    &mut lifecycle,
+                    &mut context,
+                    &mut turn,
+                    &handlers,
+                    &agent_context,
+                )
+                .await;
+                return;
+            }
             let spine = tokio::select! {
                 biased;
 
-                // The lifecycle arm is polled first: the turn's prompt is
-                // stamped before the records of that turn arrive on the stream.
+                // The stop arm is polled first: a request that arrived after the
+                // check above must not be queued behind a record.
+                () = stop.ended() => continue,
+
+                // The spine arm is polled before the stream's: the turn's
+                // prompt is stamped before the records of that turn arrive on
+                // the stream.
                 spine = lifecycle.recv() => match spine {
                     Ok(spine) => SpineRecord::Received(spine),
                     Err(_) => SpineRecord::Closed,
@@ -286,6 +371,70 @@ where
         deliver(stream_event(&record, context, turn), context, handlers).await;
         if turn_ended {
             return true;
+        }
+    }
+}
+
+/// Deliver every beat both rings hold at this instant, then return.
+///
+/// The stop path's drain. A request ends the task, but not before the beats
+/// already queued have landed: the exit that asked publishes its agent stop
+/// only after this drain, so the release handler runs behind them. The spine is
+/// taken first and a turn's end takes its own stream records first, exactly as
+/// the live loop does, so the fold a turn's end publishes is never one record
+/// behind.
+async fn drain_queued<H>(
+    stream: &mut Subscription<SessionRecord>,
+    spine: &mut StrictSubscription<SessionEvent>,
+    context: &mut LifecycleContext,
+    turn: &mut TurnFold,
+    handlers: &LifecycleHandlers<H>,
+    agent_context: &AgentContext,
+) where
+    H: LifecycleHandler,
+{
+    loop {
+        let mut queued = false;
+        loop {
+            match spine.try_recv() {
+                Ok(event) => {
+                    queued = true;
+                    if matches!(&event, SessionEvent::TurnCompleted { .. }) {
+                        drain_stream(stream, context, turn, handlers, agent_context).await;
+                    }
+                    stamp_identity(context, agent_context);
+                    deliver(session_event(event, context, turn), context, handlers).await;
+                }
+                Err(TryReceiveError::Lagged(dropped)) => {
+                    log::warn!(
+                        "the plugin observer lagged on the session stream: {dropped} record(s) dropped"
+                    );
+                    queued = true;
+                }
+                Err(_) => break,
+            }
+        }
+        loop {
+            match stream.try_recv() {
+                Ok(record) => {
+                    queued = true;
+                    stamp_identity(context, agent_context);
+                    deliver(stream_event(&record, context, turn), context, handlers).await;
+                }
+                Err(TryReceiveError::Lagged(dropped)) => {
+                    log::warn!(
+                        "the plugin observer lagged on the session stream: {dropped} record(s) dropped"
+                    );
+                    queued = true;
+                }
+                Err(_) => break,
+            }
+        }
+        // Nothing was queued on either ring: the beats queued at the request
+        // have landed. A beat that arrived while this pass delivered is taken by
+        // the next one, so nothing published before the request is left behind.
+        if !queued {
+            return;
         }
     }
 }
