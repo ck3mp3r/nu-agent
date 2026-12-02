@@ -89,6 +89,7 @@ async fn cancelled_ok_path_returns_early_return_persists_messages_and_emits_comp
             ExecuteInput {
                 prompt: "hello".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
@@ -215,6 +216,7 @@ async fn cancelled_turn_writes_via_single_memory_append() -> Result<()> {
             ExecuteInput {
                 prompt: "hello".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
@@ -319,6 +321,7 @@ async fn cancelled_turn_after_prior_history_persists_only_delta() -> Result<()> 
             ExecuteInput {
                 prompt: "new question".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },

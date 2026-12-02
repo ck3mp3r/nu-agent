@@ -60,12 +60,32 @@ pub enum ExecuteOutcome {
 pub struct ExecuteInput {
     pub prompt: String,
     pub preamble: Option<String>,
+    /// The text the session's prompt filters composed for this turn, `None`
+    /// when no filter answered.
+    ///
+    /// It rides the turn, never the system block: the executor emits it as the
+    /// leading text part of the turn's user message, so the system block's bytes
+    /// hold from turn to turn and the provider's prefix cache survives.
+    pub augmentation: Option<String>,
     pub span: Span,
     /// The external task that queued this prompt, or `None` for a user submit.
     ///
     /// The executor publishes it as the turn's own spine attribution, so the
     /// bracket around the turn is published once, by the layer that measures it.
     pub task_id: Option<String>,
+}
+
+/// The turn's prompt as the retry loop carries it: the text to send, the system
+/// preamble the request runs under, and the text the session's prompt filters
+/// composed for the turn.
+///
+/// The loop rebuilds each attempt's request from these three, so they travel as
+/// one value rather than as loose parameters.
+#[derive(Clone)]
+pub(super) struct TurnPrompt {
+    pub prompt: String,
+    pub preamble: Option<String>,
+    pub augmentation: Option<String>,
 }
 
 /// Data captured during a completed turn, used by `build_response` to construct
@@ -224,15 +244,18 @@ where
         // The turn's wall-clock span starts here: the turn-completed event
         // reports it as `duration_ms`.
         let turn_started = std::time::Instant::now();
-        let prompt = input.prompt;
-        let preamble = input.preamble;
+        let prompt = TurnPrompt {
+            prompt: input.prompt,
+            preamble: input.preamble,
+            augmentation: input.augmentation,
+        };
         let span = input.span;
         let task_id = input.task_id;
         // The spine's opening row: one publisher brackets the turn, and the
         // attribution travels with the command that started it.
         let _ = self.tool_infra.bus.lifecycle().publish(
             agnt_kernel::bus::LifecycleEvent::TurnStarted {
-                prompt: prompt.clone(),
+                prompt: prompt.prompt.clone(),
                 task_id: task_id.clone(),
             },
         );
@@ -255,7 +278,6 @@ where
         let visitor_result = self
             .run_retry_loop(
                 prompt.clone(),
-                preamble,
                 conversation_id,
                 saved_tool_definitions,
                 final_session_id,
@@ -265,7 +287,7 @@ where
 
         self.dispatch_result(
             visitor_result,
-            prompt,
+            prompt.prompt,
             span,
             turn_started,
             final_session_id,

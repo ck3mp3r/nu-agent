@@ -41,6 +41,7 @@ async fn backoff_retry_persists_the_failed_attempt_delta() -> Result<()> {
                 ExecuteInput {
                     prompt: "hello".to_string(),
                     preamble: None,
+                    augmentation: None,
                     span: nu_protocol::Span::test_data(),
                     task_id: None,
                 },

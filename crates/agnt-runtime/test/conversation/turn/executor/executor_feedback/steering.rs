@@ -46,6 +46,7 @@ async fn model_correctable_failure_steers_and_reruns_turn() -> Result<()> {
             ExecuteInput {
                 prompt: "hello".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
@@ -125,6 +126,7 @@ async fn successful_feedback_retry_delivers_feedback_exactly_once() -> Result<()
             ExecuteInput {
                 prompt: "hello".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
@@ -214,6 +216,7 @@ async fn no_session_turn_gets_feedback_steering() -> Result<()> {
             ExecuteInput {
                 prompt: "hello".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },

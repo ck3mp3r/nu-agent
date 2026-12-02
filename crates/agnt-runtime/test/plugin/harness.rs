@@ -6,7 +6,7 @@
 //! evaluates nushell in-process on its own embedded engine. No HTTP, TLS,
 //! keychain, database, or `nu` subprocess of the agent's own is touched.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use rig::completion::CompletionRequest;
@@ -37,7 +37,7 @@ use crate::tools::authz::{PermissionsConfig, SessionGrantCache};
 use crate::tools::closure::ClosureRegistry;
 use crate::tools::handler::McpToolRegistry;
 use crate::tools::mcp::circuit_breaker::McpCircuitBreaker;
-use crate::types::{Message, ToolDefinition, ToolServer, ToolServerHandle};
+use crate::types::{Message, ToolDefinition, ToolServer, ToolServerHandle, UserContent};
 
 // region:    --- Types
 
@@ -49,7 +49,13 @@ pub(super) struct PluginHarness {
     pub(super) runtime: AgentConversationRuntime,
     pub(super) model: MockCompletionModel,
     pub(super) bus: Bus,
-    pub(super) temp_dir: tempfile::TempDir,
+    /// The tempdir this harness owns, `None` when the caller owns the root.
+    ///
+    /// Two harnesses over one root render one cwd, so the bytes of their
+    /// requests differ only by what the test varies.
+    pub(super) temp_dir: Option<tempfile::TempDir>,
+    /// The directory the runtime runs in: the cwd its system block renders.
+    root: PathBuf,
     /// The process-wide agent channel this harness drives, and the observer task
     /// subscribed to it.
     ///
@@ -67,22 +73,59 @@ pub(super) struct PluginHarness {
 impl PluginHarness {
     /// Load `scenario`'s fixture config and assemble a runtime over its plugins.
     pub(super) async fn build(scenario: &str, model: MockCompletionModel) -> Result<Self> {
+        let temp_dir = tempfile::tempdir()?;
+        let root = temp_dir.path().to_path_buf();
+        Self::assemble_harness(&root, Some(temp_dir), scenario, model, true).await
+    }
+
+    /// Load `scenario`'s fixture config and assemble a runtime over its plugins,
+    /// in the caller's `root`.
+    pub(super) async fn build_at(
+        root: &Path,
+        scenario: &str,
+        model: MockCompletionModel,
+    ) -> Result<Self> {
+        Self::assemble_harness(root, None, scenario, model, true).await
+    }
+
+    /// Assemble a runtime in the caller's `root` with no plugin loaded.
+    ///
+    /// The control a request-shape comparison needs: the same cwd, persona and
+    /// config as [`Self::build`] over the same directory, so the two requests
+    /// differ only by what the plugins contributed.
+    pub(super) async fn build_without_plugins_at(
+        root: &Path,
+        scenario: &str,
+        model: MockCompletionModel,
+    ) -> Result<Self> {
+        Self::assemble_harness(root, None, scenario, model, false).await
+    }
+
+    /// Assemble a harness at `root`, loading the scenario's plugins when
+    /// `load_plugins` is set.
+    async fn assemble_harness(
+        root: &Path,
+        temp_dir: Option<tempfile::TempDir>,
+        scenario: &str,
+        model: MockCompletionModel,
+        load_plugins: bool,
+    ) -> Result<Self> {
         let config_path = fixtures::config(scenario);
         let plugin_config = toml_config::load_from(&config_path)?;
-        let plugins_dir = fixtures::plugin_dir(&config_path)?;
 
-        let temp_dir = tempfile::tempdir()?;
-        let cwd = temp_dir.path().to_path_buf();
         let bus = Bus::default();
         let tool_server_handle = ToolServer::new().run();
         let mut host = PluginHost::new(
-            cwd,
+            root.to_path_buf(),
             tool_server_handle.clone(),
             bus.clone(),
             plugin_config.clone(),
         );
 
-        host.load(&plugins_dir, AgentContext::default()).await;
+        if load_plugins {
+            let plugins_dir = fixtures::plugin_dir(&config_path)?;
+            host.load(&plugins_dir, AgentContext::default()).await;
+        }
 
         // The tools register into the server while the host loads, so the
         // definitions are snapshotted after it: that order is the loader's contract.
@@ -92,7 +135,7 @@ impl PluginHarness {
         let runtime = assemble(
             provider,
             model.clone(),
-            &temp_dir,
+            root,
             tool_server_handle,
             bus.clone(),
             host,
@@ -114,6 +157,7 @@ impl PluginHarness {
             model,
             bus,
             temp_dir,
+            root: root.to_path_buf(),
             agent_tx: Some(agent_tx),
             agent_observer,
         })
@@ -121,7 +165,7 @@ impl PluginHarness {
 
     /// Root of the harness tempdir: the runtime cwd and the store root.
     pub(super) fn root(&self) -> &Path {
-        self.temp_dir.path()
+        &self.root
     }
 
     /// End the session: the surface's last call, after its last turn.
@@ -215,17 +259,17 @@ fn summary_model() -> MockCompletionModel {
     MockCompletionModel::from_stream_turns(turns)
 }
 
-/// Assemble a runtime over the loaded plugin host.
+/// Assemble a runtime over the loaded plugin host, in `root`.
 fn assemble(
     provider: ProviderState,
     model: MockCompletionModel,
-    temp_dir: &tempfile::TempDir,
+    root: &Path,
     tool_server_handle: ToolServerHandle,
     bus: Bus,
     host: PluginHost,
     permissions: PermissionsConfig,
 ) -> Result<AgentConversationRuntime> {
-    let cwd = temp_dir.path().to_path_buf();
+    let cwd = root.to_path_buf();
     let engine = host.evaluator();
     // The catalog the turn dispatches on: every tool the server holds, the plugin
     // tools included, read once the load has installed them.
@@ -275,7 +319,7 @@ fn assemble(
         engine,
         final_session_id: Some("test-session".to_string()),
         cwd,
-        paths: crate::test_support::paths_in(temp_dir.path()),
+        paths: crate::test_support::paths_in(root),
         interactive_pending: None,
         circuit_breaker: Arc::new(Mutex::new(McpCircuitBreaker::default())),
         doom_state: Arc::new(Mutex::new(DoomLoopState::default())),
@@ -324,6 +368,26 @@ pub(super) fn system_text(request: &CompletionRequest) -> Option<String> {
             Message::System { content } => Some(content.clone()),
             _ => None,
         })
+}
+
+/// The text parts of the message a request sends as its prompt, in order.
+///
+/// rig writes the prompt as the last message of the chat history; a turn-scoped
+/// augmentation is its own leading part there, ahead of the prompt part.
+pub(super) fn prompt_parts(request: &CompletionRequest) -> Vec<String> {
+    let Some(prompt) = request.chat_history.last() else {
+        return Vec::new();
+    };
+    let Message::User { content } = &**prompt else {
+        return Vec::new();
+    };
+    content
+        .iter()
+        .filter_map(|item| match item {
+            UserContent::Text(text) => Some(text.text.clone()),
+            _ => None,
+        })
+        .collect()
 }
 
 // endregion: --- Support

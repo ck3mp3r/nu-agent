@@ -111,8 +111,8 @@ async fn test_plugin_journey_broken_plugin_is_skipped() -> Result<()> {
 
 // region:    --- on_prompt
 
-/// The on_prompt handler runs before the model call, and its augmentation is
-/// composed into the prompt the model receives.
+/// The on_prompt handler runs before the model call, and its augmentation rides
+/// the turn: the user message's leading part, never the system block.
 #[tokio::test]
 async fn test_plugin_journey_on_prompt_augments_the_prompt() -> Result<()> {
     // -- Setup & Fixtures
@@ -133,13 +133,19 @@ async fn test_plugin_journey_on_prompt_augments_the_prompt() -> Result<()> {
 
     // -- Check
     let requests = harness.requests();
-    let system = requests
-        .first()
-        .and_then(system_text)
-        .ok_or("the model must be sent a system prompt")?;
+    let request = requests.first().ok_or("the model must be called")?;
+    let system = system_text(request).ok_or("the model must be sent a system prompt")?;
     assert!(
-        system.contains("RECALL[remember the milk]: the user prefers tea"),
-        "the augmentation must be composed into the prompt; got: {system}"
+        !system.contains("RECALL"),
+        "the augmentation must ride the turn, not the system block; got: {system}"
+    );
+    assert_eq!(
+        prompt_parts(request),
+        vec![
+            "RECALL[remember the milk]: the user prefers tea".to_string(),
+            "remember the milk".to_string(),
+        ],
+        "the augmentation is the user message's leading part, the prompt the part after it"
     );
     Ok(())
 }
@@ -172,10 +178,11 @@ async fn test_plugin_journey_failing_on_prompt_leaves_the_prompt_unchanged() -> 
         "a failing on_prompt handler must not stop the turn"
     );
     let requests = harness.requests();
-    let system = requests.first().and_then(system_text).unwrap_or_default();
-    assert!(
-        !system.contains("RECALL"),
-        "the prompt must carry no augmentation from the failed handler; got: {system}"
+    let request = requests.first().ok_or("the model must be called")?;
+    assert_eq!(
+        prompt_parts(request),
+        vec!["remember the milk".to_string()],
+        "the turn's user message carries the prompt alone when no handler answered"
     );
     Ok(())
 }
@@ -207,17 +214,18 @@ async fn test_plugin_journey_on_prompt_stops_at_the_budget() -> Result<()> {
 
     // -- Check
     let requests = harness.requests();
-    let system = requests.first().and_then(system_text).unwrap_or_default();
+    let request = requests.first().ok_or("the model must be called")?;
+    let turn_text = prompt_parts(request).join("\n");
     assert!(
-        system.contains("HUGE-START"),
-        "the flood's admitted prefix must reach the prompt"
+        turn_text.contains("HUGE-START"),
+        "the flood's admitted prefix must reach the turn"
     );
     assert!(
-        !system.contains("HUGE-END"),
+        !turn_text.contains("HUGE-END"),
         "the flood must be cut at the configured {budget}-token budget, not composed whole"
     );
     assert!(
-        !system.contains("LATE"),
+        !turn_text.contains("LATE"),
         "the handler declared after the budget was exhausted must not run"
     );
     Ok(())

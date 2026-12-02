@@ -35,6 +35,7 @@ async fn transient_turn_does_not_write_jsonl() -> Result<()> {
     let input = TurnInput {
         prompt: "Hello".to_string(),
         preamble: None,
+        augmentation: None,
         max_turns: None,
     };
     let tool_infra = executor::ToolInfra {

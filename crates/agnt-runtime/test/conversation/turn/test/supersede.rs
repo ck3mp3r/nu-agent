@@ -123,6 +123,7 @@ async fn side_call_summary_splices_between_the_runs_and_pass_two_answers() -> Re
     let input = TurnInput {
         prompt: "Hello".to_string(),
         preamble: None,
+        augmentation: None,
         max_turns: None,
     };
     let tool_infra = executor::ToolInfra {

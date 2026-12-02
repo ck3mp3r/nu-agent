@@ -155,6 +155,7 @@ fn context<'a, M: TurnMemory>(
         TurnInput {
             prompt: "Hello".to_string(),
             preamble: None,
+            augmentation: None,
             max_turns: None,
         },
         tool_infra(bus),

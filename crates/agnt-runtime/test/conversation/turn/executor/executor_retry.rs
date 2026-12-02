@@ -47,6 +47,7 @@ async fn retry_succeeds_on_second_attempt() -> Result<()> {
             ExecuteInput {
                 prompt: "hello".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
@@ -113,6 +114,7 @@ async fn retry_exhausted_surfaces_attempt_count() -> Result<()> {
             ExecuteInput {
                 prompt: "hello".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
@@ -171,6 +173,7 @@ async fn non_retryable_error_not_retried() -> Result<()> {
             ExecuteInput {
                 prompt: "hello".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
@@ -224,6 +227,7 @@ async fn retry_disabled_when_max_retries_is_zero() -> Result<()> {
             ExecuteInput {
                 prompt: "hello".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },

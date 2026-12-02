@@ -116,6 +116,7 @@ async fn cut_reply_fails_the_turn_on_its_typed_finish_reason() -> Result<()> {
             ExecuteInput {
                 prompt: format!("call {CUT_TOOL}"),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },

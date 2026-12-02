@@ -40,6 +40,7 @@ async fn output_budget_raise_applies_multiplier_on_retry() -> Result<()> {
             ExecuteInput {
                 prompt: "hello".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
@@ -106,6 +107,7 @@ async fn output_budget_raise_compounds_on_consecutive_failures() -> Result<()> {
             ExecuteInput {
                 prompt: "hello".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
@@ -172,6 +174,7 @@ async fn output_budget_raise_disabled_keeps_max_tokens_unchanged() -> Result<()>
             ExecuteInput {
                 prompt: "hello".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
@@ -228,6 +231,7 @@ async fn output_budget_raise_no_base_max_tokens_no_raise() -> Result<()> {
             ExecuteInput {
                 prompt: "hello".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
@@ -286,6 +290,7 @@ async fn output_budget_raise_base_at_cap_no_raise() -> Result<()> {
             ExecuteInput {
                 prompt: "hello".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
@@ -346,6 +351,7 @@ async fn output_budget_raise_non_output_budget_kind_no_raise() -> Result<()> {
             ExecuteInput {
                 prompt: "hello".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },

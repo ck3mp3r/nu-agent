@@ -45,6 +45,7 @@ async fn test_turn_executor_hard_error_log_preview_multibyte_utf8() -> Result<()
             ExecuteInput {
                 prompt: "run it".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
@@ -109,6 +110,7 @@ async fn test_turn_executor_path_a_error_log_preview_multibyte_utf8() -> Result<
             ExecuteInput {
                 prompt: "run it".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },

@@ -89,6 +89,7 @@ async fn max_turns_failure_appends_steering_message_and_reruns_turn() -> Result<
             ExecuteInput {
                 prompt: "hello".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
@@ -247,6 +248,7 @@ async fn max_turns_cap_one_produces_one_steering_message_then_hard_error() -> Re
             ExecuteInput {
                 prompt: "hello".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
@@ -384,6 +386,7 @@ async fn no_session_max_turns_failure_steers_once_then_hard_errors() -> Result<(
             ExecuteInput {
                 prompt: "hello".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },

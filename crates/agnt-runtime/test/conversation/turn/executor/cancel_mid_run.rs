@@ -218,6 +218,7 @@ fn execute_input(prompt: String) -> ExecuteInput {
     ExecuteInput {
         prompt,
         preamble: None,
+        augmentation: None,
         span: nu_protocol::Span::test_data(),
         task_id: None,
     }

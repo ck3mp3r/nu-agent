@@ -42,6 +42,7 @@ async fn feedback_cap_three_produces_three_messages_then_hard_error() -> Result<
             ExecuteInput {
                 prompt: "hello".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
@@ -161,6 +162,7 @@ async fn retryable_kind_failure_gets_no_feedback_steering() -> Result<()> {
             ExecuteInput {
                 prompt: "hello".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
@@ -232,6 +234,7 @@ async fn feedback_retries_do_not_consume_backoff_budget() -> Result<()> {
             ExecuteInput {
                 prompt: "hello".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },

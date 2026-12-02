@@ -82,6 +82,7 @@ async fn journey_corrupt_session_is_tolerated_on_load() -> Result<()> {
             ExecuteInput {
                 prompt: "what happened?".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
@@ -286,6 +287,7 @@ async fn journey_invalid_args_tool_call_repaired_on_load() -> Result<()> {
             ExecuteInput {
                 prompt: "what happened?".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },

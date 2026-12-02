@@ -24,7 +24,7 @@ use crate::conversation::turn::{TurnContext, TurnConversation, TurnInput, error,
 use crate::hook::output_repetition::OUTPUT_REPETITION_BACKOFF_MESSAGE;
 use crate::hook::permission_resolver::AsyncPermissionResolver;
 
-use super::core::TurnExecutor;
+use super::core::{TurnExecutor, TurnPrompt};
 use super::error_kind::CompletionErrorKind;
 use super::{PersistStage, TurnRecovery, TurnReport};
 use crate::conversation::turn::TurnError;
@@ -44,13 +44,17 @@ where
     /// terminal `(TurnError, TurnContext)` (Err) for post-loop dispatch.
     pub(super) async fn run_retry_loop<P: AsyncPermissionResolver>(
         &mut self,
-        prompt: String,
-        preamble: Option<String>,
+        prompt: TurnPrompt,
         conversation_id: String,
         saved_tool_definitions: Vec<crate::types::ToolDefinition>,
         final_session_id: Option<&str>,
         permission_resolver: P,
     ) -> Result<TurnResult, (TurnError, Box<error::TurnContext>)> {
+        let TurnPrompt {
+            prompt,
+            preamble,
+            augmentation,
+        } = prompt;
         let mut attempt = 0u8;
         // Per-turn feedback budget for model-correctable provider failures,
         // independent of the backoff `attempt` counter: feedback retries never
@@ -108,6 +112,7 @@ where
                         None => prompt.clone(),
                     },
                     preamble: preamble.as_deref(),
+                    augmentation: augmentation.as_deref(),
                     max_turns: self.config.max_tool_turns,
                 },
                 super::core::ToolInfra {

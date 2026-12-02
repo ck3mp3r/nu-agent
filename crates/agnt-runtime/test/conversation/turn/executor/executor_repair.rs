@@ -90,6 +90,7 @@ async fn cancelled_turn_with_a_tool_call_persists_the_closed_delta() -> Result<(
             ExecuteInput {
                 prompt: "call a tool".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
@@ -158,6 +159,7 @@ async fn unknown_tool_error_with_a_tool_call_persists_the_closed_delta() -> Resu
             ExecuteInput {
                 prompt: "use a tool".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },

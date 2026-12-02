@@ -44,6 +44,7 @@ async fn output_budget_finish_does_not_outlive_its_turn() -> Result<()> {
             ExecuteInput {
                 prompt: "hello".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },

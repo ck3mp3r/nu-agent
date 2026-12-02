@@ -42,6 +42,7 @@ async fn max_turns_error_persists_the_steered_prompt() -> Result<()> {
             ExecuteInput {
                 prompt: "please call a tool".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
@@ -109,6 +110,7 @@ async fn unknown_tool_error_persists_the_closed_delta() -> Result<()> {
             ExecuteInput {
                 prompt: "use a tool please".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
@@ -175,6 +177,7 @@ async fn network_error_on_fresh_session_persists_the_prompt() -> Result<()> {
             ExecuteInput {
                 prompt: prompt_text.to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
@@ -231,6 +234,7 @@ async fn hard_error_on_first_llm_call_persists_the_prompt() -> Result<()> {
             ExecuteInput {
                 prompt: prompt_text.to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
@@ -286,6 +290,7 @@ async fn hard_error_no_session_persists_nothing() -> Result<()> {
             ExecuteInput {
                 prompt: "a transient prompt".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },

@@ -81,10 +81,11 @@ Top-level sections:
 
 #### `on_prompt` budget
 
-A plugin that declares the `on_prompt` capability supplements every turn's
-system prompt. `on_prompt_budget_tokens` caps the composed augmentation in
-tokens; four characters count as one token. See [Plugins](@/docs/user/plugins.md)
-for the handler that composes it.
+A plugin that declares the `on_prompt` capability adds a turn-scoped section
+to every turn's prompt: the composed text rides the turn's user message, ahead
+of the prompt, never the system block. `on_prompt_budget_tokens` caps the
+composed augmentation in tokens; four characters count as one token. See
+[Plugins](@/docs/user/plugins.md) for the handler that composes it.
 
 ```toml
 on_prompt_budget_tokens = 4096
@@ -476,9 +477,10 @@ Discovery is fail-open. A subdirectory without a `mod.nu` is not a plugin and is
 skipped silently, an absent plugin directory holds no plugins, and a plugin whose
 script does not load is logged and skipped while the remaining plugins load.
 
-A plugin that declares `on_prompt` composes into the system prompt under the
-[`on_prompt` budget](#on-prompt-budget). See [Plugins](@/docs/user/plugins.md) for
-the script shape, the handler commands, and the host commands.
+A plugin that declares `on_prompt` composes a turn-scoped section of the turn's
+user message under the [`on_prompt` budget](#on-prompt-budget). See
+[Plugins](@/docs/user/plugins.md) for the script shape, the handler commands,
+and the host commands.
 
 #### Plugin handler deadline
 

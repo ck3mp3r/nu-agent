@@ -141,6 +141,7 @@ async fn path_b_cancel_preserves_tool_calls_via_last_known_history() -> Result<(
             ExecuteInput {
                 prompt: "call the tool".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
@@ -247,6 +248,7 @@ async fn user_cancel_stays_silent_with_empty_response() -> Result<()> {
             ExecuteInput {
                 prompt: "hello".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },

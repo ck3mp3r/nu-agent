@@ -225,7 +225,9 @@ the arguments.
 
 ### 2. The `on_prompt` filter
 
-A plugin that declares `on_prompt` supplements the system prompt of every turn.
+A plugin that declares `on_prompt` adds a turn-scoped section to the prompt of
+every turn. The composed text rides the turn: it is a text section of the
+turn's user message, ahead of the prompt, and never a part of the system block.
 The handler runs before the model call, in load order, and reads what the
 handlers before it composed.
 

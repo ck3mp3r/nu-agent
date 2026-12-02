@@ -78,6 +78,7 @@ async fn repetition_stop_warns_before_completed_and_emits_stopped_event() -> Res
                 ExecuteInput {
                     prompt: "hello".to_string(),
                     preamble: None,
+                    augmentation: None,
                     span: nu_protocol::Span::test_data(),
                     task_id: None,
                 },
@@ -227,6 +228,7 @@ async fn repetition_stop_retries_up_to_cap_then_cap_stop_is_terminal() -> Result
                 ExecuteInput {
                     prompt: "hello".to_string(),
                     preamble: None,
+                    augmentation: None,
                     span: nu_protocol::Span::test_data(),
                     task_id: None,
                 },
@@ -420,6 +422,7 @@ async fn repetition_stop_reset_ladder_lets_retry_sequence_restart_at_first() -> 
                 ExecuteInput {
                     prompt: "hello".to_string(),
                     preamble: None,
+                    augmentation: None,
                     span: nu_protocol::Span::test_data(),
                     task_id: None,
                 },

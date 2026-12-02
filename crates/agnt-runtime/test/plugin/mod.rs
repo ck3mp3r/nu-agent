@@ -6,9 +6,9 @@
 //! `test/plugin/`.
 //!
 //! `fixtures` runs in the fast unit suite: it reads the scenario configs and
-//! the scripts they declare, and needs no plugin engine. `harness`, `journey`
-//! and `seam` assemble a real runtime over a real plugin host, so they are
-//! integration only.
+//! the scripts they declare, and needs no plugin engine. `harness`, `journey`,
+//! `turn_scoped` and `seam` assemble a real runtime over a real plugin host, so
+//! they are integration only.
 
 // region:    --- Modules
 
@@ -22,6 +22,10 @@ mod harness;
 #[cfg(all(test, feature = "integration"))]
 #[path = "journey.rs"]
 mod journey;
+
+#[cfg(all(test, feature = "integration"))]
+#[path = "turn_scoped.rs"]
+mod turn_scoped;
 
 #[cfg(all(test, feature = "integration"))]
 #[path = "seam.rs"]

@@ -120,6 +120,7 @@ pub(super) fn make_turn_context<'a>(
     let input = TurnInput {
         prompt: "Hello".to_string(),
         preamble: None,
+        augmentation: None,
         max_turns: None,
     };
     let tool_infra = executor::ToolInfra {

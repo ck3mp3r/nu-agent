@@ -136,6 +136,7 @@ async fn hook_stop_from_dispatch_closes_the_turn_on_the_cancelled_tail() -> Resu
             ExecuteInput {
                 prompt: format!("call {LOOPING_TOOL}"),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },

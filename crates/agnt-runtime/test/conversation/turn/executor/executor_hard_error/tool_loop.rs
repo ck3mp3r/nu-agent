@@ -30,6 +30,7 @@ async fn hard_error_on_first_llm_call_no_prior_history_persists_the_prompt() -> 
             ExecuteInput {
                 prompt: prompt_text.to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
@@ -153,6 +154,7 @@ async fn hard_error_mid_tool_loop_preserves_real_tool_results() -> Result<()> {
             ExecuteInput {
                 prompt: "do the thing".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },

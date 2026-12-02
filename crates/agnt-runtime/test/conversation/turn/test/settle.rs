@@ -60,6 +60,7 @@ fn context<'a>(
         TurnInput {
             prompt: "Hello".to_string(),
             preamble: None,
+            augmentation: None,
             max_turns: None,
         },
         executor::ToolInfra {
@@ -281,6 +282,7 @@ async fn cancelled_turn_records_no_facts() -> Result<()> {
             ExecuteInput {
                 prompt: "Hello".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
@@ -340,6 +342,7 @@ async fn interrupted_completion_turn_recovers_its_a2a_task_fact() -> Result<()> 
             ExecuteInput {
                 prompt: "Hello".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },

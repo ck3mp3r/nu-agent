@@ -38,6 +38,7 @@ async fn hard_error_after_prior_history_persists_the_prompt() -> Result<()> {
             ExecuteInput {
                 prompt: "new prompt".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
@@ -116,6 +117,7 @@ async fn hard_error_after_prior_history_appends_the_delta() -> Result<()> {
             ExecuteInput {
                 prompt: "new question".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
@@ -171,6 +173,7 @@ async fn hard_errors_append_only_their_own_prompt() -> Result<()> {
                 ExecuteInput {
                     prompt: "t1".to_string(),
                     preamble: None,
+                    augmentation: None,
                     span: nu_protocol::Span::test_data(),
                     task_id: None,
                 },
@@ -198,6 +201,7 @@ async fn hard_errors_append_only_their_own_prompt() -> Result<()> {
                 ExecuteInput {
                     prompt: "t2".to_string(),
                     preamble: None,
+                    augmentation: None,
                     span: nu_protocol::Span::test_data(),
                     task_id: None,
                 },
@@ -224,6 +228,7 @@ async fn hard_errors_append_only_their_own_prompt() -> Result<()> {
                 ExecuteInput {
                     prompt: "t3".to_string(),
                     preamble: None,
+                    augmentation: None,
                     span: nu_protocol::Span::test_data(),
                     task_id: None,
                 },

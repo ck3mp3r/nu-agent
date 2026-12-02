@@ -118,6 +118,7 @@ impl JourneyHarness {
                 ExecuteInput {
                     prompt: prompt.to_string(),
                     preamble: None,
+                    augmentation: None,
                     span: nu_protocol::Span::test_data(),
                     task_id: None,
                 },
@@ -211,6 +212,7 @@ impl JourneyHarness {
                 ExecuteInput {
                     prompt: prompt.to_string(),
                     preamble: None,
+                    augmentation: None,
                     span: nu_protocol::Span::test_data(),
                     task_id: None,
                 },

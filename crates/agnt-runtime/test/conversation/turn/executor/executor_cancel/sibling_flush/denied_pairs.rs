@@ -76,6 +76,7 @@ async fn cancelled_turn_flushes_undispatched_siblings_as_denied_pairs() -> Resul
             ExecuteInput {
                 prompt: "hello".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
@@ -253,6 +254,7 @@ async fn completed_turn_emits_no_cancelled_dispatch_pair() -> Result<()> {
             ExecuteInput {
                 prompt: "hello".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },

@@ -9,7 +9,7 @@ use nu_protocol::{LabeledError, Span};
 
 use crate::hook::agent_hook::DoomLoopState;
 use crate::plugin::observer::SessionObserver;
-use crate::plugin::on_prompt::{Augmentation, PromptBudget};
+use crate::plugin::on_prompt::PromptBudget;
 use crate::protocol::contracts::UiMessageSnapshot;
 use crate::session::SessionInfo;
 use crate::tools::closure::ClosureEvaluator;
@@ -44,17 +44,15 @@ fn build_system_preamble(
     config_preamble: Option<&str>,
     agent_persona: Option<&str>,
     context: Option<&str>,
-    prompt_augmentation: Option<&str>,
     agents_chain: Option<&str>,
     available_skills: Option<&str>,
 ) -> Option<String> {
     log::trace!(
-        "build_system_preamble: cwd={}, config_preamble={}, agent_persona={}, context={}, prompt_augmentation={}, agents_chain={}, available_skills={}",
+        "build_system_preamble: cwd={}, config_preamble={}, agent_persona={}, context={}, agents_chain={}, available_skills={}",
         cwd.is_some(),
         config_preamble.is_some(),
         agent_persona.is_some(),
         context.is_some(),
-        prompt_augmentation.is_some(),
         agents_chain.is_some(),
         available_skills.is_some()
     );
@@ -64,7 +62,6 @@ fn build_system_preamble(
         config_preamble,
         agent_persona,
         context,
-        prompt_augmentation,
         agents_chain,
         available_skills,
     ]
@@ -268,10 +265,11 @@ where
 
         self.permission_state.emit_startup_summary_once();
 
-        // The plugins supplement the prompt before the model sees it. The
-        // handlers compose under the budget the configuration chain resolved —
-        // the CLI flag, the environment, config.toml, then the built-in default —
-        // and a handler that fails is skipped, so the turn always proceeds.
+        // The plugins add turn-scoped material to the prompt before the model
+        // sees it. The handlers compose under the budget the configuration chain
+        // resolved — the CLI flag, the environment, config.toml, then the
+        // built-in default — and a handler that fails is skipped, so the turn
+        // always proceeds.
         let prompt_augmentation = self
             .plugin_host
             .prompt()
@@ -280,6 +278,12 @@ where
                 PromptBudget::resolve(self.provider.provider_config().on_prompt_budget_tokens),
             )
             .await;
+        // The composed text rides the turn, never the system block: it becomes
+        // the user message's leading part, so the system block's bytes hold from
+        // turn to turn and the provider's prefix cache survives.
+        let augmentation = prompt_augmentation
+            .as_ref()
+            .map(|augmentation| augmentation.text().to_string());
 
         // Build system preamble from cached components
         let cwd_str = self.cwd.to_str().map(|s| format!("Working directory: {s}"));
@@ -288,7 +292,6 @@ where
             self.provider.provider_config().preamble.as_deref(),
             self.persona.agent_persona_body(),
             context.as_deref(),
-            prompt_augmentation.as_ref().map(Augmentation::text),
             self.persona.cached_agents_chain(),
             self.persona.cached_available_skills(),
         );
@@ -374,6 +377,7 @@ where
                         ExecuteInput {
                             prompt,
                             preamble,
+                            augmentation,
                             span,
                             task_id,
                         },
@@ -394,6 +398,7 @@ where
                         ExecuteInput {
                             prompt,
                             preamble,
+                            augmentation,
                             span,
                             task_id,
                         },

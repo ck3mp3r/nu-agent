@@ -50,6 +50,12 @@ impl<M: TurnMemory> TurnConversation<M> {
 pub struct TurnInput<'a> {
     pub prompt: String,
     pub preamble: Option<&'a str>,
+    /// The text the session's prompt filters composed for this turn, `None`
+    /// when no filter answered.
+    ///
+    /// It becomes the leading text part of the turn's user message, ahead of
+    /// the prompt part: the material rides the turn, never the system block.
+    pub augmentation: Option<&'a str>,
     pub max_turns: Option<u32>,
 }
 

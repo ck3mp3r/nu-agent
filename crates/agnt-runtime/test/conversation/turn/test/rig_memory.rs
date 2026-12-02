@@ -28,6 +28,7 @@ fn context<'a>(
         TurnInput {
             prompt: "Hello".to_string(),
             preamble: None,
+            augmentation: None,
             max_turns: None,
         },
         tool_infra(
@@ -297,6 +298,7 @@ async fn cancelled_turn_appends_its_delta_to_the_rig_log() -> Result<()> {
             ExecuteInput {
                 prompt: "Hello".to_string(),
                 preamble: None,
+                augmentation: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },

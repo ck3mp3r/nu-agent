@@ -268,10 +268,16 @@ where
     // delta on the prompt the turn actually sent.
     let dispatched_prompt = hook.dispatched_prompt();
 
-    // Build the prompt message
-    let user_message = Message::User {
-        content: vec![UserContent::Text(Text::new(ctx.input.prompt))],
-    };
+    // Build the prompt message. The turn's augmentation, when the session's
+    // prompt filters composed one, is its own text part ahead of the prompt
+    // part: context precedes the question, the message count and history shape
+    // stay what they were, and the system block never carries it.
+    let mut content = Vec::with_capacity(2);
+    if let Some(augmentation) = ctx.input.augmentation {
+        content.push(UserContent::Text(Text::new(augmentation)));
+    }
+    content.push(UserContent::Text(Text::new(ctx.input.prompt)));
+    let user_message = Message::User { content };
 
     // Clone preamble for the 'static future
     let preamble_owned = ctx.input.preamble.map(|s| s.to_string());

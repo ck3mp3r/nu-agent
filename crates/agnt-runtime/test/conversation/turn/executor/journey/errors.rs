@@ -229,6 +229,7 @@ async fn journey_session_reload_from_disk() -> Result<()> {
                 ExecuteInput {
                     prompt: "turn1".to_string(),
                     preamble: None,
+                    augmentation: None,
                     span: nu_protocol::Span::test_data(),
                     task_id: None,
                 },
@@ -265,6 +266,7 @@ async fn journey_session_reload_from_disk() -> Result<()> {
                 ExecuteInput {
                     prompt: "turn2".to_string(),
                     preamble: None,
+                    augmentation: None,
                     span: nu_protocol::Span::test_data(),
                     task_id: None,
                 },

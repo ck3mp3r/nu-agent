@@ -59,6 +59,7 @@ async fn test_executor_model_turn_retried_publishes_the_typed_output_reset() -> 
                 ExecuteInput {
                     prompt: "hello".to_string(),
                     preamble: None,
+                    augmentation: None,
                     span: nu_protocol::Span::test_data(),
                     task_id: None,
                 },
