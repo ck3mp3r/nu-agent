@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use crate::bus::{
     CommandFacts, CompactionAvailability, FactRecord, Facts, McpServerUsability, ReceiveError,
-    WorkerPhase,
+    TryReceiveError, WorkerPhase,
 };
 
 use crate::test_support::Result;
@@ -170,4 +170,121 @@ fn test_facts_command_facts_default_is_both_unavailable() -> Result<()> {
         "one reason per command, so a row never prints the other's sentence"
     );
     Ok(())
+}
+
+// -- Attach replay
+
+/// WHEN a family publishes before a consumer attaches, THEN THE subscription
+/// SHALL deliver that family's latest value first, exactly once, before any
+/// live publish.
+#[tokio::test]
+async fn test_facts_attach_replays_the_latest_of_every_published_family() -> Result<()> {
+    // -- Setup & Fixtures: two families publish before anyone attaches.
+    let facts = Facts::new();
+    for i in 0..3 {
+        // No subscriber yet: the ring refuses the record, the retention keeps it.
+        let _ = facts.publish(FactRecord::ActiveModelIdentity(format!("model-{i}")));
+    }
+    // No subscriber yet: the ring refuses these, the retention keeps them.
+    let _ = facts.publish(FactRecord::WorkerPhase(WorkerPhase::Busy));
+    let _ = facts.publish(FactRecord::WorkerPhase(WorkerPhase::Idle));
+
+    // -- Exec: attach, then publish once more.
+    let mut rx = facts.subscribe();
+    facts
+        .publish(FactRecord::ActiveAgentIdentity("late".to_string()))
+        .map_err(|e| format!("the live publish needs the new subscriber: {e:?}"))?;
+    drop(facts);
+
+    // -- Check: the latest of each family, once, in family order, then live.
+    assert_eq!(
+        drain_tags(&mut rx).await,
+        vec![
+            "worker:Idle".to_string(),
+            "model:model-2".to_string(),
+            "agent:late".to_string(),
+        ],
+        "attach replays the retained latest per family, then the live record"
+    );
+    Ok(())
+}
+
+/// WHEN a family has never published, THEN it SHALL appear only on its first
+/// publish — the replay is a snapshot of what exists, not a placeholder per
+/// variant.
+#[tokio::test]
+async fn test_facts_attach_replays_no_placeholder_for_an_unpublished_family() -> Result<()> {
+    // -- Setup & Fixtures
+    let facts = Facts::new();
+    // No subscriber yet: the ring refuses the record, the retention keeps it.
+    let _ = facts.publish(FactRecord::WorkerPhase(WorkerPhase::Busy));
+    let mut rx = facts.subscribe();
+
+    // -- Exec
+    facts
+        .publish(FactRecord::ActiveModelIdentity("model-1".to_string()))
+        .map_err(|e| format!("the live publish needs the new subscriber: {e:?}"))?;
+    drop(facts);
+
+    // -- Check: one replay, then the family that had never published.
+    assert_eq!(
+        drain_tags(&mut rx).await,
+        vec!["worker:Busy".to_string(), "model:model-1".to_string()],
+        "an unpublished family has no snapshot to replay"
+    );
+    Ok(())
+}
+
+/// WHEN a consumer attaches after the ring lagged past capacity, THEN the new
+/// subscription SHALL replay the retained latest again: attaching is catching
+/// up, whatever the ring lost.
+#[tokio::test]
+async fn test_facts_reattach_after_lag_replays_the_retained_latest() -> Result<()> {
+    // -- Setup & Fixtures: one family floods past the ring's capacity.
+    let facts = Facts::new();
+    let mut lagged = facts.subscribe();
+    for i in 0..(Facts::capacity() + 8) {
+        let _ = facts.publish(FactRecord::ActiveModelIdentity(format!("model-{i}")));
+    }
+
+    // -- Exec: the lagged consumer lags, and a fresh attach reads the state.
+    let lagged_read = lagged.try_recv();
+    let mut fresh = facts.subscribe();
+    drop(facts);
+
+    // -- Check
+    assert!(
+        matches!(lagged_read, Err(TryReceiveError::Lagged(_))),
+        "the flood must lag the standing consumer, got {lagged_read:?}"
+    );
+    assert_eq!(
+        drain_tags(&mut fresh).await,
+        vec![format!("model:model-{}", Facts::capacity() + 7)],
+        "a fresh attach replays the retained latest even after the ring lagged"
+    );
+    Ok(())
+}
+
+/// A record's family and value, as the replay-assertion tag.
+fn fact_tag(fact: &FactRecord) -> String {
+    match fact {
+        FactRecord::WorkerPhase(phase) => format!("worker:{phase:?}"),
+        FactRecord::ActiveModelIdentity(model) => format!("model:{model}"),
+        FactRecord::ActiveAgentIdentity(agent) => format!("agent:{agent}"),
+        other => format!("other:{other:?}"),
+    }
+}
+
+/// The tags of every record the subscription still holds, in arrival order.
+async fn drain_tags(rx: &mut crate::bus::Subscription<FactRecord>) -> Vec<String> {
+    let mut tags = Vec::new();
+    loop {
+        match rx.recv().await {
+            Ok(fact) => tags.push(fact_tag(&fact)),
+            Err(ReceiveError::Closed) => return tags,
+            Err(ReceiveError::Lagged(dropped)) => {
+                panic!("no drain should lag here: {dropped} dropped")
+            }
+        }
+    }
 }

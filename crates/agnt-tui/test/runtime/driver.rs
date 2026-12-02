@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use agnt_runtime::bus::{Bus, ControlCommand, LifecycleEvent};
 use agnt_runtime::orchestrator::events::OrchestratorEvent;
-use agnt_runtime::protocol::events::{NarrationEvent, SessionRecord};
+use agnt_runtime::protocol::events::{NarrationEvent, PermissionRecord, SessionRecord};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::layout::Rect;
@@ -63,6 +63,10 @@ pub(crate) enum DriveEvent {
     ///
     /// Boxed for the same reason as `Record`: the enum stays small.
     Control(Box<ControlCommand>),
+    /// Published on the dispositions lane, like a production gate does.
+    ///
+    /// Boxed for the same reason as `Record`: the enum stays small.
+    Permission(Box<PermissionRecord>),
 }
 
 /// A cell from the last rendered frame: where it sits, its glyph, and its
@@ -305,6 +309,7 @@ impl RenderLoopDriver {
                     control: bus_for_loop.control(),
                     lifecycle: bus_for_loop.lifecycle(),
                     facts: bus_for_loop.facts(),
+                    dispositions: bus_for_loop.dispositions(),
                 },
             )
             .await;
@@ -336,6 +341,9 @@ impl RenderLoopDriver {
                 }
                 DriveEvent::Control(command) => {
                     self.bus.control().publish((**command).clone()).is_ok()
+                }
+                DriveEvent::Permission(record) => {
+                    self.bus.dispositions().publish((**record).clone()).is_ok()
                 }
             };
             if !delivered {

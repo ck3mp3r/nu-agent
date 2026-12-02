@@ -1,4 +1,4 @@
-use agnt_runtime::bus::{Control, Facts, Lifecycle, Narration, Stream};
+use agnt_runtime::bus::{Control, Dispositions, Facts, Lifecycle, Narration, Stream};
 use agnt_runtime::orchestrator::events::OrchestratorEvent;
 use tokio::sync::mpsc;
 
@@ -35,6 +35,9 @@ pub(crate) struct RenderLoopChannels<'a> {
     pub(crate) control: &'a Control,
     pub(crate) lifecycle: &'a Lifecycle,
     pub(crate) facts: &'a Facts,
+    /// The gate beats: the lossless lane the permission records ride, wrapped
+    /// back into record form by the loop so the fold stays one entry point.
+    pub(crate) dispositions: &'a Dispositions,
 }
 
 /// The render loop's only timer: the busy spinner's own cadence. A tick
@@ -273,6 +276,7 @@ impl TuiInteractiveUi {
                             control: bus.control(),
                             lifecycle: bus.lifecycle(),
                             facts: bus.facts(),
+                            dispositions: bus.dispositions(),
                         };
                         run_render_loop(
                             &mut coordinator,

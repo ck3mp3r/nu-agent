@@ -4,17 +4,18 @@
 // region:    --- Modules
 
 use std::path::Path;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
 use nu_protocol::ast::{Block, Pipeline};
 use nu_protocol::debugger::WithoutDebug;
 use nu_protocol::engine::{Closure, EngineState, Stack, StateWorkingSet};
 use nu_protocol::shell_error::generic::GenericError;
-use nu_protocol::{DeclId, PipelineData, ShellError, Signature, Span, Spanned, Value};
+use nu_protocol::{DeclId, PipelineData, ShellError, Signals, Signature, Span, Spanned, Value};
 
 use crate::plugin::json;
 
-use super::{EngineError, Result, lock};
+use super::{EngineError, EvalClass, Result, ToolGate, lock};
 
 // endregion: --- Modules
 
@@ -37,6 +38,12 @@ pub(super) struct SessionEngine {
     pub(super) state: Mutex<EngineState>,
     /// The session's variables and env overlays.
     pub(super) stack: Mutex<Stack>,
+    /// The signals a tool evaluation runs under: the session's own interrupt
+    /// source, which a turn cancel sets.
+    pub(super) tool_signals: Signals,
+    /// The turn's interrupt gate, when the host runs this session: every tool
+    /// evaluation takes it, and the turn's scope exit clears the flag through it.
+    pub(super) gate: Option<ToolGate>,
 }
 
 // endregion: --- Types
@@ -77,19 +84,60 @@ impl SessionEngine {
     }
 
     /// Call the script's own command `command` with `arguments` bound to its
-    /// positional parameters, in signature order.
+    /// positional parameters, in signature order, under the interrupt source
+    /// `class` names.
+    ///
+    /// The class's signals are injected into the session state here, under the
+    /// state lock the evaluation holds for its whole length, and the signals the
+    /// state carried are restored before the lock is released: no evaluation ever
+    /// sees another class's interrupt source, and none outlives the eval that set
+    /// it. A handler runs under a flag nothing sets, so a turn cancel cannot take
+    /// a beat with it; a tool call runs under the turn's flag, so the same cancel
+    /// still kills the process group that call started.
     pub(super) fn evaluate_tool(
         &self,
         command: &str,
         arguments: &serde_json::Value,
+        class: EvalClass,
     ) -> Result<serde_json::Value> {
-        let state = lock(&self.state);
+        let mut state = lock(&self.state);
         let stack = lock(&self.stack);
-        let value = call_command(&state, &stack, command, arguments)?;
+        let restored = state.signals().clone();
+        state.set_signals(self.signals_for(class));
+        let gate = self.tool_gate(class);
+        if let Some(gate) = &gate {
+            gate.enter();
+        }
+        let answer = call_command(&state, &stack, command, arguments);
+        state.set_signals(restored);
+        if let Some(gate) = gate {
+            gate.leave();
+        }
+        let value = answer?;
         json::json_of(&value).ok_or_else(|| EngineError::Arguments {
             command: command.to_string(),
             message: "the tool's answer has no JSON form".to_string(),
         })
+    }
+
+    /// The interrupt source `class` evaluates under.
+    ///
+    /// The two handler classes are built a flag of their own that nothing ever
+    /// sets, so their evaluations run to completion whatever the session does.
+    fn tool_gate(&self, class: EvalClass) -> Option<ToolGate> {
+        match class {
+            EvalClass::Tool => self.gate.clone(),
+            EvalClass::Lifecycle | EvalClass::Prompt => None,
+        }
+    }
+
+    fn signals_for(&self, class: EvalClass) -> Signals {
+        match class {
+            EvalClass::Tool => self.tool_signals.clone(),
+            EvalClass::Lifecycle | EvalClass::Prompt => {
+                Signals::new(Arc::new(AtomicBool::new(false)))
+            }
+        }
     }
 }
 

@@ -283,6 +283,7 @@ pub(crate) fn make_ctx<'a>(
         lifecycle: bus.lifecycle(),
         narration: bus.narration(),
         facts: bus.facts(),
+        dispositions: bus.dispositions(),
     }
 }
 

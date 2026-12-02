@@ -13,7 +13,9 @@ use nu_protocol::Span;
 
 use crate::error::{AcpError, Result};
 use crate::permission::{AcpPermissionBridge, PermissionRequestSink};
-use crate::translator::{EventTranslator, SessionUpdateSink, run_turn_with_notifications};
+use crate::translator::{
+    EventTranslator, SessionUpdateSink, TurnReceivers, run_turn_with_notifications,
+};
 
 use super::support::stop_category;
 use super::types::{
@@ -49,6 +51,7 @@ impl<R: RuntimeBuilder> AcpSessionManager<R> {
         // Each concern is subscribed before the turn starts: the rings retain
         // nothing, so a subscriber that connects late never sees what it missed.
         let mut stream_rx = session.bus.stream().subscribe();
+        let mut disposition_rx = session.bus.dispositions().subscribe();
         let mut narration_rx = session.bus.narration().subscribe();
         let mut control_rx = session.bus.control().subscribe();
         let mut translator = EventTranslator::new(session_id);
@@ -61,9 +64,12 @@ impl<R: RuntimeBuilder> AcpSessionManager<R> {
                 .with_control(session.bus.control().clone());
             let turn = runtime.execute_turn(prompt_text, None, Span::unknown(), None);
             let (result, compaction_requested) = run_turn_with_notifications(
-                &mut stream_rx,
-                &mut narration_rx,
-                &mut control_rx,
+                TurnReceivers {
+                    stream: &mut stream_rx,
+                    dispositions: &mut disposition_rx,
+                    narration: &mut narration_rx,
+                    control: &mut control_rx,
+                },
                 sink,
                 &mut translator,
                 &mut bridge,
@@ -79,9 +85,12 @@ impl<R: RuntimeBuilder> AcpSessionManager<R> {
                 // The chain is the only ACP requester and it always asks for
                 // the auto source; there is no ACP `/compact`.
                 let outcome = run_turn_with_notifications(
-                    &mut stream_rx,
-                    &mut narration_rx,
-                    &mut control_rx,
+                    TurnReceivers {
+                        stream: &mut stream_rx,
+                        dispositions: &mut disposition_rx,
+                        narration: &mut narration_rx,
+                        control: &mut control_rx,
+                    },
                     sink,
                     &mut translator,
                     &mut bridge,

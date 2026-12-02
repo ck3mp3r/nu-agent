@@ -1,9 +1,9 @@
 //! The loop's bus-lane helpers: the bounded stream-batch drain, the two chunk
 //! lanes that must fold first, and the lag warn line.
 
-use agnt_runtime::bus::Subscription;
+use agnt_runtime::bus::{StrictSubscription, Subscription};
 use agnt_runtime::orchestrator::events::OrchestratorEvent;
-use agnt_runtime::protocol::events::{NarrationEvent, SessionRecord};
+use agnt_runtime::protocol::events::{NarrationEvent, PermissionRecord, SessionRecord};
 use tokio::sync::mpsc;
 
 use super::RenderLoopChannels;
@@ -30,6 +30,28 @@ pub(in crate::interactive) fn cap_stream_batch(
             break;
         };
         batch.push(next);
+    }
+    batch
+}
+
+/// Take the gate beats one dispositions arm folds, each wrapped into the record
+/// form the fold consumes.
+///
+/// The lane is strict, so there is no lag to end the drain on: the tail past
+/// `cap` waits for the next wake, exactly as the stream's does, and the order
+/// the publisher wrote is the order the batch folds in.
+pub(in crate::interactive) fn cap_permission_batch(
+    disposition_rx: &mut StrictSubscription<PermissionRecord>,
+    first: PermissionRecord,
+    cap: usize,
+) -> Vec<SessionRecord> {
+    let mut batch = Vec::with_capacity(cap.max(1));
+    batch.push(SessionRecord::Permission(first));
+    while batch.len() < cap {
+        let Ok(next) = disposition_rx.try_recv() else {
+            break;
+        };
+        batch.push(SessionRecord::Permission(next));
     }
     batch
 }

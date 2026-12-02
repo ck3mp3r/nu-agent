@@ -2,28 +2,28 @@
 
 pub const ROWS: &[&str] = &[
     "ARCH-6 agnt-kernel/src/bus/cancel.rs:13: `Cancel` has no consumer outside `agnt-kernel`",
-    "ARCH-6 agnt-kernel/src/bus/channel.rs:64: `Metrics` has no consumer outside `agnt-kernel`",
-    "ARCH-6 agnt-kernel/src/bus/channel.rs:74: `NoMetrics` has no consumer outside `agnt-kernel`",
+    "ARCH-6 agnt-kernel/src/bus/channel.rs:66: `Metrics` has no consumer outside `agnt-kernel`",
+    "ARCH-6 agnt-kernel/src/bus/channel.rs:76: `NoMetrics` has no consumer outside `agnt-kernel`",
     "ARCH-6 agnt-kernel/src/bus/events.rs:274: `WorkerPhase` has no consumer outside `agnt-kernel`",
-    "ARCH-6 agnt-kernel/src/bus/ring.rs:119: `Ring` has no consumer outside `agnt-kernel`",
-    "ARCH-6 agnt-kernel/src/bus/ring.rs:193: `Strict` has no consumer outside `agnt-kernel`",
+    "ARCH-6 agnt-kernel/src/bus/ring.rs:129: `Ring` has no consumer outside `agnt-kernel`",
+    "ARCH-6 agnt-kernel/src/bus/ring.rs:210: `Strict` has no consumer outside `agnt-kernel`",
 ];
 
 /// The impl-member rows: a `pub` member on a type this crate surfaces, with no
 /// consumer outside it.
 pub const MEMBER_ROWS: &[&str] = &[
     "ARCH-6 agnt-kernel/src/builtin.rs:84: `of_name` has no consumer outside `agnt-kernel`",
-    "ARCH-6 agnt-kernel/src/bus/channel.rs:166: `with_metrics` has no consumer outside `agnt-kernel`",
-    "ARCH-6 agnt-kernel/src/bus/channel.rs:243: `channel_with_metrics` has no consumer outside `agnt-kernel`",
-    "ARCH-6 agnt-kernel/src/bus/channel.rs:313: `channel_with_metrics` has no consumer outside `agnt-kernel`",
+    "ARCH-6 agnt-kernel/src/bus/channel.rs:168: `with_metrics` has no consumer outside `agnt-kernel`",
+    "ARCH-6 agnt-kernel/src/bus/channel.rs:245: `channel_with_metrics` has no consumer outside `agnt-kernel`",
+    "ARCH-6 agnt-kernel/src/bus/channel.rs:315: `channel_with_metrics` has no consumer outside `agnt-kernel`",
     "ARCH-6 agnt-kernel/src/bus/control.rs:38: `subscriber_count` has no consumer outside `agnt-kernel`",
-    "ARCH-6 agnt-kernel/src/bus/facts.rs:34: `capacity` has no consumer outside `agnt-kernel`",
-    "ARCH-6 agnt-kernel/src/bus/facts.rs:49: `subscriber_count` has no consumer outside `agnt-kernel`",
+    "ARCH-6 agnt-kernel/src/bus/facts.rs:75: `capacity` has no consumer outside `agnt-kernel`",
+    "ARCH-6 agnt-kernel/src/bus/facts.rs:104: `subscriber_count` has no consumer outside `agnt-kernel`",
     "ARCH-6 agnt-kernel/src/bus/lifecycle.rs:38: `subscriber_count` has no consumer outside `agnt-kernel`",
     "ARCH-6 agnt-kernel/src/bus/narration.rs:33: `capacity` has no consumer outside `agnt-kernel`",
     "ARCH-6 agnt-kernel/src/bus/narration.rs:48: `subscriber_count` has no consumer outside `agnt-kernel`",
-    "ARCH-6 agnt-kernel/src/bus/ring.rs:125: `with_capacity` has no consumer outside `agnt-kernel`",
-    "ARCH-6 agnt-kernel/src/bus/ring.rs:152: `subscriber_count` has no consumer outside `agnt-kernel`",
-    "ARCH-6 agnt-kernel/src/bus/ring.rs:221: `subscriber_count` has no consumer outside `agnt-kernel`",
+    "ARCH-6 agnt-kernel/src/bus/ring.rs:135: `with_capacity` has no consumer outside `agnt-kernel`",
+    "ARCH-6 agnt-kernel/src/bus/ring.rs:169: `subscriber_count` has no consumer outside `agnt-kernel`",
+    "ARCH-6 agnt-kernel/src/bus/ring.rs:238: `subscriber_count` has no consumer outside `agnt-kernel`",
     "ARCH-6 agnt-kernel/src/bus/stream.rs:70: `subscriber_count` has no consumer outside `agnt-kernel`",
 ];

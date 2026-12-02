@@ -2,7 +2,6 @@
 //! handlers those capabilities become, and the record the load publishes.
 
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -15,7 +14,7 @@ use crate::config::defaults;
 use crate::types::ToolName;
 
 use super::super::discovery::MOD_SCRIPT;
-use super::super::engine::EmbeddedEngine;
+use super::super::engine::{EmbeddedEngine, EvalClass};
 use super::super::events::{LifecycleEvent, ScriptLifecycleHandler};
 use super::super::host::HostServices;
 use super::super::on_prompt::ScriptPromptHandler;
@@ -105,12 +104,17 @@ impl PluginHost {
     }
 
     /// An engine for one plugin: the host's command surface in the session's cwd,
-    /// reading the session's interrupt flag and the session's resolved config.
+    /// reading the turn's interrupt gate and the session's resolved config.
+    ///
+    /// One engine per plugin, and one parse of its script: the eval classes a
+    /// session runs — tools, lifecycle beats, prompt filters — differ in the
+    /// `Signals` injected at each eval, not in the engine they evaluate on.
     pub(super) fn plugin_engine(&self) -> super::super::engine::Result<EmbeddedEngine> {
-        EmbeddedEngine::new(
+        EmbeddedEngine::new_gated(
             self.cwd.clone(),
-            Signals::new(Arc::clone(&self.interrupt)),
+            Signals::new(self.tool_gate.interrupt()),
             HostServices::new(self.config.clone()),
+            self.tool_gate.clone(),
         )
     }
 
@@ -145,7 +149,7 @@ impl PluginHost {
                     let command = command.clone();
                     Box::pin(async move {
                         let value = call
-                            .eval_tool(&command, arguments)
+                            .eval_tool(&command, arguments, EvalClass::Tool)
                             .await
                             .map_err(|error| ToolExecutionError::other(error.to_string()))?;
                         Ok(ToolOutput::text(value.to_string()))
@@ -157,7 +161,14 @@ impl PluginHost {
         Ok(())
     }
 
-    /// Interrupt every plugin evaluation when the session's cancel channel fires.
+    /// The turn's interrupt guard: its drop asks the gate to stand the turn's
+    /// interrupt down — clearing the flag now when the turn's own calls are done,
+    /// or leaving the clear to the last of them.
+    pub(crate) fn tools_interrupt_guard(&self) -> super::ToolsInterruptGuard {
+        super::ToolsInterruptGuard::new(self.tool_gate.clone())
+    }
+
+    /// Interrupt every plugin tool evaluation when the session's cancel channel fires.
     ///
     /// The engine's [`Signals`] is the flag this method writes, which is what lets
     /// the host's managed `exec` Decl kill its process group while a plugin tool
@@ -166,7 +177,7 @@ impl PluginHost {
         let Some(mut cancel) = self.cancel.take() else {
             return;
         };
-        let interrupt = Arc::clone(&self.interrupt);
+        let interrupt = self.tool_gate.interrupt();
         tokio::spawn(async move {
             while let Ok(event) = cancel.recv().await {
                 if matches!(event, CancelEvent::Requested) {

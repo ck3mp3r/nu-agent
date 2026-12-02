@@ -1,25 +1,19 @@
-//! Async permission resolution trait and its two implementations.
-//!
-//! - [`PolicyPermissionResolver`]: TTY/non-interactive mode — pure policy evaluation, returns immediately.
-//! - [`InteractivePermissionResolver`]: TUI mode — publishes a `PermissionRecord::Requested` on
-//!   `bus.stream()` and awaits the user's decision via a oneshot channel.
+//! The interactive resolver: TUI mode, one card per prompted call.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex as StdMutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex as StdMutex};
 
 use serde_json::Value as JsonValue;
 
 use agnt_kernel::bus::{CancelEvent, OneshotTx};
 use agnt_kernel::{
-    AutoResolution, PermissionRecord, RequestId, ToolCall as KernelToolCall,
+    BuiltinKind, PermissionRecord, RequestId, ToolCall as KernelToolCall,
     ToolCallId as KernelCallId,
 };
 
 use crate::bus::{
-    CancelTx, FactsTx, PermissionCard, Stream, auto_resolve_permission, request_permission,
-    settle_permission,
+    CancelTx, DispositionsTx, FactsTx, PermissionCard, request_permission, settle_permission,
 };
-
 use crate::protocol::event::{
     PermissionDecision as ProtocolPermissionDecision, PermissionRequestContext,
 };
@@ -28,238 +22,17 @@ use crate::tools::authz::{
 };
 use crate::tools::closure::ClosureRegistry;
 use crate::tools::handler::{
-    AuthorizationFlowContext, AuthzOutcome, McpToolRegistry, ToolSource,
-    enforce_authorization_for_tool_call, pre_authorize_fs_tool,
+    AuthorizationFlowContext, McpToolRegistry, ToolSource, enforce_authorization_for_tool_call,
+    pre_authorize_fs_tool,
 };
 use crate::types::{CallId, ToolCall, ToolFunction, ToolName};
-use agnt_kernel::BuiltinKind;
 
-pub fn resolve_tool_source(
-    name: &str,
-    closures: &ClosureRegistry,
-    mcp: &McpToolRegistry,
-) -> ToolSource {
-    if closures.get(name).is_some() {
-        ToolSource::Closure
-    } else if name.parse::<BuiltinKind>().is_ok() {
-        ToolSource::Builtin
-    } else if mcp.contains(name) {
-        ToolSource::Mcp
-    } else {
-        ToolSource::Unknown
-    }
-}
-
-/// Permission decision returned by the async resolver (and from driver to hook).
-///
-/// `Deny` carries the model-facing denial reason. The reason always starts
-/// with `"Permission denied"` and identifies the matched rule by identity and
-/// scope, so session rehydration and hook consumers can recognise a denial by
-/// its prefix.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PermissionDecision {
-    Allow,
-    Deny {
-        /// Model-facing denial reason; starts with `"Permission denied"`.
-        reason: String,
-    },
-}
-
-/// Denial reason used when a turn cancel arrives while a permission request is
-/// still pending. Keeps the documented `"Permission denied"` prefix contract.
-const TURN_CANCELLED_DENY_REASON: &str = "Permission denied: turn cancelled by user";
-
-/// Denial reason used when no decision arrives within the configured decision
-/// timeout. Keeps the documented `"Permission denied"` prefix contract.
-const DECISION_TIMED_OUT_DENY_REASON: &str = "Permission denied: decision timed out";
-
-// ---------------------------------------------------------------------------
-// NoOp helpers for policy-only path
-// ---------------------------------------------------------------------------
-
-/// An ask hook that always denies without user interaction.
-/// Used by [`PolicyPermissionResolver`] to make the "Ask" case return Deny.
-struct NoOpAskHook;
-
-impl AskApprovalHook for NoOpAskHook {
-    async fn choose(
-        &mut self,
-        _decision: &crate::tools::authz::PermissionDecision,
-        _tool_name: &str,
-        _source: ToolSource,
-        _args: &JsonValue,
-        _ask_context: &AskContext,
-    ) -> AskChoice {
-        AskChoice::Deny
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-/// Summarize tool call payload for display in permission prompts.
-///
-/// The text is the question a card asks, authored here; how the card draws it
-/// is the drawer's business, so no glyph of the card rides in it.
-fn summarize_ask_payload(args: &JsonValue) -> String {
-    let compact = serde_json::to_string(args).unwrap_or_else(|_| "{}".to_string());
-    if compact.chars().count() > 240 {
-        let mut prefix = compact.chars().take(240).collect::<String>();
-        prefix.push('…');
-        return prefix;
-    }
-    compact
-}
-
-/// Publish the policy-resolved-without-prompting record for `outcome`.
-///
-/// `action` is `Deny` when the gate produced a denial reason, `Allow`
-/// otherwise. `reason` carries the denial reason and is `None` on allow. The
-/// card content the producer computed rides the record, so the drawer joins it
-/// to the call by the id it names.
-fn publish_auto_resolved(
-    stream: &Stream,
-    facts: &FactsTx,
-    outcome: &AuthzOutcome,
-    card: PermissionCard,
-    call_id: KernelCallId,
-) {
-    let action = if outcome.deny_reason.is_some() {
-        AutoResolution::Deny
-    } else {
-        AutoResolution::Allow
-    };
-    auto_resolve_permission(
-        stream,
-        facts,
-        PermissionRecord::AutoResolved {
-            rule_identity: outcome.decision.matched_rule.identity.clone(),
-            action,
-            reason: outcome.deny_reason.clone(),
-            call_id: Some(call_id),
-            shows_preview: card.shows_preview,
-            preview: card.content,
-        },
-    );
-}
-
-/// Resolve once the decision deadline passes. A `None` deadline never resolves,
-/// so a disabled timeout leaves the request waiting indefinitely.
-async fn wait_for_decision_timeout(deadline: Option<tokio::time::Instant>) {
-    match deadline {
-        Some(deadline) => tokio::time::sleep_until(deadline).await,
-        None => std::future::pending().await,
-    }
-}
-
-// ---------------------------------------------------------------------------
-// AsyncPermissionResolver trait
-// ---------------------------------------------------------------------------
-
-/// Resolves tool call permission decisions asynchronously.
-///
-/// - TUI mode: publishes the gate record on the bus and awaits the user's
-///   decision via a oneshot channel.
-/// - TTY mode: evaluates policy inline and returns immediately.
-pub trait AsyncPermissionResolver: Clone + Send + Sync + 'static {
-    fn resolve(
-        &self,
-        tool_name: &str,
-        arguments: &str,
-        tool_call_id: Option<String>,
-        stream: &Stream,
-        facts: &FactsTx,
-        cancel: &CancelTx,
-    ) -> impl std::future::Future<Output = PermissionDecision> + Send;
-}
-
-// ---------------------------------------------------------------------------
-// PolicyPermissionResolver (TTY mode)
-// ---------------------------------------------------------------------------
-
-/// Policy-only permission resolver for non-interactive (TTY) mode.
-///
-/// Evaluates static permission rules and returns immediately.
-/// If the policy says "Ask", the [`NoOpAskHook`] converts it to `Deny`.
-#[derive(Clone)]
-pub struct PolicyPermissionResolver {
-    pub permissions: Arc<PermissionsConfig>,
-    pub session_grants: Arc<StdMutex<SessionGrantCache>>,
-    pub closure_registry: Arc<ClosureRegistry>,
-    pub mcp_registry: Arc<McpToolRegistry>,
-}
-
-impl AsyncPermissionResolver for PolicyPermissionResolver {
-    fn resolve(
-        &self,
-        tool_name: &str,
-        arguments: &str,
-        tool_call_id: Option<String>,
-        stream: &Stream,
-        facts: &FactsTx,
-        _cancel: &CancelTx,
-    ) -> impl std::future::Future<Output = PermissionDecision> + Send {
-        let tool_name = tool_name.to_string();
-        let arguments = arguments.to_string();
-        let permissions = Arc::clone(&self.permissions);
-        let session_grants = Arc::clone(&self.session_grants);
-        let closure_registry = Arc::clone(&self.closure_registry);
-        let mcp_registry = Arc::clone(&self.mcp_registry);
-        // No card is drawn in this mode, so the policy path never reads the
-        // cancel concern: only the interactive resolver awaits an answer.
-        let stream = stream.clone();
-        let facts = facts.clone();
-
-        async move {
-            let args_json: JsonValue = serde_json::from_str(&arguments)
-                .unwrap_or(JsonValue::Object(serde_json::Map::new()));
-            let call_id = tool_call_id.unwrap_or_else(|| "synthetic".to_string());
-            let source = resolve_tool_source(&tool_name, &closure_registry, &mcp_registry);
-            let Ok(tool_name_typed) = ToolName::new(tool_name.clone()) else {
-                return PermissionDecision::Deny {
-                    reason: "Permission denied: empty tool name".to_string(),
-                };
-            };
-            let tool_call = ToolCall::new(
-                CallId::from_wire(call_id),
-                ToolFunction::new(tool_name_typed, args_json),
-            );
-            let flow_context = AuthorizationFlowContext {
-                ask_context: AskContext::default(),
-            };
-
-            let outcome = enforce_authorization_for_tool_call(
-                &tool_call,
-                source,
-                &permissions,
-                session_grants,
-                &flow_context,
-                &mut NoOpAskHook,
-            )
-            .await;
-
-            // The policy resolved without a card: no surface draws one, so the
-            // record carries no preview and names the call it resolved.
-            publish_auto_resolved(
-                &stream,
-                &facts,
-                &outcome,
-                PermissionCard::default(),
-                KernelCallId::new(&tool_name, &arguments),
-            );
-
-            match outcome.deny_reason {
-                Some(reason) => PermissionDecision::Deny { reason },
-                None => PermissionDecision::Allow,
-            }
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// InteractivePermissionResolver (TUI mode)
-// ---------------------------------------------------------------------------
+use super::gate::{GateOutcome, OpenGate, await_gate_decision};
+use super::{
+    AsyncPermissionResolver, DECISION_TIMED_OUT_DENY_REASON, PermissionDecision,
+    TURN_CANCELLED_DENY_REASON, lock_pending, lock_session_grants, publish_auto_resolved,
+    resolve_tool_source, summarize_ask_payload,
+};
 
 /// Capturing hook for the interactive resolver: records whether Ask was
 /// triggered and saves the context needed to build `PermissionRequestContext`.
@@ -301,7 +74,7 @@ impl AskApprovalHook for AskContextCapture {
         });
         self.captured_auth_decision = Some(decision.clone());
         // AskContextCapture only captures context for the TUI oneshot flow.
-        // The actual gate record is published on the stream in resolve().
+        // The actual gate record is published on the dispositions lane in resolve().
         AskChoice::Deny
     }
 }
@@ -373,7 +146,7 @@ impl AsyncPermissionResolver for InteractivePermissionResolver {
         tool_name: &str,
         arguments: &str,
         tool_call_id: Option<String>,
-        stream: &Stream,
+        dispositions: &DispositionsTx,
         facts: &FactsTx,
         cancel: &CancelTx,
     ) -> impl std::future::Future<Output = PermissionDecision> + Send {
@@ -384,7 +157,7 @@ impl AsyncPermissionResolver for InteractivePermissionResolver {
         let closure_registry = Arc::clone(&self.closure_registry);
         let mcp_registry = Arc::clone(&self.mcp_registry);
         let pending = Arc::clone(&self.pending);
-        let stream = stream.clone();
+        let dispositions = dispositions.clone();
         let facts = facts.clone();
         let cancel = cancel.clone();
         let cwd = self.cwd.clone();
@@ -447,7 +220,7 @@ impl AsyncPermissionResolver for InteractivePermissionResolver {
                     content: flow_context.ask_context.preview.clone(),
                 };
                 publish_auto_resolved(
-                    &stream,
+                    &dispositions,
                     &facts,
                     &outcome,
                     card,
@@ -481,60 +254,81 @@ impl AsyncPermissionResolver for InteractivePermissionResolver {
                     content: flow_context.ask_context.preview.clone(),
                 };
 
-                let (tx, mut rx) = OneshotTx::<ProtocolPermissionDecision>::channel("permission");
+                let (tx, rx) = OneshotTx::<ProtocolPermissionDecision>::channel("permission");
                 // Subscribe before publishing the request: a cancel sent in
                 // response to the card must be observed, and a broadcast
-                // subscriber only sees events sent after it subscribes.
+                // subscriber only sees events sent after it subscribes. Two
+                // subscribers — the gate's own task and this caller — are
+                // taken here for that reason: a task that subscribed after
+                // the publish could miss the stop the card provoked.
                 let mut cancel_rx = cancel.subscribe();
-                let request_id = request_permission(&stream, &facts, context, card)
+                let gate_cancel_rx = cancel.subscribe();
+                let request_id = request_permission(&dispositions, &facts, context, card)
                     .unwrap_or_else(|_| RequestId::mint());
                 lock_pending(&pending).insert(request_id.as_str().to_string(), tx);
 
-                // Await the TUI's decision, but stop waiting the moment the
-                // turn is cancelled or the decision timeout elapses: neither a
-                // confirmed cancel nor an unanswered card may block the turn.
+                // The rule the card showed, read once here: the funnel and the
+                // gate's settle both record it, and the gate's task cannot
+                // reach the capture hook.
+                let matched_rule_identity = capture_hook
+                    .captured_auth_decision
+                    .as_ref()
+                    .map(|decision| decision.matched_rule.identity.clone())
+                    .unwrap_or_default();
+
+                // The wait runs in its own task. This caller's future is part
+                // of the tool call's tree, which the wrapper's cancel race may
+                // drop mid-poll; a drop must not take the gate's settle with
+                // it, so the settle waits where no race can reach it.
                 let timeout_deadline = permissions
                     .decision_timeout()
                     .map(|timeout| tokio::time::Instant::now() + timeout);
-                let protocol_decision = loop {
+                let (outcome_tx, mut outcome_rx) =
+                    OneshotTx::<GateOutcome>::channel("gate-outcome");
+                tokio::spawn(await_gate_decision(
+                    rx,
+                    gate_cancel_rx,
+                    timeout_deadline,
+                    OpenGate {
+                        pending: Arc::clone(&pending),
+                        dispositions: dispositions.clone(),
+                        facts: facts.clone(),
+                        request_id: request_id.clone(),
+                        rule_identity: matched_rule_identity.clone(),
+                    },
+                    outcome_tx,
+                ));
+
+                // The caller still stops waiting the moment the turn is
+                // cancelled: the gate's task owns the cancelled settle, this
+                // arm only ends the wait.
+                let gate_outcome = loop {
                     tokio::select! {
-                        decision = &mut rx => {
-                            break decision.unwrap_or(ProtocolPermissionDecision::Deny);
+                        outcome = &mut outcome_rx => {
+                            break outcome.unwrap_or(GateOutcome::Cancelled);
                         }
                         event = cancel_rx.recv() => {
                             if matches!(event, Ok(CancelEvent::Requested)) {
-                                lock_pending(&pending).remove(request_id.as_str());
-                                let matched_rule_identity = capture_hook
-                                    .captured_auth_decision
-                                    .as_ref()
-                                    .map(|decision| decision.matched_rule.identity.clone())
-                                    .unwrap_or_default();
-                                settle_permission(
-                                    &stream,
-                                    &facts,
-                                    PermissionRecord::Cancelled {
-                                        request_id: request_id.clone(),
-                                        rule_identity: matched_rule_identity,
-                                    },
-                                );
                                 return PermissionDecision::Deny {
                                     reason: TURN_CANCELLED_DENY_REASON.to_string(),
                                 };
                             }
                         }
-                        () = wait_for_decision_timeout(timeout_deadline) => {
-                            lock_pending(&pending).remove(request_id.as_str());
-                            settle_permission(
-                                &stream,
-                                &facts,
-                                PermissionRecord::TimedOut {
-                                    request_id: request_id.clone(),
-                                },
-                            );
-                            return PermissionDecision::Deny {
-                                reason: DECISION_TIMED_OUT_DENY_REASON.to_string(),
-                            };
-                        }
+                    }
+                };
+                let protocol_decision = match gate_outcome {
+                    GateOutcome::Decided(decision) => decision,
+                    // The gate's task settled these; the caller only reports
+                    // why it stopped waiting.
+                    GateOutcome::Cancelled => {
+                        return PermissionDecision::Deny {
+                            reason: TURN_CANCELLED_DENY_REASON.to_string(),
+                        };
+                    }
+                    GateOutcome::TimedOut => {
+                        return PermissionDecision::Deny {
+                            reason: DECISION_TIMED_OUT_DENY_REASON.to_string(),
+                        };
                     }
                 };
 
@@ -546,15 +340,11 @@ impl AsyncPermissionResolver for InteractivePermissionResolver {
                 // The payload carries no origin. A TUI answer, an ACP client
                 // answer, an ACP reject-always memory deny, and the ACP
                 // drain-end forced deny all arrive here as a submitted
-                // decision. A dropped oneshot sender breaks the loop above with
-                // `Deny`, which is the accurate answer at this level.
-                let matched_rule_identity = capture_hook
-                    .captured_auth_decision
-                    .as_ref()
-                    .map(|decision| decision.matched_rule.identity.clone())
-                    .unwrap_or_default();
+                // decision. A gate whose decision channel closed breaks the
+                // wait above with `Deny`, which is the accurate answer at this
+                // level.
                 settle_permission(
-                    &stream,
+                    &dispositions,
                     &facts,
                     PermissionRecord::Decided {
                         request_id: request_id.clone(),
@@ -601,27 +391,3 @@ impl AsyncPermissionResolver for InteractivePermissionResolver {
         }
     }
 }
-
-// region:    --- Support
-
-/// The pending-request map, recovered if a submitter panicked mid-insert.
-fn lock_pending(
-    pending: &Arc<StdMutex<HashMap<String, OneshotTx<ProtocolPermissionDecision>>>>,
-) -> MutexGuard<'_, HashMap<String, OneshotTx<ProtocolPermissionDecision>>> {
-    pending.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// The session grant cache, recovered if a grant write panicked mid-update.
-fn lock_session_grants(
-    session_grants: &Arc<StdMutex<SessionGrantCache>>,
-) -> MutexGuard<'_, SessionGrantCache> {
-    session_grants
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-}
-
-// endregion: --- Support
-
-#[cfg(test)]
-#[path = "../../test/hook/permission_resolver.rs"]
-pub(crate) mod permission_resolver_test;

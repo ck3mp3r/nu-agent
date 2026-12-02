@@ -6,8 +6,8 @@ use agnt_runtime::protocol::events::CompactionSource;
 
 use super::support::*;
 use crate::translator::{
-    EventTranslator, TurnSources, drain_bus_to_notifications, drain_receiver_to_notifications,
-    run_turn_with_notifications,
+    EventTranslator, TurnReceivers, TurnSources, drain_bus_to_notifications,
+    drain_receiver_to_notifications, run_turn_with_notifications,
 };
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
@@ -26,6 +26,7 @@ async fn test_translator_run_turn_streams_events_and_returns_turn_output() -> Re
     // -- Setup & Fixtures
     let bus = agnt_runtime::bus::Bus::default();
     let mut stream_rx = bus.stream().subscribe();
+    let mut disposition_rx = bus.dispositions().subscribe();
     let mut narration_rx = bus.narration().subscribe();
     let mut control_rx = bus.control().subscribe();
     let sink = RecordingSink::default();
@@ -35,9 +36,12 @@ async fn test_translator_run_turn_streams_events_and_returns_turn_output() -> Re
 
     // -- Exec
     let (output, _) = run_turn_with_notifications(
-        &mut stream_rx,
-        &mut narration_rx,
-        &mut control_rx,
+        TurnReceivers {
+            stream: &mut stream_rx,
+            dispositions: &mut disposition_rx,
+            narration: &mut narration_rx,
+            control: &mut control_rx,
+        },
         &sink,
         &mut translator,
         &mut bridge,
@@ -64,6 +68,7 @@ async fn test_translator_run_turn_flushes_events_published_before_completion() -
     // -- Setup & Fixtures
     let bus = agnt_runtime::bus::Bus::default();
     let mut stream_rx = bus.stream().subscribe();
+    let mut disposition_rx = bus.dispositions().subscribe();
     let mut narration_rx = bus.narration().subscribe();
     let mut control_rx = bus.control().subscribe();
     let sink = RecordingSink::default();
@@ -72,9 +77,12 @@ async fn test_translator_run_turn_flushes_events_published_before_completion() -
 
     // -- Exec
     let (output, _) = run_turn_with_notifications(
-        &mut stream_rx,
-        &mut narration_rx,
-        &mut control_rx,
+        TurnReceivers {
+            stream: &mut stream_rx,
+            dispositions: &mut disposition_rx,
+            narration: &mut narration_rx,
+            control: &mut control_rx,
+        },
         &sink,
         &mut translator,
         &mut bridge,
@@ -100,6 +108,7 @@ async fn test_translator_run_turn_stops_draining_when_sink_fails() -> Result<()>
     // -- Setup & Fixtures
     let bus = agnt_runtime::bus::Bus::default();
     let mut stream_rx = bus.stream().subscribe();
+    let mut disposition_rx = bus.dispositions().subscribe();
     let mut narration_rx = bus.narration().subscribe();
     let mut control_rx = bus.control().subscribe();
     let sink = RecordingSink::failing();
@@ -109,9 +118,12 @@ async fn test_translator_run_turn_stops_draining_when_sink_fails() -> Result<()>
 
     // -- Exec
     let (output, _) = run_turn_with_notifications(
-        &mut stream_rx,
-        &mut narration_rx,
-        &mut control_rx,
+        TurnReceivers {
+            stream: &mut stream_rx,
+            dispositions: &mut disposition_rx,
+            narration: &mut narration_rx,
+            control: &mut control_rx,
+        },
         &sink,
         &mut translator,
         &mut bridge,
@@ -136,6 +148,7 @@ async fn test_translator_run_turn_reports_a_compaction_request() -> Result<()> {
     // -- Setup & Fixtures
     let bus = agnt_runtime::bus::Bus::default();
     let mut stream_rx = bus.stream().subscribe();
+    let mut disposition_rx = bus.dispositions().subscribe();
     let mut narration_rx = bus.narration().subscribe();
     let mut control_rx = bus.control().subscribe();
     let sink = RecordingSink::default();
@@ -145,9 +158,12 @@ async fn test_translator_run_turn_reports_a_compaction_request() -> Result<()> {
 
     // -- Exec
     let (output, requested) = run_turn_with_notifications(
-        &mut stream_rx,
-        &mut narration_rx,
-        &mut control_rx,
+        TurnReceivers {
+            stream: &mut stream_rx,
+            dispositions: &mut disposition_rx,
+            narration: &mut narration_rx,
+            control: &mut control_rx,
+        },
         &sink,
         &mut translator,
         &mut bridge,
@@ -181,6 +197,7 @@ async fn test_translator_run_turn_reports_no_compaction_request() -> Result<()> 
     // -- Setup & Fixtures
     let bus = agnt_runtime::bus::Bus::default();
     let mut stream_rx = bus.stream().subscribe();
+    let mut disposition_rx = bus.dispositions().subscribe();
     let mut narration_rx = bus.narration().subscribe();
     let mut control_rx = bus.control().subscribe();
     let sink = RecordingSink::default();
@@ -189,9 +206,12 @@ async fn test_translator_run_turn_reports_no_compaction_request() -> Result<()> 
 
     // -- Exec
     let (output, requested) = run_turn_with_notifications(
-        &mut stream_rx,
-        &mut narration_rx,
-        &mut control_rx,
+        TurnReceivers {
+            stream: &mut stream_rx,
+            dispositions: &mut disposition_rx,
+            narration: &mut narration_rx,
+            control: &mut control_rx,
+        },
         &sink,
         &mut translator,
         &mut bridge,
@@ -213,6 +233,7 @@ async fn test_translator_drain_receiver_stops_on_closed_bus() -> Result<()> {
     // -- Setup & Fixtures
     let bus = agnt_runtime::bus::Bus::default();
     let mut stream_rx = bus.stream().subscribe();
+    let mut disposition_rx = bus.dispositions().subscribe();
     let mut narration_rx = bus.narration().subscribe();
     let sink = RecordingSink::default();
     let mut translator = translator();
@@ -225,6 +246,7 @@ async fn test_translator_drain_receiver_stops_on_closed_bus() -> Result<()> {
     // -- Exec
     drain_receiver_to_notifications(
         &mut stream_rx,
+        &mut disposition_rx,
         &mut narration_rx,
         &sink,
         &mut translator,
@@ -252,6 +274,7 @@ async fn test_translator_drain_bus_subscribes_and_forwards_events() -> Result<()
                 stream: publisher.stream(),
                 narration: publisher.narration(),
                 control: publisher.control(),
+                dispositions: publisher.dispositions(),
             },
             drain_sink.as_ref(),
             &mut translator,

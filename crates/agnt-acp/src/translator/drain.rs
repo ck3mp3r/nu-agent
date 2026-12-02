@@ -5,7 +5,8 @@ use std::future::Future;
 
 use agnt_kernel::SessionRecord;
 use agnt_runtime::bus::{
-    ControlCommand, ControlRx, NarrationEvent, ReceiveError, Subscription, TryReceiveError,
+    ControlCommand, ControlRx, NarrationEvent, ReceiveError, StrictSubscription, Subscription,
+    TryReceiveError,
 };
 
 use crate::permission::{AcpPermissionBridge, PermissionRequestSink};
@@ -30,9 +31,17 @@ pub async fn drain_bus_to_notifications<S, P>(
     P: PermissionRequestSink,
 {
     let mut stream_rx = sources.stream.subscribe();
+    let mut disposition_rx = sources.dispositions.subscribe();
     let mut narration_rx = sources.narration.subscribe();
-    drain_receiver_to_notifications(&mut stream_rx, &mut narration_rx, sink, translator, bridge)
-        .await;
+    drain_receiver_to_notifications(
+        &mut stream_rx,
+        &mut disposition_rx,
+        &mut narration_rx,
+        sink,
+        translator,
+        bridge,
+    )
+    .await;
 }
 
 /// Drain an existing bus receiver into `session/update` notifications until the
@@ -44,6 +53,7 @@ pub async fn drain_bus_to_notifications<S, P>(
 /// denied.
 pub async fn drain_receiver_to_notifications<S, P>(
     stream_rx: &mut Subscription<SessionRecord>,
+    disposition_rx: &mut StrictSubscription<agnt_kernel::PermissionRecord>,
     narration_rx: &mut Subscription<NarrationEvent>,
     sink: &S,
     translator: &mut EventTranslator,
@@ -53,8 +63,9 @@ pub async fn drain_receiver_to_notifications<S, P>(
     P: PermissionRequestSink,
 {
     let mut stream_open = true;
+    let mut disposition_open = true;
     let mut narration_open = true;
-    while stream_open || narration_open {
+    while stream_open || narration_open || disposition_open {
         tokio::select! {
             received = stream_rx.recv(), if stream_open => match received {
                 Ok(record) => {
@@ -71,6 +82,20 @@ pub async fn drain_receiver_to_notifications<S, P>(
                         translator.session_id()
                     );
                 }
+            },
+            received = disposition_rx.recv(), if disposition_open => match received {
+                Ok(permission) => {
+                    // The gate beats ride their own lane; wrapping the record back
+                    // is what keeps the translation path untouched.
+                    let record = SessionRecord::Permission(permission);
+                    if !handle_record(sink, translator, bridge, &record).await {
+                        break;
+                    }
+                }
+                // The lane is strict: it never lags. A closed lane stops nothing
+                // else, so it is simply dropped from the select — an arm that
+                // stayed ready on a closed lane would spin the loop.
+                Err(_) => disposition_open = false,
             },
             received = narration_rx.recv(), if narration_open => match received {
                 Ok(event) => {
@@ -103,10 +128,15 @@ pub async fn drain_receiver_to_notifications<S, P>(
 /// has no resolver left to unblock.
 pub fn flush_receiver_to_notifications<S: SessionUpdateSink>(
     stream_rx: &mut Subscription<SessionRecord>,
+    disposition_rx: &mut StrictSubscription<agnt_kernel::PermissionRecord>,
     narration_rx: &mut Subscription<NarrationEvent>,
     sink: &S,
     translator: &mut EventTranslator,
 ) {
+    // The gate lane is drained and dropped, exactly as its buffered records
+    // were on the stream: a request still here at the turn's end has no
+    // resolver left to unblock.
+    while disposition_rx.try_recv().is_ok() {}
     loop {
         let more = match stream_rx.try_recv() {
             Ok(record) => send_input(sink, translator, TranslateInput::Record(&record)),
@@ -139,6 +169,18 @@ pub fn flush_receiver_to_notifications<S: SessionUpdateSink>(
     }
 }
 
+/// The receivers one prompt turn drains, one hand per concern.
+///
+/// Grouped because the turn polls them together: the stream (which carries the
+/// compaction records), the dispositions lane (the gate beats), the narration
+/// text, and the control intake the compaction request rides.
+pub(crate) struct TurnReceivers<'a> {
+    pub stream: &'a mut Subscription<SessionRecord>,
+    pub dispositions: &'a mut StrictSubscription<agnt_kernel::PermissionRecord>,
+    pub narration: &'a mut Subscription<NarrationEvent>,
+    pub control: &'a mut ControlRx,
+}
+
 /// Drive one prompt turn while streaming its bus events to the client.
 ///
 /// `turn` is the `execute_turn()` future. The loop polls the turn and the bus
@@ -165,10 +207,8 @@ pub fn flush_receiver_to_notifications<S: SessionUpdateSink>(
 /// The drain is turn-scoped: an event published between turns reaches no
 /// client, exactly like every ui event published between turns. That limit is
 /// pre-existing and applies to compaction events unchanged.
-pub async fn run_turn_with_notifications<S, P, F>(
-    stream_rx: &mut Subscription<SessionRecord>,
-    narration_rx: &mut Subscription<NarrationEvent>,
-    control_rx: &mut ControlRx,
+pub(crate) async fn run_turn_with_notifications<S, P, F>(
+    receivers: TurnReceivers<'_>,
     sink: &S,
     translator: &mut EventTranslator,
     bridge: &mut AcpPermissionBridge<P>,
@@ -181,12 +221,13 @@ where
 {
     tokio::pin!(turn);
     let mut draining = true;
+    let mut disposition_open = true;
     let mut compaction_requested = false;
     let output = loop {
         tokio::select! {
             biased;
             output = &mut turn => break output,
-            received = stream_rx.recv(), if draining => match received {
+            received = receivers.stream.recv(), if draining => match received {
                 Ok(record) => {
                     if !handle_record(sink, translator, bridge, &record).await {
                         draining = false;
@@ -200,7 +241,18 @@ where
                     );
                 }
             },
-            received = narration_rx.recv(), if draining => match received {
+            received = receivers.dispositions.recv(), if draining && disposition_open => match received {
+                Ok(permission) => {
+                    let record = SessionRecord::Permission(permission);
+                    if !handle_record(sink, translator, bridge, &record).await {
+                        draining = false;
+                    }
+                }
+                // Strict lane: no lag, and a closed lane is dropped from the
+                // select rather than left ready to spin the loop.
+                Err(_) => disposition_open = false,
+            },
+            received = receivers.narration.recv(), if draining => match received {
                 Ok(event) => {
                     if !send_input(sink, translator, TranslateInput::Narration(&event)) {
                         draining = false;
@@ -214,7 +266,7 @@ where
                     );
                 }
             },
-            command = control_rx.recv(), if draining => match command {
+            command = receivers.control.recv(), if draining => match command {
                 // The chain's auto-compaction decision: not a client-facing
                 // event, so it is recorded rather than converted.
                 Ok(ControlCommand::CompactionRequested { .. }) => compaction_requested = true,
@@ -224,10 +276,16 @@ where
         }
     };
     if draining {
-        flush_receiver_to_notifications(stream_rx, narration_rx, sink, translator);
+        flush_receiver_to_notifications(
+            receivers.stream,
+            receivers.dispositions,
+            receivers.narration,
+            sink,
+            translator,
+        );
         // A command the turn published before it completed is still queued:
         // the biased select breaks on the finished turn without reading it.
-        while let Ok(command) = control_rx.try_recv() {
+        while let Ok(command) = receivers.control.try_recv() {
             if matches!(command, ControlCommand::CompactionRequested { .. }) {
                 compaction_requested = true;
             }

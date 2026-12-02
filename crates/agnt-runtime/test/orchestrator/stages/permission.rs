@@ -16,7 +16,7 @@ use crate::orchestrator::events::{UiRequestResponse, WorkerCommand};
 use crate::orchestrator::stages::permission::PermissionStage;
 use crate::orchestrator::stages::{OrchestrationContext, PermissionHandler};
 use crate::protocol::event::{PermissionDecision, PermissionDecisionSubmission};
-use agnt_kernel::{PermissionRecord, SessionRecord};
+use agnt_kernel::PermissionRecord;
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -30,7 +30,7 @@ struct Fixture {
     blocking_tx: mpsc::Sender<UiRequestResponse>,
     concurrent_tx: mpsc::Sender<UiRequestResponse>,
     bus: Bus,
-    stream_rx: agnt_kernel::bus::Subscription<agnt_kernel::SessionRecord>,
+    stream_rx: agnt_kernel::bus::StrictSubscription<PermissionRecord>,
     catalog: crate::catalog::PickerCatalog,
     worker_active: bool,
     pending: Option<PendingPermissions>,
@@ -42,7 +42,7 @@ impl Fixture {
         let (blocking_tx, _blocking_rx) = mpsc::channel::<UiRequestResponse>(8);
         let (concurrent_tx, _concurrent_rx) = mpsc::channel::<UiRequestResponse>(8);
         let bus = Bus::default();
-        let stream_rx = bus.stream().subscribe();
+        let stream_rx = bus.dispositions().subscribe();
         Self {
             stage: PermissionStage,
             worker_tx,
@@ -71,6 +71,7 @@ impl Fixture {
             lifecycle: self.bus.lifecycle(),
             narration: self.bus.narration(),
             facts: self.bus.facts(),
+            dispositions: self.bus.dispositions(),
         };
         self.stage.handle(submission, &mut ctx).await;
     }
@@ -80,9 +81,7 @@ impl Fixture {
     fn take_ignored(&mut self) -> Vec<(String, String)> {
         let mut out = Vec::new();
         while let Ok(record) = self.stream_rx.try_recv() {
-            if let SessionRecord::Permission(PermissionRecord::Ignored { request_id, reason }) =
-                record
-            {
+            if let PermissionRecord::Ignored { request_id, reason } = record {
                 out.push((request_id.as_str().to_string(), reason));
             }
         }

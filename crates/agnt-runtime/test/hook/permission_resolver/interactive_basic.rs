@@ -8,19 +8,19 @@ use super::*;
 #[tokio::test]
 async fn interactive_resolver_explicit_allow_returns_allow_no_prompt() {
     let (resolver, bus) = make_interactive(ask_global_with_read_allowed_config());
-    let mut stream_rx = bus.stream().subscribe();
+    let mut permission_rx = bus.dispositions().subscribe();
     let decision = resolver
         .resolve(
             ALLOW_TOOL,
             "{}",
             None,
-            bus.stream(),
+            bus.dispositions(),
             bus.facts(),
             bus.cancel(),
         )
         .await;
     assert_eq!(decision, PermissionDecision::Allow);
-    let records = permissions(drain(&mut stream_rx));
+    let records = drain(&mut permission_rx);
     assert!(
         !records
             .iter()
@@ -33,13 +33,13 @@ async fn interactive_resolver_explicit_allow_returns_allow_no_prompt() {
 #[tokio::test]
 async fn interactive_resolver_explicit_deny_returns_deny_no_prompt() {
     let (resolver, bus) = make_interactive(deny_all_config());
-    let mut stream_rx = bus.stream().subscribe();
+    let mut permission_rx = bus.dispositions().subscribe();
     let decision = resolver
         .resolve(
             ASK_TOOL,
             "{}",
             None,
-            bus.stream(),
+            bus.dispositions(),
             bus.facts(),
             bus.cancel(),
         )
@@ -48,7 +48,7 @@ async fn interactive_resolver_explicit_deny_returns_deny_no_prompt() {
         matches!(decision, PermissionDecision::Deny { .. }),
         "expected Deny, got {decision:?}"
     );
-    let records = permissions(drain(&mut stream_rx));
+    let records = drain(&mut permission_rx);
     assert!(
         !records
             .iter()
@@ -61,19 +61,19 @@ async fn interactive_resolver_explicit_deny_returns_deny_no_prompt() {
 #[tokio::test]
 async fn interactive_auto_approve_records_resolution_without_a_card() {
     let (resolver, bus) = make_interactive(ask_global_with_read_allowed_config());
-    let mut stream_rx = bus.stream().subscribe();
+    let mut permission_rx = bus.dispositions().subscribe();
     let decision = resolver
         .resolve(
             ALLOW_TOOL,
             "{}",
             None,
-            bus.stream(),
+            bus.dispositions(),
             bus.facts(),
             bus.cancel(),
         )
         .await;
     assert_eq!(decision, PermissionDecision::Allow);
-    let records = permissions(drain(&mut stream_rx));
+    let records = drain(&mut permission_rx);
     assert!(
         records
             .iter()
@@ -92,13 +92,13 @@ async fn interactive_auto_approve_records_resolution_without_a_card() {
 #[tokio::test]
 async fn interactive_deny_opens_no_card() {
     let (resolver, bus) = make_interactive(deny_all_toml_config());
-    let mut stream_rx = bus.stream().subscribe();
+    let mut permission_rx = bus.dispositions().subscribe();
     let decision = resolver
         .resolve(
             "nu",
             r#"{"command":"ls"}"#,
             None,
-            bus.stream(),
+            bus.dispositions(),
             bus.facts(),
             bus.cancel(),
         )
@@ -107,7 +107,7 @@ async fn interactive_deny_opens_no_card() {
         matches!(decision, PermissionDecision::Deny { .. }),
         "expected Deny, got {decision:?}"
     );
-    let records = permissions(drain(&mut stream_rx));
+    let records = drain(&mut permission_rx);
     assert!(
         !records
             .iter()
@@ -122,7 +122,7 @@ async fn interactive_deny_opens_no_card() {
 async fn interactive_ask_path_records_a_card_not_an_auto_resolution() -> Result<()> {
     // -- Setup & Fixtures
     let (resolver, bus) = make_interactive(ask_global_with_read_allowed_config());
-    let mut stream_rx = bus.stream().subscribe();
+    let mut permission_rx = bus.dispositions().subscribe();
     let arguments = r#"{"command":"ls"}"#;
     let resolver_clone = resolver.clone();
 
@@ -135,7 +135,7 @@ async fn interactive_ask_path_records_a_card_not_an_auto_resolution() -> Result<
                     "nu",
                     arguments,
                     None,
-                    bus.stream(),
+                    bus.dispositions(),
                     bus.facts(),
                     bus.cancel(),
                 )
@@ -143,15 +143,15 @@ async fn interactive_ask_path_records_a_card_not_an_auto_resolution() -> Result<
         }
     });
 
-    let record = stream_rx
+    let record = permission_rx
         .recv()
         .await
         .map_err(|_| "expected a gate record")?;
-    let SessionRecord::Permission(PermissionRecord::Requested {
+    let PermissionRecord::Requested {
         request_id,
         preview,
         ..
-    }) = &record
+    } = &record
     else {
         panic!("expected a Requested permission record")
     };
@@ -171,7 +171,7 @@ async fn interactive_ask_path_records_a_card_not_an_auto_resolution() -> Result<
 
     // -- Check
     assert_eq!(decision, PermissionDecision::Allow);
-    let records = permissions(drain(&mut stream_rx));
+    let records = drain(&mut permission_rx);
     assert!(
         !records
             .iter()
@@ -186,7 +186,7 @@ async fn interactive_ask_path_records_a_card_not_an_auto_resolution() -> Result<
 #[tokio::test]
 async fn interactive_resolver_ask_config_submit_allow_returns_allow() -> Result<()> {
     let (resolver, bus) = make_interactive(ask_global_with_read_allowed_config());
-    let mut stream_rx = bus.stream().subscribe();
+    let mut permission_rx = bus.dispositions().subscribe();
 
     let resolver_clone = resolver.clone();
 
@@ -198,7 +198,7 @@ async fn interactive_resolver_ask_config_submit_allow_returns_allow() -> Result<
                     ASK_TOOL,
                     "{}",
                     None,
-                    bus.stream(),
+                    bus.dispositions(),
                     bus.facts(),
                     bus.cancel(),
                 )
@@ -206,11 +206,11 @@ async fn interactive_resolver_ask_config_submit_allow_returns_allow() -> Result<
         }
     });
 
-    let record = stream_rx
+    let record = permission_rx
         .recv()
         .await
         .map_err(|_| "Expected a gate record")?;
-    let request_id = request_id_of(&permissions(vec![record]))?;
+    let request_id = request_id_of(&[record])?;
 
     submit_decision(
         &resolver_clone,
@@ -229,7 +229,7 @@ async fn interactive_resolver_ask_config_submit_allow_returns_allow() -> Result<
 #[tokio::test]
 async fn interactive_resolver_ask_config_submit_deny_returns_deny() -> Result<()> {
     let (resolver, bus) = make_interactive(ask_global_with_read_allowed_config());
-    let mut stream_rx = bus.stream().subscribe();
+    let mut permission_rx = bus.dispositions().subscribe();
 
     let resolver_clone = resolver.clone();
 
@@ -241,7 +241,7 @@ async fn interactive_resolver_ask_config_submit_deny_returns_deny() -> Result<()
                     ASK_TOOL,
                     "{}",
                     None,
-                    bus.stream(),
+                    bus.dispositions(),
                     bus.facts(),
                     bus.cancel(),
                 )
@@ -249,11 +249,11 @@ async fn interactive_resolver_ask_config_submit_deny_returns_deny() -> Result<()
         }
     });
 
-    let record = stream_rx
+    let record = permission_rx
         .recv()
         .await
         .map_err(|_| "Expected a gate record")?;
-    let request_id = request_id_of(&permissions(vec![record]))?;
+    let request_id = request_id_of(&[record])?;
 
     submit_decision(
         &resolver_clone,

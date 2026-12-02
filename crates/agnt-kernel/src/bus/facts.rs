@@ -5,6 +5,16 @@
 //! snapshots and never a state: folding the surviving suffix reaches the
 //! latest state for every field. Facts carry state only — no commands, no
 //! prompt content, and nothing a caller waits on.
+//!
+//! Attaching is a fold, not a subscribe: the concern retains the latest record
+//! per field family, and a new subscription replays each family's current value
+//! before it goes live. "Published before anyone subscribed" therefore stops
+//! existing for state, and a panel that attaches late still draws what the
+//! kernel already knows.
+
+use std::collections::BTreeMap;
+use std::sync::RwLock;
+use std::sync::{Arc, PoisonError};
 
 use crate::bus::events::FactRecord;
 use crate::bus::ring::{PublishError, Ring, Subscription};
@@ -16,10 +26,40 @@ use crate::bus::ring::{PublishError, Ring, Subscription};
 /// re-syncs at the tail and folds the surviving suffix.
 const FACTS_CAPACITY: usize = 256;
 
-/// Latest-wins publication of [`FactRecord`]s.
+/// One field family: the record's variant ordinal, plus the instance the
+/// variant is about when it carries one (a server, a plugin).
+///
+/// Ordered so a snapshot replays in a deterministic family order — a consumer
+/// that folds in any order reaches the same state, and a test that reads the
+/// replay sees the same sequence every run.
+type FamilyKey = (u8, Option<String>);
+
+/// The family one record belongs to.
+fn family_key(fact: &FactRecord) -> FamilyKey {
+    match fact {
+        FactRecord::WorkerPhase(_) => (0, None),
+        FactRecord::PermissionGate(_) => (1, None),
+        FactRecord::SessionUsage(_) => (2, None),
+        FactRecord::ActiveModelIdentity(_) => (3, None),
+        FactRecord::ActiveAgentIdentity(_) => (4, None),
+        FactRecord::ActivePersonaIcon(_) => (5, None),
+        FactRecord::ContextWindowMaxTokens(_) => (6, None),
+        FactRecord::McpServerState { server, .. } => (7, Some(server.clone())),
+        FactRecord::McpVisibleToolTotal(_) => (8, None),
+        FactRecord::McpVisibleToolCount { server, .. } => (9, Some(server.clone())),
+        FactRecord::McpVisibleToolNames { server, .. } => (10, Some(server.clone())),
+        FactRecord::CommandAvailability(_) => (11, None),
+        FactRecord::PluginLoaded { name, .. } => (12, Some(name.clone())),
+        FactRecord::PluginSkipped { name, .. } => (13, Some(name.clone())),
+    }
+}
+
+/// Latest-wins publication of [`FactRecord`]s, with the latest value of every
+/// family retained for the next attach.
 #[derive(Clone)]
 pub struct Facts {
     ring: Ring<FactRecord>,
+    latest: Arc<RwLock<BTreeMap<FamilyKey, FactRecord>>>,
 }
 
 impl Facts {
@@ -27,6 +67,7 @@ impl Facts {
     pub fn new() -> Self {
         Self {
             ring: Ring::with_capacity(FACTS_CAPACITY),
+            latest: Arc::new(RwLock::new(BTreeMap::new())),
         }
     }
 
@@ -35,19 +76,38 @@ impl Facts {
         FACTS_CAPACITY
     }
 
-    /// Publish one snapshot.
+    /// Publish one snapshot: the family's retained value is replaced, then the
+    /// record rides the ring as before.
     pub fn publish(&self, fact: FactRecord) -> Result<usize, PublishError> {
+        self.lock_latest().insert(family_key(&fact), fact.clone());
         self.ring.publish(fact)
     }
 
-    /// Subscribe a consumer. Subscriptions see publication order.
+    /// Subscribe a consumer: each family's latest value first, in family order,
+    /// then live publications.
+    ///
+    /// The retained map stays locked across the attach. A publish that lands in
+    /// between would otherwise insert its family's new value and ring it while
+    /// this subscriber is not yet attached — losing the record and leaving the
+    /// consumer folding the older value forever. Holding the guard serializes
+    /// that publish after the attach, so its record arrives live; `publish`
+    /// releases the lock before its ring call, so there is no order inversion.
     pub fn subscribe(&self) -> Subscription<FactRecord> {
-        self.ring.subscribe()
+        let latest = self.lock_latest();
+        let snapshot: Vec<FactRecord> = latest.values().cloned().collect();
+        let subscription = self.ring.subscribe_with(snapshot);
+        drop(latest);
+        subscription
     }
 
     /// The number of active subscribers.
     pub fn subscriber_count(&self) -> usize {
         self.ring.subscriber_count()
+    }
+
+    /// The retained map, recovered if a publisher panicked while holding it.
+    fn lock_latest(&self) -> std::sync::RwLockWriteGuard<'_, BTreeMap<FamilyKey, FactRecord>> {
+        self.latest.write().unwrap_or_else(PoisonError::into_inner)
     }
 }
 

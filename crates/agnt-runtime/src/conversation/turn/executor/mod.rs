@@ -75,6 +75,14 @@ mod executor_log_preview_test;
 mod cancel_mid_run_test;
 
 #[cfg(all(test, feature = "integration"))]
+#[path = "../../../../test/conversation/turn/executor/executor_permission.rs"]
+mod executor_permission_test;
+
+#[cfg(all(test, feature = "integration"))]
+#[path = "../../../../test/conversation/turn/executor/bracket_authority.rs"]
+mod bracket_authority_test;
+
+#[cfg(all(test, feature = "integration"))]
 #[path = "../../../../test/conversation/turn/executor/hook_stop.rs"]
 mod hook_stop_test;
 

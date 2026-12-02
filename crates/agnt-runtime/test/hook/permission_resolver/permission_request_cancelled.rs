@@ -18,7 +18,7 @@ async fn test_hook_permission_resolver_permission_request_cancelled_publishes_on
 -> Result<()> {
     // -- Setup & Fixtures
     let (resolver, bus) = make_interactive(ask_global_with_read_allowed_config());
-    let mut stream_rx = bus.stream().subscribe();
+    let mut permission_rx = bus.dispositions().subscribe();
     let resolver_for_task = resolver.clone();
     let bus_for_task = bus.clone();
     let resolve_task = tokio::spawn(async move {
@@ -27,22 +27,22 @@ async fn test_hook_permission_resolver_permission_request_cancelled_publishes_on
                 ASK_TOOL,
                 "{}",
                 None,
-                bus_for_task.stream(),
+                bus_for_task.dispositions(),
                 bus_for_task.facts(),
                 bus_for_task.cancel(),
             )
             .await
     });
 
-    let record = tokio::time::timeout(Duration::from_secs(2), stream_rx.recv())
+    let record = tokio::time::timeout(Duration::from_secs(2), permission_rx.recv())
         .await
         .map_err(|_| "timed out waiting for the gate record")?
         .map_err(|_| "expected a gate record")?;
-    let SessionRecord::Permission(PermissionRecord::Requested {
+    let PermissionRecord::Requested {
         request_id,
         rule_identity: prompted_rule,
         ..
-    }) = record
+    } = record
     else {
         panic!("expected a Requested permission record");
     };
@@ -65,14 +65,14 @@ async fn test_hook_permission_resolver_permission_request_cancelled_publishes_on
         ),
         other => panic!("expected Deny, got {other:?}"),
     }
-    let record = tokio::time::timeout(Duration::from_secs(2), stream_rx.recv())
+    let record = tokio::time::timeout(Duration::from_secs(2), permission_rx.recv())
         .await
         .map_err(|_| "timed out waiting for the cancelled row")?
         .map_err(|_| "expected a cancelled row")?;
-    let SessionRecord::Permission(PermissionRecord::Cancelled {
+    let PermissionRecord::Cancelled {
         request_id: cancelled_id,
         rule_identity,
-    }) = record
+    } = record
     else {
         panic!("expected a Cancelled permission record");
     };
@@ -93,7 +93,7 @@ async fn test_hook_permission_resolver_permission_request_cancelled_absent_witho
 -> Result<()> {
     // -- Setup & Fixtures
     let (resolver, bus) = make_interactive(ask_global_with_read_allowed_config());
-    let mut stream_rx = bus.stream().subscribe();
+    let mut permission_rx = bus.dispositions().subscribe();
     let resolver_for_task = resolver.clone();
     let bus_for_task = bus.clone();
     let resolve_task = tokio::spawn(async move {
@@ -102,18 +102,18 @@ async fn test_hook_permission_resolver_permission_request_cancelled_absent_witho
                 ASK_TOOL,
                 "{}",
                 None,
-                bus_for_task.stream(),
+                bus_for_task.dispositions(),
                 bus_for_task.facts(),
                 bus_for_task.cancel(),
             )
             .await
     });
 
-    let record = tokio::time::timeout(Duration::from_secs(2), stream_rx.recv())
+    let record = tokio::time::timeout(Duration::from_secs(2), permission_rx.recv())
         .await
         .map_err(|_| "timed out waiting for the gate record")?
         .map_err(|_| "expected a gate record")?;
-    let request_id = request_id_of(&permissions(vec![record]))?;
+    let request_id = request_id_of(&[record])?;
 
     // -- Exec
     submit_decision(
@@ -128,7 +128,7 @@ async fn test_hook_permission_resolver_permission_request_cancelled_absent_witho
 
     // -- Check
     assert_eq!(decision, PermissionDecision::Allow);
-    let records = permissions(drain(&mut stream_rx));
+    let records = drain(&mut permission_rx);
     assert!(
         !records
             .iter()

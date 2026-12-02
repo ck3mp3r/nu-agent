@@ -16,7 +16,7 @@ use crate::bus::RequestCancel;
 async fn test_hook_permission_resolver_submitted_publishes_decision_and_rule() -> Result<()> {
     // -- Setup & Fixtures
     let (resolver, bus) = make_interactive(ask_global_with_read_allowed_config());
-    let mut stream_rx = bus.stream().subscribe();
+    let mut permission_rx = bus.dispositions().subscribe();
     let resolver_for_task = resolver.clone();
     let bus_for_task = bus.clone();
     let resolve_task = tokio::spawn(async move {
@@ -25,22 +25,22 @@ async fn test_hook_permission_resolver_submitted_publishes_decision_and_rule() -
                 ASK_TOOL,
                 "{}",
                 None,
-                bus_for_task.stream(),
+                bus_for_task.dispositions(),
                 bus_for_task.facts(),
                 bus_for_task.cancel(),
             )
             .await
     });
 
-    let record = tokio::time::timeout(Duration::from_secs(2), stream_rx.recv())
+    let record = tokio::time::timeout(Duration::from_secs(2), permission_rx.recv())
         .await
         .map_err(|_| "timed out waiting for the gate record")?
         .map_err(|_| "expected a gate record")?;
-    let SessionRecord::Permission(PermissionRecord::Requested {
+    let PermissionRecord::Requested {
         request_id,
         rule_identity: prompted_rule,
         ..
-    }) = record
+    } = record
     else {
         panic!("expected a Requested permission record");
     };
@@ -58,15 +58,15 @@ async fn test_hook_permission_resolver_submitted_publishes_decision_and_rule() -
 
     // -- Check
     assert_eq!(decision, PermissionDecision::Allow);
-    let record = tokio::time::timeout(Duration::from_secs(2), stream_rx.recv())
+    let record = tokio::time::timeout(Duration::from_secs(2), permission_rx.recv())
         .await
         .map_err(|_| "timed out waiting for the decided row")?
         .map_err(|_| "expected a decided row")?;
-    let SessionRecord::Permission(PermissionRecord::Decided {
+    let PermissionRecord::Decided {
         request_id: submitted_id,
         decision: submitted_decision,
         rule_identity,
-    }) = record
+    } = record
     else {
         panic!("expected a Decided permission record");
     };
@@ -91,7 +91,7 @@ async fn test_hook_permission_resolver_submitted_publishes_decision_and_rule() -
 async fn test_hook_permission_resolver_submitted_publishes_deny() -> Result<()> {
     // -- Setup & Fixtures
     let (resolver, bus) = make_interactive(ask_global_with_read_allowed_config());
-    let mut stream_rx = bus.stream().subscribe();
+    let mut permission_rx = bus.dispositions().subscribe();
     let resolver_for_task = resolver.clone();
     let bus_for_task = bus.clone();
     let resolve_task = tokio::spawn(async move {
@@ -100,18 +100,18 @@ async fn test_hook_permission_resolver_submitted_publishes_deny() -> Result<()> 
                 ASK_TOOL,
                 "{}",
                 None,
-                bus_for_task.stream(),
+                bus_for_task.dispositions(),
                 bus_for_task.facts(),
                 bus_for_task.cancel(),
             )
             .await
     });
 
-    let record = tokio::time::timeout(Duration::from_secs(2), stream_rx.recv())
+    let record = tokio::time::timeout(Duration::from_secs(2), permission_rx.recv())
         .await
         .map_err(|_| "timed out waiting for the gate record")?
         .map_err(|_| "expected a gate record")?;
-    let request_id = request_id_of(&permissions(vec![record]))?;
+    let request_id = request_id_of(&[record])?;
 
     // -- Exec
     submit_decision(
@@ -129,11 +129,11 @@ async fn test_hook_permission_resolver_submitted_publishes_deny() -> Result<()> 
         matches!(decision, PermissionDecision::Deny { .. }),
         "expected Deny, got {decision:?}"
     );
-    let record = tokio::time::timeout(Duration::from_secs(2), stream_rx.recv())
+    let record = tokio::time::timeout(Duration::from_secs(2), permission_rx.recv())
         .await
         .map_err(|_| "timed out waiting for the decided row")?
         .map_err(|_| "expected a decided row")?;
-    let SessionRecord::Permission(PermissionRecord::Decided { decision, .. }) = record else {
+    let PermissionRecord::Decided { decision, .. } = record else {
         panic!("expected a Decided permission record");
     };
     assert_eq!(
@@ -152,7 +152,7 @@ async fn test_hook_permission_resolver_submitted_absent_on_timeout() -> Result<(
     let config = ask_global_with_read_allowed_config()
         .with_decision_timeout(Some(Duration::from_millis(50)));
     let (resolver, bus) = make_interactive(config);
-    let mut stream_rx = bus.stream().subscribe();
+    let mut permission_rx = bus.dispositions().subscribe();
     let resolver_for_task = resolver.clone();
     let bus_for_task = bus.clone();
     let resolve_task = tokio::spawn(async move {
@@ -161,22 +161,19 @@ async fn test_hook_permission_resolver_submitted_absent_on_timeout() -> Result<(
                 ASK_TOOL,
                 "{}",
                 None,
-                bus_for_task.stream(),
+                bus_for_task.dispositions(),
                 bus_for_task.facts(),
                 bus_for_task.cancel(),
             )
             .await
     });
 
-    let record = tokio::time::timeout(Duration::from_secs(2), stream_rx.recv())
+    let record = tokio::time::timeout(Duration::from_secs(2), permission_rx.recv())
         .await
         .map_err(|_| "timed out waiting for the gate record")?
         .map_err(|_| "expected a gate record")?;
     assert!(
-        matches!(
-            record,
-            SessionRecord::Permission(PermissionRecord::Requested { .. })
-        ),
+        matches!(record, PermissionRecord::Requested { .. }),
         "expected a Requested permission record, got {record:?}"
     );
 
@@ -191,7 +188,7 @@ async fn test_hook_permission_resolver_submitted_absent_on_timeout() -> Result<(
         matches!(decision, PermissionDecision::Deny { .. }),
         "expected Deny, got {decision:?}"
     );
-    let records = permissions(drain(&mut stream_rx));
+    let records = drain(&mut permission_rx);
     assert!(
         records
             .iter()
@@ -212,7 +209,7 @@ async fn test_hook_permission_resolver_submitted_absent_on_timeout() -> Result<(
 async fn test_hook_permission_resolver_submitted_absent_on_cancel() -> Result<()> {
     // -- Setup & Fixtures
     let (resolver, bus) = make_interactive(ask_global_with_read_allowed_config());
-    let mut stream_rx = bus.stream().subscribe();
+    let mut permission_rx = bus.dispositions().subscribe();
     let resolver_for_task = resolver.clone();
     let bus_for_task = bus.clone();
     let resolve_task = tokio::spawn(async move {
@@ -221,22 +218,19 @@ async fn test_hook_permission_resolver_submitted_absent_on_cancel() -> Result<()
                 ASK_TOOL,
                 "{}",
                 None,
-                bus_for_task.stream(),
+                bus_for_task.dispositions(),
                 bus_for_task.facts(),
                 bus_for_task.cancel(),
             )
             .await
     });
 
-    let record = tokio::time::timeout(Duration::from_secs(2), stream_rx.recv())
+    let record = tokio::time::timeout(Duration::from_secs(2), permission_rx.recv())
         .await
         .map_err(|_| "timed out waiting for the gate record")?
         .map_err(|_| "expected a gate record")?;
     assert!(
-        matches!(
-            record,
-            SessionRecord::Permission(PermissionRecord::Requested { .. })
-        ),
+        matches!(record, PermissionRecord::Requested { .. }),
         "expected a Requested permission record, got {record:?}"
     );
 
@@ -255,7 +249,7 @@ async fn test_hook_permission_resolver_submitted_absent_on_cancel() -> Result<()
         matches!(decision, PermissionDecision::Deny { .. }),
         "expected Deny, got {decision:?}"
     );
-    let records = permissions(drain(&mut stream_rx));
+    let records = drain(&mut permission_rx);
     assert!(
         !records
             .iter()

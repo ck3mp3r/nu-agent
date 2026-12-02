@@ -10,7 +10,7 @@ async fn test_hook_permission_resolver_timeout_while_awaiting_denies() -> Result
     let permissions = ask_global_with_read_allowed_config()
         .with_decision_timeout(Some(Duration::from_millis(50)));
     let (resolver, bus) = make_interactive(permissions);
-    let mut stream_rx = bus.stream().subscribe();
+    let mut permission_rx = bus.dispositions().subscribe();
     let resolver_for_task = resolver.clone();
     let bus_for_task = bus.clone();
     let resolve_task = tokio::spawn(async move {
@@ -19,18 +19,18 @@ async fn test_hook_permission_resolver_timeout_while_awaiting_denies() -> Result
                 ASK_TOOL,
                 "{}",
                 None,
-                bus_for_task.stream(),
+                bus_for_task.dispositions(),
                 bus_for_task.facts(),
                 bus_for_task.cancel(),
             )
             .await
     });
 
-    let record = tokio::time::timeout(Duration::from_secs(2), stream_rx.recv())
+    let record = tokio::time::timeout(Duration::from_secs(2), permission_rx.recv())
         .await
         .map_err(|_| "timed out waiting for the gate record")?
         .map_err(|_| "expected a gate record")?;
-    let SessionRecord::Permission(PermissionRecord::Requested { request_id, .. }) = record else {
+    let PermissionRecord::Requested { request_id, .. } = record else {
         panic!("expected a Requested permission record");
     };
     assert!(
@@ -65,13 +65,13 @@ async fn test_hook_permission_resolver_timeout_while_awaiting_denies() -> Result
         "the timed-out request must be removed from the pending map"
     );
 
-    let record = tokio::time::timeout(Duration::from_secs(2), stream_rx.recv())
+    let record = tokio::time::timeout(Duration::from_secs(2), permission_rx.recv())
         .await
         .map_err(|_| "timed out waiting for the timed-out record")?
         .map_err(|_| "expected a timed-out record")?;
-    let SessionRecord::Permission(PermissionRecord::TimedOut {
+    let PermissionRecord::TimedOut {
         request_id: timed_out_id,
-    }) = record
+    } = record
     else {
         panic!("expected a TimedOut permission record");
     };
@@ -88,7 +88,7 @@ async fn test_hook_permission_resolver_timeout_disabled_waits() -> Result<()> {
     // -- Setup & Fixtures
     let permissions = ask_global_with_read_allowed_config().with_decision_timeout(None);
     let (resolver, bus) = make_interactive(permissions);
-    let mut stream_rx = bus.stream().subscribe();
+    let mut permission_rx = bus.dispositions().subscribe();
     let resolver_for_task = resolver.clone();
     let bus_for_task = bus.clone();
     let mut resolve_task = tokio::spawn(async move {
@@ -97,18 +97,18 @@ async fn test_hook_permission_resolver_timeout_disabled_waits() -> Result<()> {
                 ASK_TOOL,
                 "{}",
                 None,
-                bus_for_task.stream(),
+                bus_for_task.dispositions(),
                 bus_for_task.facts(),
                 bus_for_task.cancel(),
             )
             .await
     });
 
-    let record = tokio::time::timeout(Duration::from_secs(2), stream_rx.recv())
+    let record = tokio::time::timeout(Duration::from_secs(2), permission_rx.recv())
         .await
         .map_err(|_| "timed out waiting for the gate record")?
         .map_err(|_| "expected a gate record")?;
-    let SessionRecord::Permission(PermissionRecord::Requested { request_id, .. }) = record else {
+    let PermissionRecord::Requested { request_id, .. } = record else {
         panic!("expected a Requested permission record");
     };
 

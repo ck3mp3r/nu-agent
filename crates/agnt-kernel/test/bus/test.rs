@@ -11,6 +11,8 @@ mod cancel;
 mod channel;
 #[path = "control.rs"]
 mod control;
+#[path = "dispositions.rs"]
+mod dispositions;
 #[path = "facts.rs"]
 mod facts;
 #[path = "lifecycle.rs"]

@@ -145,6 +145,7 @@ impl PluginHost {
         let stop = ObserverStop::default();
         let task = spawn_session(
             self.bus.stream(),
+            self.bus.dispositions(),
             self.bus.lifecycle(),
             self.lifecycle.clone(),
             self.cwd.clone(),

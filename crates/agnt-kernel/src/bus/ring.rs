@@ -11,6 +11,7 @@
 //!   lifecycle use it, because a lost command is a command that never ran and
 //!   a lost spine step cannot be re-derived.
 
+use std::collections::VecDeque;
 use std::fmt;
 use std::sync::{Arc, Mutex};
 
@@ -19,6 +20,9 @@ use tokio::sync::{broadcast, mpsc};
 /// The subscriber handle of a ring. Seals the transport: consumers never
 /// touch the delivery engine's types.
 pub struct Subscription<T> {
+    /// Records a subscriber is handed before the ring takes over: the concern's
+    /// retained snapshot at attach time, empty for a plain ring subscription.
+    replay: VecDeque<T>,
     rx: broadcast::Receiver<T>,
 }
 
@@ -27,6 +31,9 @@ impl<T: Clone> Subscription<T> {
     /// [`ReceiveError::Lagged`] and re-syncs at the tail; older records are
     /// lost exactly as counted.
     pub async fn recv(&mut self) -> Result<T, ReceiveError> {
+        if let Some(item) = self.replay.pop_front() {
+            return Ok(item);
+        }
         match self.rx.recv().await {
             Ok(item) => Ok(item),
             Err(broadcast::error::RecvError::Lagged(count)) => Err(ReceiveError::Lagged(count)),
@@ -36,6 +43,9 @@ impl<T: Clone> Subscription<T> {
 
     /// Non-blocking receive.
     pub fn try_recv(&mut self) -> Result<T, TryReceiveError> {
+        if let Some(item) = self.replay.pop_front() {
+            return Ok(item);
+        }
         match self.rx.try_recv() {
             Ok(item) => Ok(item),
             Err(broadcast::error::TryRecvError::Empty) => Err(TryReceiveError::Empty),
@@ -143,7 +153,14 @@ impl<T: Clone> Ring<T> {
 
     /// Subscribe a consumer to the ring. Subscriptions see publication order.
     pub fn subscribe(&self) -> Subscription<T> {
+        self.subscribe_with(Vec::new())
+    }
+
+    /// Subscribe a consumer, handing it `replay` before any live item: the
+    /// concern's retained snapshot for a concern that keeps one.
+    pub(crate) fn subscribe_with(&self, replay: Vec<T>) -> Subscription<T> {
         Subscription {
+            replay: replay.into(),
             rx: self.tx.subscribe(),
         }
     }

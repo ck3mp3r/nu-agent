@@ -41,12 +41,10 @@ impl PermissionHandler for PermissionStage {
             // observable. The payload carries no decision: correlate with the
             // earlier `permission_requested` event by `request_id`.
             None => {
-                let _ = ctx.stream.publish(agnt_kernel::SessionRecord::Permission(
-                    PermissionRecord::Ignored {
-                        request_id: RequestId::from_minted(submission.request_id),
-                        reason: REASON_REQUEST_NOT_PENDING.to_string(),
-                    },
-                ));
+                let _ = ctx.dispositions.publish(PermissionRecord::Ignored {
+                    request_id: RequestId::from_minted(submission.request_id),
+                    reason: REASON_REQUEST_NOT_PENDING.to_string(),
+                });
             }
         }
     }

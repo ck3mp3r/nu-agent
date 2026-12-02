@@ -117,6 +117,7 @@ async fn test_render_loop_folds_a_burst_beyond_the_cap_across_wakes() -> Result<
                 control: bus_for_loop.control(),
                 lifecycle: bus_for_loop.lifecycle(),
                 facts: bus_for_loop.facts(),
+                dispositions: bus_for_loop.dispositions(),
             },
         )
         .await;

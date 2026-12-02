@@ -32,6 +32,7 @@ use crate::bus::Bus;
 use crate::config::Config;
 use crate::conversation::compaction::compactor::NuCompactor;
 use crate::conversation::managers::SessionManager;
+use crate::conversation::state::permission::GateTeardown;
 use crate::conversation::turn::TurnFailure;
 use crate::hook::agent_hook::DoomLoopState;
 use crate::hook::output_repetition::RepetitionState;
@@ -179,6 +180,15 @@ pub struct TurnExecutor<'a, S: SessionManager> {
     /// here as data, so neither the settled turn nor the recovery parses text
     /// to find it.
     pub(crate) a2a_task: Option<agnt_kernel::A2aTaskRecord>,
+    /// Settles the gates this turn leaves open when it ends.
+    ///
+    /// The gate's `Drop` fires at the turn's scope exit on every path — the
+    /// wrapper's cancel race and the stream's grace break drop the resolver
+    /// future that would have settled its wait. The guard publishes one
+    /// `Cancelled` per entry still parked on the map at that moment; an entry
+    /// a cooperative settle removed first publishes nothing. The guard is a
+    /// keep-alive owner: nothing reads it, its `Drop` is the point.
+    pub(crate) _gate_teardown: Option<GateTeardown>,
 }
 
 impl<'a, S> TurnExecutor<'a, S>
@@ -204,6 +214,7 @@ where
             response_data: None,
             agent: String::new(),
             a2a_task: None,
+            _gate_teardown: None,
         }
     }
 
@@ -221,6 +232,16 @@ where
     /// Empty means no persona was loaded. The settled turn records it.
     pub fn with_agent(mut self, agent: impl Into<String>) -> Self {
         self.agent = agent.into();
+        self
+    }
+
+    /// Settle the gates the turn leaves open, when it ends.
+    ///
+    /// The guard rides the turn's scope, so its `Drop` fires however the turn
+    /// ends: the cancelled tail, an early return, or a failure that unwinds
+    /// through `?`. `None` means this turn has no interactive gates to settle.
+    pub(crate) fn with_gate_teardown(mut self, gate_teardown: Option<GateTeardown>) -> Self {
+        self._gate_teardown = gate_teardown;
         self
     }
 

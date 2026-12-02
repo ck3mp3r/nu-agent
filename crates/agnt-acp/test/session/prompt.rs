@@ -140,8 +140,15 @@ async fn test_session_manager_cancel_during_prompt_returns_cancelled() -> Result
 // Prompt permission bridge
 // ---------------------------------------------------------------------------
 
+/// WHEN an ACP turn ends with a permission request still waiting, THEN THE
+/// runtime's turn-scoped gate guard SHALL settle it — one `Cancelled` on the
+/// stream, the entry gone — before the bridge's own deny runs.
+///
+/// The map is the bridge's, so this also pins that `prompt()` hands the bridge
+/// the runtime's map: the guard drains the very map the bridge would deny.
 #[tokio::test]
-async fn test_session_manager_prompt_bridge_shares_runtime_pending_map() -> Result<()> {
+async fn test_session_manager_prompt_turn_settles_a_pending_gate_before_the_bridge_deny()
+-> Result<()> {
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
     let manager = manager(temp.path()).await?;
@@ -149,12 +156,13 @@ async fn test_session_manager_prompt_bridge_shares_runtime_pending_map() -> Resu
     let session_id = manager.new_session(cwd, Vec::new()).await?;
     let sink = RecordingSink::default();
 
-    // Register a decision in the runtime's pending map. The bridge that
-    // `prompt()` builds must drain this same map when the turn ends.
+    // Register a decision in the runtime's pending map. The turn that
+    // `prompt()` runs must settle this same map when it ends.
+    let session = manager
+        .get_session(&session_id)
+        .ok_or("session must exist")?;
+    let mut permission_rx = session.channels().dispositions.subscribe();
     let pending = {
-        let session = manager
-            .get_session(&session_id)
-            .ok_or("session must exist")?;
         let runtime = session.runtime().lock().await;
         runtime
             .interactive_pending_arc()
@@ -170,15 +178,34 @@ async fn test_session_manager_prompt_bridge_shares_runtime_pending_map() -> Resu
     let _ = manager
         .prompt(&session_id, "hello".to_string(), &sink)
         .await;
-    let decision = tokio::time::timeout(Duration::from_secs(5), rx)
+    let settled = tokio::time::timeout(Duration::from_secs(5), rx)
         .await
-        .map_err(|_| "the bridge must drain the runtime pending map")??;
+        .map_err(|_| "the wait must end with the turn")?;
 
     // -- Check
+    assert!(
+        settled.is_err(),
+        "the guard settles the gate as cancelled, so no decision reaches the wait: {settled:?}"
+    );
+    assert!(
+        pending
+            .lock()
+            .map_err(|_| "pending map must not be poisoned")?
+            .is_empty(),
+        "the turn's guard drained the entry the bridge would deny"
+    );
+    let cancelled: Vec<String> = std::iter::from_fn(|| permission_rx.try_recv().ok())
+        .filter_map(|record| match record {
+            agnt_kernel::PermissionRecord::Cancelled { request_id, .. } => {
+                Some(request_id.as_str().to_string())
+            }
+            _ => None,
+        })
+        .collect();
     assert_eq!(
-        decision,
-        PermissionDecision::Deny,
-        "an unresolved request must be denied when the turn ends"
+        cancelled,
+        vec!["req-1".to_string()],
+        "the settled gate publishes exactly one cancelled record"
     );
     Ok(())
 }

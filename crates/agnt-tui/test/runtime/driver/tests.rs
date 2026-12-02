@@ -335,7 +335,66 @@ async fn control_intake_fold_paints_the_frame_without_another_event() -> Result<
     Ok(())
 }
 
+/// WHEN a gate beat publishes on the dispositions lane, THEN THE render loop
+/// SHALL feed it to the fold as `RenderInput::Record(SessionRecord::Permission(_))`:
+/// the card opens on the request and closes on the settle, with the reducer
+/// untouched.
+#[tokio::test]
+async fn render_loop_driver_routes_permission_records_through_dispositions_arm() -> Result<()> {
+    // -- Setup & Fixtures
+    let mut driver = RenderLoopDriver::new(120, 30);
+    let request_id =
+        agnt_runtime::protocol::events::RequestId::from_minted("perm-00000000000000a1");
+
+    // -- Exec: the gate opens on the lane.
+    driver
+        .advance(&[DriveEvent::Permission(Box::new(gate_requested(
+            &request_id,
+        )))])
+        .await?;
+
+    // -- Check: the loop wrapped the record and the fold opened the card.
+    assert!(
+        driver.state().permission.has_prompt(),
+        "a Requested beat on the dispositions lane must open the card"
+    );
+
+    // -- Exec: the deadline settles it, on the same lane.
+    driver
+        .advance(&[DriveEvent::Permission(Box::new(
+            PermissionRecord::TimedOut { request_id },
+        ))])
+        .await?;
+
+    // -- Check: the settle beat closes the card.
+    assert!(
+        !driver.state().permission.has_prompt(),
+        "the settle beat must close the card through the same arm"
+    );
+    Ok(())
+}
+
 // -- Test Support
+
+/// A gate's opening beat, naming the request it opens.
+fn gate_requested(request_id: &agnt_runtime::protocol::events::RequestId) -> PermissionRecord {
+    PermissionRecord::Requested {
+        request_id: request_id.clone(),
+        call: agnt_runtime::protocol::events::ToolCall::new(
+            agnt_render::transcript::ir::ToolName("nu".to_string()),
+            agnt_runtime::tools::handler::ToolSource::Builtin,
+            "{}",
+        ),
+        rule_identity: "global:*".to_string(),
+        scope: "global".to_string(),
+        pattern: "*".to_string(),
+        target_field: None,
+        mode: None,
+        summary: "{}".to_string(),
+        shows_preview: false,
+        preview: None,
+    }
+}
 
 /// The text-lane record a streaming producer emits: one delta carrying the whole
 /// text so far, under the call it belongs to.

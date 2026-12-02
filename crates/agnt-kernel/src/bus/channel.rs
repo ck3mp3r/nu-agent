@@ -13,6 +13,7 @@
 use std::future::Future;
 
 use super::control::Control;
+use super::dispositions::Dispositions;
 use super::events::{
     AgentEvent, CancelEvent, ControlCommand, FactRecord, LifecycleEvent, NarrationEvent,
 };
@@ -20,6 +21,7 @@ use super::facts::Facts;
 use super::lifecycle::Lifecycle;
 use super::narration::Narration;
 use super::ring::{StrictSubscription, Subscription};
+use crate::records::PermissionRecord;
 
 // region:    --- Types
 
@@ -410,5 +412,9 @@ pub type NarrationRx = Subscription<NarrationEvent>;
 pub type FactsTx = Facts;
 /// Facts subscriber handle.
 pub type FactsRx = Subscription<FactRecord>;
+/// Dispositions publisher: the never-dropped gate lifecycle beats.
+pub type DispositionsTx = Dispositions;
+/// Dispositions subscriber handle.
+pub type DispositionsRx = StrictSubscription<PermissionRecord>;
 
 // endregion: --- Level 2 Aliases

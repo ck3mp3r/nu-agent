@@ -69,6 +69,7 @@ async fn on_dispatch_publishes_tool_started_before_permission_requested() -> Res
     // Subscribe BEFORE driving the stream — broadcast sends are not buffered
     // for later subscribers.
     let mut ui_rx = bus.stream().subscribe();
+    let mut permission_rx = bus.dispositions().subscribe();
 
     // -- Exec: drive the turn; the tool call blocks on the permission oneshot.
     let turn = tokio::spawn(async move {
@@ -80,17 +81,31 @@ async fn on_dispatch_publishes_tool_started_before_permission_requested() -> Res
     // decision so the blocked resolve() future can continue.
     let mut order = Vec::new();
     let request_id = loop {
-        let event = tokio::time::timeout(Duration::from_secs(5), ui_rx.recv())
-            .await
-            .map_err(|_| "should receive a ui_event within timeout")?
-            .map_err(|_| "ui_event channel should stay open")?;
-        match event {
-            SessionRecord::Tool(ToolRecord::Started { .. }) => order.push("ToolStarted"),
-            SessionRecord::Permission(PermissionRecord::Requested { request_id, .. }) => {
-                order.push("PermissionRequested");
-                break request_id;
+        tokio::select! {
+            event = ui_rx.recv() => {
+                let event = event.map_err(|_| "ui_event channel should stay open")?;
+                if let SessionRecord::Tool(ToolRecord::Started { .. }) = event {
+                    order.push("ToolStarted");
+                }
             }
-            _ => {}
+            record = permission_rx.recv() => {
+                let record = record.map_err(|_| "gate lane should stay open")?;
+                if let PermissionRecord::Requested { request_id, .. } = record {
+                    // The started row is published before the gate opens, on the
+                    // other lane: take what it already holds first, so the order
+                    // read here is the order the producer wrote.
+                    while let Ok(event) = ui_rx.try_recv() {
+                        if let SessionRecord::Tool(ToolRecord::Started { .. }) = event {
+                            order.push("ToolStarted");
+                        }
+                    }
+                    order.push("PermissionRequested");
+                    break request_id;
+                }
+            }
+            () = tokio::time::sleep(Duration::from_secs(5)) => {
+                return Err("should receive a ui_event within timeout".into());
+            }
         }
     };
     submit_decision(

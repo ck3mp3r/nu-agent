@@ -89,7 +89,7 @@ impl AsyncPermissionResolver for MockResolver {
         _tool_name: &str,
         _arguments: &str,
         _tool_call_id: Option<String>,
-        _stream: &crate::bus::Stream,
+        _dispositions: &crate::bus::DispositionsTx,
         _facts: &crate::bus::FactsTx,
         _cancel: &crate::bus::CancelTx,
     ) -> impl std::future::Future<Output = PermissionDecision> + Send {

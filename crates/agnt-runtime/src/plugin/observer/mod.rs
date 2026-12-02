@@ -47,12 +47,12 @@ use agnt_kernel::bus::{
     AgentRx, AgentTx, ChannelError, LifecycleEvent as SessionEvent, ReceiveError, SessionRecord,
     Stream, StrictSubscription, Subscription, TryReceiveError,
 };
-use agnt_kernel::records::TurnRecord;
+use agnt_kernel::records::{PermissionRecord, TurnRecord};
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 
 use crate::agent_context::AgentContext;
-use crate::bus::LifecycleTx;
+use crate::bus::{DispositionsTx, LifecycleTx};
 
 use super::events::{LifecycleContext, LifecycleEvent, LifecycleHandler, LifecycleHandlers};
 
@@ -172,6 +172,7 @@ enum SpineRecord {
 /// is the identity the later one carries.
 pub(crate) fn spawn_session<H>(
     stream: &Stream,
+    dispositions: &DispositionsTx,
     lifecycle: &LifecycleTx,
     handlers: LifecycleHandlers<H>,
     cwd: PathBuf,
@@ -182,6 +183,7 @@ where
     H: LifecycleHandler + 'static,
 {
     let mut stream = stream.subscribe();
+    let mut dispositions = dispositions.subscribe();
     let mut lifecycle = lifecycle.subscribe();
     tokio::spawn(async move {
         let mut context = context_of(cwd);
@@ -192,6 +194,7 @@ where
             if stop.is_requested() {
                 drain_queued(
                     &mut stream,
+                    &mut dispositions,
                     &mut lifecycle,
                     &mut context,
                     &mut turn,
@@ -233,6 +236,20 @@ where
                     }
                     SpineRecord::Absent
                 }
+                // The gate beats ride their own lane: no spine record follows
+                // them, and the lane keeps them in publication order, so a
+                // gate's request always reaches the handlers before its settle.
+                record = dispositions.recv() => {
+                    match record {
+                        Ok(record) => {
+                            stamp_identity(&mut context, &agent_context);
+                            let event = payload::disposition_event(&record, &mut context);
+                            deliver(event, &mut context, &handlers).await;
+                        }
+                        Err(_) => return,
+                    }
+                    SpineRecord::Absent
+                }
             };
             let event = match spine {
                 SpineRecord::Received(spine) => {
@@ -240,8 +257,8 @@ where
                     // publishes the turn's last stream records before it with no
                     // await between: drain them first, so the fold is never one
                     // record behind the totals it publishes.
-                    if matches!(&spine, SessionEvent::TurnCompleted { .. })
-                        && !drain_stream(
+                    if matches!(&spine, SessionEvent::TurnCompleted { .. }) {
+                        if !drain_stream(
                             &mut stream,
                             &mut context,
                             &mut turn,
@@ -249,14 +266,36 @@ where
                             &agent_context,
                         )
                         .await
-                    {
-                        return;
+                        {
+                            return;
+                        }
+                        drain_dispositions(
+                            &mut dispositions,
+                            &mut context,
+                            &handlers,
+                            &agent_context,
+                        )
+                        .await;
                     }
                     stamp_identity(&mut context, &agent_context);
                     session_event(spine, &mut context, &mut turn)
                 }
                 SpineRecord::Absent => continue,
-                SpineRecord::Closed => return,
+                SpineRecord::Closed => {
+                    // The spine closed: the session is over, so deliver what the
+                    // gate lane still holds before the task ends.
+                    drain_queued(
+                        &mut stream,
+                        &mut dispositions,
+                        &mut lifecycle,
+                        &mut context,
+                        &mut turn,
+                        &handlers,
+                        &agent_context,
+                    )
+                    .await;
+                    return;
+                }
             };
             deliver(event, &mut context, &handlers).await;
         }
@@ -375,6 +414,32 @@ where
     }
 }
 
+/// Deliver every gate record already queued on the dispositions lane, oldest
+/// first.
+///
+/// A turn's end and the session's exit both read a state the gate beats helped
+/// make, and the lane is a separate channel from the stream and the spine: the
+/// beats published before that end are taken first, exactly as the single-lane
+/// runner had them.
+async fn drain_dispositions<H>(
+    dispositions: &mut StrictSubscription<PermissionRecord>,
+    context: &mut LifecycleContext,
+    handlers: &LifecycleHandlers<H>,
+    agent_context: &AgentContext,
+) where
+    H: LifecycleHandler,
+{
+    while let Ok(record) = dispositions.try_recv() {
+        stamp_identity(context, agent_context);
+        deliver(
+            payload::disposition_event(&record, context),
+            context,
+            handlers,
+        )
+        .await;
+    }
+}
+
 /// Deliver every beat both rings hold at this instant, then return.
 ///
 /// The stop path's drain. A request ends the task, but not before the beats
@@ -385,6 +450,7 @@ where
 /// behind.
 async fn drain_queued<H>(
     stream: &mut Subscription<SessionRecord>,
+    dispositions: &mut StrictSubscription<PermissionRecord>,
     spine: &mut StrictSubscription<SessionEvent>,
     context: &mut LifecycleContext,
     turn: &mut TurnFold,
@@ -429,6 +495,16 @@ async fn drain_queued<H>(
                 }
                 Err(_) => break,
             }
+        }
+        while let Ok(record) = dispositions.try_recv() {
+            queued = true;
+            stamp_identity(context, agent_context);
+            deliver(
+                payload::disposition_event(&record, context),
+                context,
+                handlers,
+            )
+            .await;
         }
         // Nothing was queued on either ring: the beats queued at the request
         // have landed. A beat that arrived while this pass delivered is taken by

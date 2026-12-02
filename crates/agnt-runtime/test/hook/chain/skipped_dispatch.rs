@@ -23,7 +23,7 @@ impl crate::hook::permission_resolver::AsyncPermissionResolver for AllowAllResol
         _tool_name: &str,
         _arguments: &str,
         _tool_call_id: Option<String>,
-        _stream: &crate::bus::Stream,
+        _dispositions: &crate::bus::DispositionsTx,
         _facts: &crate::bus::FactsTx,
         _cancel: &crate::bus::CancelTx,
     ) -> crate::hook::permission_resolver::PermissionDecision {

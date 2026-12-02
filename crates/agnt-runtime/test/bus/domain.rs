@@ -5,7 +5,7 @@ use tokio::time::timeout;
 use crate::bus::{Bus, PermissionCard, RequestCancel, request_permission, settle_permission};
 use crate::protocol::event::PermissionRequestContext;
 use agnt_kernel::bus::{CancelEvent, CancelTx, ChannelError, FactRecord, PermissionGate};
-use agnt_kernel::{PermissionRecord, SessionRecord, ToolCall, ToolName, ToolSource};
+use agnt_kernel::{PermissionRecord, ToolCall, ToolName, ToolSource};
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -30,14 +30,15 @@ async fn request_permission_mints_one_record_for_both_concerns() -> Result<()> {
     // -- Setup & Fixtures
     let bus = Bus::default();
     let mut facts_rx = bus.facts().subscribe();
-    let mut stream_rx = bus.stream().subscribe();
+    let mut permission_rx = bus.dispositions().subscribe();
     let card = PermissionCard {
         shows_preview: true,
         content: Some("--- a/x\n+++ b/x\n".to_string()),
     };
 
     // -- Exec
-    let request_id = request_permission(bus.stream(), bus.facts(), permission_context(), card)?;
+    let request_id =
+        request_permission(bus.dispositions(), bus.facts(), permission_context(), card)?;
 
     // -- Check
     assert!(
@@ -48,15 +49,12 @@ async fn request_permission_mints_one_record_for_both_concerns() -> Result<()> {
         .await
         .map_err(|_| "facts receive should not time out")?
         .map_err(|_| "facts receive should succeed")?;
-    let record = timeout(Duration::from_millis(100), stream_rx.recv())
+    let record = timeout(Duration::from_millis(100), permission_rx.recv())
         .await
         .map_err(|_| "stream receive should not time out")?
         .map_err(|_| "stream receive should succeed")?;
     let FactRecord::PermissionGate(PermissionGate::Prompting(gate)) = snapshot else {
         return Err("facts must carry the prompting snapshot".into());
-    };
-    let SessionRecord::Permission(record) = record else {
-        return Err("stream must carry the permission record".into());
     };
     assert_eq!(
         *gate, record,
@@ -83,10 +81,10 @@ async fn request_permission_mints_one_record_for_both_concerns() -> Result<()> {
 async fn settle_permission_publishes_the_record_and_closes_the_gate() -> Result<()> {
     // -- Setup & Fixtures
     let bus = Bus::default();
-    let mut stream_rx = bus.stream().subscribe();
+    let mut permission_rx = bus.dispositions().subscribe();
     let mut facts_rx = bus.facts().subscribe();
     let request_id = request_permission(
-        bus.stream(),
+        bus.dispositions(),
         bus.facts(),
         permission_context(),
         PermissionCard::default(),
@@ -94,28 +92,22 @@ async fn settle_permission_publishes_the_record_and_closes_the_gate() -> Result<
 
     // -- Exec
     settle_permission(
-        bus.stream(),
+        bus.dispositions(),
         bus.facts(),
         PermissionRecord::TimedOut { request_id },
     );
 
     // -- Check: the open card's record, then the resolution.
-    let opened = timeout(Duration::from_millis(100), stream_rx.recv())
+    let opened = timeout(Duration::from_millis(100), permission_rx.recv())
         .await
         .map_err(|_| "stream receive should not time out")?
         .map_err(|_| "stream receive should succeed")?;
-    assert!(matches!(
-        opened,
-        SessionRecord::Permission(PermissionRecord::Requested { .. })
-    ));
-    let record = timeout(Duration::from_millis(100), stream_rx.recv())
+    assert!(matches!(opened, PermissionRecord::Requested { .. }));
+    let record = timeout(Duration::from_millis(100), permission_rx.recv())
         .await
         .map_err(|_| "stream receive should not time out")?
         .map_err(|_| "stream receive should succeed")?;
-    assert!(matches!(
-        record,
-        SessionRecord::Permission(PermissionRecord::TimedOut { .. })
-    ));
+    assert!(matches!(record, PermissionRecord::TimedOut { .. }));
     // The last published snapshot is the open card; drain to the idle one.
     let mut last = None;
     while let Ok(snapshot) = facts_rx.try_recv() {

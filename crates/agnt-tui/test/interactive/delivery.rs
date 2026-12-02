@@ -38,6 +38,7 @@ async fn test_render_loop_keeps_a_prompt_pending_while_the_channel_is_full() -> 
                 control: bus_for_loop.control(),
                 lifecycle: bus_for_loop.lifecycle(),
                 facts: bus_for_loop.facts(),
+                dispositions: bus_for_loop.dispositions(),
             },
         )
         .await;
@@ -130,6 +131,7 @@ async fn test_render_loop_stops_when_the_event_channel_closes() -> Result<()> {
                 control: bus_for_loop.control(),
                 lifecycle: bus_for_loop.lifecycle(),
                 facts: bus_for_loop.facts(),
+                dispositions: bus_for_loop.dispositions(),
             },
         )
         .await;
@@ -192,6 +194,7 @@ async fn test_render_loop_retries_a_blocked_quit_until_the_deadline() -> Result<
                 control: bus_for_loop.control(),
                 lifecycle: bus_for_loop.lifecycle(),
                 facts: bus_for_loop.facts(),
+                dispositions: bus_for_loop.dispositions(),
             },
         )
         .await;

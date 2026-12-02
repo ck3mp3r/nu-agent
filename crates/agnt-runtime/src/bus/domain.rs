@@ -8,8 +8,7 @@
 use std::future::Future;
 
 use agnt_kernel::bus::{
-    CancelEvent, CancelTx, ChannelResult, FactRecord, FactsTx, PermissionGate, SessionRecord,
-    Stream,
+    CancelEvent, CancelTx, ChannelResult, DispositionsTx, FactRecord, FactsTx, PermissionGate,
 };
 use agnt_kernel::{PermissionRecord, RequestId};
 
@@ -35,10 +34,10 @@ pub struct PermissionCard {
 /// Open the permission gate for `context` and publish it.
 ///
 /// Mints the request id, publishes the gate snapshot the surface draws and the
-/// `PermissionRecord::Requested` the stream records — one value, two concerns —
+/// `PermissionRecord::Requested` every consumer folds — one value, two concerns —
 /// and hands the id back to the caller that awaits the answer.
 pub fn request_permission(
-    stream: &Stream,
+    dispositions: &DispositionsTx,
     facts: &FactsTx,
     context: PermissionRequestContext,
     card: PermissionCard,
@@ -59,25 +58,29 @@ pub fn request_permission(
     let _ = facts.publish(FactRecord::PermissionGate(PermissionGate::Prompting(
         Box::new(record.clone()),
     )));
-    let _ = stream.publish(SessionRecord::Permission(record));
+    let _ = dispositions.publish(record);
     Ok(request_id)
 }
 
 /// Record one resolution of the open gate and close the gate.
 ///
-/// The resolution rides the stream for every consumer that folds records; the
-/// snapshot returns to `Idle`, because no card is open any more.
-pub fn settle_permission(stream: &Stream, facts: &FactsTx, record: PermissionRecord) {
-    let _ = stream.publish(SessionRecord::Permission(record));
+/// The resolution rides the dispositions lane for every consumer that folds
+/// gate beats; the snapshot returns to `Idle`, because no card is open any more.
+pub fn settle_permission(dispositions: &DispositionsTx, facts: &FactsTx, record: PermissionRecord) {
+    let _ = dispositions.publish(record);
     let _ = facts.publish(FactRecord::PermissionGate(PermissionGate::Idle));
 }
 
 /// Publish a policy resolution that opened no card.
-pub fn auto_resolve_permission(stream: &Stream, facts: &FactsTx, record: PermissionRecord) {
+pub fn auto_resolve_permission(
+    dispositions: &DispositionsTx,
+    facts: &FactsTx,
+    record: PermissionRecord,
+) {
     let _ = facts.publish(FactRecord::PermissionGate(PermissionGate::AutoResolved(
         Box::new(record.clone()),
     )));
-    let _ = stream.publish(SessionRecord::Permission(record));
+    let _ = dispositions.publish(record);
 }
 
 // endregion: --- Domain Functions

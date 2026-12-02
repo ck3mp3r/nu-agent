@@ -13,7 +13,7 @@ use super::*;
 async fn interactive_resolver_nu_call_carries_no_producer_preview() -> Result<()> {
     // -- Setup & Fixtures
     let (resolver, bus) = make_interactive(ask_global_with_read_allowed_config());
-    let mut stream_rx = bus.stream().subscribe();
+    let mut permission_rx = bus.dispositions().subscribe();
     let resolver_clone = resolver.clone();
     // -- Exec
     let resolve_fut = tokio::spawn({
@@ -24,7 +24,7 @@ async fn interactive_resolver_nu_call_carries_no_producer_preview() -> Result<()
                     "nu",
                     r#"{"command": "ls | where size > 1mb"}"#,
                     None,
-                    bus.stream(),
+                    bus.dispositions(),
                     bus.facts(),
                     bus.cancel(),
                 )
@@ -32,16 +32,16 @@ async fn interactive_resolver_nu_call_carries_no_producer_preview() -> Result<()
         }
     });
 
-    let record = stream_rx
+    let record = permission_rx
         .recv()
         .await
         .map_err(|_| "Expected a gate record")?;
-    let SessionRecord::Permission(PermissionRecord::Requested {
+    let PermissionRecord::Requested {
         request_id,
         shows_preview,
         preview,
         ..
-    }) = &record
+    } = &record
     else {
         panic!("Expected a Requested permission record")
     };
@@ -79,7 +79,7 @@ async fn interactive_resolver_nu_call_carries_no_producer_preview() -> Result<()
 async fn interactive_resolver_ask_path_record_carries_the_call() -> Result<()> {
     // -- Setup & Fixtures
     let (resolver, bus) = make_interactive(ask_global_with_read_allowed_config());
-    let mut stream_rx = bus.stream().subscribe();
+    let mut permission_rx = bus.dispositions().subscribe();
     let resolver_clone = resolver.clone();
     let arguments = r#"{"command": "ls | where size > 1mb"}"#;
 
@@ -93,7 +93,7 @@ async fn interactive_resolver_ask_path_record_carries_the_call() -> Result<()> {
                     "nu",
                     &arguments,
                     None,
-                    bus.stream(),
+                    bus.dispositions(),
                     bus.facts(),
                     bus.cancel(),
                 )
@@ -101,13 +101,13 @@ async fn interactive_resolver_ask_path_record_carries_the_call() -> Result<()> {
         }
     });
 
-    let record = stream_rx
+    let record = permission_rx
         .recv()
         .await
         .map_err(|_| "Expected a gate record")?;
-    let SessionRecord::Permission(PermissionRecord::Requested {
+    let PermissionRecord::Requested {
         request_id, call, ..
-    }) = &record
+    } = &record
     else {
         panic!("Expected a Requested permission record")
     };
@@ -147,7 +147,7 @@ async fn interactive_resolver_ask_path_record_carries_the_call() -> Result<()> {
 async fn interactive_resolver_other_ask_tool_has_no_pre_authorize_display() -> Result<()> {
     // -- Setup & Fixtures
     let (resolver, bus) = make_interactive(ask_global_with_read_allowed_config());
-    let mut stream_rx = bus.stream().subscribe();
+    let mut permission_rx = bus.dispositions().subscribe();
     let resolver_clone = resolver.clone();
 
     // -- Exec
@@ -159,7 +159,7 @@ async fn interactive_resolver_other_ask_tool_has_no_pre_authorize_display() -> R
                     ASK_TOOL,
                     "{}",
                     None,
-                    bus.stream(),
+                    bus.dispositions(),
                     bus.facts(),
                     bus.cancel(),
                 )
@@ -167,16 +167,16 @@ async fn interactive_resolver_other_ask_tool_has_no_pre_authorize_display() -> R
         }
     });
 
-    let record = stream_rx
+    let record = permission_rx
         .recv()
         .await
         .map_err(|_| "Expected a gate record")?;
-    let SessionRecord::Permission(PermissionRecord::Requested {
+    let PermissionRecord::Requested {
         request_id,
         shows_preview,
         preview,
         ..
-    }) = &record
+    } = &record
     else {
         panic!("Expected a Requested permission record")
     };
@@ -204,7 +204,7 @@ async fn interactive_resolver_other_ask_tool_has_no_pre_authorize_display() -> R
 async fn interactive_resolver_nu_missing_command_prompts_without_display() -> Result<()> {
     // -- Setup & Fixtures
     let (resolver, bus) = make_interactive(ask_global_with_read_allowed_config());
-    let mut stream_rx = bus.stream().subscribe();
+    let mut permission_rx = bus.dispositions().subscribe();
     let resolver_clone = resolver.clone();
 
     // -- Exec
@@ -212,20 +212,27 @@ async fn interactive_resolver_nu_missing_command_prompts_without_display() -> Re
         let bus = bus.clone();
         async move {
             resolver
-                .resolve("nu", "{}", None, bus.stream(), bus.facts(), bus.cancel())
+                .resolve(
+                    "nu",
+                    "{}",
+                    None,
+                    bus.dispositions(),
+                    bus.facts(),
+                    bus.cancel(),
+                )
                 .await
         }
     });
 
-    let record = stream_rx
+    let record = permission_rx
         .recv()
         .await
         .map_err(|_| "Expected a gate record")?;
-    let SessionRecord::Permission(PermissionRecord::Requested {
+    let PermissionRecord::Requested {
         request_id,
         preview,
         ..
-    }) = &record
+    } = &record
     else {
         panic!("Expected a Requested permission record")
     };
@@ -260,7 +267,7 @@ async fn interactive_resolver_edit_apply_ask_path_carries_pre_authorize_display(
     let tmp = tempfile::tempdir()?;
     let target = tmp.path().join("new-file.txt");
     let (resolver, bus) = make_interactive(ask_global_with_read_allowed_config());
-    let mut stream_rx = bus.stream().subscribe();
+    let mut permission_rx = bus.dispositions().subscribe();
     let resolver_clone = resolver.clone();
     let args = serde_json::json!({
         "path": target.to_string_lossy(),
@@ -274,21 +281,28 @@ async fn interactive_resolver_edit_apply_ask_path_carries_pre_authorize_display(
         let bus = bus.clone();
         async move {
             resolver
-                .resolve("edit", &args, None, bus.stream(), bus.facts(), bus.cancel())
+                .resolve(
+                    "edit",
+                    &args,
+                    None,
+                    bus.dispositions(),
+                    bus.facts(),
+                    bus.cancel(),
+                )
                 .await
         }
     });
 
-    let record = stream_rx
+    let record = permission_rx
         .recv()
         .await
         .map_err(|_| "Expected a gate record")?;
-    let SessionRecord::Permission(PermissionRecord::Requested {
+    let PermissionRecord::Requested {
         request_id,
         shows_preview,
         preview,
         ..
-    }) = &record
+    } = &record
     else {
         panic!("Expected a Requested permission record")
     };
@@ -324,7 +338,7 @@ async fn interactive_resolver_edit_apply_search_replace_without_expected_version
     let target = tmp.path().join("existing.txt");
     std::fs::write(&target, "hello\nworld\n")?;
     let (resolver, bus) = make_interactive(ask_global_with_read_allowed_config());
-    let mut stream_rx = bus.stream().subscribe();
+    let mut permission_rx = bus.dispositions().subscribe();
     let resolver_clone = resolver.clone();
     let args = serde_json::json!({
         "path": target.to_string_lossy(),
@@ -342,20 +356,27 @@ async fn interactive_resolver_edit_apply_search_replace_without_expected_version
         let bus = bus.clone();
         async move {
             resolver
-                .resolve("edit", &args, None, bus.stream(), bus.facts(), bus.cancel())
+                .resolve(
+                    "edit",
+                    &args,
+                    None,
+                    bus.dispositions(),
+                    bus.facts(),
+                    bus.cancel(),
+                )
                 .await
         }
     });
 
-    let record = stream_rx
+    let record = permission_rx
         .recv()
         .await
         .map_err(|_| "Expected a gate record")?;
-    let SessionRecord::Permission(PermissionRecord::Requested {
+    let PermissionRecord::Requested {
         request_id,
         preview,
         ..
-    }) = &record
+    } = &record
     else {
         panic!("Expected a Requested permission record")
     };

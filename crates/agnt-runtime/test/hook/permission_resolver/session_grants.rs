@@ -6,7 +6,7 @@ use super::*;
 #[tokio::test]
 async fn interactive_allow_always_writes_grant_and_auto_allows_subsequent_call() -> Result<()> {
     let (resolver, bus) = make_interactive(ask_global_with_read_allowed_config());
-    let mut permission_rx = bus.stream().subscribe();
+    let mut permission_rx = bus.dispositions().subscribe();
 
     // Clone the resolver so the test-support helper can submit from a separate task
     let resolver_clone = resolver.clone();
@@ -21,7 +21,7 @@ async fn interactive_allow_always_writes_grant_and_auto_allows_subsequent_call()
                     ASK_TOOL,
                     "{}",
                     None,
-                    bus.stream(),
+                    bus.dispositions(),
                     bus.facts(),
                     bus.cancel(),
                 )
@@ -34,7 +34,7 @@ async fn interactive_allow_always_writes_grant_and_auto_allows_subsequent_call()
         .recv()
         .await
         .map_err(|_| "Expected a gate record")?;
-    let request_id = request_id_of(&permissions(vec![event]))?;
+    let request_id = request_id_of(&[event])?;
 
     // Submit AllowAlways decision — this should write a grant into session_grants
     submit_decision(
@@ -60,7 +60,7 @@ async fn interactive_allow_always_writes_grant_and_auto_allows_subsequent_call()
             ASK_TOOL,
             "{}",
             None,
-            bus.stream(),
+            bus.dispositions(),
             bus.facts(),
             bus.cancel(),
         ),
@@ -74,7 +74,7 @@ async fn interactive_allow_always_writes_grant_and_auto_allows_subsequent_call()
     );
 
     // No new PermissionRequested event should have been emitted for the second call
-    let records = permissions(drain(&mut permission_rx));
+    let records = drain(&mut permission_rx);
     assert!(
         !records
             .iter()
@@ -125,7 +125,7 @@ async fn session_grant_arc_is_shared_across_resolver_instances() {
             ASK_TOOL,
             "{}",
             None,
-            bus.stream(),
+            bus.dispositions(),
             bus.facts(),
             bus.cancel(),
         )
@@ -168,7 +168,7 @@ async fn session_grant_arc_is_shared_across_resolver_instances() {
             ASK_TOOL,
             "{}",
             None,
-            bus.stream(),
+            bus.dispositions(),
             bus.facts(),
             bus.cancel(),
         )
@@ -237,7 +237,7 @@ async fn shared_bus_resolver_clones_observe_ordering_and_submit_unblocks_other_f
     let (resolver, bus) = make_interactive(ask_global_with_read_allowed_config());
     let resolver_a = resolver.clone();
     let resolver_b = resolver.clone();
-    let mut permission_rx = bus.stream().subscribe();
+    let mut permission_rx = bus.dispositions().subscribe();
 
     // resolver_a spawns two concurrent resolve() futures. Both must publish a
     // Requested event and block on their own oneshot.
@@ -249,7 +249,7 @@ async fn shared_bus_resolver_clones_observe_ordering_and_submit_unblocks_other_f
                 ASK_TOOL,
                 "{}",
                 None,
-                bus.stream(),
+                bus.dispositions(),
                 bus.facts(),
                 bus.cancel(),
             )
@@ -264,7 +264,7 @@ async fn shared_bus_resolver_clones_observe_ordering_and_submit_unblocks_other_f
                 ASK_TOOL,
                 "{}",
                 None,
-                bus.stream(),
+                bus.dispositions(),
                 bus.facts(),
                 bus.cancel(),
             )
@@ -273,18 +273,14 @@ async fn shared_bus_resolver_clones_observe_ordering_and_submit_unblocks_other_f
     });
 
     // Collect both gate records; each has a distinct request_id.
-    let id1 = request_id_of(&permissions(vec![
-        permission_rx
-            .recv()
-            .await
-            .map_err(|_| "first gate record")?,
-    ]))?;
-    let id2 = request_id_of(&permissions(vec![
-        permission_rx
-            .recv()
-            .await
-            .map_err(|_| "second gate record")?,
-    ]))?;
+    let id1 = request_id_of(&[permission_rx
+        .recv()
+        .await
+        .map_err(|_| "first gate record")?])?;
+    let id2 = request_id_of(&[permission_rx
+        .recv()
+        .await
+        .map_err(|_| "second gate record")?])?;
     assert_ne!(id1, id2, "each request must have a unique request_id");
 
     // Submitting through resolver_b must unblock the matching resolve() futures

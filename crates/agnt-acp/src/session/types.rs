@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex as StdMutex};
 
 use agent_client_protocol::schema::v1::{FileSystemCapabilities, StopReason};
 use agent_client_protocol::{Client, ConnectionTo};
-use agnt_runtime::bus::{Bus, CancelTx, Control, Lifecycle, Narration, Stream};
+use agnt_runtime::bus::{Bus, CancelTx, Control, DispositionsTx, Lifecycle, Narration, Stream};
 use agnt_runtime::config::ModelsCache;
 use agnt_runtime::config::Paths;
 use agnt_runtime::conversation::runtime::AgentConversationRuntime;
@@ -87,6 +87,7 @@ pub struct AcpSession {
 /// it needs; the session's bus stays private to the session.
 pub struct SessionChannels<'a> {
     pub stream: &'a Stream,
+    pub dispositions: &'a DispositionsTx,
     pub narration: &'a Narration,
     pub lifecycle: &'a Lifecycle,
     pub control: &'a Control,
@@ -103,6 +104,7 @@ impl AcpSession {
     pub fn channels(&self) -> SessionChannels<'_> {
         SessionChannels {
             stream: self.bus.stream(),
+            dispositions: self.bus.dispositions(),
             narration: self.bus.narration(),
             lifecycle: self.bus.lifecycle(),
             control: self.bus.control(),

@@ -194,6 +194,20 @@ fn tool_completed_payload(call: &ToolCall, outcome: &ToolOutcome) -> Value {
 
 // region:    --- Permission Payloads
 
+/// The notification one gate record names, and the payload its own data makes.
+///
+/// The dispositions lane has its own entry point because the record no longer
+/// rides the stream; the mapping it reaches is the same one, so the six beats a
+/// plugin sees are unchanged.
+pub(crate) fn disposition_event(
+    record: &PermissionRecord,
+    context: &mut LifecycleContext,
+) -> Option<LifecycleEvent> {
+    // Same contract as `stream_event`: a payload never outlives its record.
+    context.payload = permission_payload(record);
+    Some(permission_event(record))
+}
+
 /// The notification one authorization record names: one variant each, so the
 /// match is exhaustive and a new record fails to compile here.
 fn permission_event(record: &PermissionRecord) -> LifecycleEvent {

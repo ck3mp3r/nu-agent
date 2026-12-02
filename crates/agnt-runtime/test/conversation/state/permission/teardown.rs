@@ -6,8 +6,10 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex as StdMutex};
 
-use agnt_kernel::bus::{FactRecord, OneshotTx, PermissionGate, Subscription, TryReceiveError};
-use agnt_kernel::{PermissionRecord, SessionRecord};
+use agnt_kernel::PermissionRecord;
+use agnt_kernel::bus::{
+    FactRecord, OneshotTx, PermissionGate, StrictSubscription, TryReceiveError,
+};
 
 use crate::bus::Bus;
 use crate::conversation::runtime::PendingPermissions;
@@ -25,7 +27,7 @@ fn gate_teardown_settles_every_open_gate() -> Result<()> {
     // -- Setup & Fixtures
     testing_logger::setup();
     let bus = Bus::default();
-    let mut stream_rx = bus.stream().subscribe();
+    let mut permission_rx = bus.dispositions().subscribe();
     let mut facts_rx = bus.facts().subscribe();
     let pending = empty_pending();
     let ids = ["perm-0000000000000001", "perm-0000000000000002"];
@@ -38,7 +40,7 @@ fn gate_teardown_settles_every_open_gate() -> Result<()> {
 
     // -- Check: one terminal record per open gate. The map drains in no fixed
     // order, so the ids are compared as a set.
-    let records = permission_records(&mut stream_rx);
+    let records = permission_records(&mut permission_rx);
     let mut settled = settled_ids(&records);
     let mut expected = ids.to_vec();
     settled.sort_unstable();
@@ -73,7 +75,7 @@ fn gate_teardown_settles_nothing_when_no_gate_is_open() -> Result<()> {
     testing_logger::setup();
     let _ = captured_warnings();
     let bus = Bus::default();
-    let mut stream_rx = bus.stream().subscribe();
+    let mut permission_rx = bus.dispositions().subscribe();
     let mut facts_rx = bus.facts().subscribe();
     let pending = empty_pending();
 
@@ -82,7 +84,7 @@ fn gate_teardown_settles_nothing_when_no_gate_is_open() -> Result<()> {
 
     // -- Check
     assert_eq!(
-        permission_records(&mut stream_rx),
+        permission_records(&mut permission_rx),
         Vec::<PermissionRecord>::new(),
         "an empty map publishes no record"
     );
@@ -103,7 +105,7 @@ fn gate_teardown_skips_a_gate_the_funnel_already_settled() -> Result<()> {
     testing_logger::setup();
     let _ = captured_warnings();
     let bus = Bus::default();
-    let mut stream_rx = bus.stream().subscribe();
+    let mut permission_rx = bus.dispositions().subscribe();
     let pending = empty_pending();
     let settled = "perm-0000000000000003";
     let open = "perm-0000000000000004";
@@ -119,7 +121,7 @@ fn gate_teardown_skips_a_gate_the_funnel_already_settled() -> Result<()> {
     drop(teardown(&pending, &bus));
 
     // -- Check
-    let records = permission_records(&mut stream_rx);
+    let records = permission_records(&mut permission_rx);
     let settled_ids = settled_ids(&records);
     assert_eq!(
         settled_ids,
@@ -139,6 +141,49 @@ fn gate_teardown_skips_a_gate_the_funnel_already_settled() -> Result<()> {
     Ok(())
 }
 
+/// WHEN the turn's guard and the runtime's guard both outlive a parked gate,
+/// THEN they SHALL settle it exactly once — the first drop drains the map, so
+/// the second finds nothing to publish or to warn about.
+#[test]
+fn gate_teardown_turn_and_runtime_guards_settle_a_gate_once() -> Result<()> {
+    // -- Setup & Fixtures
+    testing_logger::setup();
+    let _ = captured_warnings();
+    let bus = Bus::default();
+    let mut permission_rx = bus.dispositions().subscribe();
+    let mut facts_rx = bus.facts().subscribe();
+    let pending = empty_pending();
+    let id = "perm-0000000000000005";
+    park_gate(&pending, id);
+    // The turn's instance, built where the runtime builds the turn's resolver;
+    // the runtime's instance, alive for the whole session.
+    let turn_guard = teardown(&pending, &bus);
+    let runtime_guard = teardown(&pending, &bus);
+
+    // -- Exec: the turn ends while the runtime lives, then the runtime tears down.
+    drop(turn_guard);
+    drop(runtime_guard);
+
+    // -- Check
+    assert_eq!(
+        settled_ids(&permission_records(&mut permission_rx)),
+        vec![id],
+        "the gate settles at most once across both scopes"
+    );
+    assert_eq!(
+        last_gate_fact(&mut facts_rx),
+        Some(FactRecord::PermissionGate(PermissionGate::Idle)),
+        "the gate returns to idle once"
+    );
+    let warnings = captured_warnings();
+    assert_eq!(
+        warnings.len(),
+        1,
+        "one warning for the one gate that leaked: {warnings:?}"
+    );
+    Ok(())
+}
+
 // -- Test Support
 
 /// A pending map with nothing parked on it.
@@ -150,7 +195,7 @@ fn empty_pending() -> PendingPermissions {
 fn teardown(pending: &PendingPermissions, bus: &Bus) -> GateTeardown {
     GateTeardown::new(
         Arc::clone(pending),
-        bus.stream().clone(),
+        bus.dispositions().clone(),
         bus.facts().clone(),
     )
 }
@@ -177,13 +222,11 @@ fn pending_is_empty(pending: &PendingPermissions) -> bool {
     lock_pending(pending).is_empty()
 }
 
-/// Every permission record already queued on the stream.
-fn permission_records(rx: &mut Subscription<SessionRecord>) -> Vec<PermissionRecord> {
+/// Every gate record already queued on the dispositions subscriber.
+fn permission_records(rx: &mut StrictSubscription<PermissionRecord>) -> Vec<PermissionRecord> {
     let mut records = Vec::new();
     while let Ok(record) = rx.try_recv() {
-        if let SessionRecord::Permission(record) = record {
-            records.push(record);
-        }
+        records.push(record);
     }
     records
 }
@@ -207,7 +250,7 @@ fn settled_ids(records: &[PermissionRecord]) -> Vec<&str> {
 }
 
 /// The last gate fact already queued, if any.
-fn last_gate_fact(rx: &mut Subscription<FactRecord>) -> Option<FactRecord> {
+fn last_gate_fact(rx: &mut agnt_kernel::bus::Subscription<FactRecord>) -> Option<FactRecord> {
     let mut last = None;
     while let Ok(fact) = rx.try_recv() {
         last = Some(fact);

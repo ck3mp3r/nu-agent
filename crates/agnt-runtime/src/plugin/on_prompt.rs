@@ -23,7 +23,7 @@
 use agnt_kernel::plugin::PluginCapability;
 use serde_json::{Value, json};
 
-use super::engine::EmbeddedEngine;
+use super::engine::{EmbeddedEngine, EvalClass};
 
 // endregion: --- Modules
 
@@ -283,7 +283,11 @@ impl PromptHandler for ScriptPromptHandler {
         let arguments = json!({ "context": context.script_record() });
         let answer = self
             .engine
-            .eval_tool(PluginCapability::OnPrompt.as_str(), arguments)
+            .eval_tool(
+                PluginCapability::OnPrompt.as_str(),
+                arguments,
+                EvalClass::Prompt,
+            )
             .await
             .map_err(|error| PromptError::Evaluation {
                 plugin: self.plugin.clone(),

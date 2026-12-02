@@ -8,7 +8,7 @@ use crate::conversation::runtime::PendingPermissions;
 use crate::orchestrator::events::{UiRequest, UiRequestResponse, WorkerCommand};
 use crate::orchestrator::turn_outcome::TurnResult;
 use crate::protocol::event::PermissionDecisionSubmission;
-use agnt_kernel::bus::{CancelTx, FactsTx};
+use agnt_kernel::bus::{CancelTx, DispositionsTx, FactsTx};
 
 /// Shared state passed to every stage on each poll iteration.
 pub(crate) struct OrchestrationContext<'a> {
@@ -42,6 +42,8 @@ pub(crate) struct OrchestrationContext<'a> {
     pub narration: &'a NarrationTx,
     /// The latest-wins kernel state snapshots the surfaces fold.
     pub facts: &'a FactsTx,
+    /// The never-dropped gate lifecycle beats.
+    pub dispositions: &'a DispositionsTx,
 }
 
 /// Stage trait for slash command and prompt handling.

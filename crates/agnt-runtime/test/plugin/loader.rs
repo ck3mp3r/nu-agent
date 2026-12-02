@@ -9,6 +9,7 @@
 //! skipped plugin declares no manifest the host can read.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
 
 use agnt_kernel::plugin::PluginCapability;
 use log::Level;
@@ -17,11 +18,67 @@ use crate::agent_context::AgentContext;
 use crate::bus::{Bus, FactRecord, FactsRx};
 use crate::config::PluginConfig;
 use crate::plugin::PluginHost;
+use crate::plugin::engine::ToolGate;
 use crate::types::ToolServer;
+
+use super::ToolsInterruptGuard;
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
 // region:    --- Tests
+
+/// The turn's interrupt is turn-scoped: a scope exit with nothing in flight stands
+/// it down at once, so no interrupt outlives the turn that raised it.
+#[test]
+fn test_plugin_loader_tools_interrupt_stands_down_at_the_turn_scope_exit() -> Result<()> {
+    // -- Setup & Fixtures
+    let gate = ToolGate::new();
+    let flag = gate.interrupt();
+    flag.store(true, Ordering::Relaxed);
+
+    // -- Exec
+    {
+        let _guard = ToolsInterruptGuard::new(gate.clone());
+    }
+
+    // -- Check
+    assert!(
+        !flag.load(Ordering::Relaxed),
+        "a scope exit with no call in flight must clear the flag"
+    );
+    Ok(())
+}
+
+/// A cancelled turn answers while the plugin tool call it started is still
+/// running, and that call's `exec` child is killed by the flag. The scope exit
+/// must therefore leave the flag armed until the last call finishes — the
+/// interrupt outlives its turn, never its consumers.
+#[test]
+fn test_plugin_loader_tools_interrupt_outlives_the_scope_that_raised_it() -> Result<()> {
+    // -- Setup & Fixtures
+    let gate = ToolGate::new();
+    let flag = gate.interrupt();
+    gate.enter();
+    flag.store(true, Ordering::Relaxed);
+
+    // -- Exec
+    {
+        let _guard = ToolsInterruptGuard::new(gate.clone());
+    }
+    let armed_after_the_scope_exit = flag.load(Ordering::Relaxed);
+    gate.leave();
+
+    // -- Check
+    assert!(
+        armed_after_the_scope_exit,
+        "the flag must stay armed while the turn's own call is in flight"
+    );
+    assert!(
+        !flag.load(Ordering::Relaxed),
+        "the last call to finish must clear it"
+    );
+    Ok(())
+}
 
 /// WHEN a plugin loads, THE `PluginHost::load` method SHALL publish
 /// `FactRecord::PluginLoaded` with the manifest's name, version, capabilities and

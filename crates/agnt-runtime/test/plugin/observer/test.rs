@@ -15,7 +15,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use agnt_kernel::bus::{
-    AgentEvent, AgentTx, Lifecycle, LifecycleEvent as SessionEvent, SessionRecord, Stream,
+    AgentEvent, AgentTx, Dispositions, Lifecycle, LifecycleEvent as SessionEvent, SessionRecord,
+    Stream,
 };
 use agnt_kernel::records::{InferenceRecord, ToolCall, ToolRecord, ToolSource, TurnRecord, Usage};
 use serde_json::{Value, json};
@@ -129,6 +130,7 @@ async fn test_plugin_observer_turn_payload_includes_records_queued_at_the_turns_
     // -- Setup & Fixtures
     let stream = Stream::new();
     let lifecycle = Lifecycle::new();
+    let dispositions = Dispositions::new();
     let entered = Arc::new(Notify::new());
     let release = Arc::new(Notify::new());
     let records = Arc::new(Mutex::new(Vec::new()));
@@ -155,6 +157,7 @@ async fn test_plugin_observer_turn_payload_includes_records_queued_at_the_turns_
     ]);
     let task = spawn_session(
         &stream,
+        &dispositions,
         &lifecycle,
         handlers,
         PathBuf::from("/work"),
@@ -249,8 +252,10 @@ async fn test_plugin_observer_session_stop_delivers_the_queued_beats_then_ends()
         (LifecycleEvent::ToolStarted, probe()),
     ]);
     let stop = ObserverStop::default();
+    let dispositions = Dispositions::new();
     let task = spawn_session(
         &stream,
+        &dispositions,
         &lifecycle,
         handlers,
         PathBuf::from("/work"),
@@ -306,8 +311,10 @@ async fn test_plugin_observer_session_ends_when_the_channels_close() -> Result<(
             delivered: None,
         },
     )]);
+    let dispositions = Dispositions::new();
     let task = spawn_session(
         &stream,
+        &dispositions,
         &lifecycle,
         handlers,
         PathBuf::from("/work"),

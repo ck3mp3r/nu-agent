@@ -36,17 +36,17 @@ impl PermissionBridgeUi {
         let decision = self.decision;
 
         let mut stream_rx = bus.stream().subscribe();
+        let mut permission_rx = bus.dispositions().subscribe();
         let mut lifecycle_rx = bus.lifecycle().subscribe();
 
         self._bus_task = Some(tokio::spawn(async move {
             loop {
                 tokio::select! {
                     Ok(record) = stream_rx.recv() => {
-                        if let SessionRecord::Permission(PermissionRecord::Requested {
-                            request_id,
-                            ..
-                        }) = &record
-                        {
+                        events.lock().unwrap_or_else(|e| e.into_inner()).push(record);
+                    }
+                    Ok(record) = permission_rx.recv() => {
+                        if let PermissionRecord::Requested { request_id, .. } = &record {
                             pending_decisions.lock().unwrap_or_else(|e| e.into_inner()).push_back(
                                 PermissionDecisionSubmission {
                                     request_id: request_id.as_str().to_string(),
@@ -54,7 +54,10 @@ impl PermissionBridgeUi {
                                 },
                             );
                         }
-                        events.lock().unwrap_or_else(|e| e.into_inner()).push(record);
+                        events
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .push(SessionRecord::Permission(record));
                     }
                     Ok(event) = lifecycle_rx.recv() => {
                         if let LifecycleEvent::TurnCompleted { .. } = event {
@@ -159,19 +162,13 @@ impl CoreRuntime for PermissionTimeoutIgnoredRuntime {
         span: Span,
         _task_id: Option<String>,
     ) -> TurnEnd {
-        let _ = self
-            .bus
-            .stream()
-            .publish(SessionRecord::Permission(PermissionRecord::TimedOut {
-                request_id: RequestId::from_minted(self.request_id.clone()),
-            }));
-        let _ = self
-            .bus
-            .stream()
-            .publish(SessionRecord::Permission(PermissionRecord::Ignored {
-                request_id: RequestId::from_minted(self.request_id.clone()),
-                reason: "decision_channel_closed".to_string(),
-            }));
+        let _ = self.bus.dispositions().publish(PermissionRecord::TimedOut {
+            request_id: RequestId::from_minted(self.request_id.clone()),
+        });
+        let _ = self.bus.dispositions().publish(PermissionRecord::Ignored {
+            request_id: RequestId::from_minted(self.request_id.clone()),
+            reason: "decision_channel_closed".to_string(),
+        });
         // Publish the turn spine directly to the bus (the worker bridge no
         // longer converts events), matching production.
         let _ = self.bus.lifecycle().publish(LifecycleEvent::TurnCompleted {

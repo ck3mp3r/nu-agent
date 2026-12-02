@@ -41,14 +41,12 @@ mod plugin;
 mod source;
 
 use std::path::PathBuf;
-use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 
 use crate::bus::{Bus, CancelRx, FactRecord, FactsTx};
 use crate::config::PluginConfig;
 use crate::types::ToolServerHandle;
 
-use super::engine::EmbeddedEngine;
+use super::engine::{EmbeddedEngine, ToolGate};
 use super::events::{LifecycleEvent, PluginLifecycle, ScriptLifecycleHandler};
 use super::observer::SessionObserver;
 use super::on_prompt::{PluginPromptFilters, ScriptPromptHandler};
@@ -56,6 +54,32 @@ use super::on_prompt::{PluginPromptFilters, ScriptPromptHandler};
 // endregion: --- Modules
 
 // region:    --- Types
+
+/// Stands the turn's interrupt down when the turn's scope exits.
+///
+/// A cancelled turn answers while the plugin tool call it started — and the
+/// `exec` child that call started — are still running, so clearing the flag at
+/// the scope exit would disarm the very kill the cancel raised. The guard asks
+/// the [`ToolGate`] to stand the flag down instead: cleared now when nothing of
+/// the turn's is in flight, otherwise left to the last call still running.
+///
+/// The guard is a keep-alive owner: nothing reads it, its `Drop` is the point.
+pub(crate) struct ToolsInterruptGuard {
+    gate: ToolGate,
+}
+
+impl ToolsInterruptGuard {
+    /// Take the guard over `gate`.
+    pub(crate) fn new(gate: ToolGate) -> Self {
+        Self { gate }
+    }
+}
+
+impl Drop for ToolsInterruptGuard {
+    fn drop(&mut self) {
+        self.gate.turn_exit();
+    }
+}
 
 /// The session's plugin host: the plugins it loaded and the seams they feed.
 ///
@@ -88,9 +112,16 @@ pub struct PluginHost {
     /// attaches after the publish: the load runs before any surface subscribes,
     /// so a surface seeds its plugin view from this summary instead.
     summary: Vec<FactRecord>,
-    /// The session's interrupt flag: the source of the engine's `Signals`, kept
-    /// here so a cancel reaches every plugin evaluation in flight.
-    interrupt: Arc<AtomicBool>,
+    /// The turn's interrupt gate: the source of the tool evaluations' `Signals`,
+    /// kept here so a cancel reaches every plugin tool call in flight.
+    ///
+    /// Turn-scoped, unlike the rest of the host: `watch_cancel` sets the flag so a
+    /// running plugin tool's managed `exec` can kill its process group, and the
+    /// turn's [`ToolsInterruptGuard`] stands it down at the turn's scope exit —
+    /// clearing it then if the turn's own calls are done, or leaving the clear to
+    /// the last of them. The handler evaluations — the beats a turn settles — run
+    /// under a flag of their own that nothing sets, so no cancel reaches one.
+    tool_gate: ToolGate,
     /// The session's own engine: the one [`PluginHost::evaluator`] hands the
     /// runtime, and the state a plugin session's closures evaluate on.
     ///

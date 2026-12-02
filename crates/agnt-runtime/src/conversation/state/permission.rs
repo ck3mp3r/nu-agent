@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use agnt_kernel::{PermissionRecord, RequestId};
 
-use crate::bus::{FactsTx, Stream, settle_permission};
+use crate::bus::{DispositionsTx, FactsTx, settle_permission};
 use crate::conversation::runtime::PendingPermissions;
 use crate::tools::authz::{PermissionsConfig, PermissionsOverlay, SessionGrantCache};
 
@@ -121,16 +121,20 @@ impl PermissionState {
 /// a plugin that saw the request always sees its resolution.
 pub(crate) struct GateTeardown {
     pending: PendingPermissions,
-    stream: Stream,
+    dispositions: DispositionsTx,
     facts: FactsTx,
 }
 
 impl GateTeardown {
     /// Hold the map this guard drains, and the two concerns it publishes on.
-    pub(crate) fn new(pending: PendingPermissions, stream: Stream, facts: FactsTx) -> Self {
+    pub(crate) fn new(
+        pending: PendingPermissions,
+        dispositions: DispositionsTx,
+        facts: FactsTx,
+    ) -> Self {
         Self {
             pending,
-            stream,
+            dispositions,
             facts,
         }
     }
@@ -150,7 +154,7 @@ impl Drop for GateTeardown {
                 "permission gate {request_id} was still open at teardown: settling it as cancelled"
             );
             settle_permission(
-                &self.stream,
+                &self.dispositions,
                 &self.facts,
                 PermissionRecord::Cancelled {
                     request_id: RequestId::from_minted(request_id),

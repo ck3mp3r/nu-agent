@@ -10,7 +10,9 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use agnt_kernel::bus::{Lifecycle, LifecycleEvent as SessionEvent, SessionRecord, Stream};
+use agnt_kernel::bus::{
+    Dispositions, Lifecycle, LifecycleEvent as SessionEvent, SessionRecord, Stream,
+};
 use agnt_kernel::records::{
     PermissionRecord, PromptStamps, RequestId, ToolCall, ToolOutcome, ToolRecord, ToolSource,
     ToolStatus,
@@ -140,9 +142,9 @@ async fn test_plugin_observer_turn_records_carry_the_persona_in_flight() -> Resu
             kind: None,
         },
     }))?;
-    fixture.stream(SessionRecord::Permission(PermissionRecord::TimedOut {
+    fixture.permission(PermissionRecord::TimedOut {
         request_id: RequestId::mint(),
-    }))?;
+    })?;
     fixture.spine(SessionEvent::TurnCompleted {
         task_id: None,
         duration_ms: 1500,
@@ -290,6 +292,7 @@ async fn test_plugin_observer_turn_events_stay_absent_without_a_persona() -> Res
 /// two records.
 struct SessionFixture {
     stream: Stream,
+    dispositions: Dispositions,
     lifecycle: Lifecycle,
     records: Arc<Mutex<Vec<ContextObservation>>>,
     /// The session's snapshot, shared with the running loop.
@@ -304,6 +307,7 @@ impl SessionFixture {
     /// snapshot and one probe on every event below.
     fn new(snapshot: AgentContext) -> Self {
         let stream = Stream::new();
+        let dispositions = Dispositions::new();
         let lifecycle = Lifecycle::new();
         let records = Arc::new(Mutex::new(Vec::new()));
         let delivered = Arc::new(Notify::new());
@@ -329,6 +333,7 @@ impl SessionFixture {
         );
         let task = spawn_session(
             &stream,
+            &dispositions,
             &lifecycle,
             handlers,
             PathBuf::from("/work"),
@@ -337,6 +342,7 @@ impl SessionFixture {
         );
         Self {
             stream,
+            dispositions,
             lifecycle,
             records,
             snapshot,
@@ -354,6 +360,12 @@ impl SessionFixture {
     /// Publish one stream record.
     fn stream(&self, record: SessionRecord) -> Result<()> {
         self.stream.publish(record)?;
+        Ok(())
+    }
+
+    /// Publish one gate record on the dispositions lane.
+    fn permission(&self, record: PermissionRecord) -> Result<()> {
+        self.dispositions.publish(record)?;
         Ok(())
     }
 

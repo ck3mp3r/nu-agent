@@ -48,7 +48,7 @@ pub const ROWS: &[&str] = &[
     "ARCH-6 agnt-cli/src/mode/mod.rs:113: `shutdown_reason` has no consumer outside `agnt-cli`",
     "ARCH-6 agnt-cli/src/mode/mod.rs:125: `run_with_agent_lifecycle` has no consumer outside `agnt-cli`",
     "ARCH-6 agnt-cli/src/mode/mod.rs:149: `attach_a2a_context_session` has no consumer outside `agnt-cli`",
-    "ARCH-6 agnt-cli/src/mode/stderr.rs:33: `run_stderr_mode` has no consumer outside `agnt-cli`",
+    "ARCH-6 agnt-cli/src/mode/stderr.rs:34: `run_stderr_mode` has no consumer outside `agnt-cli`",
     "ARCH-6 agnt-cli/src/mode/tui.rs:93: `run_tui_mode` has no consumer outside `agnt-cli`",
     "ARCH-6 agnt-cli/src/mode/turn_terminal.rs:20: `TaskTerminal` has no consumer outside `agnt-cli`",
     "ARCH-6 agnt-cli/src/mode/turn_terminal.rs:42: `apply_turn_terminal` has no consumer outside `agnt-cli`",

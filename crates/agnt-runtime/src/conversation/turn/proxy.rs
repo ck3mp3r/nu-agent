@@ -37,6 +37,11 @@ impl FilteredToolProxy {
                 let args_str = serde_json::to_string(&args).unwrap_or_else(|_| "{}".to_string());
                 let toolset = handle.toolset();
                 let mut cancel_rx = bus.cancel().subscribe();
+                // The stop owns this branch: on a cancel the tool call's future
+                // is dropped where it stands. What that drop abandons is the
+                // result await — the permission gate's own task keeps waiting
+                // and settles the gate itself, so no card is left open by a
+                // race that this select wins.
                 tokio::select! {
                     result = toolset.execute(&tool_name, args_str, context) => {
                         map_tool_result(&result)

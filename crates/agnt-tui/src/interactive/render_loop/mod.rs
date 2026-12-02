@@ -30,7 +30,7 @@ mod delivery;
 mod lanes;
 
 use delivery::{flush_pending, retry_pending_delivery};
-pub(super) use lanes::{cap_stream_batch, log_lag};
+pub(super) use lanes::{cap_permission_batch, cap_stream_batch, log_lag};
 use lanes::{fold_narration_lane, fold_text_lane};
 
 // endregion: --- Modules
@@ -71,6 +71,7 @@ pub(crate) async fn run_render_loop<
     mut channels: RenderLoopChannels<'_>,
 ) {
     let mut stream_rx = channels.stream.subscribe();
+    let mut disposition_rx = channels.dispositions.subscribe();
     let mut text_rx = channels.stream.subscribe_text();
     let mut narration_rx = channels.narration.subscribe();
     let mut control_rx = channels.control.subscribe();
@@ -209,6 +210,37 @@ pub(crate) async fn run_render_loop<
                     log::warn!("tui-stream-slow: stream arm took {arm_ms} ms");
                     let breakdown = coordinator.stream_arm_breakdown(arm_ms);
                     log::warn!("{breakdown}");
+                }
+                let _ = coordinator.render_if_needed(live_terminal);
+            }
+            record = disposition_rx.recv() => {
+                // The gate beats ride their own lane — the one a slow reader
+                // cannot lose. Each is wrapped back into the record form the
+                // fold already consumes, so the reducer stays one entry point
+                // and the card opens and settles exactly as it did when these
+                // records shared the stream.
+                match record {
+                    Ok(record) => {
+                        let batch =
+                            cap_permission_batch(&mut disposition_rx, record, STREAM_DRAIN_MAX);
+                        if coordinator.reduce_record_batch(batch)
+                            && flush_pending(
+                                coordinator,
+                                &event_tx,
+                                cancel_controller,
+                                &channels,
+                            )
+                        {
+                            return;
+                        }
+                    }
+                    Err(ReceiveError::Lagged(dropped)) => {
+                        // The lane is strict: it never lags, so this arm is the
+                        // type's shape outliving the contract. It counts anyway,
+                        // so a backend that ever did would say so.
+                        log::warn!("{}", log_lag("dispositions", dropped));
+                    }
+                    Err(ReceiveError::Closed) => {}
                 }
                 let _ = coordinator.render_if_needed(live_terminal);
             }

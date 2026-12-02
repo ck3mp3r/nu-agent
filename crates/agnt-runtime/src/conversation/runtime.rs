@@ -332,6 +332,24 @@ where
 
         // Scope the executor so its borrows are released before compaction.
         let (outcome, response_data) = {
+            // The turn's own gate guard: it drains whatever the turn leaves
+            // parked and settles each as one `Cancelled`. It rides the
+            // executor, so its drop fires at the turn's scope exit on every
+            // path — the cancelled tail, an early return, or a failure.
+            let turn_gate_teardown = self.interactive_pending.as_ref().map(|pending| {
+                GateTeardown::new(
+                    Arc::clone(pending),
+                    self.bus.dispositions().clone(),
+                    self.bus.facts().clone(),
+                )
+            });
+            // The turn's tools interrupt: a cancel sets the flag so a running
+            // plugin tool's `exec` can kill its process group, and this guard
+            // stands it down wherever the turn's scope exits — the same three
+            // paths. A cancelled turn answers while its tool call is still
+            // running, so the gate clears the flag only once that call is done:
+            // the interrupt outlives its turn, never its consumers.
+            let _tools_interrupt = self.plugin_host.tools_interrupt_guard();
             let mut executor = TurnExecutor::new(
                 self.provider.provider_config(),
                 &mut self.session,
@@ -356,7 +374,8 @@ where
                 self.compaction.clone(),
             )
             .with_agent(self.agent_context.persona().unwrap_or_default())
-            .with_a2a_task(a2a_task);
+            .with_a2a_task(a2a_task)
+            .with_gate_teardown(turn_gate_teardown);
 
             let outcome = if let Some(pending) = self.interactive_pending.as_ref() {
                 // TUI mode: construct InteractivePermissionResolver. The resolver owns
@@ -1700,7 +1719,7 @@ impl crate::conversation::contracts::DecisionSource for AgentConversationRuntime
         let gate_teardown = resolver.as_ref().map(|pending| {
             GateTeardown::new(
                 Arc::clone(pending),
-                self.bus.stream().clone(),
+                self.bus.dispositions().clone(),
                 self.bus.facts().clone(),
             )
         });

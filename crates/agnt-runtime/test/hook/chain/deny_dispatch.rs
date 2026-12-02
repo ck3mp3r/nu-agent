@@ -23,7 +23,7 @@ impl crate::hook::permission_resolver::AsyncPermissionResolver for DenyAllResolv
         tool_name: &str,
         arguments: &str,
         tool_call_id: Option<String>,
-        stream: &crate::bus::Stream,
+        dispositions: &crate::bus::DispositionsTx,
         facts: &crate::bus::FactsTx,
         _cancel: &crate::bus::CancelTx,
     ) -> crate::hook::permission_resolver::PermissionDecision {
@@ -40,7 +40,7 @@ impl crate::hook::permission_resolver::AsyncPermissionResolver for DenyAllResolv
             })
             .and_then(|card| card.preview);
         crate::bus::auto_resolve_permission(
-            stream,
+            dispositions,
             facts,
             agnt_kernel::PermissionRecord::AutoResolved {
                 rule_identity: "test rule".to_string(),
@@ -137,6 +137,7 @@ async fn on_dispatch_deny_arm_settles_the_call_once() -> Result<()> {
     // Subscribe BEFORE driving the stream — broadcast sends are not buffered
     // for later subscribers.
     let mut stream_rx = bus.stream().subscribe();
+    let mut permission_rx = bus.dispositions().subscribe();
 
     // -- Exec: drive the turn; the deny branch skips the call and the model
     // answers on the next turn.
@@ -147,6 +148,9 @@ async fn on_dispatch_deny_arm_settles_the_call_once() -> Result<()> {
     let mut events = Vec::new();
     while let Ok(event) = stream_rx.try_recv() {
         events.push(event);
+    }
+    while let Ok(record) = permission_rx.try_recv() {
+        events.push(SessionRecord::Permission(record));
     }
     assert_eq!(
         tool_event_kinds(&events),
@@ -232,6 +236,7 @@ async fn drive_denied_call<P: crate::hook::permission_resolver::AsyncPermissionR
     // Subscribe BEFORE driving the stream — broadcast sends are not buffered
     // for later subscribers.
     let mut stream_rx = bus.stream().subscribe();
+    let mut permission_rx = bus.dispositions().subscribe();
 
     let mut stream = agent.prompt("run").max_turns(16).stream();
     while stream.next().await.is_some() {}
@@ -239,6 +244,9 @@ async fn drive_denied_call<P: crate::hook::permission_resolver::AsyncPermissionR
     let mut events = Vec::new();
     while let Ok(event) = stream_rx.try_recv() {
         events.push(event);
+    }
+    while let Ok(record) = permission_rx.try_recv() {
+        events.push(SessionRecord::Permission(record));
     }
     Ok(events)
 }

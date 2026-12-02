@@ -122,7 +122,7 @@ impl<P: AsyncPermissionResolver> HookChain<P> {
                     &tool_name,
                     &args,
                     tool_call_id,
-                    bus.stream(),
+                    bus.dispositions(),
                     bus.facts(),
                     bus.cancel(),
                 )

@@ -237,6 +237,7 @@ async fn turn_completion_drains_stacked_prompts_without_terminal_input() -> Resu
                 control: bus_for_loop.control(),
                 lifecycle: bus_for_loop.lifecycle(),
                 facts: bus_for_loop.facts(),
+                dispositions: bus_for_loop.dispositions(),
             },
         )
         .await;
@@ -350,6 +351,7 @@ async fn stale_key_stamp_records_the_input_wait() -> Result<()> {
                 control: bus_for_loop.control(),
                 lifecycle: bus_for_loop.lifecycle(),
                 facts: bus_for_loop.facts(),
+                dispositions: bus_for_loop.dispositions(),
             },
         )
         .await;

@@ -1,11 +1,10 @@
 //! The host's constructor: a session over `cwd` with nothing loaded yet.
 
 use std::path::PathBuf;
-use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 
 use crate::bus::Bus;
 use crate::config::PluginConfig;
+use crate::plugin::engine::ToolGate;
 use crate::types::ToolServerHandle;
 
 use super::super::events::PluginLifecycle;
@@ -37,7 +36,7 @@ impl PluginHost {
             facts: bus.facts().clone(),
             summary: Vec::new(),
             bus,
-            interrupt: Arc::new(AtomicBool::new(false)),
+            tool_gate: ToolGate::new(),
             engine: None,
             prompt: PluginPromptFilters::default(),
             lifecycle: PluginLifecycle::default(),

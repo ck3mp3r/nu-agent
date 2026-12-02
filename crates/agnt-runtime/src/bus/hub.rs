@@ -1,4 +1,6 @@
-use agnt_kernel::bus::{CancelTx, ControlTx, FactsTx, LifecycleTx, NarrationTx, Stream};
+use agnt_kernel::bus::{
+    CancelTx, ControlTx, DispositionsTx, FactsTx, LifecycleTx, NarrationTx, Stream,
+};
 
 /// The runtime bus: the six D4 concerns, one hand each.
 ///
@@ -18,6 +20,7 @@ pub struct Bus {
     lifecycle: LifecycleTx,
     narration: NarrationTx,
     facts: FactsTx,
+    dispositions: DispositionsTx,
 }
 
 impl Bus {
@@ -46,6 +49,10 @@ impl Bus {
     pub fn facts(&self) -> &FactsTx {
         &self.facts
     }
+    /// The never-dropped gate lifecycle beats.
+    pub fn dispositions(&self) -> &DispositionsTx {
+        &self.dispositions
+    }
 }
 
 impl Default for Bus {
@@ -57,6 +64,7 @@ impl Default for Bus {
             lifecycle: LifecycleTx::new(),
             narration: NarrationTx::new(),
             facts: FactsTx::new(),
+            dispositions: DispositionsTx::new(),
         }
     }
 }

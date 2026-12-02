@@ -29,6 +29,9 @@ mod pre_authorize;
 #[path = "permission_resolver/session_grants.rs"]
 mod session_grants;
 
+#[path = "permission_resolver/spawned_gate.rs"]
+mod spawned_gate;
+
 #[path = "permission_resolver/submitted.rs"]
 mod submitted;
 

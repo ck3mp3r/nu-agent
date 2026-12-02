@@ -277,6 +277,12 @@ and the process-wide agent channel for the two agent-class ones. The session's
 handlers are dispatched by `LifecycleHandlers::dispatch`
 (`crates/agnt-runtime/src/plugin/events.rs`).
 
+**Turn and process brackets are authoritative checkpoints.** A plugin may treat
+`on_turn_completed` and `on_agent_stopped` as an unconditional repaint of its own
+state: whatever per-event beat it missed — a settle dropped under lag, a gate
+cancelled before its decision — never outlasts the next bracket, and the pane it
+draws from that bracket is the post-turn state.
+
 ## Host commands
 
 The session's engine registers three commands beside the Nushell families. They

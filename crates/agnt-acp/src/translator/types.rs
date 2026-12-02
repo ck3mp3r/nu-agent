@@ -8,7 +8,7 @@ use agent_client_protocol::schema::v1::{
 };
 use agent_client_protocol::{Client, ConnectionTo};
 use agnt_kernel::SessionRecord;
-use agnt_runtime::bus::{Control, Narration, NarrationEvent, Stream};
+use agnt_runtime::bus::{Control, Dispositions, Narration, NarrationEvent, Stream};
 
 use crate::error::AcpError;
 
@@ -30,6 +30,8 @@ pub struct TurnSources<'a> {
     pub stream: &'a Stream,
     pub narration: &'a Narration,
     pub control: &'a Control,
+    /// The lossless gate-beat lane: the permission records' own concern.
+    pub dispositions: &'a Dispositions,
 }
 
 /// Destination for translated `session/update` notifications.

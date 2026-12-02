@@ -53,8 +53,8 @@ impl CoreRuntime for PermissionGateRuntime {
             .insert(request_id.clone(), tx);
         let _ = self
             .bus
-            .stream()
-            .publish(SessionRecord::Permission(PermissionRecord::Requested {
+            .dispositions()
+            .publish(PermissionRecord::Requested {
                 request_id: RequestId::from_minted(request_id.clone()),
                 call: ToolCall::new(
                     ToolName("nu".to_string()),
@@ -69,7 +69,7 @@ impl CoreRuntime for PermissionGateRuntime {
                 summary: r#"{"command":"echo hi"}"#.to_string(),
                 shows_preview: false,
                 preview: None,
-            }));
+            });
         self.requested.store(true, Ordering::SeqCst);
 
         // Await the UI's decision via the oneshot. Deny on channel drop.
@@ -205,17 +205,19 @@ impl PermissionOrderingUi {
         let decision = self.decision;
 
         let mut stream_rx = bus.stream().subscribe();
+        let mut permission_rx = bus.dispositions().subscribe();
         let mut lifecycle_rx = bus.lifecycle().subscribe();
 
         self._background_tasks.push(tokio::spawn(async move {
             loop {
                 tokio::select! {
                     Ok(record) = stream_rx.recv() => {
-                        if let SessionRecord::Permission(PermissionRecord::Requested {
-                            request_id,
-                            ..
-                        }) = &record
-                        {
+                        if matches!(&record, SessionRecord::Tool(_)) {
+                            events.lock().unwrap_or_else(|e| e.into_inner()).push(record);
+                        }
+                    }
+                    Ok(record) = permission_rx.recv() => {
+                        if let PermissionRecord::Requested { request_id, .. } = &record {
                             request_seen.store(true, Ordering::SeqCst);
                             pending_decisions.lock().unwrap_or_else(|e| e.into_inner()).push_back(
                                 PermissionDecisionSubmission {
@@ -224,9 +226,10 @@ impl PermissionOrderingUi {
                                 },
                             );
                         }
-                        if matches!(&record, SessionRecord::Permission(_) | SessionRecord::Tool(_)) {
-                            events.lock().unwrap_or_else(|e| e.into_inner()).push(record);
-                        }
+                        events
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .push(SessionRecord::Permission(record));
                     }
                     Ok(event) = lifecycle_rx.recv() => {
                         if let LifecycleEvent::TurnCompleted { .. } = event {

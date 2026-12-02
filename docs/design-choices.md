@@ -72,6 +72,7 @@ Corollaries:
 
   Value objects are exempt: no identity, equality by value. No shared `Identifiable` trait exists until a consumer must be generic over identity; when one appears it carries the associated id type, never a string.
 - No *display* derived from a record is stored on it (see §3). An identifier is not a display.
+- **Brackets are authoritative.** Delivery is strict for commands, the spine and the dispositions lane, and replayed-on-attach for facts; projections ride rings and are replaceable. A turn or process bracket never publishes while one of its gates is still open, so a consumer may treat it as an unconditional repaint of its own state.
 
 ---
 

@@ -2,19 +2,21 @@
 
 use std::sync::Arc;
 
-use agnt_kernel::{PermissionRecord, SessionRecord};
+use agnt_kernel::PermissionRecord;
 use agnt_runtime::protocol::event::PermissionDecision;
 
 use super::support::*;
 use crate::permission::AcpPermissionBridge;
-use crate::translator::{drain_receiver_to_notifications, run_turn_with_notifications};
+use crate::translator::{
+    TurnReceivers, drain_receiver_to_notifications, run_turn_with_notifications,
+};
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
-/// Publish one permission card on the stream concern.
+/// Publish one permission card on the dispositions lane, where the gates ride.
 fn publish_card(bus: &agnt_runtime::bus::Bus, card: &PermissionRecord) -> Result<()> {
-    bus.stream()
-        .publish(SessionRecord::Permission(card.clone()))
+    bus.dispositions()
+        .publish(card.clone())
         .map_err(|e| format!("should publish: {e:?}"))?;
     Ok(())
 }
@@ -24,6 +26,7 @@ async fn test_translator_drain_routes_permission_request_to_bridge() -> Result<(
     // -- Setup & Fixtures
     let bus = agnt_runtime::bus::Bus::default();
     let mut stream_rx = bus.stream().subscribe();
+    let mut disposition_rx = bus.dispositions().subscribe();
     let mut narration_rx = bus.narration().subscribe();
     let sink = RecordingSink::default();
     let mut translator = translator();
@@ -36,6 +39,7 @@ async fn test_translator_drain_routes_permission_request_to_bridge() -> Result<(
     // -- Exec
     drain_receiver_to_notifications(
         &mut stream_rx,
+        &mut disposition_rx,
         &mut narration_rx,
         &sink,
         &mut translator,
@@ -61,6 +65,7 @@ async fn test_translator_drain_resolves_pending_permission_with_client_decision(
     // -- Setup & Fixtures
     let bus = agnt_runtime::bus::Bus::default();
     let mut stream_rx = bus.stream().subscribe();
+    let mut disposition_rx = bus.dispositions().subscribe();
     let mut narration_rx = bus.narration().subscribe();
     let sink = RecordingSink::default();
     let mut translator = translator();
@@ -74,6 +79,7 @@ async fn test_translator_drain_resolves_pending_permission_with_client_decision(
     // -- Exec
     drain_receiver_to_notifications(
         &mut stream_rx,
+        &mut disposition_rx,
         &mut narration_rx,
         &sink,
         &mut translator,
@@ -92,6 +98,7 @@ async fn test_translator_drain_denies_pending_permission_when_bus_closes() -> Re
     // -- Setup & Fixtures
     let bus = agnt_runtime::bus::Bus::default();
     let mut stream_rx = bus.stream().subscribe();
+    let mut disposition_rx = bus.dispositions().subscribe();
     let mut narration_rx = bus.narration().subscribe();
     let sink = RecordingSink::default();
     let mut translator = translator();
@@ -103,6 +110,7 @@ async fn test_translator_drain_denies_pending_permission_when_bus_closes() -> Re
     // -- Exec
     drain_receiver_to_notifications(
         &mut stream_rx,
+        &mut disposition_rx,
         &mut narration_rx,
         &sink,
         &mut translator,
@@ -121,6 +129,7 @@ async fn test_translator_drain_denies_pending_permission_when_sink_fails() -> Re
     // -- Setup & Fixtures
     let bus = agnt_runtime::bus::Bus::default();
     let mut stream_rx = bus.stream().subscribe();
+    let mut disposition_rx = bus.dispositions().subscribe();
     let mut narration_rx = bus.narration().subscribe();
     let sink = RecordingSink::failing();
     let mut translator = translator();
@@ -138,6 +147,7 @@ async fn test_translator_drain_denies_pending_permission_when_sink_fails() -> Re
     // -- Exec
     drain_receiver_to_notifications(
         &mut stream_rx,
+        &mut disposition_rx,
         &mut narration_rx,
         &sink,
         &mut translator,
@@ -156,6 +166,7 @@ async fn test_translator_run_turn_denies_pending_permission_when_turn_completes(
     // -- Setup & Fixtures
     let bus = agnt_runtime::bus::Bus::default();
     let mut stream_rx = bus.stream().subscribe();
+    let mut disposition_rx = bus.dispositions().subscribe();
     let mut narration_rx = bus.narration().subscribe();
     let mut control_rx = bus.control().subscribe();
     let sink = RecordingSink::default();
@@ -166,9 +177,12 @@ async fn test_translator_run_turn_denies_pending_permission_when_turn_completes(
 
     // -- Exec
     let (output, _) = run_turn_with_notifications(
-        &mut stream_rx,
-        &mut narration_rx,
-        &mut control_rx,
+        TurnReceivers {
+            stream: &mut stream_rx,
+            dispositions: &mut disposition_rx,
+            narration: &mut narration_rx,
+            control: &mut control_rx,
+        },
         &sink,
         &mut translator,
         &mut bridge,

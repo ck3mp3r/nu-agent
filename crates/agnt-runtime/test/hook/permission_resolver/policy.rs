@@ -14,7 +14,7 @@ async fn policy_resolver_explicit_allow_returns_allow() {
             ALLOW_TOOL,
             "{}",
             None,
-            bus.stream(),
+            bus.dispositions(),
             bus.facts(),
             bus.cancel(),
         )
@@ -33,7 +33,7 @@ async fn policy_resolver_explicit_deny_returns_deny() {
             ASK_TOOL,
             "{}",
             None,
-            bus.stream(),
+            bus.dispositions(),
             bus.facts(),
             bus.cancel(),
         )
@@ -55,7 +55,7 @@ async fn policy_resolver_ask_config_returns_deny_without_interaction() {
             ASK_TOOL,
             "{}",
             None,
-            bus.stream(),
+            bus.dispositions(),
             bus.facts(),
             bus.cancel(),
         )

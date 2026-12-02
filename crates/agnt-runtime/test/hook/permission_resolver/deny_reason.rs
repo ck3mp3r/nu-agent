@@ -18,7 +18,7 @@ async fn policy_resolver_deny_reason_carries_rule_identity_and_scope() {
             ASK_TOOL,
             "{}",
             None,
-            bus.stream(),
+            bus.dispositions(),
             bus.facts(),
             bus.cancel(),
         )
@@ -49,7 +49,7 @@ async fn policy_resolver_deny_reason_carries_rule_identity_and_scope() {
 async fn interactive_resolver_ask_deny_reason_carries_rule_identity() -> Result<()> {
     // -- Setup & Fixtures
     let (resolver, bus) = make_interactive(ask_global_with_read_allowed_config());
-    let mut stream_rx = bus.stream().subscribe();
+    let mut permission_rx = bus.dispositions().subscribe();
     let resolver_clone = resolver.clone();
 
     let resolve_fut = tokio::spawn({
@@ -60,7 +60,7 @@ async fn interactive_resolver_ask_deny_reason_carries_rule_identity() -> Result<
                     ASK_TOOL,
                     "{}",
                     None,
-                    bus.stream(),
+                    bus.dispositions(),
                     bus.facts(),
                     bus.cancel(),
                 )
@@ -69,11 +69,11 @@ async fn interactive_resolver_ask_deny_reason_carries_rule_identity() -> Result<
     });
 
     // -- Exec
-    let record = stream_rx
+    let record = permission_rx
         .recv()
         .await
         .map_err(|_| "Expected a gate record")?;
-    let SessionRecord::Permission(PermissionRecord::Requested { request_id, .. }) = record else {
+    let PermissionRecord::Requested { request_id, .. } = record else {
         panic!("Expected a Requested permission record");
     };
     submit_decision(
@@ -115,7 +115,7 @@ async fn policy_resolver_allow_decision_has_no_reason_payload() {
             ALLOW_TOOL,
             "{}",
             None,
-            bus.stream(),
+            bus.dispositions(),
             bus.facts(),
             bus.cancel(),
         )

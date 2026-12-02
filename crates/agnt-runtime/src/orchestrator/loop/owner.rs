@@ -298,6 +298,7 @@ where
             lifecycle: self.config.bus.lifecycle(),
             narration: self.config.bus.narration(),
             facts: self.config.bus.facts(),
+            dispositions: self.config.bus.dispositions(),
         };
 
         let sources = SourceChannels {

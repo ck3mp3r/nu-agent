@@ -15,7 +15,7 @@ async fn test_hook_permission_resolver_permission_auto_resolved_policy_allow() -
     // -- Setup & Fixtures
     let resolver = make_policy(ask_global_with_read_allowed_config());
     let bus = Bus::default();
-    let mut stream_rx = bus.stream().subscribe();
+    let mut permission_rx = bus.dispositions().subscribe();
 
     // -- Exec
     let decision = resolver
@@ -23,7 +23,7 @@ async fn test_hook_permission_resolver_permission_auto_resolved_policy_allow() -
             ALLOW_TOOL,
             "{}",
             None,
-            bus.stream(),
+            bus.dispositions(),
             bus.facts(),
             bus.cancel(),
         )
@@ -31,7 +31,7 @@ async fn test_hook_permission_resolver_permission_auto_resolved_policy_allow() -
 
     // -- Check
     assert_eq!(decision, PermissionDecision::Allow);
-    let records = permissions(drain(&mut stream_rx));
+    let records = drain(&mut permission_rx);
     let resolved = auto_resolved(&records)?;
     assert_eq!(resolved.rule_identity, "tool:read");
     assert_eq!(resolved.action, AutoResolution::Allow);
@@ -49,7 +49,7 @@ async fn test_hook_permission_resolver_permission_auto_resolved_policy_deny() ->
     // -- Setup & Fixtures
     let resolver = make_policy(deny_all_toml_config());
     let bus = Bus::default();
-    let mut stream_rx = bus.stream().subscribe();
+    let mut permission_rx = bus.dispositions().subscribe();
 
     // -- Exec
     let decision = resolver
@@ -57,7 +57,7 @@ async fn test_hook_permission_resolver_permission_auto_resolved_policy_deny() ->
             ASK_TOOL,
             "{}",
             None,
-            bus.stream(),
+            bus.dispositions(),
             bus.facts(),
             bus.cancel(),
         )
@@ -68,7 +68,7 @@ async fn test_hook_permission_resolver_permission_auto_resolved_policy_deny() ->
         PermissionDecision::Deny { reason } => reason,
         other => panic!("expected Deny, got {other:?}"),
     };
-    let records = permissions(drain(&mut stream_rx));
+    let records = drain(&mut permission_rx);
     let resolved = auto_resolved(&records)?;
     assert_eq!(resolved.rule_identity, "global:*");
     assert_eq!(resolved.action, AutoResolution::Deny);
@@ -87,7 +87,7 @@ async fn test_hook_permission_resolver_permission_auto_resolved_interactive_auto
 -> Result<()> {
     // -- Setup & Fixtures
     let (resolver, bus) = make_interactive(ask_global_with_read_allowed_config());
-    let mut stream_rx = bus.stream().subscribe();
+    let mut permission_rx = bus.dispositions().subscribe();
 
     // -- Exec
     let decision = resolver
@@ -95,7 +95,7 @@ async fn test_hook_permission_resolver_permission_auto_resolved_interactive_auto
             ALLOW_TOOL,
             "{}",
             None,
-            bus.stream(),
+            bus.dispositions(),
             bus.facts(),
             bus.cancel(),
         )
@@ -103,7 +103,7 @@ async fn test_hook_permission_resolver_permission_auto_resolved_interactive_auto
 
     // -- Check
     assert_eq!(decision, PermissionDecision::Allow);
-    let records = permissions(drain(&mut stream_rx));
+    let records = drain(&mut permission_rx);
     assert!(
         !records
             .iter()
@@ -127,7 +127,7 @@ async fn test_hook_permission_resolver_permission_auto_resolved_interactive_auto
 {
     // -- Setup & Fixtures
     let (resolver, bus) = make_interactive(deny_all_toml_config());
-    let mut stream_rx = bus.stream().subscribe();
+    let mut permission_rx = bus.dispositions().subscribe();
 
     // -- Exec
     let decision = resolver
@@ -135,7 +135,7 @@ async fn test_hook_permission_resolver_permission_auto_resolved_interactive_auto
             ASK_TOOL,
             "{}",
             None,
-            bus.stream(),
+            bus.dispositions(),
             bus.facts(),
             bus.cancel(),
         )
@@ -146,7 +146,7 @@ async fn test_hook_permission_resolver_permission_auto_resolved_interactive_auto
         PermissionDecision::Deny { reason } => reason,
         other => panic!("expected Deny, got {other:?}"),
     };
-    let records = permissions(drain(&mut stream_rx));
+    let records = drain(&mut permission_rx);
     assert!(
         !records
             .iter()
@@ -169,7 +169,7 @@ async fn test_hook_permission_resolver_permission_auto_resolved_interactive_auto
 async fn test_hook_permission_resolver_permission_auto_resolved_absent_on_ask() -> Result<()> {
     // -- Setup & Fixtures
     let (resolver, bus) = make_interactive(ask_global_with_read_allowed_config());
-    let mut stream_rx = bus.stream().subscribe();
+    let mut permission_rx = bus.dispositions().subscribe();
     let resolver_for_task = resolver.clone();
     let bus_for_task = bus.clone();
     let resolve_task = tokio::spawn(async move {
@@ -178,18 +178,18 @@ async fn test_hook_permission_resolver_permission_auto_resolved_absent_on_ask() 
                 ASK_TOOL,
                 "{}",
                 None,
-                bus_for_task.stream(),
+                bus_for_task.dispositions(),
                 bus_for_task.facts(),
                 bus_for_task.cancel(),
             )
             .await
     });
 
-    let record = tokio::time::timeout(std::time::Duration::from_secs(2), stream_rx.recv())
+    let record = tokio::time::timeout(std::time::Duration::from_secs(2), permission_rx.recv())
         .await
         .map_err(|_| "timed out waiting for the gate record")?
         .map_err(|_| "expected a gate record")?;
-    let request_id = request_id_of(&permissions(vec![record]))?;
+    let request_id = request_id_of(&[record])?;
 
     // -- Exec
     submit_decision(
@@ -204,7 +204,7 @@ async fn test_hook_permission_resolver_permission_auto_resolved_absent_on_ask() 
 
     // -- Check
     assert_eq!(decision, PermissionDecision::Allow);
-    let records = permissions(drain(&mut stream_rx));
+    let records = drain(&mut permission_rx);
     assert!(
         !records
             .iter()

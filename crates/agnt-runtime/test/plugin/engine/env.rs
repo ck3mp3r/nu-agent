@@ -9,7 +9,7 @@ use nu_protocol::{Signals, Value};
 
 use crate::plugin::HostServices;
 
-use super::EmbeddedEngine;
+use super::{EmbeddedEngine, EvalClass};
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -163,7 +163,7 @@ async fn test_plugin_engine_handler_answers_on_a_host_marker() -> Result<()> {
 
     // -- Exec
     let answer = engine
-        .eval_tool("pane-report", serde_json::json!({}))
+        .eval_tool("pane-report", serde_json::json!({}), EvalClass::Tool)
         .await?;
 
     // -- Check

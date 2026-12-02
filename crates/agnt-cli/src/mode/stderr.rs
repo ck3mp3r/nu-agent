@@ -3,10 +3,11 @@
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-use agnt_runtime::bus::{AgentTx, CancelEvent};
+use agnt_runtime::bus::{AgentTx, CancelEvent, CancelTx, StrictSubscription};
 use agnt_runtime::conversation::contracts::{PluginSession, RuntimeAccess};
 use agnt_runtime::orchestrator::run_single_turn;
 use agnt_runtime::protocol::contracts::CoreRuntime;
+use agnt_runtime::protocol::events::{PermissionRecord, SessionRecord};
 use agnt_runtime::session::management::SessionPersistence;
 use agnt_tty::policy::UiPolicy;
 use agnt_tty::renderer::RenderInput;
@@ -89,6 +90,10 @@ where
     a2a.bridge_a2a_channels();
     tokio::task::yield_now().await;
 
+    // The task-cancel channel reaches only the turn that runs for a peer task:
+    // a completion and a local prompt have no task a cancel could name.
+    let task_cancel_rx = a2a.task_cancel_rx.take();
+
     // Check for external completion events first (highest priority).
     if let Some(rx) = &mut a2a.external_completion_rx
         && let Ok(completion) = rx.try_recv()
@@ -101,6 +106,7 @@ where
             runtime,
             stderr_renderer,
             &cancel_flag,
+            None,
             None,
             record.display_line(),
             completion.payload_json(),
@@ -119,7 +125,9 @@ where
             stderr_renderer,
             &cancel_flag,
             // The turn runs for this peer task, so its spine bracket carries
-            // the id the caller holds in hand.
+            // the id the caller holds in hand, and a cancel naming that id
+            // stops it.
+            task_cancel_rx,
             Some(task.task_id.clone()),
             task.prompt,
             None,
@@ -152,6 +160,7 @@ where
         stderr_renderer,
         &cancel_flag,
         None,
+        None,
         prompt,
         context,
     )
@@ -170,6 +179,11 @@ where
 /// and lifecycle concerns, draws each datum on the stderr renderer while the
 /// turn runs, and bridges the user's Ctrl+C (via `cancel_flag`) into a
 /// `CancelEvent` on `bus.cancel()`.
+///
+/// `task_cancel_rx` is the server's task-cancel channel. A cancel naming
+/// `task_id` is forwarded onto `bus.cancel()` as the same cooperative signal
+/// Ctrl+C publishes: the executor's cancel arm owns the turn-end bracket, so
+/// this helper never publishes one.
 async fn run_stderr_turn<
     RU: CoreRuntime + RuntimeAccess,
     R: agnt_tty::renderer::UiRenderer + Send + 'static,
@@ -177,6 +191,7 @@ async fn run_stderr_turn<
     runtime: &mut RU,
     renderer: R,
     cancel_flag: &Arc<AtomicBool>,
+    task_cancel_rx: Option<tokio::sync::mpsc::UnboundedReceiver<String>>,
     task_id: Option<String>,
     prompt: String,
     context: Option<String>,
@@ -188,15 +203,42 @@ async fn run_stderr_turn<
     let shared = Arc::new(std::sync::Mutex::new(renderer));
     let stop = Arc::new(AtomicBool::new(false));
 
-    // Spawn a task that drains the SIGINT-set cancel flag into the bus cancel
-    // channel while the turn runs.
+    // Spawn a task that drains both cancel sources into the bus cancel channel
+    // while the turn runs: the SIGINT-set flag, and the server's task-cancel
+    // channel. A cancel naming this turn's task forwards the one cooperative
+    // signal the executor honors mid-turn; the bracket it publishes stays the
+    // executor's.
     let signal_flag = Arc::clone(cancel_flag);
-    let cancel_bus = bus.clone();
+    let cancel_tx = bus.cancel().clone();
+    let running_task_id = task_id.clone();
     runtime.spawn(async move {
+        let mut task_cancel_rx = task_cancel_rx;
+        let mut forwarded = false;
         loop {
-            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-            if signal_flag.swap(false, AtomicOrdering::SeqCst) {
-                let _ = cancel_bus.cancel().send(CancelEvent::Requested).await;
+            tokio::select! {
+                _ = tokio::time::sleep(std::time::Duration::from_millis(10)) => {
+                    if signal_flag.swap(false, AtomicOrdering::SeqCst) {
+                        request_cancel(&cancel_tx).await;
+                    }
+                }
+                received = next_task_cancel(&mut task_cancel_rx) => {
+                    match received {
+                        Some(id) if running_task_id.as_deref() == Some(id.as_str()) => {
+                            if !forwarded {
+                                forwarded = true;
+                                request_cancel(&cancel_tx).await;
+                            }
+                        }
+                        // A cancel for any other task names a turn this process
+                        // is not running, so there is nothing here to stop.
+                        Some(id) => log::info!(
+                            "dropping task cancel for {id}: this turn runs for {}",
+                            running_task_id.as_deref().unwrap_or("a local prompt")
+                        ),
+                        // The channel closed; the SIGINT arm keeps its cadence.
+                        None => {}
+                    }
+                }
             }
         }
     });
@@ -210,6 +252,7 @@ async fn run_stderr_turn<
     let drain_bus = bus.clone();
     runtime.spawn(async move {
         let mut stream_rx = drain_bus.stream().subscribe();
+        let mut disposition_rx = drain_bus.dispositions().subscribe();
         let mut narration_rx = drain_bus.narration().subscribe();
         let mut lifecycle_rx = drain_bus.lifecycle().subscribe();
         // Emit a periodic Tick so the stderr spinner animates while the turn
@@ -224,6 +267,16 @@ async fn run_stderr_turn<
                     if let Ok(mut guard) = drain_shared.lock() {
                         guard.draw(RenderInput::Record(&record));
                     }
+                }
+                Ok(permission) = disposition_rx.recv() => {
+                    // The gate beats ride the lossless lane. Each is wrapped into
+                    // the record form the renderer already draws, so the renderer
+                    // is untouched by the lane split.
+                    draw_permission_lane(&mut disposition_rx, permission, |record| {
+                        if let Ok(mut guard) = drain_shared.lock() {
+                            guard.draw(RenderInput::Record(record));
+                        }
+                    });
                 }
                 Ok(event) = narration_rx.recv() => {
                     if let Ok(mut guard) = drain_shared.lock() {
@@ -261,3 +314,59 @@ async fn run_stderr_turn<
 
     result
 }
+
+// region:    --- Support
+
+/// Publish the one cooperative cancel signal on the bus.
+///
+/// Every cancel source this surface observes — SIGINT and an A2A task cancel —
+/// converges here: the executor's cancel arm turns the signal into the turn-end
+/// bracket, so this surface only speaks the signal.
+async fn request_cancel(cancel: &CancelTx) {
+    let _ = cancel.send(CancelEvent::Requested).await;
+}
+
+/// Await the next task-cancel id, or never complete when no channel is bound.
+///
+/// Returns `None` when the channel is present but closed, and releases the
+/// receiver so a caller selecting over this future does not spin on a closed
+/// channel.
+async fn next_task_cancel(
+    rx: &mut Option<tokio::sync::mpsc::UnboundedReceiver<String>>,
+) -> Option<String> {
+    match rx {
+        Some(inner) => {
+            let received = inner.recv().await;
+            if received.is_none() {
+                *rx = None;
+            }
+            received
+        }
+        None => std::future::pending().await,
+    }
+}
+
+/// Draw every gate beat queued on the dispositions lane, this wake's beat
+/// included, oldest first.
+///
+/// The lane is strict: nothing is lost, so the drain runs to empty instead of
+/// stopping at a lag. Each beat is wrapped into the record form the renderer
+/// already draws, which is what keeps the renderer untouched by the lane split.
+/// Answers how many beats were drawn.
+pub(crate) fn draw_permission_lane(
+    rx: &mut StrictSubscription<PermissionRecord>,
+    first: PermissionRecord,
+    mut draw: impl FnMut(&SessionRecord),
+) -> usize {
+    let mut drawn = 1;
+    let record = SessionRecord::Permission(first);
+    draw(&record);
+    while let Ok(permission) = rx.try_recv() {
+        let record = SessionRecord::Permission(permission);
+        draw(&record);
+        drawn += 1;
+    }
+    drawn
+}
+
+// endregion: --- Support

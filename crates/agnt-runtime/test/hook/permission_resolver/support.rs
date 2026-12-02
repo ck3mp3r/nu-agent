@@ -18,7 +18,7 @@ pub(super) use crate::tools::authz::{
 };
 pub(super) use crate::tools::closure::ClosureRegistry;
 pub(super) use crate::tools::handler::McpToolRegistry;
-pub(super) use agnt_kernel::{PermissionRecord, SessionRecord};
+pub(super) use agnt_kernel::PermissionRecord;
 
 pub(super) type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -89,24 +89,15 @@ pub(super) fn deny_all_toml_config() -> PermissionsConfig {
     PermissionsConfig::from_toml(&toml::Value::Table(deny_all), true)
 }
 
-/// Every record already queued on the stream subscriber.
-pub(super) fn drain(rx: &mut agnt_kernel::bus::Subscription<SessionRecord>) -> Vec<SessionRecord> {
+/// Every gate record already queued on the dispositions subscriber.
+pub(super) fn drain(
+    rx: &mut agnt_kernel::bus::StrictSubscription<PermissionRecord>,
+) -> Vec<PermissionRecord> {
     let mut records = Vec::new();
     while let Ok(record) = rx.try_recv() {
         records.push(record);
     }
     records
-}
-
-/// The permission records in `records`, in publish order.
-pub(super) fn permissions(records: Vec<SessionRecord>) -> Vec<PermissionRecord> {
-    records
-        .into_iter()
-        .filter_map(|record| match record {
-            SessionRecord::Permission(record) => Some(record),
-            _ => None,
-        })
-        .collect()
 }
 
 /// The request id of the first `Requested` record in `records`.
