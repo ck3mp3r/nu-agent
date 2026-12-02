@@ -25,10 +25,13 @@ permissions:
 
 env:
   XDG_CONFIG_HOME: /var/tmp/xdg-config-home
-  NIX_CONFIG: "access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}"
+  NIX_CONFIG: |-
+    access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
+    extra-substituters = https://ck3mp3r.cachix.org
+    extra-trusted-public-keys = ck3mp3r.cachix.org-1:wKbNJDH7mrT9DuVvG1KRRtqfcy0FREVGguU7RIfL5zo= nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs=
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -76,12 +79,18 @@ jobs:
           fetch-depth: 0 # full history for git diff
 
       - name: Install Determinate Nix
-        run: curl --proto '=https' --tlsv1.2 -sSf -L https://install.determinate.systems/nix | sh -s -- install --no-confirm
+        run: curl --proto '=https' --tlsv1.2 -sSf -L https://install.determinate.systems/nix | sh -s -- install --no-confirm --extra-conf "extra-trusted-users = runner" --extra-conf "extra-trusted-public-keys = ck3mp3r.cachix.org-1:wKbNJDH7mrT9DuVvG1KRRtqfcy0FREVGguU7RIfL5zo= nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
+
+      - name: "Probe: daemon trusts runner"
+        run: nix store info --json --store daemon | grep -qE '"trusted"[[:space:]]*:[[:space:]]*true'
+
+      - name: "Probe: daemon carries cache keys"
+        run: grep -qE 'ck3mp3r\.cachix\.org-1:' /etc/nix/nix.custom.conf && grep -qE 'nix-community\.cachix\.org-1:' /etc/nix/nix.custom.conf
 
       - name: Setup CI Tools
         uses: ck3mp3r/actions/ci-tools@main
 
-      - name: Build, test, and cache
+      - name: Build and cache
         env:
           CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
         shell: nu {0}

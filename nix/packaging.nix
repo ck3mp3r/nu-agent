@@ -29,7 +29,7 @@
     # nativeBuildInput. Export it directly: libgit2-sys build.rs probes the
     # system library via pkg-config before falling back to vendoring.
     env.PKG_CONFIG_PATH = "${pkgs.libgit2.dev}/lib/pkgconfig";
-    useNextest = true;
+    doCheck = false;
     preBuild = ''export LIBSQLITE3_SYS_USE_PKG_CONFIG=0'';
   };
 
@@ -57,11 +57,9 @@
   # builds every workspace member, so both binaries land in $out/bin and
   # every shared crate is compiled once.
   #
-  # The test phase runs `cargo nextest` — the runner every task gate uses —
-  # instead of `buildRustPackage`'s default `cargoCheckHook`, which runs
-  # `cargo test` for a whole test binary in one process. nixpkgs owns the
-  # switch (`useNextest`), so the hook keeps `--offline` and `--target`, and
-  # brings `cargo-nextest` itself.
+  # The check phase is off: this derivation exists to fill the binary cache,
+  # so nixpkgs' check hook must not compile and run the test suite inside the
+  # build. Tests gate branch pushes in the `test` job instead.
   combinedPackages = inputs.rustnix.lib.rust.buildTargetOutputs {
     inherit
       cargoToml
