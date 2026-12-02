@@ -10,9 +10,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex as StdMutex};
 
 use agnt_kernel::PermissionRecord;
-use agnt_kernel::bus::{
-    FactRecord, OneshotTx, PermissionGate, SessionRecord, Subscription, TryReceiveError,
-};
+use agnt_kernel::bus::{FactRecord, OneshotTx, PermissionGate, Subscription, TryReceiveError};
 use rig::test_utils::{MockCompletionModel, MockStreamEvent};
 use rig::tool::server::{ToolServer, ToolServerHandle};
 use rig::tool::{DynamicTool, ToolOutput};

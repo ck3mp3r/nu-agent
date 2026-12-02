@@ -11,7 +11,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex as StdMutex};
 
-use agnt_kernel::{PermissionRecord, SessionRecord, ToolRecord};
+use agnt_kernel::PermissionRecord;
 use rig::test_utils::{MockCompletionModel, MockStreamEvent};
 use rig::tool::server::{ToolServer, ToolServerHandle};
 use rig::tool::{DynamicTool, ToolOutput};
@@ -210,7 +210,6 @@ enum Reported {
     Blocked,
     Working,
     Idle,
-    Terminated,
 }
 
 /// One mid-turn beat a consumer may receive.
@@ -222,18 +221,24 @@ enum MidTurn {
     ToolRow,
 }
 
-/// Fold one beat into the consumer's reported state.
+/// Fold one mid-turn beat into the consumer's reported state.
 ///
-/// This is the terminal-report mapping the consumer applies: a request blocks
-/// the pane, an answer or a timeout returns it to working, a cancel idles it,
-/// and the turn's bracket idles it unconditionally.
-fn fold(state: Reported, beat: Beat, mid: Option<MidTurn>) -> Reported {
-    match (beat, mid) {
-        (Beat::TurnCompleted, _) => Reported::Idle,
-        (Beat::Cancelled, _) => Reported::Idle,
-        (_, Some(MidTurn::Requested)) => Reported::Blocked,
-        (_, Some(MidTurn::Submitted | MidTurn::TimedOut | MidTurn::ToolRow)) => Reported::Working,
-        (_, None) => state,
+/// This is the mid-turn mapping: a request blocks the pane, and an answer, a
+/// timeout or a tool row returns it to working.
+fn fold_mid(_state: Reported, mid: MidTurn) -> Reported {
+    match mid {
+        MidTurn::Requested => Reported::Blocked,
+        MidTurn::Submitted | MidTurn::TimedOut | MidTurn::ToolRow => Reported::Working,
+    }
+}
+
+/// Fold one terminal beat into the consumer's reported state.
+///
+/// This is the terminal mapping: any terminal beat repaints the pane
+/// unconditionally, whatever the consumer lost before it.
+fn fold_beat(_state: Reported, beat: Beat) -> Reported {
+    match beat {
+        Beat::Cancelled | Beat::TurnCompleted => Reported::Idle,
     }
 }
 
@@ -321,14 +326,14 @@ fn bracket_authority_fold_converges_for_every_mid_turn_loss() -> Result<()> {
         let mut state = Reported::Working;
         for (index, beat) in mid_turn.iter().enumerate() {
             if mask & (1 << index) == 0 {
-                state = fold(state, Beat::Cancelled, Some(*beat));
+                state = fold_mid(state, *beat);
             }
         }
         // A cancel may itself be lost; the bracket still repaints.
         if mask & (1 << mid_turn.len()) == 0 {
-            state = fold(state, Beat::Cancelled, None);
+            state = fold_beat(state, Beat::Cancelled);
         }
-        state = fold(state, bracket, None);
+        state = fold_beat(state, bracket);
         assert_eq!(
             state,
             Reported::Idle,
