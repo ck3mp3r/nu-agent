@@ -315,6 +315,7 @@ where
             .with_external_task_rx(external_task_rx)
             .with_external_completion_rx(external_completion_rx)
             .with_external_task_store(external_task_store.clone())
+            .with_plugin_commands(runtime.plugin_commands())
             .with_event_sink(tui_ui.make_render_loop_spawner(runtime.bus_handle()))
             .with_on_agent_switch(on_agent_switch);
         run(runtime, config).await
@@ -326,6 +327,7 @@ where
             .with_external_task_rx(external_task_rx)
             .with_external_completion_rx(external_completion_rx)
             .with_external_task_store(external_task_store.clone())
+            .with_plugin_commands(runtime.plugin_commands())
             .with_event_sink(tui_ui.make_render_loop_spawner(runtime.bus_handle()))
             .with_on_agent_switch(on_agent_switch);
         run(runtime, config).await

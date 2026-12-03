@@ -3,17 +3,18 @@
 
 use std::str::FromStr;
 
-use super::{PluginCapability, PluginManifest};
+use super::{PluginCapability, PluginCommandSummary, PluginManifest};
 use crate::test_support::Result;
 
 // region:    --- Fixtures
 
-/// The record a plugin declaring two tools plus an `on_prompt` and an
-/// `on_turn_completed` handler returns — the shape `tools.nu` returns.
+/// The record a plugin declaring two tools, one slash command, plus an
+/// `on_prompt` and an `on_turn_completed` handler returns — the shape
+/// `tools.nu` returns.
 const DECLARED: &str = r#"{
     "name": "greeter",
     "version": "0.1.0",
-    "capabilities": ["tool", "on_prompt", "on_turn_completed"],
+    "capabilities": ["on_prompt", "on_turn_completed"],
     "tools": [
         {
             "name": "greet",
@@ -33,12 +34,19 @@ const DECLARED: &str = r#"{
                 "required": ["x", "y"]
             }
         }
+    ],
+    "commands": [
+        {
+            "name": "hello",
+            "description": "Start the conversation with a greeting.",
+            "instruction": "Greet the user by name before answering their question.",
+            "tools": ["greet"]
+        }
     ]
 }"#;
 
 /// Every capability with the wire name a manifest declares for it.
-const WIRE_NAMES: [(PluginCapability, &str); 21] = [
-    (PluginCapability::Tool, "tool"),
+const WIRE_NAMES: [(PluginCapability, &str); 20] = [
     (PluginCapability::OnPrompt, "on_prompt"),
     (PluginCapability::OnTurnStarted, "on_turn_started"),
     (PluginCapability::OnTurnCompleted, "on_turn_completed"),
@@ -99,7 +107,6 @@ fn test_plugin_manifest_parse_yields_the_declared_capabilities_and_tools() -> Re
 
     // -- Exec
     let parsed = vec![
-        PluginCapability::Tool,
         PluginCapability::OnPrompt,
         PluginCapability::OnTurnCompleted,
     ];
@@ -148,6 +155,34 @@ fn test_plugin_manifest_parse_yields_the_declared_capabilities_and_tools() -> Re
         serde_json::json!(["name"]),
         "the required list must survive the parse"
     );
+
+    let names: Vec<&str> = declared
+        .commands
+        .iter()
+        .map(|command| command.name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        vec!["hello"],
+        "every declared command must parse in declaration order"
+    );
+    let hello = declared
+        .commands
+        .first()
+        .ok_or("the greeter must declare `hello`")?;
+    assert_eq!(
+        hello.description, "Start the conversation with a greeting.",
+        "the declared command description must survive"
+    );
+    assert_eq!(
+        hello.instruction, "Greet the user by name before answering their question.",
+        "the declared command instruction must survive"
+    );
+    assert_eq!(
+        hello.tools,
+        vec!["greet"],
+        "the declared command tool names must survive"
+    );
     Ok(())
 }
 
@@ -158,6 +193,8 @@ fn test_plugin_manifest_manifest_round_trips_through_json() -> Result<()> {
     // -- Setup & Fixtures
     let manifest = serde_json::from_str::<PluginManifest>(DECLARED)
         .map_err(|error| format!("the declared manifest must parse: {error}"))?;
+    let declared = serde_json::from_str::<serde_json::Value>(DECLARED)
+        .map_err(|error| format!("the declared manifest must be JSON: {error}"))?;
 
     // -- Exec
     let text = serde_json::to_string(&manifest)
@@ -171,13 +208,95 @@ fn test_plugin_manifest_manifest_round_trips_through_json() -> Result<()> {
     assert_eq!(again, manifest, "a round trip must yield the same manifest");
     assert_eq!(
         raw["capabilities"],
-        serde_json::json!(["tool", "on_prompt", "on_turn_completed"]),
+        serde_json::json!(["on_prompt", "on_turn_completed"]),
         "the round trip must carry the declared wire names"
     );
     assert_eq!(
         raw["tools"][0]["name"],
         serde_json::json!("greet"),
         "the round trip must carry every declared tool"
+    );
+    assert_eq!(
+        raw["commands"][0]["name"],
+        serde_json::json!("hello"),
+        "the round trip must carry every declared command"
+    );
+    assert_eq!(
+        raw["commands"][0]["tools"],
+        serde_json::json!(["greet"]),
+        "the round trip must carry the command's advertised tools"
+    );
+    assert_eq!(
+        raw, declared,
+        "the round trip must serialize back to the identical JSON"
+    );
+    Ok(())
+}
+
+/// The command summary is pure data: it serializes to JSON and deserializes back
+/// to an equal value, carrying the label and the sentence a surface lists beside
+/// it and nothing else.
+#[test]
+fn test_plugin_command_summary_round_trips_through_json() -> Result<()> {
+    // -- Setup & Fixtures
+    let summary = PluginCommandSummary {
+        name: "weather".to_string(),
+        description: "Report the current weather for one city.".to_string(),
+    };
+
+    // -- Exec
+    let text = serde_json::to_string(&summary)
+        .map_err(|error| format!("the summary must serialize: {error}"))?;
+    let again = serde_json::from_str::<PluginCommandSummary>(&text)
+        .map_err(|error| format!("the serialized summary must parse: {error}"))?;
+    let raw = serde_json::from_str::<serde_json::Value>(&text)
+        .map_err(|error| format!("the serialized summary must be JSON: {error}"))?;
+
+    // -- Check
+    assert_eq!(again, summary, "a round trip must yield the same summary");
+    assert_eq!(
+        raw,
+        serde_json::json!({
+            "name": "weather",
+            "description": "Report the current weather for one city.",
+        }),
+        "the round trip must carry exactly the label and its description"
+    );
+    Ok(())
+}
+
+/// A plugin authored before the manifest carried commands still loads: an absent
+/// `commands` key declares no command, while an absent `tools` key stays a load
+/// failure — the default covers `commands` and nothing else.
+#[test]
+fn test_plugin_manifest_parse_defaults_an_absent_commands_list() -> Result<()> {
+    // -- Setup & Fixtures
+    let undeclared = r#"{
+        "name": "legacy",
+        "version": "0.1.0",
+        "capabilities": ["on_prompt"],
+        "tools": []
+    }"#;
+    let without_tools = r#"{
+        "name": "truncated",
+        "version": "0.1.0",
+        "capabilities": ["on_prompt"],
+        "commands": []
+    }"#;
+
+    // -- Exec
+    let manifest = serde_json::from_str::<PluginManifest>(undeclared)
+        .map_err(|error| format!("a manifest without `commands` must parse: {error}"))?;
+    let truncated = serde_json::from_str::<PluginManifest>(without_tools);
+
+    // -- Check
+    assert!(
+        manifest.commands.is_empty(),
+        "an absent `commands` key must declare no command"
+    );
+    assert!(
+        truncated.is_err(),
+        "an absent `tools` key must stay a load failure"
     );
     Ok(())
 }
@@ -229,6 +348,33 @@ fn test_plugin_capability_parse_rejects_the_retired_wire_names() -> Result<()> {
             "the retired wire '{name}' must not name a capability"
         );
     }
+    Ok(())
+}
+
+/// The `tool` wire name names no capability: the manifest's `tools` list declares
+/// the tools on its own, so a manifest still declaring the capability fails
+/// instead of loading a capability that gates nothing.
+#[test]
+fn test_plugin_capability_parse_rejects_the_tool_wire_name() -> Result<()> {
+    // -- Setup & Fixtures
+    let declared = r#"{
+        "name": "broken",
+        "version": "0.1.0",
+        "capabilities": ["tool"],
+        "tools": []
+    }"#;
+
+    // -- Exec
+    let parsed = PluginCapability::from_str("tool");
+    let manifest = serde_json::from_str::<PluginManifest>(declared);
+
+    // -- Check
+    let error = parsed.err().ok_or("'tool' must not name a capability")?;
+    assert_eq!(error.to_string(), "`tool` names no plugin capability");
+    assert!(
+        manifest.is_err(),
+        "a manifest declaring 'tool' must not parse"
+    );
     Ok(())
 }
 

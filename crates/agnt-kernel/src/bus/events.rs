@@ -18,7 +18,7 @@
 //! The process, turn, session, and external enums below predate the contract
 //! and retire into [`LifecycleEvent`] as its publishers move.
 
-use crate::plugin::PluginCapability;
+use crate::plugin::{PluginCapability, PluginCommandSummary};
 use crate::records::{
     CompactionSource, InferenceId, NoticeKind, PermissionDecision, PermissionRecord, RequestId,
     SummaryStage, Usage,
@@ -253,14 +253,16 @@ pub enum FactRecord {
     ///
     /// The variant carries the disposition: a consumer that acts on the
     /// difference between loaded and skipped matches it, and no `loaded` flag
-    /// makes the two disagree. `tools` carries tool names only — a schema is
-    /// the host's registration payload, and a snapshot that copied it would
-    /// ship one record per declared tool to every surface.
+    /// makes the two disagree. `tools` carries names only — a schema is the
+    /// host's registration payload, and a snapshot that copied it would ship one
+    /// record per declared tool to every surface. `commands` holds the summary of
+    /// each command the registry took, in declaration order.
     PluginLoaded {
         name: String,
         version: String,
         capabilities: Vec<PluginCapability>,
         tools: Vec<String>,
+        commands: Vec<PluginCommandSummary>,
     },
     /// One plugin the host did not load, and the failure that stopped it.
     ///

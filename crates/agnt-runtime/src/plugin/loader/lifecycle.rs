@@ -61,6 +61,9 @@ impl PluginHost {
                 Ok(loaded) => {
                     prompt.extend(loaded.prompt);
                     lifecycle.extend(loaded.lifecycle);
+                    for command in loaded.commands {
+                        self.commands.insert(command.name.clone(), command);
+                    }
                 }
                 Err(error) => {
                     log::warn!("the plugin at `{}` was skipped: {error}", plugin.display());

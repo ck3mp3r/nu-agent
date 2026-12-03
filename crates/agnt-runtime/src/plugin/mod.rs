@@ -31,6 +31,10 @@ pub use observer::{PLUGIN_DRAIN_TIMEOUT, SessionObserver};
 mod declaration_test;
 
 #[cfg(test)]
+#[path = "../../test/plugin/declaration/commands.rs"]
+mod declaration_commands_test;
+
+#[cfg(test)]
 #[path = "../../test/plugin/docs_contract.rs"]
 mod docs_contract_test;
 

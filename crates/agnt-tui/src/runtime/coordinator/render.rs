@@ -4,9 +4,11 @@
 use std::time::Instant;
 
 use super::RuntimeCoordinator;
+use crate::rendering::theme::{ThemeName, TuiTheme};
 use crate::runtime::backend::FrameSync;
 use crate::runtime::frame_timing::FrameKind;
 use crate::runtime::render::frame::current_time_millis;
+use crate::state::{PickerPayload, PickerRenderKind};
 
 impl RuntimeCoordinator {
     /// Raise a full frame: the state changed, so every region is composed
@@ -43,7 +45,7 @@ impl RuntimeCoordinator {
         }
         self.pending_frame = None;
         self.last_render_at = Instant::now();
-        self.theme = self.state.theme.clone();
+        self.theme = self.frame_theme();
         // One reading per frame: every region of the frame names the same time.
         self.frame_clock_millis = current_time_millis();
         match kind {
@@ -68,4 +70,35 @@ impl RuntimeCoordinator {
     ) -> Result<(), String> {
         self.paint(live, FrameKind::ClockCells)
     }
+
+    // region:    --- Support
+
+    /// The theme this frame paints in: the highlighted theme while the theme
+    /// picker is open, the active theme otherwise.
+    ///
+    /// The preview is derived here and nowhere else. The picker moves its own
+    /// highlight, so the frame follows it on the next paint; nothing is written,
+    /// which leaves the commit arm the only writer of the active theme and makes
+    /// a picker that closes without commit fall back to it.
+    fn frame_theme(&self) -> TuiTheme {
+        match self.highlighted_theme_name() {
+            Some(name) => name.resolve(),
+            None => self.state.theme.clone(),
+        }
+    }
+
+    /// The theme the open picker's highlighted row names, when a theme picker is
+    /// open on a row whose id parses as a theme.
+    fn highlighted_theme_name(&self) -> Option<ThemeName> {
+        if self.state.picker.render_kind() != Some(PickerRenderKind::Theme) {
+            return None;
+        }
+        let option = self.state.picker.active_state()?.selected()?;
+        match option.payload {
+            PickerPayload::Theme => ThemeName::from_name(&option.id),
+            _ => None,
+        }
+    }
+
+    // endregion: --- Support
 }

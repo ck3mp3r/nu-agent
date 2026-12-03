@@ -1,5 +1,5 @@
 use crate::state::*;
-use agnt_kernel::PluginCapability;
+use agnt_kernel::{PluginCapability, PluginCommandSummary};
 
 use agnt_runtime::bus::FactRecord;
 
@@ -16,8 +16,9 @@ fn plugin_facts_fold_into_the_list_in_declaration_order() -> Result<()> {
     let loaded_greeter = state.status.reduce_fact_record(loaded(
         "greeter",
         "0.1.0",
-        vec![PluginCapability::Tool],
+        vec![PluginCapability::OnPrompt],
         &["greet", "add"],
+        &[("team", crate::test_support::TEAM_DESCRIPTION)],
     ));
     let skipped_broken = state
         .status
@@ -26,6 +27,7 @@ fn plugin_facts_fold_into_the_list_in_declaration_order() -> Result<()> {
         "clock",
         "0.2.0",
         vec![PluginCapability::OnTurnStarted],
+        &[],
         &[],
     ));
 
@@ -44,8 +46,9 @@ fn plugin_facts_fold_into_the_list_in_declaration_order() -> Result<()> {
     let greeter = row(&state, "greeter")?;
     assert!(greeter.loaded);
     assert_eq!(greeter.version, "0.1.0");
-    assert_eq!(greeter.capabilities, vec![PluginCapability::Tool]);
+    assert_eq!(greeter.capabilities, vec![PluginCapability::OnPrompt]);
     assert_eq!(greeter.tools, vec!["greet".to_string(), "add".to_string()]);
+    assert_eq!(command_names(&state, "greeter")?, vec!["team"]);
     assert_eq!(greeter.error, None);
 
     let broken = row(&state, "broken")?;
@@ -54,10 +57,12 @@ fn plugin_facts_fold_into_the_list_in_declaration_order() -> Result<()> {
         broken.error.as_deref(),
         Some("manifest version is not semver")
     );
+    assert!(broken.commands.is_empty());
 
     let clock = row(&state, "clock")?;
     assert!(clock.loaded);
     assert_eq!(clock.tools, Vec::<String>::new());
+    assert_eq!(clock.commands, Vec::<PluginCommandSummary>::new());
     Ok(())
 }
 
@@ -70,13 +75,15 @@ fn plugin_fact_upserts_the_row_it_already_owns() -> Result<()> {
     state.status.reduce_fact_record(loaded(
         "greeter",
         "0.1.0",
-        vec![PluginCapability::Tool],
+        vec![PluginCapability::OnPrompt],
         &["greet"],
+        &[],
     ));
     state.status.reduce_fact_record(loaded(
         "clock",
         "0.2.0",
         vec![PluginCapability::OnTurnStarted],
+        &[],
         &[],
     ));
 
@@ -85,8 +92,9 @@ fn plugin_fact_upserts_the_row_it_already_owns() -> Result<()> {
     state.status.reduce_fact_record(loaded(
         "greeter",
         "0.3.0",
-        vec![PluginCapability::Tool, PluginCapability::OnPrompt],
+        vec![PluginCapability::OnAgentStopped, PluginCapability::OnPrompt],
         &["greet", "add"],
+        &[("team", crate::test_support::TEAM_DESCRIPTION)],
     ));
 
     // -- Check: one row per plugin, and the later fact wins.
@@ -95,7 +103,7 @@ fn plugin_fact_upserts_the_row_it_already_owns() -> Result<()> {
     assert_eq!(greeter.version, "0.3.0");
     assert_eq!(
         greeter.capabilities,
-        vec![PluginCapability::Tool, PluginCapability::OnPrompt]
+        vec![PluginCapability::OnAgentStopped, PluginCapability::OnPrompt]
     );
     assert_eq!(greeter.tools, vec!["greet".to_string(), "add".to_string()]);
 
@@ -112,6 +120,7 @@ fn plugin_fact_upserts_the_row_it_already_owns() -> Result<()> {
     assert_eq!(greeter.error.as_deref(), Some("handshake failed"));
     assert!(greeter.capabilities.is_empty());
     assert!(greeter.tools.is_empty());
+    assert!(greeter.commands.is_empty());
     assert_eq!(
         state
             .status
@@ -131,9 +140,13 @@ fn plugin_panel_query_narrows_the_rows_the_clamp_holds_to() -> Result<()> {
     // -- Setup & Fixtures
     let mut state = AppState::default();
     for name in ["c5t-bridge", "context7-notes", "github-sync"] {
-        state
-            .status
-            .reduce_fact_record(loaded(name, "0.1.0", vec![PluginCapability::Tool], &[]));
+        state.status.reduce_fact_record(loaded(
+            name,
+            "0.1.0",
+            vec![PluginCapability::OnPrompt],
+            &[],
+            &[],
+        ));
     }
 
     // -- Exec & Check: an empty query keeps every row, so the clamp holds the
@@ -173,9 +186,13 @@ fn plugin_panel_query_edits_narrow_the_rendered_rows() -> Result<()> {
     // -- Setup & Fixtures
     let mut state = AppState::default();
     for name in ["c5t-bridge", "context7-notes", "github-sync"] {
-        state
-            .status
-            .reduce_fact_record(loaded(name, "0.1.0", vec![PluginCapability::Tool], &[]));
+        state.status.reduce_fact_record(loaded(
+            name,
+            "0.1.0",
+            vec![PluginCapability::OnPrompt],
+            &[],
+            &[],
+        ));
     }
     assert_eq!(state.status.plugin.query(), "");
     assert_eq!(state.status.plugin.plugins_filtered().len(), 3);
@@ -220,9 +237,13 @@ fn plugin_panel_moves_and_pages_over_the_filtered_rows() -> Result<()> {
     // -- Setup & Fixtures
     let mut state = AppState::default();
     for name in ["greeter", "clock", "sync"] {
-        state
-            .status
-            .reduce_fact_record(loaded(name, "0.1.0", vec![PluginCapability::Tool], &[]));
+        state.status.reduce_fact_record(loaded(
+            name,
+            "0.1.0",
+            vec![PluginCapability::OnPrompt],
+            &[],
+            &[],
+        ));
     }
 
     // -- Exec & Check: down advances, and down off the last row wraps to the top.
@@ -261,8 +282,9 @@ fn plugin_panel_selection_names_the_filtered_row() -> Result<()> {
     state.status.reduce_fact_record(loaded(
         "c5t-bridge",
         "0.1.0",
-        vec![PluginCapability::Tool],
+        vec![PluginCapability::OnPrompt],
         &["query"],
+        &[],
     ));
     state
         .status
@@ -291,18 +313,27 @@ fn plugin_panel_selection_names_the_filtered_row() -> Result<()> {
 
 // region:    --- Test Support
 
-/// A loaded-plugin fact for the fixtures.
+/// A loaded-plugin fact for the fixtures: each command is a name and the
+/// description beside it.
 fn loaded(
     name: &str,
     version: &str,
     capabilities: Vec<PluginCapability>,
     tools: &[&str],
+    commands: &[(&str, &str)],
 ) -> FactRecord {
     FactRecord::PluginLoaded {
         name: name.to_string(),
         version: version.to_string(),
         capabilities,
         tools: tools.iter().map(|tool| tool.to_string()).collect(),
+        commands: commands
+            .iter()
+            .map(|(name, description)| PluginCommandSummary {
+                name: name.to_string(),
+                description: description.to_string(),
+            })
+            .collect(),
     }
 }
 
@@ -321,6 +352,15 @@ fn selected_name(state: &AppState) -> Option<&str> {
         .plugin
         .selected_plugin()
         .map(|plugin| plugin.name.as_str())
+}
+
+/// The command names the row `name` declares, in declaration order.
+fn command_names<'a>(state: &'a AppState, name: &str) -> Result<Vec<&'a str>> {
+    Ok(row(state, name)?
+        .commands
+        .iter()
+        .map(|command| command.name.as_str())
+        .collect())
 }
 
 /// The row the list holds for `name`.

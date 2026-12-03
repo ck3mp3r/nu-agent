@@ -6,7 +6,7 @@ def plugin_manifest [] {
     {
         name: "broken"
         version: "0.1.0"
-        capabilities: ["tool"]
+        capabilities: []
         tools: [
             {
                 name: "broken_tool"

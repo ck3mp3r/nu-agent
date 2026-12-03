@@ -54,9 +54,22 @@ const ASSERTION_NAMING: &str = "ARCH-10";
 /// The aggregate's names: the struct and the production alias.
 const AGGREGATE_NAMES: [&str; 2] = ["AgentRuntime", "AgentConversationRuntime"];
 
-/// The composition root's own files: the two that assemble the aggregate.
-const ROOT_FILES: [&str; 2] = [
-    "agnt-runtime/src/conversation/runtime.rs",
+/// The aggregate's own files: the module tree the aggregate is written in, plus
+/// the private build view it is assembled from.
+///
+/// The aggregate names its own type here, which is the definition speaking, not
+/// a consumer reaching for it.
+const ROOT_FILES: [&str; 11] = [
+    "agnt-runtime/src/conversation/runtime/accessors.rs",
+    "agnt-runtime/src/conversation/runtime/constructors.rs",
+    "agnt-runtime/src/conversation/runtime/mcp.rs",
+    "agnt-runtime/src/conversation/runtime/mod.rs",
+    "agnt-runtime/src/conversation/runtime/model.rs",
+    "agnt-runtime/src/conversation/runtime/plugin.rs",
+    "agnt-runtime/src/conversation/runtime/seams.rs",
+    "agnt-runtime/src/conversation/runtime/session.rs",
+    "agnt-runtime/src/conversation/runtime/support.rs",
+    "agnt-runtime/src/conversation/runtime/turn.rs",
     "agnt-runtime/src/conversation/runtime_build.rs",
 ];
 

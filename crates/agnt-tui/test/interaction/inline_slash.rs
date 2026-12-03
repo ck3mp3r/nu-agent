@@ -120,6 +120,72 @@ fn inline_slash_command_routing_table() {
     assert!(state.transcript.entries().is_empty());
 }
 
+/// WHEN a submission's first token names a folded plugin command, THE submit
+/// boundary SHALL enqueue it on the prompt lane: the turn is the command's, and
+/// the transcript takes the user's row. Any other unmatched slash SHALL keep the
+/// command lane, where the stage drops it with a warning.
+#[test]
+fn test_interaction_inline_slash_plugin_command_rides_the_prompt_lane() -> Result<()> {
+    // -- Setup & Fixtures: a loaded plugin declaring `team`.
+    let mut state = AppState::default();
+    state
+        .status
+        .reduce_fact_record(crate::test_support::plugin_loaded(
+            "greeter",
+            &[("team", crate::test_support::TEAM_DESCRIPTION)],
+        ));
+    state.input =
+        InputState::default().with_pending_submit_text("/team refactor the parser".to_string());
+
+    // -- Exec
+    let changed =
+        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Enter), None);
+
+    // -- Check: the prompt lane owns it, and the user's row reaches the transcript.
+    assert!(changed);
+    assert_eq!(
+        state.take_next_command_for_execution(),
+        None,
+        "a plugin command owns a turn, so the command lane stays empty"
+    );
+    assert_eq!(
+        state.take_next_prompt_for_execution().as_deref(),
+        Some("/team refactor the parser")
+    );
+    let texts = state
+        .transcript
+        .entries()
+        .iter()
+        .map(crate::test_support::entry_text)
+        .collect::<Vec<_>>();
+    assert_eq!(texts, vec!["/team refactor the parser"]);
+
+    // -- Setup & Fixtures: a longer word is not the command.
+    let mut unknown = AppState::default();
+    unknown
+        .status
+        .reduce_fact_record(crate::test_support::plugin_loaded(
+            "greeter",
+            &[("team", crate::test_support::TEAM_DESCRIPTION)],
+        ));
+    unknown.input = InputState::default().with_pending_submit_text("/teamwork go".to_string());
+
+    // -- Exec
+    let changed =
+        dispatch_terminal_event(&mut unknown, &TerminalEvent::Key(TerminalKey::Enter), None);
+
+    // -- Check: the command lane keeps it, and nothing queues a turn.
+    assert!(changed);
+    assert_eq!(
+        unknown.take_next_command_for_execution().as_deref(),
+        Some("/teamwork go"),
+        "/teamwork names no command"
+    );
+    assert_eq!(unknown.take_next_prompt_for_execution(), None);
+    assert!(unknown.transcript.entries().is_empty());
+    Ok(())
+}
+
 /// WHEN the slash list is open on a running turn, one Esc SHALL close the list
 /// and SHALL end there: no arm, no message, the draft and the mode untouched,
 /// no deadline stamped.

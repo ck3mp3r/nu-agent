@@ -6,7 +6,7 @@ def plugin_manifest [] {
     {
         name: "sheller"
         version: "0.1.0"
-        capabilities: ["tool"]
+        capabilities: []
         tools: [
             {
                 name: "spawn-tree"

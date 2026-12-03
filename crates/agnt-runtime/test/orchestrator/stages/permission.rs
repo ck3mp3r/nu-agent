@@ -4,7 +4,7 @@
 //! for a request that is no longer pending is dropped, so the stage publishes
 //! `PermissionRecord::Ignored` to make the drop observable.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 
 use nu_protocol::Span;
@@ -17,6 +17,7 @@ use crate::orchestrator::stages::permission::PermissionStage;
 use crate::orchestrator::stages::{OrchestrationContext, PermissionHandler};
 use crate::protocol::event::{PermissionDecision, PermissionDecisionSubmission};
 use agnt_kernel::PermissionRecord;
+use agnt_kernel::plugin::PluginCommand;
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -32,6 +33,7 @@ struct Fixture {
     bus: Bus,
     stream_rx: agnt_kernel::bus::StrictSubscription<PermissionRecord>,
     catalog: crate::catalog::PickerCatalog,
+    plugin_commands: BTreeMap<String, PluginCommand>,
     worker_active: bool,
     pending: Option<PendingPermissions>,
 }
@@ -51,6 +53,7 @@ impl Fixture {
             bus,
             stream_rx,
             catalog: crate::catalog::PickerCatalog::default(),
+            plugin_commands: BTreeMap::new(),
             worker_active: false,
             pending,
         }
@@ -64,6 +67,7 @@ impl Fixture {
             pending: &self.pending,
             worker_active: &mut self.worker_active,
             catalog: &mut self.catalog,
+            plugin_commands: &self.plugin_commands,
             span: Span::test_data(),
             stream: self.bus.stream(),
             control: self.bus.control(),

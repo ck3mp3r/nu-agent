@@ -55,8 +55,22 @@ pub(super) fn handle_submit(
             state.queue_launch_request(SharedUiAction::RenderStats);
             return true;
         }
-        SlashParseResult::Command(_) | SlashParseResult::Unknown(_) => {
+        SlashParseResult::Command(_) => {
             state.enqueue_immediate_submission_with_facts(submitted_text, facts);
+            return true;
+        }
+        SlashParseResult::Unknown(_) => {
+            // Two lanes, one rule: text whose first token names a plugin command
+            // rides the prompt lane, where the stage resolves it into a turn and
+            // the transcript carries the user's row. Any other unmatched slash
+            // keeps the command lane, where the stage drops it with a warning.
+            let names_plugin_command = command_token(&submitted_text)
+                .is_some_and(|token| state.status.plugin.declares_command(token));
+            if names_plugin_command {
+                state.enqueue_prompt_with_facts(submitted_text, facts);
+            } else {
+                state.enqueue_immediate_submission_with_facts(submitted_text, facts);
+            }
             return true;
         }
         SlashParseResult::NotSlash => {}
@@ -123,3 +137,23 @@ pub(super) fn handle_picker_submit(state: &mut AppState, submit: SubmitAction) -
         }
     }
 }
+
+// region:    --- Support
+
+/// The command token a `/` submission names. The rule mirrors the runtime's
+/// `resolve_plugin_command`: trim the text, strip the leading `/`, then the
+/// token is the text before the first whitespace. The body between the `/` and
+/// the token is never trimmed, so `/ team x` names the empty token.
+///
+/// `None` when the text carries no leading `/`, so a prose submission names no
+/// command. The boundary parses the text once; every lane below reads the
+/// token, never the sentence around it.
+fn command_token(text: &str) -> Option<&str> {
+    let body = text.trim().strip_prefix('/')?;
+    match body.split_once(char::is_whitespace) {
+        Some((token, _)) => Some(token),
+        None => Some(body),
+    }
+}
+
+// endregion: --- Support

@@ -11,7 +11,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
-use agnt_kernel::plugin::PluginCapability;
 use log::Level;
 
 use crate::agent_context::AgentContext;
@@ -108,10 +107,11 @@ async fn test_plugin_loader_publishes_a_loaded_plugin() -> Result<()> {
             version,
             capabilities,
             tools,
-        } => Some((name, version, capabilities, tools)),
+            commands,
+        } => Some((name, version, capabilities, tools, commands)),
         _ => None,
     });
-    let Some((name, version, capabilities, tools)) = loaded else {
+    let Some((name, version, capabilities, tools, commands)) = loaded else {
         return Err(format!("a loaded plugin must publish PluginLoaded: {facts:?}").into());
     };
     assert_eq!(
@@ -122,15 +122,18 @@ async fn test_plugin_loader_publishes_a_loaded_plugin() -> Result<()> {
         version, "0.1.0",
         "the fact must carry the version the manifest declares"
     );
-    assert_eq!(
-        capabilities,
-        &vec![PluginCapability::Tool],
-        "the fact must carry the capabilities the manifest declares"
+    assert!(
+        capabilities.is_empty(),
+        "a plugin that declares only tools must carry no capability"
     );
     assert_eq!(
         tools,
         &vec!["greet".to_string(), "add".to_string()],
         "the fact must carry the declared tool names, in declaration order"
+    );
+    assert!(
+        commands.is_empty(),
+        "a plugin that declares no command must carry no command name"
     );
     Ok(())
 }
@@ -212,7 +215,7 @@ async fn test_plugin_loader_logs_the_load_confirmation() -> Result<()> {
         .into());
     };
     let expected = format!(
-        "the plugin at `{}` loaded `greeter` 0.1.0: 2 tools, 1 capabilities",
+        "the plugin at `{}` loaded `greeter` 0.1.0: 2 tools, 0 capabilities",
         greeter.display()
     );
     assert_eq!(
@@ -247,6 +250,7 @@ async fn test_plugin_loader_retains_a_loaded_plugin_summary() -> Result<()> {
             version,
             capabilities,
             tools,
+            commands,
         },
     ] = summary
     else {
@@ -260,15 +264,18 @@ async fn test_plugin_loader_retains_a_loaded_plugin_summary() -> Result<()> {
         version, "0.1.0",
         "the summary must carry the version the manifest declares"
     );
-    assert_eq!(
-        capabilities.as_slice(),
-        &[PluginCapability::Tool],
-        "the summary must carry the capabilities the manifest declares"
+    assert!(
+        capabilities.is_empty(),
+        "a plugin that declares only tools must carry no capability"
     );
     assert_eq!(
         tools.as_slice(),
         &["greet".to_string(), "add".to_string()],
         "the summary must carry the declared tool names, in declaration order"
+    );
+    assert!(
+        commands.is_empty(),
+        "the summary must carry no command name the plugin does not declare"
     );
     Ok(())
 }

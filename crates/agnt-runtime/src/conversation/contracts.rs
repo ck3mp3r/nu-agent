@@ -1,3 +1,8 @@
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use agnt_kernel::plugin::PluginCommand;
+
 use crate::conversation::runtime::PendingPermissions;
 
 /// The plugin moments a surface drives, at the two ends of its session.
@@ -48,6 +53,17 @@ pub trait PluginSession {
     /// publish, and the load runs before any surface subscribes, so a surface
     /// seeds its plugin view from this summary rather than from the ring.
     fn plugin_summary(&self) -> Vec<crate::bus::FactRecord>;
+
+    /// The session's slash command registry: every command its plugins declared,
+    /// keyed by the name a surface renders with a `/`.
+    ///
+    /// The snapshot is what a surface needs to offer and dispatch one, so it is
+    /// read here instead of through the host: the registry does not change after
+    /// the load, and the loop takes it once when it starts. A runtime whose
+    /// plugins declare no command answers an empty registry.
+    fn plugin_commands(&self) -> Arc<BTreeMap<String, PluginCommand>> {
+        Arc::default()
+    }
 }
 
 /// The composition-time choice a surface makes about its runtime.

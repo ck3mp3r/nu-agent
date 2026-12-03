@@ -51,7 +51,7 @@ fn parse_slash_command_negative_cases() {
 #[test]
 fn inline_slash_filter_is_prefix_based_and_deterministic() {
     assert_eq!(
-        filter_inline_slash_suggestions("/"),
+        host_suggestions("/"),
         vec![
             SlashCommand::Compact,
             SlashCommand::Uncompact,
@@ -68,28 +68,95 @@ fn inline_slash_filter_is_prefix_based_and_deterministic() {
             SlashCommand::Plugins,
         ]
     );
+    assert_eq!(host_suggestions("/c"), vec![SlashCommand::Compact]);
+    assert_eq!(host_suggestions("/co"), vec![SlashCommand::Compact]);
     assert_eq!(
-        filter_inline_slash_suggestions("/c"),
-        vec![SlashCommand::Compact]
-    );
-    assert_eq!(
-        filter_inline_slash_suggestions("/co"),
-        vec![SlashCommand::Compact]
-    );
-    assert_eq!(
-        filter_inline_slash_suggestions("/m"),
+        host_suggestions("/m"),
         vec![SlashCommand::Mcp, SlashCommand::Models]
     );
     assert_eq!(
-        filter_inline_slash_suggestions("/st"),
+        host_suggestions("/st"),
         vec![SlashCommand::Stats, SlashCommand::Status]
     );
+    assert_eq!(host_suggestions("/p"), vec![SlashCommand::Plugins]);
+    assert!(host_suggestions("/x").is_empty());
+    assert!(host_suggestions("hello").is_empty());
+}
+
+/// WHEN the session holds plugin commands, THE inline filter SHALL answer the
+/// host rows first and the plugin rows after them, keeping the one prefix rule
+/// for both; a plugin row's label is its name behind a `/`, and its description
+/// matches nothing.
+#[test]
+fn test_protocol_slash_inline_filter_appends_plugin_rows() -> Result<()> {
+    // -- Setup & Fixtures
+    let plugins = vec![
+        summary("team", TEAM_DESCRIPTION),
+        summary("deploy", DEPLOY_DESCRIPTION),
+    ];
+
+    // -- Exec & Check: no query keeps every host row, then every plugin row.
+    let rows = filter_inline_slash_suggestions("/", &plugins);
+    assert_eq!(rows.len(), SLASH_COMMAND_ORDER.len() + plugins.len());
     assert_eq!(
-        filter_inline_slash_suggestions("/p"),
-        vec![SlashCommand::Plugins]
+        rows.get(SLASH_COMMAND_ORDER.len()),
+        Some(&InlineSlashSuggestion::Plugin(summary(
+            "team",
+            TEAM_DESCRIPTION
+        ))),
+        "the plugin rows follow the host rows, in declaration order"
     );
-    assert!(filter_inline_slash_suggestions("/x").is_empty());
-    assert!(filter_inline_slash_suggestions("hello").is_empty());
+    assert_eq!(
+        rows.last(),
+        Some(&InlineSlashSuggestion::Plugin(summary(
+            "deploy",
+            DEPLOY_DESCRIPTION
+        )))
+    );
+
+    // -- Exec & Check: one prefix answers the host rows it matches, then the
+    // plugin rows it matches.
+    assert_eq!(
+        filter_inline_slash_suggestions("/t", &plugins),
+        vec![
+            InlineSlashSuggestion::Host(SlashCommand::Theme),
+            InlineSlashSuggestion::Plugin(summary("team", TEAM_DESCRIPTION)),
+        ]
+    );
+    assert_eq!(
+        filter_inline_slash_suggestions("/te", &plugins),
+        vec![InlineSlashSuggestion::Plugin(summary(
+            "team",
+            TEAM_DESCRIPTION
+        ))]
+    );
+
+    // -- Exec & Check: a plugin row's label is its name behind a `/`.
+    assert_eq!(
+        InlineSlashSuggestion::Plugin(summary("team", TEAM_DESCRIPTION)).label(),
+        "/team"
+    );
+    assert_eq!(
+        InlineSlashSuggestion::Host(SlashCommand::Theme).label(),
+        "/theme"
+    );
+
+    // -- Exec & Check: a description is content the row displays, so a prefix
+    // only a description starts with matches no row.
+    assert_eq!(TEAM_DESCRIPTION, "Coordinate the team on the request.");
+    assert!(
+        filter_inline_slash_suggestions("/coord", &plugins).is_empty(),
+        "a description prefix must not match a row"
+    );
+
+    // -- Exec & Check: text past the command token matches no row, so the list
+    // closes, and a pool of no commands leaves the host rows alone.
+    assert!(filter_inline_slash_suggestions("/team foo", &plugins).is_empty());
+    assert_eq!(
+        filter_inline_slash_suggestions("/t", &[]),
+        vec![InlineSlashSuggestion::Host(SlashCommand::Theme)]
+    );
+    Ok(())
 }
 
 #[test]
@@ -159,6 +226,127 @@ fn extract_session_id_variants() {
     assert_eq!(extract_session_id("/SESSION abc123"), Some("abc123"));
     assert_eq!(extract_session_id("/Session abc123"), Some("abc123"));
     assert_eq!(extract_session_id("  /session   abc123  "), Some("abc123"));
+}
+
+/// WHEN a submission names a registered command, THE resolve_plugin_command
+/// function SHALL answer that command, with the text after its token as args.
+#[test]
+fn test_protocol_slash_resolve_plugin_command_matches_its_token() -> Result<()> {
+    // -- Setup & Fixtures
+    let registry = command_registry(&["team"]);
+
+    // -- Exec & Check
+    let bare = resolve_plugin_command("/team", &registry).ok_or("a bare command resolves")?;
+    assert_eq!(bare.command.name, "team");
+    assert_eq!(bare.args, "");
+
+    let with_args = resolve_plugin_command("  /team refactor the parser  ", &registry)
+        .ok_or("a command with arguments resolves")?;
+    assert_eq!(with_args.command.name, "team");
+    assert_eq!(with_args.args, "refactor the parser");
+
+    let inner_space = resolve_plugin_command("/team   refactor   it", &registry)
+        .ok_or("a command with spaced arguments resolves")?;
+    assert_eq!(inner_space.args, "refactor   it");
+    Ok(())
+}
+
+/// WHEN a submission reaches past the command token, THE resolve_plugin_command
+/// function SHALL answer nothing. A longer word is not the command, and an input
+/// with no `/` names no command at all.
+#[test]
+fn test_protocol_slash_resolve_plugin_command_respects_the_token_boundary() -> Result<()> {
+    // -- Setup & Fixtures
+    let registry = command_registry(&["team"]);
+
+    // -- Exec & Check
+    assert!(
+        resolve_plugin_command("/teamword", &registry).is_none(),
+        "/teamword is not /team"
+    );
+    assert!(
+        resolve_plugin_command("team", &registry).is_none(),
+        "a submission without a leading / names no command"
+    );
+    assert!(
+        resolve_plugin_command("/", &registry).is_none(),
+        "an empty command names no command"
+    );
+    assert!(
+        resolve_plugin_command("/nope", &registry).is_none(),
+        "an unregistered command resolves nothing"
+    );
+    assert!(
+        resolve_plugin_command("/team", &BTreeMap::new()).is_none(),
+        "an empty registry resolves nothing"
+    );
+    Ok(())
+}
+
+/// WHEN a registry holds `Help`, THE resolve_plugin_command function SHALL
+/// answer that exact key only: `/help` names the host's command, not the plugin's.
+/// Case normalization belongs to the surface, never to this lookup.
+#[test]
+fn test_protocol_slash_resolve_plugin_command_is_case_sensitive() -> Result<()> {
+    // -- Setup & Fixtures
+    let registry = command_registry(&["Help"]);
+
+    // -- Exec & Check
+    assert!(
+        resolve_plugin_command("/Help", &registry).is_some(),
+        "an exact match resolves"
+    );
+    assert!(
+        resolve_plugin_command("/help", &registry).is_none(),
+        "a differing case names no registered command"
+    );
+    Ok(())
+}
+
+// -- Test Support
+
+/// The host rows the filter answered for `input` with no plugin commands in the
+/// session.
+fn host_suggestions(input: &str) -> Vec<SlashCommand> {
+    filter_inline_slash_suggestions(input, &[])
+        .into_iter()
+        .filter_map(|suggestion| match suggestion {
+            InlineSlashSuggestion::Host(command) => Some(command),
+            InlineSlashSuggestion::Plugin(_) => None,
+        })
+        .collect()
+}
+
+/// The description the fixtures' `team` command carries.
+const TEAM_DESCRIPTION: &str = "Coordinate the team on the request.";
+
+/// The description the fixtures' `deploy` command carries.
+const DEPLOY_DESCRIPTION: &str = "Ship the build to staging.";
+
+/// The summary a loaded plugin's command publishes for the fixtures.
+fn summary(name: &str, description: &str) -> PluginCommandSummary {
+    PluginCommandSummary {
+        name: name.to_string(),
+        description: description.to_string(),
+    }
+}
+
+/// A registry holding one command per name, each carrying the same instruction.
+fn command_registry(names: &[&str]) -> BTreeMap<String, PluginCommand> {
+    names
+        .iter()
+        .map(|name| {
+            (
+                name.to_string(),
+                PluginCommand {
+                    name: name.to_string(),
+                    description: "Coordinate the team".to_string(),
+                    instruction: "Coordinate the team on the request.".to_string(),
+                    tools: Vec::new(),
+                },
+            )
+        })
+        .collect()
 }
 
 /// Each slash row names the outcome the user wants, never the mechanism that

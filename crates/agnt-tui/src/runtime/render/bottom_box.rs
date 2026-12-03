@@ -155,7 +155,8 @@ impl RuntimeCoordinator {
             }
             // Render inline slash suggestions above TextArea
             if self.state.picker.render_kind() == Some(PickerRenderKind::InlineSlash) {
-                let slash_lines = inline_slash_lines_for_render(&self.state, &self.theme);
+                let slash_lines =
+                    inline_slash_lines_for_render(&self.state, &self.theme, textarea_rect.width);
                 if !slash_lines.is_empty() {
                     let content_height = slash_lines.len() as u16;
                     let total_height = content_height + 2;

@@ -45,7 +45,7 @@ fn command_palette_table_and_inline_slash() -> Result<()> {
     slash.check_inline_slash("/");
 
     // -- Exec & Check: the inline rows and the single hint contract.
-    let rows = inline_slash_lines_for_test(&slash);
+    let rows = inline_slash_lines_for_test(&slash, 80);
     assert!(!rows.is_empty());
     assert!(rows[0].contains("/compact"));
     assert!(rows[0].starts_with('❯'));

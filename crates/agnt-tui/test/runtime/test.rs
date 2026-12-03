@@ -72,9 +72,8 @@ use crate::{
         RuntimeCoordinator, RuntimeRunError, command_palette_table_model_for_test,
         cursor_style_for_test, help_panel_lines, help_panel_max_scroll_for_test,
         help_panel_overflow_cue_for_test, help_panel_visible_window_for_test,
-        inline_slash_lines_for_test, input_line_for_test, input_line_for_test_at_millis,
-        input_rows_with_prompt_for_test, mcp_table_model_for_test, run_with_terminal_restore_sync,
-        status_panel_lines,
+        inline_slash_lines_for_test, input_rows_with_prompt_for_test, mcp_table_model_for_test,
+        run_with_terminal_restore_sync, status_panel_lines,
     },
     state::{
         ActivePicker, AppState, InputMode, InputState, McpServerUsabilityState, PickerOption,

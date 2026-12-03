@@ -110,7 +110,12 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
             "ARCH-8 agnt-runtime/src/conversation/compaction/compactor.rs:174: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/conversation/compaction/compactor.rs:199: `Bus` is a parameter",
             "ARCH-8 agnt-runtime/src/conversation/compaction/compactor.rs:220: `Bus` is a parameter",
-            "ARCH-8 agnt-runtime/src/conversation/contracts.rs:77: `Bus` is a return type",
+            "ARCH-8 agnt-runtime/src/conversation/contracts.rs:93: `Bus` is a return type",
+            // The runtime split put the bus handle's getter and its trait
+            // forwarder outside the exempt hub, where the old file-level
+            // exemption had masked them. Both hand the whole bus out.
+            "ARCH-8 agnt-runtime/src/conversation/runtime/accessors.rs:172: `Bus` is a return type",
+            "ARCH-8 agnt-runtime/src/conversation/runtime/seams.rs:49: `Bus` is a return type",
             "ARCH-8 agnt-runtime/src/conversation/runtime_build.rs:57: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/conversation/turn/execute.rs:427: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/conversation/turn/execute.rs:676: `Bus` is a parameter",
@@ -118,15 +123,15 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
             "ARCH-8 agnt-runtime/src/conversation/turn/proxy.rs:18: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/hook/chain/mod.rs:67: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/hook/chain/mod.rs:93: `Bus` is a struct field",
-            "ARCH-8 agnt-runtime/src/orchestrator/config.rs:125: `Bus` is a parameter",
-            "ARCH-8 agnt-runtime/src/orchestrator/config.rs:211: `Bus` is a struct field",
-            "ARCH-8 agnt-runtime/src/orchestrator/config.rs:34: `Bus` is a struct field",
+            "ARCH-8 agnt-runtime/src/orchestrator/config.rs:137: `Bus` is a parameter",
+            "ARCH-8 agnt-runtime/src/orchestrator/config.rs:237: `Bus` is a struct field",
+            "ARCH-8 agnt-runtime/src/orchestrator/config.rs:37: `Bus` is a struct field",
             // Ruled sanctioned: `PluginHost` retains the session `Bus` so the
             // observer task folds `stream` + `lifecycle`. The host already took
             // the whole `Bus` (the parameter row below); this field is that
             // retention, not new composition-root authority.
-            "ARCH-8 agnt-runtime/src/plugin/loader/construct.rs:28: `Bus` is a parameter",
-            "ARCH-8 agnt-runtime/src/plugin/loader/mod.rs:99: `Bus` is a struct field",
+            "ARCH-8 agnt-runtime/src/plugin/loader/construct.rs:29: `Bus` is a parameter",
+            "ARCH-8 agnt-runtime/src/plugin/loader/mod.rs:102: `Bus` is a struct field",
             "ARCH-8 agnt-tui/src/interactive.rs:222: `Bus` is a parameter",
         ],
     ),

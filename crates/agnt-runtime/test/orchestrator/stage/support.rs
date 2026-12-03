@@ -3,6 +3,8 @@
 //! Holds the imports and the harness every topical stage test file needs.
 //! Sub-files pull them in with `use super::*;`.
 
+pub(super) use std::collections::BTreeMap;
+
 pub(super) use nu_protocol::{LabeledError, Span, Value};
 pub(super) use tokio::sync::mpsc;
 
@@ -18,6 +20,7 @@ pub(super) use crate::orchestrator::stages::{
 pub(super) use crate::orchestrator::turn_outcome::TurnResult;
 pub(super) use crate::protocol::contracts::{McpUsabilityState, UiMessageSnapshot};
 pub(super) use agnt_kernel::bus::{LifecycleEvent, NarrationEvent, Subscription};
+pub(super) use agnt_kernel::plugin::PluginCommand;
 pub(super) use agnt_kernel::{SessionLifecycle, SessionRecord};
 
 pub(super) type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
@@ -25,6 +28,7 @@ pub(super) type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 pub(super) struct CtxState {
     pub(super) worker_active: bool,
     pub(super) catalog: PickerCatalog,
+    plugin_commands: BTreeMap<String, PluginCommand>,
     pending: Option<PendingPermissions>,
 }
 
@@ -76,6 +80,7 @@ impl Harness {
             state: CtxState {
                 worker_active: false,
                 catalog: PickerCatalog::default(),
+                plugin_commands: BTreeMap::new(),
                 pending: None,
             },
         }
@@ -111,6 +116,7 @@ pub(super) fn make_ctx<'a>(
         pending: &state.pending,
         worker_active: &mut state.worker_active,
         catalog: &mut state.catalog,
+        plugin_commands: &state.plugin_commands,
         span: Span::test_data(),
         stream: bus.stream(),
         control: bus.control(),

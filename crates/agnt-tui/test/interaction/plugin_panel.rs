@@ -165,8 +165,9 @@ fn loaded(name: &str, version: &str, tools: &[&str]) -> FactRecord {
     FactRecord::PluginLoaded {
         name: name.to_string(),
         version: version.to_string(),
-        capabilities: vec![PluginCapability::Tool],
+        capabilities: vec![PluginCapability::OnPrompt],
         tools: tools.iter().map(|tool| tool.to_string()).collect(),
+        commands: Vec::new(),
     }
 }
 

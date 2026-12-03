@@ -40,7 +40,10 @@ mod lifecycle;
 mod plugin;
 mod source;
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
+
+use agnt_kernel::plugin::PluginCommand;
 
 use crate::bus::{Bus, CancelRx, FactRecord, FactsTx};
 use crate::config::PluginConfig;
@@ -132,6 +135,12 @@ pub struct PluginHost {
     engine: Option<EmbeddedEngine>,
     prompt: PluginPromptFilters,
     lifecycle: PluginLifecycle,
+    /// The session's slash command registry: every command the loaded plugins
+    /// declared, keyed by the name the surface renders with a `/`.
+    ///
+    /// The kernel's own data, cloned at registration: a surface lists the commands
+    /// the session holds without reading a script.
+    commands: BTreeMap<String, PluginCommand>,
     /// The session-class observer task, when a plugin declared a session-class
     /// capability: the exit order drains it before the agent stop.
     session_observer: Option<SessionObserver>,
@@ -141,6 +150,8 @@ pub struct PluginHost {
 struct LoadedPlugin {
     prompt: Vec<ScriptPromptHandler>,
     lifecycle: Vec<(LifecycleEvent, ScriptLifecycleHandler)>,
+    /// The commands this plugin registered, in declaration order.
+    commands: Vec<PluginCommand>,
 }
 
 // endregion: --- Types
@@ -150,5 +161,9 @@ struct LoadedPlugin {
 #[cfg(test)]
 #[path = "../../../test/plugin/loader.rs"]
 mod loader_test;
+
+#[cfg(test)]
+#[path = "../../../test/plugin/loader/commands.rs"]
+mod loader_commands_test;
 
 // endregion: --- Tests

@@ -345,7 +345,7 @@ fn sibling_helper_script() -> String {
         "    {",
         "        name: 'greeter'",
         "        version: '0.1.0'",
-        "        capabilities: ['tool']",
+        "        capabilities: []",
         "        tools: [",
         "            {",
         "                name: (declared_tool)",

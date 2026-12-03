@@ -48,6 +48,21 @@ impl RuntimeCoordinator {
                 true
             }
             TerminalKey::Tab | TerminalKey::Enter => {
+                // A plugin command refills the input instead of submitting: the
+                // row's label and a space land in the textarea, the list closes on
+                // the space, and the user writes the arguments before Enter sends
+                // the whole line. A host row keeps the submit path below.
+                if let Some(refill) = self.state.picker.selected_plugin_command_refill() {
+                    self.replace_textarea(vec![refill.clone()]);
+                    // A fresh textarea starts at the draft's top; the arguments go
+                    // after the label, so the cursor belongs at the end.
+                    let end_col = refill.chars().count() as u16;
+                    self.textarea
+                        .move_cursor(ratatui_textarea::CursorMove::Jump(0, end_col));
+                    self.state.check_inline_slash(&refill);
+                    self.mark_render_needed();
+                    return true;
+                }
                 let submit_key = if key == TerminalKey::Tab {
                     Key::Tab
                 } else {

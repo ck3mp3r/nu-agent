@@ -3,6 +3,7 @@
 //! Provides the mock stage implementations, the owned `Harness` fixture, and
 //! the external task fixtures used by every orchestrator loop scenario file.
 
+use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use nu_protocol::Span;
@@ -23,6 +24,7 @@ use crate::orchestrator::stages::{
 };
 use crate::orchestrator::turn_outcome::TurnResult;
 use crate::protocol::event::PermissionDecisionSubmission;
+use agnt_kernel::plugin::PluginCommand;
 
 pub(super) type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -203,6 +205,7 @@ impl SessionHandler for MockSession {
 pub(crate) struct CtxState {
     pub(crate) worker_active: bool,
     pub(crate) catalog: PickerCatalog,
+    pub(crate) plugin_commands: BTreeMap<String, PluginCommand>,
     pub(crate) pending: Option<PendingPermissions>,
 }
 
@@ -256,6 +259,7 @@ impl Harness {
             ctx_state: CtxState {
                 worker_active: false,
                 catalog: PickerCatalog::default(),
+                plugin_commands: BTreeMap::new(),
                 pending: None,
             },
         }
@@ -276,6 +280,7 @@ pub(crate) fn make_ctx<'a>(
         pending: &state.pending,
         worker_active: &mut state.worker_active,
         catalog: &mut state.catalog,
+        plugin_commands: &state.plugin_commands,
         span: Span::test_data(),
         stream: bus.stream(),
         control: bus.control(),

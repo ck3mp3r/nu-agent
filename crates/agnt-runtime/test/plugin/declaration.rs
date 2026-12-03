@@ -24,7 +24,7 @@ const TOOLS_COMMANDS: &[&str] = &["plugin_manifest", "greet", "add"];
 const ON_PROMPT_COMMANDS: &[&str] = &["plugin_manifest", "on_prompt"];
 
 /// The script path a test loads. The declaration source reads it, not this file.
-fn script() -> PathBuf {
+pub(super) fn script() -> PathBuf {
     PathBuf::from("test/plugin/fixtures/plugins/tools/greeter/mod.nu")
 }
 
@@ -59,7 +59,7 @@ fn tools_declaration() -> Value {
             ]),
         }),
     });
-    declaration(&["tool"], Value::test_list(vec![greet, add]))
+    declaration(&[], Value::test_list(vec![greet, add]))
 }
 
 /// The record `on-prompt.nu`'s `plugin_manifest` returns.
@@ -68,7 +68,7 @@ fn on_prompt_declaration() -> Value {
 }
 
 /// A declaration record carrying `capabilities` and `tools`.
-fn declaration(capabilities: &[&str], tools: Value) -> Value {
+pub(super) fn declaration(capabilities: &[&str], tools: Value) -> Value {
     Value::test_record(record! {
         "name" => Value::test_string("greeter"),
         "version" => Value::test_string("0.1.0"),
@@ -86,7 +86,7 @@ fn declaration(capabilities: &[&str], tools: Value) -> Value {
 ///
 /// The counter is the observation: a host that re-reads the script per call shows
 /// a count above one.
-struct FixedSource {
+pub(super) struct FixedSource {
     manifest: Value,
     commands: Vec<String>,
     reads: Cell<usize>,
@@ -94,7 +94,7 @@ struct FixedSource {
 
 impl FixedSource {
     /// Declarations with `manifest` and the `commands` the script defines.
-    fn new(manifest: Value, commands: &[&str]) -> Self {
+    pub(super) fn new(manifest: Value, commands: &[&str]) -> Self {
         Self {
             manifest,
             commands: commands.iter().map(|name| (*name).to_string()).collect(),
@@ -137,10 +137,9 @@ fn test_plugin_declaration_two_declared_tools_become_two_plugin_tools() -> Resul
         manifest.version, "0.1.0",
         "the declared version must survive"
     );
-    assert_eq!(
-        manifest.capabilities,
-        vec![PluginCapability::Tool],
-        "the declared capability must parse to its variant"
+    assert!(
+        manifest.capabilities.is_empty(),
+        "a plugin that declares only tools must carry no capability"
     );
     let names: Vec<&str> = manifest
         .tools
@@ -217,7 +216,7 @@ fn test_plugin_declaration_reads_the_script_once() -> Result<()> {
         .tools
         .first()
         .map(|tool| tool.name.clone());
-    let capabilities = declaration.manifest().capabilities.len();
+    let tool_count = declaration.manifest().tools.len();
 
     // -- Check
     assert_eq!(
@@ -226,7 +225,10 @@ fn test_plugin_declaration_reads_the_script_once() -> Result<()> {
         "the script must be read once, at load, not per call"
     );
     assert_eq!(first_tool.as_deref(), Some("greet"));
-    assert_eq!(capabilities, 1);
+    assert_eq!(
+        tool_count, 2,
+        "the manifest parsed at load must retain every declared tool"
+    );
     Ok(())
 }
 
@@ -290,7 +292,7 @@ fn test_plugin_declaration_rejects_a_tool_without_its_command() -> Result<()> {
         "parameters" => Value::test_record(record! { "type" => Value::test_string("object") }),
     });
     let source = FixedSource::new(
-        declaration(&["tool"], Value::test_list(vec![tool])),
+        declaration(&[], Value::test_list(vec![tool])),
         &["plugin_manifest"],
     );
 
@@ -389,7 +391,7 @@ fn test_plugin_declaration_rejects_parameters_without_a_json_form() -> Result<()
         "parameters" => Value::test_binary(vec![0x00, 0x01]),
     });
     let source = FixedSource::new(
-        declaration(&["tool"], Value::test_list(vec![tool])),
+        declaration(&[], Value::test_list(vec![tool])),
         TOOLS_COMMANDS,
     );
 

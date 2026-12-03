@@ -5,7 +5,7 @@
 
 use nu_protocol::engine::StateWorkingSet;
 
-use super::{HostServices, LogSink};
+use crate::plugin::host::{HostServices, LogSink};
 
 // endregion: --- Modules
 

@@ -1,20 +1,21 @@
 //! Plugin panel test suite: the table model, the title, and the details pane.
 
 use super::*;
-use agnt_kernel::PluginCapability;
+use agnt_kernel::{PluginCapability, PluginCommandSummary};
 use agnt_runtime::bus::FactRecord;
 
 /// WHEN the panel renders the plugin list, THE table SHALL show each plugin's
-/// name, version, capabilities and tool count, and SHALL mark a skipped row.
+/// name, version and loaded/skipped state, and SHALL mark a skipped row.
 #[test]
-fn plugins_table_model_lists_name_version_capabilities_and_tool_count() -> Result<()> {
+fn plugins_table_model_lists_name_version_and_state() -> Result<()> {
     // -- Setup & Fixtures
     let mut state = AppState::default();
     state.status.reduce_fact_record(FactRecord::PluginLoaded {
         name: "greeter".to_string(),
         version: "0.1.0".to_string(),
-        capabilities: vec![PluginCapability::Tool, PluginCapability::OnPrompt],
+        capabilities: vec![PluginCapability::OnAgentStopped, PluginCapability::OnPrompt],
         tools: vec!["greet".to_string(), "add".to_string()],
+        commands: summaries(&["team", "roster"]),
     });
     state.status.reduce_fact_record(FactRecord::PluginSkipped {
         name: "broken".to_string(),
@@ -25,18 +26,14 @@ fn plugins_table_model_lists_name_version_capabilities_and_tool_count() -> Resul
     let model = plugins_table_model_for_test(&state, 80, 10);
 
     // -- Check
-    assert_eq!(
-        model.columns,
-        vec!["Name", "Version", "Capabilities", "Tools"]
-    );
+    assert_eq!(model.columns, vec!["Name", "Version", "State"]);
     assert_eq!(model.controls_line, plugins_panel_controls_line());
     assert_eq!(
         model.rows[0].0,
         [
             "greeter".to_string(),
             "0.1.0".to_string(),
-            "tool, on_prompt".to_string(),
-            "2".to_string()
+            "loaded".to_string()
         ]
     );
     assert!(!model.rows[0].1);
@@ -44,12 +41,7 @@ fn plugins_table_model_lists_name_version_capabilities_and_tool_count() -> Resul
     // -- Check: the skipped row carries no declaration and is marked skipped.
     assert_eq!(
         model.rows[1].0,
-        [
-            "broken".to_string(),
-            "—".to_string(),
-            "—".to_string(),
-            "0".to_string()
-        ]
+        ["broken".to_string(), "—".to_string(), "skipped".to_string()]
     );
     assert!(model.rows[1].1);
     Ok(())
@@ -65,8 +57,9 @@ fn plugins_table_model_filters_rows_by_query() -> Result<()> {
         state.status.reduce_fact_record(FactRecord::PluginLoaded {
             name: name.to_string(),
             version: "0.1.0".to_string(),
-            capabilities: vec![PluginCapability::Tool],
+            capabilities: vec![PluginCapability::OnPrompt],
             tools: Vec::new(),
+            commands: Vec::new(),
         });
     }
 
@@ -133,8 +126,9 @@ fn plugins_table_model_overflow_windows() -> Result<()> {
             state.status.reduce_fact_record(FactRecord::PluginLoaded {
                 name: format!("plug-{idx}"),
                 version: "0.1.0".to_string(),
-                capabilities: vec![PluginCapability::Tool],
+                capabilities: vec![PluginCapability::OnPrompt],
                 tools: Vec::new(),
+                commands: Vec::new(),
             });
         }
         state.status.plugin.selection = selection;
@@ -170,8 +164,9 @@ fn plugins_selected_details_name_the_plugin_and_its_disposition() -> Result<()> 
     state.status.reduce_fact_record(FactRecord::PluginLoaded {
         name: "greeter".to_string(),
         version: "0.1.0".to_string(),
-        capabilities: vec![PluginCapability::Tool, PluginCapability::OnPrompt],
+        capabilities: vec![PluginCapability::OnAgentStopped, PluginCapability::OnPrompt],
         tools: vec!["greet".to_string(), "add".to_string()],
+        commands: summaries(&["team", "roster"]),
     });
     state.status.reduce_fact_record(FactRecord::PluginSkipped {
         name: "broken".to_string(),
@@ -185,8 +180,9 @@ fn plugins_selected_details_name_the_plugin_and_its_disposition() -> Result<()> 
         vec![
             "Plugin: greeter (loaded)",
             "Version: 0.1.0",
-            "Capabilities: tool, on_prompt",
+            "Capabilities: on_agent_stopped, on_prompt",
             "Tools: greet, add",
+            "Commands: team, roster",
         ]
     );
 
@@ -213,8 +209,9 @@ async fn plugins_panel_renders_the_list_and_the_selected_details() -> Result<()>
     state.status.reduce_fact_record(FactRecord::PluginLoaded {
         name: "greeter".to_string(),
         version: "0.1.0".to_string(),
-        capabilities: vec![PluginCapability::Tool],
+        capabilities: vec![PluginCapability::OnPrompt],
         tools: vec!["greet".to_string()],
+        commands: summaries(&["team"]),
     });
     state.status.reduce_fact_record(FactRecord::PluginSkipped {
         name: "broken".to_string(),
@@ -230,11 +227,11 @@ async fn plugins_panel_renders_the_list_and_the_selected_details() -> Result<()>
     for needle in [
         "Name",
         "Version",
-        "Capabilities",
-        "Tools",
+        "State",
         "greeter",
         "0.1.0",
         "broken",
+        "team",
         "Plugin: greeter (loaded)",
     ] {
         assert!(
@@ -268,8 +265,9 @@ fn plugins_painted_details_fit_the_pane() -> Result<()> {
     state.status.reduce_fact_record(FactRecord::PluginLoaded {
         name: "greeter".to_string(),
         version: "0.1.0".to_string(),
-        capabilities: vec![PluginCapability::Tool],
+        capabilities: vec![PluginCapability::OnPrompt],
         tools: vec!["greet".to_string(), "add".to_string()],
+        commands: Vec::new(),
     });
 
     // -- Exec & Check: no rows for a pane with no height.
@@ -309,8 +307,9 @@ fn set_plugin_summary_seeds_loaded_and_skipped_rows() -> Result<()> {
         FactRecord::PluginLoaded {
             name: "greeter".to_string(),
             version: "0.1.0".to_string(),
-            capabilities: vec![PluginCapability::Tool, PluginCapability::OnPrompt],
+            capabilities: vec![PluginCapability::OnAgentStopped, PluginCapability::OnPrompt],
             tools: vec!["greet".to_string(), "add".to_string()],
+            commands: summaries(&["team"]),
         },
         FactRecord::PluginSkipped {
             name: "broken".to_string(),
@@ -328,9 +327,17 @@ fn set_plugin_summary_seeds_loaded_and_skipped_rows() -> Result<()> {
     assert_eq!(rows[0].version, "0.1.0");
     assert_eq!(
         rows[0].capabilities,
-        vec![PluginCapability::Tool, PluginCapability::OnPrompt]
+        vec![PluginCapability::OnAgentStopped, PluginCapability::OnPrompt]
     );
     assert_eq!(rows[0].tools, vec!["greet".to_string(), "add".to_string()]);
+    assert_eq!(
+        rows[0]
+            .commands
+            .iter()
+            .map(|command| command.name.as_str())
+            .collect::<Vec<_>>(),
+        vec!["team"]
+    );
     assert!(rows[0].loaded);
     assert_eq!(rows[0].error, None);
 
@@ -342,6 +349,7 @@ fn set_plugin_summary_seeds_loaded_and_skipped_rows() -> Result<()> {
     );
     assert_eq!(rows[1].version, "");
     assert!(rows[1].tools.is_empty());
+    assert!(rows[1].commands.is_empty());
     Ok(())
 }
 
@@ -358,4 +366,16 @@ fn set_plugin_summary_of_empty_summary_leaves_rows_empty() -> Result<()> {
     // -- Check
     assert!(coordinator.state.status.plugin.plugins.is_empty());
     Ok(())
+}
+
+/// The command summaries a loaded-plugin fact carries for `names`: the panel
+/// prints the names alone, so the description is content the row does not use.
+fn summaries(names: &[&str]) -> Vec<PluginCommandSummary> {
+    names
+        .iter()
+        .map(|name| PluginCommandSummary {
+            name: name.to_string(),
+            description: format!("Run {name}."),
+        })
+        .collect()
 }

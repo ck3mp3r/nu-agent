@@ -1,5 +1,6 @@
 //! The host's constructor: a session over `cwd` with nothing loaded yet.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use crate::bus::Bus;
@@ -40,6 +41,7 @@ impl PluginHost {
             engine: None,
             prompt: PluginPromptFilters::default(),
             lifecycle: PluginLifecycle::default(),
+            commands: BTreeMap::new(),
             session_observer: None,
         }
     }

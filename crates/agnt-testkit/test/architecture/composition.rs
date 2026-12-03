@@ -10,7 +10,7 @@ use super::support::{self, ARCH_9A, Result};
 const CRATE: &str = "agnt-runtime";
 
 /// The source every rogue fixture writes, inside the aggregate's directory.
-const SOURCE: &str = "conversation/runtime.rs";
+const SOURCE: &str = "conversation/runtime/mod.rs";
 
 /// A `pub struct` with one `pub` field and one private one.
 const PUB_FIELD: &str = concat!(
@@ -65,7 +65,10 @@ fn test_composition_arch_9a_flags_a_public_field() -> Result<()> {
     // -- Check
     assert_eq!(found.len(), 1, "{found:#?}");
     assert_eq!(found[0].assertion, ARCH_9A);
-    assert_eq!(found[0].site, "agnt-runtime/src/conversation/runtime.rs:2");
+    assert_eq!(
+        found[0].site,
+        "agnt-runtime/src/conversation/runtime/mod.rs:2"
+    );
     assert_eq!(found[0].detail, "pub bus");
     Ok(())
 }

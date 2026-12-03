@@ -5,7 +5,9 @@ use agnt_kernel::{CompactionSource, NoticeKind};
 
 use crate::orchestrator::events::WorkerCommand;
 use crate::orchestrator::stages::{OrchestrationContext, SlashHandler};
-use crate::protocol::slash::{SlashCommand, SlashParseResult, parse_slash_command};
+use crate::protocol::slash::{
+    SlashCommand, SlashParseResult, parse_slash_command, resolve_plugin_command,
+};
 
 /// Processes slash commands and regular prompt submissions from the UI.
 ///
@@ -25,6 +27,50 @@ impl SlashStage {
             .control
             .publish(ControlCommand::SharedUiAction { action });
     }
+
+    /// Accept `prompt` as a turn: publish the intake row, then dispatch it.
+    ///
+    /// The intake row: this stage is where a prompt is accepted, so the spine's
+    /// `PromptSubmitted` is published here, once, for every prompt. The stamps
+    /// are what this boundary knows — a prompt that reaches the runtime through
+    /// the surface carries no footer facts, so the record states absence.
+    ///
+    /// The caller supplies the task id of the A2A task whose prompt this is, so
+    /// the turn is attributed to that task instead of a user submit. The id
+    /// rides the command into the turn and back out on its result. The turn's
+    /// own spine rows are published by the executor that runs it, so the
+    /// attribution travels with the command. The payload rides its own slot: the
+    /// model-facing record stays out of the prompt text this stage accepts.
+    async fn accept_turn(
+        &self,
+        prompt: String,
+        task_id: Option<String>,
+        payload: Option<String>,
+        ctx: &mut OrchestrationContext<'_>,
+    ) {
+        let _ = ctx.lifecycle.publish(LifecycleEvent::PromptSubmitted {
+            text: prompt.clone(),
+            task_id: task_id.clone(),
+            stamps: PromptStamps::default(),
+        });
+        match ctx
+            .worker_tx
+            .send(WorkerCommand::ExecuteTurn {
+                prompt,
+                span: ctx.span,
+                task_id,
+                payload,
+            })
+            .await
+        {
+            Ok(()) => {
+                *ctx.worker_active = true;
+            }
+            Err(_) => {
+                log::error!("Interactive worker channel closed unexpectedly");
+            }
+        }
+    }
 }
 
 impl SlashHandler for SlashStage {
@@ -36,6 +82,18 @@ impl SlashHandler for SlashStage {
         ctx: &mut OrchestrationContext<'_>,
     ) {
         if prompt.trim().is_empty() {
+            return;
+        }
+
+        // A command the session's plugins declared is resolved first: it names
+        // an instruction the model is told, never a host command, and the
+        // registry is the session's own. A submission carrying a task id belongs
+        // to an external task, so it runs on that task's turn and never resolves.
+        if task_id.is_none()
+            && let Some(resolved) = resolve_plugin_command(&prompt, ctx.plugin_commands)
+        {
+            self.accept_turn(resolved.compose_prompt(), None, payload, ctx)
+                .await;
             return;
         }
 
@@ -106,43 +164,17 @@ impl SlashHandler for SlashStage {
                 });
             }
             SlashParseResult::NotSlash => {
-                // The intake row: this stage is where a prompt is accepted, so
-                // the spine's `PromptSubmitted` is published here, once, for
-                // every prompt. The stamps are what this boundary knows — a
-                // prompt that reaches the runtime through the surface carries
-                // no footer facts, so the record states absence.
-                let _ = ctx.lifecycle.publish(LifecycleEvent::PromptSubmitted {
-                    text: prompt.clone(),
-                    task_id: task_id.clone(),
-                    stamps: PromptStamps::default(),
-                });
-                // Regular prompt: dispatch to worker. The caller supplies the
-                // task id of the A2A task whose prompt this is, so the turn is
-                // attributed to that task instead of a user submit. The id rides
-                // the command into the turn and back out on its result.
-                //
-                // The turn's own spine rows are published by the executor that
-                // runs it, so the attribution travels with the command. The
-                // payload rides its own slot: the model-facing record stays out
-                // of the prompt text this stage parses and publishes.
-                match ctx
-                    .worker_tx
-                    .send(WorkerCommand::ExecuteTurn {
-                        prompt,
-                        span: ctx.span,
-                        task_id,
-                        payload,
-                    })
-                    .await
-                {
-                    Ok(()) => {
-                        *ctx.worker_active = true;
-                    }
-                    Err(_) => {
-                        log::error!("Interactive worker channel closed unexpectedly");
-                    }
-                }
+                // Regular prompt: dispatch to worker.
+                self.accept_turn(prompt, task_id, payload, ctx).await;
             }
         }
     }
 }
+
+// region:    --- Tests
+
+#[cfg(test)]
+#[path = "../../../test/orchestrator/stages/slash.rs"]
+mod slash_test;
+
+// endregion: --- Tests

@@ -3,7 +3,7 @@
 
 use std::time::{Duration, Instant};
 
-use agnt_kernel::PluginCapability;
+use agnt_kernel::{PluginCapability, PluginCommandSummary};
 
 use crate::state::status::NEUTRAL_MESSAGE_TTL;
 
@@ -184,12 +184,14 @@ impl McpServerUsabilityState {
 ///
 /// A plugin has no toggle, so `loaded` carries the whole disposition: `false`
 /// names the plugin the host skipped, and `error` is the reason it did.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct PluginEntry {
     pub name: String,
     pub version: String,
     pub capabilities: Vec<PluginCapability>,
     pub tools: Vec<String>,
+    /// The commands the session registered for this plugin, in declaration order.
+    pub commands: Vec<PluginCommandSummary>,
     pub loaded: bool,
     pub error: Option<String>,
 }

@@ -39,6 +39,7 @@ async fn quit_applies_the_switch_queued_under_a_stale_guard() -> Result<()> {
     let mut queued_state = CtxState {
         worker_active: true,
         catalog: PickerCatalog::default(),
+        plugin_commands: Default::default(),
         pending: None,
     };
     {
@@ -144,6 +145,7 @@ async fn prompt_wake_up_applies_the_switch_queued_under_a_stale_guard() -> Resul
     let mut queued_state = CtxState {
         worker_active: true,
         catalog: PickerCatalog::default(),
+        plugin_commands: Default::default(),
         pending: None,
     };
     {

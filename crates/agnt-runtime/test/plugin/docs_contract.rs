@@ -19,9 +19,6 @@ const DOCS_PAGE: &str = "docs/content/docs/user/plugins.md";
 /// The heading that opens the table's section.
 const TABLE_HEADING: &str = "### Capability names";
 
-/// The `tool` row's command cell: a `tool` capability names no single command.
-const TOOL_COMMAND: &str = "one command per declared tool name";
-
 /// One row of the table: a capability name and the command it makes the host call.
 struct Row {
     capability: String,
@@ -53,7 +50,7 @@ fn test_plugin_docs_capability_table_lists_every_capability() -> Result<()> {
 }
 
 /// WHEN the Capability names table is read, THE table SHALL name the command each
-/// capability makes the host call: the capability's own wire name, but for `tool`.
+/// capability makes the host call: the capability's own wire name.
 #[test]
 fn test_plugin_docs_capability_table_names_each_command() -> Result<()> {
     // -- Setup & Fixtures
@@ -63,10 +60,7 @@ fn test_plugin_docs_capability_table_names_each_command() -> Result<()> {
 
     // -- Exec & Check
     for row in rows {
-        let expected = match row.capability.as_str() {
-            "tool" => TOOL_COMMAND.to_string(),
-            capability => format!("`{capability}`"),
-        };
+        let expected = format!("`{}`", row.capability);
         assert_eq!(
             row.command, expected,
             "the {} row must name its command",

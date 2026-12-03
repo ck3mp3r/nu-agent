@@ -19,7 +19,7 @@ use crate::architecture::sources::Workspace;
 /// borrowed. The match reads the parsed type, so the name inside a comment or a
 /// string literal is not a site.
 ///
-/// The aggregate's own field and the private parts view it is assembled from are
+/// The aggregate's own hub and the private parts view it is assembled from are
 /// the composition root: those two files may hold the bus.
 pub fn arch_8_whole_bus(ws: &Workspace) -> Vec<Violation> {
     let mut violations = Vec::new();
@@ -42,10 +42,10 @@ pub fn arch_8_whole_bus(ws: &Workspace) -> Vec<Violation> {
 /// The assertion this module reports.
 const ASSERTION: &str = "ARCH-8";
 
-/// The files that may hold the bus: the aggregate's own field and the private
+/// The files that may hold the bus: the aggregate's own hub and the private
 /// parts view it is assembled from.
 const ROOT_FILES: [&str; 2] = [
-    "agnt-runtime/src/conversation/runtime.rs",
+    "agnt-runtime/src/conversation/runtime/mod.rs",
     "agnt-runtime/src/conversation/runtime_parts.rs",
 ];
 

@@ -1,4 +1,4 @@
-use agnt_runtime::protocol::slash::filter_inline_slash_suggestions;
+use agnt_runtime::protocol::slash::{InlineSlashSuggestion, filter_inline_slash_suggestions};
 
 use super::*;
 
@@ -350,8 +350,13 @@ impl AppState {
 
     /// Check inline slash suggestions based on the current textarea content.
     /// This is called from handle_insert_mode_key after textarea mutations.
+    ///
+    /// The list offers the host commands and the commands the loaded plugins
+    /// registered: one prefix rule covers both, and a plugin row is drawn under
+    /// the same `/name` label the submit boundary resolves.
     pub fn check_inline_slash(&mut self, buffer: &str) {
-        let options = filter_inline_slash_suggestions(buffer);
+        let plugin_commands = self.status.plugin.command_summaries();
+        let options = filter_inline_slash_suggestions(buffer, &plugin_commands);
         if options.is_empty() {
             // Only the suggestion surface closes here: a picker the input just
             // launched (a slash command opening its own panel) stays open.
@@ -366,18 +371,31 @@ impl AppState {
         entry.state.selection = 0;
         entry.state.options = options
             .into_iter()
-            .map(|c| PickerOption {
-                id: c.label().to_string(),
-                display: c.label().to_string(),
-                search_text: c.label().to_string(),
-                section: None,
-                sort_key: Vec::new(),
-                payload: PickerPayload::Slash {
-                    // The row carries the answer the list was built on, so the walk
-                    // and the accept never land on a command that cannot act.
-                    available: matches!(c.availability(&self.status), Availability::Available),
-                    command: c,
-                },
+            .map(|suggestion| {
+                let label = suggestion.label();
+                let payload = match suggestion {
+                    InlineSlashSuggestion::Host(command) => PickerPayload::Slash {
+                        // The row carries the answer the list was built on, so the walk
+                        // and the accept never land on a command that cannot act.
+                        available: matches!(
+                            command.availability(&self.status),
+                            Availability::Available
+                        ),
+                        command,
+                    },
+                    InlineSlashSuggestion::Plugin(command) => PickerPayload::PluginCommand {
+                        name: command.name,
+                        description: command.description,
+                    },
+                };
+                PickerOption {
+                    id: label.clone(),
+                    display: label.clone(),
+                    search_text: label,
+                    section: None,
+                    sort_key: Vec::new(),
+                    payload,
+                }
             })
             .collect();
     }

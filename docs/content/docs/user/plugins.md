@@ -9,9 +9,9 @@ toc = true
 +++
 
 A plugin is a directory that holds one Nushell script, `mod.nu`. The script
-declares what the plugin brings: tools, a prompt supplement, and lifecycle
-notifications. The host reads the declaration once and installs each declared
-part on the seam that serves it.
+declares what the plugin brings: tools, slash commands, a prompt supplement, and
+lifecycle notifications. The host reads the declaration once and installs each
+declared part on the seam that serves it.
 
 A plugin runs in-process, in a Nushell engine the session builds for it. It
 reaches no new capability: the host decides what a script can call, and the
@@ -60,7 +60,7 @@ def plugin_manifest [] {
     {
         name: "greeter"
         version: "0.1.0"
-        capabilities: ["tool" "on_agent_stopped"]
+        capabilities: ["on_agent_stopped"]
         tools: [
             {
                 name: "greet"
@@ -78,12 +78,15 @@ def plugin_manifest [] {
 }
 ```
 
+A tool declares no capability: its own name is the command the host calls.
+
 | Field | Type | Meaning |
 |---|---|---|
 | `name` | string | The plugin's name, as its handler failures report it. |
 | `version` | string | The plugin's own version. The host carries it and does not read it. |
 | `capabilities` | list of capability names | The seams this plugin feeds. Each name occurs once. |
 | `tools` | list of tool records | Each tool has `name`, `description`, and a JSON Schema `parameters` record. |
+| `commands` | list of command records | Each command has `name`, `description`, `instruction`, and a `tools` list. A plugin that declares no command omits the key. |
 
 The host parses the script once, at load time, and keeps the converted manifest.
 No seam reads the script again.
@@ -104,7 +107,6 @@ load, so a misspelled capability never runs as an unknown capability.
 
 | Capability | Command the host calls |
 |---|---|
-| `tool` | one command per declared tool name |
 | `on_prompt` | `on_prompt` |
 | `on_turn_started` | `on_turn_started` |
 | `on_turn_completed` | `on_turn_completed` |
@@ -126,9 +128,9 @@ load, so a misspelled capability never runs as an unknown capability.
 | `on_agent_started` | `on_agent_started` |
 | `on_agent_stopped` | `on_agent_stopped` |
 
-Every capability but `tool` names one command, and that command is the
-capability's own wire name, so the script spells one name and not two. A `tool`
-capability names no single command: every declared tool name is one.
+Every capability names one command, and that command is the
+capability's own wire name, so the script spells one name and not two. A tool
+declares no capability: its own name is the command the host calls.
 
 The command name is a convention, not a field: the host derives it from the
 capability. A declared capability whose command the script does not define fails
@@ -212,14 +214,14 @@ is `closure`, `builtin`, `mcp`, or `unknown`; an `error_kind` is `invalid_args`,
 Every record in `tools` becomes a tool on the session's tool server. The model
 calls it like any other tool, and the host evaluates the script's command of that
 name with the model's JSON arguments. The host registers these entries from the
-`tools` list itself; the `tool` capability announces the contribution in the
-manifest. The command's positional parameter names must match the property names in
+`tools` list itself, and no capability announces the contribution. The command's
+positional parameter names must match the property names in
 the declared schema; the values bind by name.
 
 The command's answer becomes the tool result. A tool therefore passes the same
 permission gate, the same result truncation, and the same transcript rendering as a
 builtin tool. `PluginHost::register_tools`
-(`crates/agnt-runtime/src/plugin/loader.rs`) builds the dynamic tool;
+(`crates/agnt-runtime/src/plugin/loader/plugin.rs`) builds the dynamic tool;
 `positional_arguments` (`crates/agnt-runtime/src/plugin/engine/session.rs`) binds
 the arguments.
 
@@ -282,6 +284,74 @@ handlers are dispatched by `LifecycleHandlers::dispatch`
 state: whatever per-event beat it missed — a settle dropped under lag, a gate
 cancelled before its decision — never outlasts the next bracket, and the pane it
 draws from that bracket is the post-turn state.
+
+## Commands
+
+A command is a slash label the user invokes. The plugin declares it in the
+`commands` list, and the session registers the name in its command registry when
+the plugin loads:
+
+```nu
+def plugin_manifest [] {
+    {
+        name: "team"
+        version: "0.1.0"
+        capabilities: []
+        tools: [
+            {
+                name: "roster"
+                description: "List the team roster."
+                parameters: { type: "object" }
+            }
+        ]
+        commands: [
+            {
+                name: "team"
+                description: "Show the team roster."
+                instruction: "List the team roster and summarize it."
+                tools: ["roster"]
+            }
+        ]
+    }
+}
+
+def roster [] {
+    ["ada" "grace"]
+}
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `name` | string | The command's label, without the `/` the surface renders. |
+| `description` | string | What the command does, as the surface lists it. |
+| `instruction` | string | The text the model is told when the command runs. |
+| `tools` | list of tool names | The tools the command advertises. Display and validation data only. |
+
+A command names no handler: the model drives the command's tools through the tool
+seam. Every tool the plugin declares is registered whether or not a command names
+it, and a command that names a tool the plugin does not declare fails the load.
+
+An invocation is `/` and the command's name, followed by optional arguments. The
+session keys the first token into the registry and submits the command's
+`instruction`, followed by the arguments the user typed, as the turn's prompt. A
+bare invocation submits the instruction alone. The session resolves no other
+step: the composed text is the prompt the turn runs.
+
+### Reserved names
+
+A command's name may not repeat a host slash label: `/compact`, `/uncompact`,
+`/mcp`, `/help`, `/stats`, `/status`, `/models`, `/agent`, `/new`, `/session`,
+`/theme`, `/skills`, `/plugins`. It may not repeat a name an earlier plugin
+registered in the session either. Either collision skips the plugin, and a skip
+registers none of that plugin's commands.
+
+A name that is empty, or that already carries the `/`, fails the load. So does a
+name the same manifest lists twice.
+
+The parse (`crates/agnt-runtime/src/plugin/declaration.rs`) rejects the unusable
+names, and `PluginHost::register_commands`
+(`crates/agnt-runtime/src/plugin/loader/plugin.rs`) holds the two collision
+checks.
 
 ## Host commands
 
@@ -391,7 +461,7 @@ its `$env` reaches the host.
 
 The load contract is fail-open per plugin: the host logs a plugin it cannot load
 and installs the rest. `PluginHost::load`
-(`crates/agnt-runtime/src/plugin/loader.rs`) is the one place that decides it.
+(`crates/agnt-runtime/src/plugin/loader/lifecycle.rs`) is the one place that decides it.
 
 The deadline that bounds one handler is `exec_timeout` in the `[plugins]` table,
 in milliseconds; unset, it is `10000` (ten seconds). See
@@ -408,7 +478,7 @@ def plugin_manifest [] {
     {
         name: "greeter"
         version: "0.1.0"
-        capabilities: ["tool" "on_agent_stopped"]
+        capabilities: ["on_agent_stopped"]
         tools: [
             {
                 name: "greet"

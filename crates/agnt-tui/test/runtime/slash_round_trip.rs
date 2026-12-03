@@ -9,7 +9,7 @@
 use crate::interaction::input::{TerminalEvent, TerminalKey};
 use crate::runtime::test_driver::{DriveEvent, RenderLoopDriver};
 use crate::state::UiPhase;
-use crate::test_support::{session_started_resumed, system_message};
+use crate::test_support::{entry_text, session_started_resumed, system_message};
 use agnt_render::transcript::entry::TranscriptEntry;
 use agnt_runtime::bus::FactRecord;
 use agnt_runtime::orchestrator::events::OrchestratorEvent;
@@ -173,6 +173,135 @@ async fn test_runtime_slash_round_trip_picker_narrow_tab_accepts_highlighted() -
     Ok(())
 }
 
+/// WHEN the inline list offers a plugin command and the user accepts it, THE
+/// input SHALL hold the command's label and a space, the list SHALL close, and
+/// nothing SHALL leave the surface: the user writes the arguments first.
+#[tokio::test]
+async fn test_runtime_slash_round_trip_plugin_accept_refills_the_input() -> Result<()> {
+    // -- Setup & Fixtures: a loaded plugin declaring `/team`.
+    let mut driver = RenderLoopDriver::new(120, 30);
+    assert!(
+        driver
+            .coordinator_mut()
+            .reduce_fact_record(crate::test_support::plugin_loaded(
+                "greeter",
+                &[("team", crate::test_support::TEAM_DESCRIPTION)],
+            ))
+    );
+
+    // -- Exec: `/t` lists /theme then /team; one Down selects /team, Tab accepts.
+    driver
+        .advance(&typed_keys(&[
+            TerminalKey::Char('/'),
+            TerminalKey::Char('t'),
+            TerminalKey::Down,
+            TerminalKey::Tab,
+        ]))
+        .await?;
+
+    // -- Check: the input holds the refill, the list closed, nothing left.
+    assert_eq!(
+        driver.coordinator_mut().textarea.lines().join("\n"),
+        "/team ",
+        "the accept fills the label and the space that ends the token"
+    );
+    assert!(
+        driver.state().picker.active().is_none(),
+        "the space past the command token closes the list"
+    );
+    assert!(
+        driver.orchestrator_events().is_empty(),
+        "accepting a plugin row submits nothing"
+    );
+    Ok(())
+}
+
+/// WHEN the user accepts a plugin command, writes the arguments, and presses
+/// Enter, THE render loop SHALL hand the whole line off as a prompt and SHALL
+/// place the user's row in the transcript.
+#[tokio::test]
+async fn test_runtime_slash_round_trip_plugin_command_hands_off_a_turn() -> Result<()> {
+    // -- Setup & Fixtures: a loaded plugin declaring `/team`.
+    let mut driver = RenderLoopDriver::new(120, 30);
+    assert!(
+        driver
+            .coordinator_mut()
+            .reduce_fact_record(crate::test_support::plugin_loaded(
+                "greeter",
+                &[("team", crate::test_support::TEAM_DESCRIPTION)],
+            ))
+    );
+
+    // -- Exec: accept `/team`, write the arguments, submit.
+    driver
+        .advance(&typed_keys(&[
+            TerminalKey::Char('/'),
+            TerminalKey::Char('t'),
+            TerminalKey::Down,
+            TerminalKey::Tab,
+        ]))
+        .await?;
+    driver.advance(&typed("refactor the parser")).await?;
+
+    // -- Check: one prompt handoff on the prompt lane, and the user's row.
+    assert_eq!(
+        handed_off_prompts(&driver),
+        vec!["/team refactor the parser"],
+        "a plugin command rides the prompt lane"
+    );
+    assert!(
+        handed_off_commands(&driver).is_empty(),
+        "the command lane takes no plugin command"
+    );
+    let texts = driver
+        .state()
+        .transcript
+        .entries()
+        .iter()
+        .map(entry_text)
+        .collect::<Vec<_>>();
+    assert_eq!(texts, vec!["/team refactor the parser"]);
+    assert_eq!(driver.state().phase, UiPhase::Busy);
+    Ok(())
+}
+
+/// WHEN a `/` submission carries whitespace directly after the `/` while the
+/// session declares the bare token, THE lane gate SHALL keep it on the command
+/// lane: the token rule mirrors the resolver, so `/ team x` names the empty
+/// token and no plugin command.
+#[tokio::test]
+async fn test_runtime_slash_round_trip_leading_whitespace_keeps_the_command_lane() -> Result<()> {
+    // -- Setup & Fixtures: a loaded plugin declaring `/team`.
+    let mut driver = RenderLoopDriver::new(120, 30);
+    assert!(
+        driver
+            .coordinator_mut()
+            .reduce_fact_record(crate::test_support::plugin_loaded(
+                "greeter",
+                &[("team", crate::test_support::TEAM_DESCRIPTION)],
+            ))
+    );
+
+    // -- Exec: submit `/ team x`, with whitespace before the token.
+    driver.advance(&typed("/ team x")).await?;
+
+    // -- Check: the command lane carries it, and the transcript stays empty.
+    assert!(
+        handed_off_prompts(&driver).is_empty(),
+        "the empty token names no plugin command, so no prompt rides out"
+    );
+    assert_eq!(
+        handed_off_commands(&driver),
+        vec!["/ team x"],
+        "an unmatched slash keeps the command lane"
+    );
+    assert!(
+        driver.state().transcript.entries().is_empty(),
+        "the command lane never echoes the user's row"
+    );
+    Ok(())
+}
+
 /// WHEN a Warning narration reaches the surface, THE surface SHALL mark the
 /// status lane and SHALL place no transcript row: a footer warning is transient
 /// state, and no live path turns one into transcript content.
@@ -283,6 +412,18 @@ fn typed(text: &str) -> Vec<DriveEvent> {
     text.chars()
         .map(|c| key(TerminalKey::Char(c)))
         .chain(std::iter::once(key(TerminalKey::Enter)))
+        .collect()
+}
+
+/// The prompt texts the loop handed to the orchestrator channel.
+fn handed_off_prompts(driver: &RenderLoopDriver) -> Vec<&str> {
+    driver
+        .orchestrator_events()
+        .iter()
+        .filter_map(|event| match event {
+            OrchestratorEvent::PromptSubmitted { text } => Some(text.as_str()),
+            _ => None,
+        })
         .collect()
 }
 

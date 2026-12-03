@@ -63,7 +63,7 @@ const BY_VALUE_PARAMETER: &str = "pub fn run(bus: Bus) {}\n";
 const WRAPPED_FIELD: &str = "pub struct Holder {\n    pub bus: Arc<Bus>,\n}\n";
 
 /// The composition root's own file: it may hold the bus.
-const ROOT_SOURCE: &str = "conversation/runtime.rs";
+const ROOT_SOURCE: &str = "conversation/runtime/mod.rs";
 const ROOT_FIELD: &str = "pub struct AgentRuntime {\n    bus: Bus,\n}\n";
 
 // endregion: --- Fixtures

@@ -25,9 +25,12 @@ mod slash;
 // The monolith resolved `super::<item>` against `crate::protocol`.
 // Sub-files now resolve `super::` against this module root, so the shared
 // imports are re-exported here.
+use std::collections::BTreeMap;
 use std::fs;
 
 use tempfile::tempdir;
+
+use agnt_kernel::plugin::{PluginCommand, PluginCommandSummary};
 
 use super::agents::load_agents_chain;
 use super::skills::{
@@ -35,8 +38,8 @@ use super::skills::{
     render_available_skills_preamble_from_catalog, resolve_explicit_skill_request,
 };
 use super::slash::{
-    SLASH_COMMAND_ORDER, SlashCommand, SlashParseResult, extract_session_id,
-    filter_inline_slash_suggestions, parse_slash_command,
+    InlineSlashSuggestion, SLASH_COMMAND_ORDER, SlashCommand, SlashParseResult, extract_session_id,
+    filter_inline_slash_suggestions, parse_slash_command, resolve_plugin_command,
 };
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;

@@ -9,6 +9,7 @@ use crate::state::{AppState, Availability, CommandAvailability, PickerPayload, P
 use crate::widgets::text::hint_style;
 
 use super::content::build_status_lines;
+use super::format::ellipsize;
 
 pub(crate) fn help_panel_lines(theme: &TuiTheme, width: u16) -> (&'static str, Vec<Line<'static>>) {
     let lines =
@@ -55,6 +56,7 @@ pub(crate) fn status_panel_lines(
 pub(crate) fn inline_slash_lines_for_render(
     state: &AppState,
     theme: &TuiTheme,
+    popup_width: u16,
 ) -> Vec<Line<'static>> {
     if state.picker.render_kind() != Some(PickerRenderKind::InlineSlash) {
         return Vec::new();
@@ -63,6 +65,9 @@ pub(crate) fn inline_slash_lines_for_render(
         return Vec::new();
     };
 
+    // The popup spends two columns on its border and every row spends two on the
+    // marker and the gap after it; a row's text takes what is left.
+    let text_budget = usize::from(popup_width.saturating_sub(4));
     let unhandled = UnhandledPayload::new("inline slash list");
     picker_state
         .options
@@ -79,30 +84,52 @@ pub(crate) fn inline_slash_lines_for_render(
             } else {
                 Span::raw(marker)
             };
-            let PickerPayload::Slash { command, .. } = &opt.payload else {
-                unhandled.warn(&opt.payload);
-                return Line::from(vec![
+            let mut spans = match &opt.payload {
+                PickerPayload::Slash { command, .. } => vec![
                     marker_span,
                     Span::raw(" "),
-                    Span::raw(opt.display.clone()),
-                ]);
+                    Span::styled(command.label().to_string(), theme.subtle_meta),
+                    Span::raw(" — "),
+                    Span::styled(command.summary().to_string(), theme.tool_meta),
+                ],
+                // A plugin row names its label and the sentence the host published
+                // beside it: one hint, cut at the popup's width, never wrapped.
+                PickerPayload::PluginCommand { name, description } => {
+                    let row = ellipsize(&format!("/{name} — {description}"), text_budget);
+                    let (label, hint) = match row.split_once(" — ") {
+                        Some((label, hint)) => (label.to_string(), Some(hint.to_string())),
+                        None => (row, None),
+                    };
+                    let mut row_spans = vec![
+                        marker_span,
+                        Span::raw(" "),
+                        Span::styled(label, theme.subtle_meta),
+                    ];
+                    if let Some(hint) = hint {
+                        row_spans.push(Span::raw(" — "));
+                        row_spans.push(Span::styled(hint, theme.tool_meta));
+                    }
+                    row_spans
+                }
+                _ => {
+                    unhandled.warn(&opt.payload);
+                    return Line::from(vec![
+                        marker_span,
+                        Span::raw(" "),
+                        Span::raw(opt.display.clone()),
+                    ]);
+                }
             };
-            let label = command.label();
-            let mut spans = vec![
-                marker_span,
-                Span::raw(" "),
-                Span::styled(label.to_string(), theme.subtle_meta),
-                Span::raw(" — "),
-                Span::styled(command.summary().to_string(), theme.tool_meta),
-            ];
             // A command that cannot run now is drawn in the picker's one dimmed
             // vocabulary — the style the model picker puts on a row it cannot
             // switch to. The row keeps its label and summary: the style alone says
             // it cannot act, and the reason stays the submit lane's refusal text.
-            if matches!(
-                command.availability(&state.status),
-                Availability::Unavailable(_)
-            ) {
+            if let PickerPayload::Slash { command, .. } = &opt.payload
+                && matches!(
+                    command.availability(&state.status),
+                    Availability::Unavailable(_)
+                )
+            {
                 for span in &mut spans {
                     span.style = theme.picker_row_unavailable;
                 }

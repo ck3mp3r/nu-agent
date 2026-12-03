@@ -221,9 +221,10 @@ impl StatusState {
                 version,
                 capabilities,
                 tools,
+                commands,
             } => {
                 self.plugin
-                    .set_plugin_loaded(name, version, capabilities, tools);
+                    .set_plugin_loaded(name, version, capabilities, tools, commands);
                 true
             }
             FactRecord::PluginSkipped { name, error } => {

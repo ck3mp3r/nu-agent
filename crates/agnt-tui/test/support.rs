@@ -1,8 +1,9 @@
 use std::path::PathBuf;
 
+use agnt_kernel::PluginCommandSummary;
 use agnt_render::tool_view::ToolView;
 use agnt_render::transcript::entry::TranscriptEntry;
-use agnt_runtime::bus::{CommandFacts, CompactionAvailability, LifecycleEvent};
+use agnt_runtime::bus::{CommandFacts, CompactionAvailability, FactRecord, LifecycleEvent};
 use agnt_runtime::protocol::events::{
     CompactionRecord, CompactionSource, InferenceId, InferenceRecord, NarrationEvent, NoticeKind,
     PromptRecord, PromptStamps, SessionId, SessionLifecycle, SessionRecord, SummaryStage, ToolCall,
@@ -67,6 +68,27 @@ pub(crate) fn both_commands_available() -> CommandFacts {
     CommandFacts {
         compact: CompactionAvailability::Available,
         uncompact: CompactionAvailability::Available,
+    }
+}
+
+/// The description the fixtures' `team` command carries.
+pub(crate) const TEAM_DESCRIPTION: &str = "Coordinate the team on the request.";
+
+/// The fact the host publishes for a plugin it loaded, whose row declares
+/// `commands`: each pair is a command's name and the description beside it.
+pub(crate) fn plugin_loaded(name: &str, commands: &[(&str, &str)]) -> FactRecord {
+    FactRecord::PluginLoaded {
+        name: name.to_string(),
+        version: "0.1.0".to_string(),
+        capabilities: Vec::new(),
+        tools: Vec::new(),
+        commands: commands
+            .iter()
+            .map(|(name, description)| PluginCommandSummary {
+                name: name.to_string(),
+                description: description.to_string(),
+            })
+            .collect(),
     }
 }
 

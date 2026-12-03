@@ -91,19 +91,6 @@ async fn assistant_message_event_transcript_flow() -> Result<()> {
     Ok(())
 }
 
-#[test]
-fn busy_input_line_has_no_spinner_prefix_and_never_shows_locked_label() {
-    let mut state = AppState::default();
-
-    let idle_line = input_line_for_test(&state);
-    assert_eq!(idle_line, "");
-
-    state.phase = UiPhase::Busy;
-    state.ensure_invariants();
-    let busy_line = input_line_for_test_at_millis(&state, 160);
-    assert_eq!(busy_line, "");
-}
-
 /// Tick and Completed events update the status area only, without touching the
 /// input buffer or polluting the input line.
 #[tokio::test]

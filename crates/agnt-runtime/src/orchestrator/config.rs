@@ -1,8 +1,11 @@
 //! Configuration types for the interactive orchestrator loop.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use tokio::sync::mpsc;
+
+use agnt_kernel::plugin::PluginCommand;
 
 use super::external::{ExternalCompletion, ExternalTask, ExternalTaskStore, NoExternalTaskStore};
 use crate::bus::Bus;
@@ -41,6 +44,12 @@ pub struct LoopConfig<
     /// Optional sink for the loop's event stream. Receives the orchestrator
     /// event sender; the drawing surface subscribes through it.
     event_sink: Option<F>,
+    /// The session's slash command registry: every command its plugins declared.
+    ///
+    /// A snapshot of the plugin host's registry, taken once by the composition
+    /// root that built both. The submit stage resolves a `/` submission against
+    /// it, and it never changes during a session.
+    plugin_commands: Arc<BTreeMap<String, PluginCommand>>,
 }
 
 impl Default for LoopConfig<fn(mpsc::Sender<OrchestratorEvent>), NoAgentSwitchHook> {
@@ -56,6 +65,7 @@ impl Default for LoopConfig<fn(mpsc::Sender<OrchestratorEvent>), NoAgentSwitchHo
             hydration: None,
             on_agent_switch: None,
             event_sink: None,
+            plugin_commands: Arc::default(),
         }
     }
 }
@@ -107,6 +117,7 @@ impl<F: FnOnce(mpsc::Sender<OrchestratorEvent>) + Send + 'static, H, S> LoopConf
             hydration,
             on_agent_switch,
             event_sink,
+            plugin_commands,
         } = self;
         LoopConfig {
             interactive_pending,
@@ -118,6 +129,7 @@ impl<F: FnOnce(mpsc::Sender<OrchestratorEvent>) + Send + 'static, H, S> LoopConf
             hydration,
             on_agent_switch,
             event_sink,
+            plugin_commands,
         }
     }
 
@@ -156,6 +168,7 @@ impl<F: FnOnce(mpsc::Sender<OrchestratorEvent>) + Send + 'static, H, S> LoopConf
             hydration,
             on_agent_switch: _,
             event_sink,
+            plugin_commands,
         } = self;
         LoopConfig {
             interactive_pending,
@@ -167,6 +180,7 @@ impl<F: FnOnce(mpsc::Sender<OrchestratorEvent>) + Send + 'static, H, S> LoopConf
             hydration,
             on_agent_switch: Some(hook),
             event_sink,
+            plugin_commands,
         }
     }
 
@@ -185,6 +199,7 @@ impl<F: FnOnce(mpsc::Sender<OrchestratorEvent>) + Send + 'static, H, S> LoopConf
             hydration,
             on_agent_switch,
             event_sink: _,
+            plugin_commands,
         } = self;
         LoopConfig {
             interactive_pending,
@@ -196,7 +211,18 @@ impl<F: FnOnce(mpsc::Sender<OrchestratorEvent>) + Send + 'static, H, S> LoopConf
             hydration,
             on_agent_switch,
             event_sink: Some(f),
+            plugin_commands,
         }
+    }
+
+    /// Set the session's slash command registry.
+    ///
+    /// The registry is the plugin host's own, snapshotted by the composition
+    /// root that built both: the submit stage resolves a `/` submission against
+    /// it, so a command a plugin declared reaches the turn it names.
+    pub fn with_plugin_commands(mut self, commands: Arc<BTreeMap<String, PluginCommand>>) -> Self {
+        self.plugin_commands = commands;
+        self
     }
 }
 
@@ -212,6 +238,7 @@ pub(crate) struct LoopParts<F, H, S> {
     pub(crate) hydration: Option<HydrationConfig>,
     pub(crate) on_agent_switch: Option<H>,
     pub(crate) event_sink: Option<F>,
+    pub(crate) plugin_commands: Arc<BTreeMap<String, PluginCommand>>,
 }
 
 /// The control intake a loop owns for one run.
@@ -236,6 +263,7 @@ impl<F, H, S> LoopConfig<F, H, S> {
             hydration: self.hydration,
             on_agent_switch: self.on_agent_switch,
             event_sink: self.event_sink,
+            plugin_commands: self.plugin_commands,
         };
         let intake = LoopIntake {
             task_cancel_rx: self.task_cancel_rx,

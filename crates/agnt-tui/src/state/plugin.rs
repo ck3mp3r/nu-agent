@@ -1,4 +1,4 @@
-use agnt_kernel::PluginCapability;
+use agnt_kernel::{PluginCapability, PluginCommandSummary};
 
 use super::*;
 
@@ -31,6 +31,25 @@ impl PluginState {
     /// The active type-to-filter query. Empty means every plugin row shows.
     pub(crate) fn query(&self) -> &str {
         &self.query
+    }
+
+    /// The commands the folded plugin rows declare, in declaration order: the
+    /// pool the inline-slash list offers and the submit boundary routes by.
+    ///
+    /// A skipped plugin declares nothing — the fold retires the commands an
+    /// earlier load reported — so no row filters on `loaded` here.
+    pub(crate) fn command_summaries(&self) -> Vec<PluginCommandSummary> {
+        self.plugins
+            .iter()
+            .flat_map(|plugin| plugin.commands.iter().cloned())
+            .collect()
+    }
+
+    /// Whether a folded plugin row declares the command `name`.
+    pub(crate) fn declares_command(&self, name: &str) -> bool {
+        self.plugins
+            .iter()
+            .any(|plugin| plugin.commands.iter().any(|command| command.name == name))
     }
 
     /// Plugin rows matching the active query, in declaration order.
@@ -125,12 +144,14 @@ impl PluginState {
         version: String,
         capabilities: Vec<PluginCapability>,
         tools: Vec<String>,
+        commands: Vec<PluginCommandSummary>,
     ) {
         self.upsert(PluginEntry {
             name,
             version,
             capabilities,
             tools,
+            commands,
             loaded: true,
             error: None,
         });
@@ -144,6 +165,7 @@ impl PluginState {
             version: String::new(),
             capabilities: Vec::new(),
             tools: Vec::new(),
+            commands: Vec::new(),
             loaded: false,
             error: Some(error),
         });

@@ -786,6 +786,7 @@ CLI flags override config.toml, which overrides built-in defaults.
 - If slash prefix is removed, inline suggestions close cleanly and never fallback to command palette.
 - `Up` and `BackTab` move the suggestion highlight up, and `Down` moves it down.
 - `Tab` and `Enter` both accept the highlighted suggestion and submit it; the accepted command is not echoed into the transcript.
+- Commands a loaded plugin declared are offered beside the built-in ones, under the same `/` label. A plugin row reads `/name — <description>`, with the description the manifest declares beside the label; a row wider than the popup is cut with an ellipsis and never wrapped. Accepting a plugin command fills the input with `/name ` and submits nothing: write the arguments after it, then press `Enter`. A submission whose first word names a plugin command runs as a turn, so the user row appears in the transcript; any other unmatched `/` text is dropped with a warning.
 - `Esc` closes the suggestion list.
 - Supported slash commands:
   - `/compact`
@@ -801,6 +802,7 @@ CLI flags override config.toml, which overrides built-in defaults.
   - `/theme`
   - `/stats`
   - `/plugins`
+  - any command a loaded plugin declares, as `/<name>`
 - `/help`, `/status`, `/mcp`, `/skills`, and `/plugins` route to the same action handlers as Ctrl-P entries.
 - `/models` and Ctrl-P `Models` route to the same shared model-picker action handler.
 - `/stats` toggles the render-stats band: it sits under the status line at the screen bottom, two rows tall — a data row of counters plus a legend row decoding them — never covers the input box, the status line, or the transcript, and only `/stats` turns it on or off.
@@ -810,6 +812,7 @@ CLI flags override config.toml, which overrides built-in defaults.
 - A warning is transient footer state: it marks the status bar while it shows and never becomes a transcript row, so a resumed session replays no warning.
 - A persisted system line replays as one transcript notice row, drawn in the system lane: transcript content is the only thing a resumed session replays.
 - Unknown slash commands emit deterministic warning text and the interactive loop continues.
+- A plugin command resolves at submit: the session submits the command's own instruction, followed by the arguments typed after the label, as the turn's prompt.
 - Immediate slash command text is not echoed into the transcript and is not persisted as a session turn message.
 - Compaction result artifacts remain transcript-visible (for example, compaction summary/source/count rows).
 - Input soft-wraps at word boundaries; the input box grows up to 6 rows, then scrolls internally keeping the caret visible.
@@ -871,9 +874,9 @@ CLI flags override config.toml, which overrides built-in defaults.
 ### Plugins panel
 
 - The panel is read-only: it lists every plugin the host reported, in declaration order.
-- Each row shows the plugin's name, version, capabilities, and tool count.
-- A plugin the host skipped carries no declaration: its version and capability cells show `—`, its tool count is `0`, and the row is drawn in the error style.
-- The details pane follows the selected row: a running plugin shows its version, capabilities, and tools; a skipped plugin shows the error that stopped it.
+- Each row shows the plugin's name, its version, and whether the host loaded or skipped it. The capabilities, tools and commands the plugin declares belong to the details pane, not the row.
+- A plugin the host skipped carries no declaration: its version cell shows `—`, its state cell reads `skipped`, and the row is drawn in the error style. There are no capability, tool-count or command cells.
+- The details pane follows the selected row: a running plugin shows its version, capabilities, tools, and commands; a skipped plugin shows the error that stopped it.
 - The pane wraps a long row to its width and cuts the stack head-first at its height, so the identity row and the reason always survive.
 - Type to filter the rows, `Up`/`Down` (`Ctrl-P`/`Ctrl-K`, `Ctrl-N`/`Ctrl-J`) to move, `PgUp`/`PgDn` to page, `Backspace` to widen, `Esc` to clear the query and close.
 

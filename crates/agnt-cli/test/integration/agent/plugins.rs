@@ -18,7 +18,7 @@ def plugin_manifest [] {{
     {{
         name: "journaler"
         version: "0.1.0"
-        capabilities: ["tool" "on_agent_stopped"]
+        capabilities: ["on_agent_stopped"]
         tools: [
             {{
                 name: "plugin-scribble"
@@ -52,7 +52,7 @@ def plugin_manifest [] {{
     {{
         name: "ordering"
         version: "0.1.0"
-        capabilities: ["tool" "on_turn_started" "on_turn_completed" "on_agent_stopped"]
+        capabilities: ["on_turn_started" "on_turn_completed" "on_agent_stopped"]
         tools: [
             {{
                 name: "plugin-mark"

@@ -17,6 +17,7 @@ mod mcp_toggle;
 mod model_switch;
 mod permission_bridge;
 mod permission_flow;
+mod plugin_commands;
 mod slash_commands;
 
 // endregion: --- Modules

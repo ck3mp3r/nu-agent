@@ -1,7 +1,11 @@
 //! What a surface reads off the host: the closure evaluator the runtime hands its
-//! tools, the prompt filters, and the load summary it seeds its plugin view from.
+//! tools, the prompt filters, the slash command registry, and the load summary it
+//! seeds its plugin view from.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
+
+use agnt_kernel::plugin::PluginCommand;
 
 use crate::bus::FactRecord;
 use crate::tools::closure::{ClosureEvaluator, NoopEvaluator};
@@ -24,6 +28,15 @@ impl PluginHost {
     /// The session's prompt filters, in the order their plugins were declared.
     pub(crate) fn prompt(&self) -> &PluginPromptFilters {
         &self.prompt
+    }
+
+    /// The session's slash command registry: every command the loaded plugins
+    /// declared, keyed by the name the surface renders with a `/`.
+    ///
+    /// The registry is what the submit stage resolves a `/` input against, so a
+    /// surface lists and dispatches from this one map and never from a script.
+    pub fn commands(&self) -> &BTreeMap<String, PluginCommand> {
+        &self.commands
     }
 
     /// The session's load summary: one record per plugin the host loaded or

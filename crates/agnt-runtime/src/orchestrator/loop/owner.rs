@@ -291,6 +291,7 @@ where
             pending: &self.config.interactive_pending,
             worker_active: &mut self.ctx.worker_active,
             catalog: &mut self.ctx.catalog,
+            plugin_commands: &self.config.plugin_commands,
             span: self.span,
             stream: self.config.bus.stream(),
             control: self.config.bus.control(),

@@ -1,12 +1,13 @@
 //! The plugin manifest: what a plugin declares about itself, as data.
 //!
 //! A plugin is a script the host loads once per session. Its declaration is one
-//! record — a name, a version, the capabilities it brings, and the tools it
-//! exposes — and this module is that record as the kernel sees it: identity, an
-//! exhaustive capability enum, and the tool payloads the model reads. No engine
-//! type and no rendered line lives here: a host converts its own engine types
-//! into this vocabulary at the boundary, and every seam matches the enum instead
-//! of reading text.
+//! record — a name, a version, the capabilities it brings, the tools it exposes
+//! and the slash commands it declares — and this module is that record as the
+//! kernel sees it: identity, an exhaustive capability enum, and the tool and
+//! command payloads the model and the surface read. No engine type and no
+//! rendered line lives here: a host converts its own engine types into this
+//! vocabulary at the boundary, and every seam matches the enum instead of
+//! reading text.
 //!
 //! The wire name becomes the variant in one place — the capability's own name
 //! table — which the parser and the serializer both read, so one capability
@@ -26,8 +27,6 @@ use std::str::FromStr;
 /// so the name says when the plugin is told.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PluginCapability {
-    /// The plugin contributes the tools it declares to the session's catalog.
-    Tool,
     /// The plugin augments the prompt before every model call.
     OnPrompt,
     /// The plugin is told when a turn starts.
@@ -87,8 +86,41 @@ pub struct PluginTool {
     pub parameters: serde_json::Value,
 }
 
+/// One slash command a plugin declares.
+///
+/// A command is a named instruction the user invokes with a `/` label. It names
+/// no handler: the model drives the command's tools through the existing tool
+/// seam, so a command is kernel data and nothing else.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct PluginCommand {
+    /// The command's label, without the leading `/` the surface renders.
+    pub name: String,
+    /// What the command does, as the surface lists it.
+    pub description: String,
+    /// The text the model is told when the command runs.
+    pub instruction: String,
+    /// The tool names the command advertises: display and validation only. The
+    /// model drives those tools through the tool seam, so a name here never
+    /// activates one.
+    pub tools: Vec<String>,
+}
+
+/// One registered slash command, as a surface lists it.
+///
+/// A command's instruction and tool names are the host's registration payload:
+/// a surface that offers the command needs the label the user types and the
+/// sentence that says what it does, so the record carries those two and nothing
+/// else.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct PluginCommandSummary {
+    /// The command's label, without the leading `/` the surface renders.
+    pub name: String,
+    /// What the command does, as the surface lists it.
+    pub description: String,
+}
+
 /// What a plugin declares about itself: identity, the capabilities it brings,
-/// and the tools it exposes.
+/// the tools it exposes, and the slash commands it declares.
 ///
 /// The manifest is the whole contract between a plugin script and the host.
 /// Registration, prompt filtering and lifecycle dispatch all read it; none of
@@ -103,9 +135,14 @@ pub struct PluginManifest {
     pub version: String,
     /// The capabilities the plugin declares, in declaration order.
     pub capabilities: Vec<PluginCapability>,
-    /// The tools the plugin declares, in declaration order. Empty for a plugin
-    /// that declares no [`PluginCapability::Tool`].
+    /// The tools the plugin declares, in declaration order. This list is the
+    /// only tool declaration: it is the authority for what the host registers,
+    /// and a plugin that declares no tool leaves it empty.
     pub tools: Vec<PluginTool>,
+    /// The slash commands the plugin declares, in declaration order. Empty for a
+    /// plugin that declares none.
+    #[serde(default)]
+    pub commands: Vec<PluginCommand>,
 }
 
 /// A declared capability name that matches no variant.
@@ -126,8 +163,7 @@ pub struct UnknownCapability {
 
 impl PluginCapability {
     /// Every capability, in declaration order.
-    const ALL: [Self; 21] = [
-        Self::Tool,
+    const ALL: [Self; 20] = [
         Self::OnPrompt,
         Self::OnTurnStarted,
         Self::OnTurnCompleted,
@@ -158,7 +194,6 @@ impl PluginCapability {
     /// of formatting the variant.
     pub const fn as_str(self) -> &'static str {
         match self {
-            Self::Tool => "tool",
             Self::OnPrompt => "on_prompt",
             Self::OnTurnStarted => "on_turn_started",
             Self::OnTurnCompleted => "on_turn_completed",

@@ -5,7 +5,7 @@ def plugin_manifest [] {
     {
         name: "greeter"
         version: "0.1.0"
-        capabilities: ["tool"]
+        capabilities: []
         tools: [
             {
                 name: "greet"

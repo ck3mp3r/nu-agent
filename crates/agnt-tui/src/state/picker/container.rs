@@ -148,6 +148,19 @@ impl PickerContainer {
         }
     }
 
+    /// The text accepting the selected inline-slash row fills the input with,
+    /// when the row names a plugin command: `/{name} ` — the payload's name and
+    /// the space that ends the command token, so the list closes and the user
+    /// writes the arguments. The surface owns the refill; the picker only names
+    /// the text.
+    pub fn selected_plugin_command_refill(&self) -> Option<String> {
+        let opt = self.active_state()?.selected()?;
+        match &opt.payload {
+            PickerPayload::PluginCommand { name, .. } => Some(format!("/{name} ")),
+            _ => None,
+        }
+    }
+
     pub fn handle_key(&mut self, key: Key) -> PickerKeyOutcome {
         let Some(entry) = self.active_entry_mut() else {
             return PickerKeyOutcome::Pass;
@@ -236,12 +249,15 @@ impl PickerContainer {
     /// act is submitted; a row that cannot does nothing — the picker stays open,
     /// the selection stays on that row, nothing is queued, and the typed text
     /// stays in the input. The accept never substitutes a neighbour: only the
-    /// walk moves the cursor, and it steps over the rows that cannot act.
+    /// walk moves the cursor, and it steps over the rows that cannot act. A
+    /// plugin command claims no submit at all: the surface refills the input
+    /// with the row's label, so the user writes the arguments first.
     fn accept_slash(entry: &PickerEntry) -> PickerKeyOutcome {
         match entry.state.selected() {
-            Some(option) if option.selectable() => {
-                PickerKeyOutcome::Submit(SubmitAction::SlashAccept)
-            }
+            Some(option) if option.selectable() => match &option.payload {
+                PickerPayload::PluginCommand { .. } => PickerKeyOutcome::Consumed(true),
+                _ => PickerKeyOutcome::Submit(SubmitAction::SlashAccept),
+            },
             _ => PickerKeyOutcome::Consumed(true),
         }
     }

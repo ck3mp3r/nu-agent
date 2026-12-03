@@ -190,4 +190,8 @@ mod cancel_fold_test;
 #[path = "../../../test/runtime/coordinator/test.rs"]
 mod coordinator_test;
 
+#[cfg(test)]
+#[path = "../../../test/runtime/coordinator/theme_preview.rs"]
+mod theme_preview_test;
+
 // endregion: --- Tests

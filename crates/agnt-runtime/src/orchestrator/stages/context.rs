@@ -1,6 +1,10 @@
+use std::collections::BTreeMap;
+
 use tokio::sync::mpsc;
 
 use nu_protocol::Span;
+
+use agnt_kernel::plugin::PluginCommand;
 
 use crate::bus::{ControlTx, LifecycleTx, NarrationTx, Stream};
 use crate::catalog::PickerCatalog;
@@ -29,6 +33,13 @@ pub(crate) struct OrchestrationContext<'a> {
     /// picker fills while a turn runs. The ui-request stage owns the one write it
     /// needs: a confirmed session switch moves the listing's omission.
     pub catalog: &'a mut PickerCatalog,
+    /// The slash command registry the session's plugins declared, keyed by the
+    /// name a surface renders with a `/`.
+    ///
+    /// A snapshot taken once, when the loop starts: the load runs before the
+    /// loop and the registry never changes during a session, so the submit
+    /// stage reads it here instead of reaching the plugin host.
+    pub plugin_commands: &'a BTreeMap<String, PluginCommand>,
     /// Span used for `ExecuteTurn` commands.
     pub span: Span,
     /// The concerns the stages publish to, one hand per concern they write:

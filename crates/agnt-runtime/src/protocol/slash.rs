@@ -1,3 +1,7 @@
+use std::collections::BTreeMap;
+
+use agnt_kernel::plugin::{PluginCommand, PluginCommandSummary};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SlashCommand {
     Compact,
@@ -73,6 +77,56 @@ pub enum SlashParseResult {
     Unknown(String),
 }
 
+/// A registered command a submission named, with the text after its label.
+///
+/// The registry keys a command by the exact name it declared, so the lookup the
+/// stage performs normalizes nothing: matching case-insensitively is a surface's
+/// concern, and the stage resolves what the registry holds.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct ResolvedCommand {
+    /// The command the submission named.
+    pub command: PluginCommand,
+    /// The text after the command's label, trimmed. Empty for a bare invocation.
+    pub args: String,
+}
+
+/// Resolve `input` against the session's command registry.
+///
+/// The input must be a trimmed `/` submission: the first whitespace-delimited
+/// token after the `/` keys the registry, and everything after that token — with
+/// its surrounding whitespace trimmed — is the invocation's arguments. A token
+/// boundary separates commands, so `/teamword` names no command when `/team`
+/// exists, and an input outside the registry resolves nothing.
+pub(crate) fn resolve_plugin_command(
+    input: &str,
+    registry: &BTreeMap<String, PluginCommand>,
+) -> Option<ResolvedCommand> {
+    let body = input.trim().strip_prefix('/')?;
+    let (token, rest) = match body.find(char::is_whitespace) {
+        Some(end) => (&body[..end], body[end..].trim()),
+        None => (body, ""),
+    };
+    let command = registry.get(token)?.clone();
+    Some(ResolvedCommand {
+        command,
+        args: rest.to_string(),
+    })
+}
+
+impl ResolvedCommand {
+    /// The prompt this invocation runs: the command's instruction, followed by
+    /// the arguments the user supplied when there are any.
+    ///
+    /// The composed text is the prompt from here on — the intake row, the turn,
+    /// and everything downstream read this one string.
+    pub(crate) fn compose_prompt(self) -> String {
+        if self.args.is_empty() {
+            return self.command.instruction;
+        }
+        format!("{}\n\n{}", self.command.instruction, self.args)
+    }
+}
+
 pub const SLASH_COMMAND_ORDER: [SlashCommand; 13] = [
     SlashCommand::Compact,
     SlashCommand::Uncompact,
@@ -89,20 +143,67 @@ pub const SLASH_COMMAND_ORDER: [SlashCommand; 13] = [
     SlashCommand::Plugins,
 ];
 
-pub fn filter_inline_slash_suggestions(input: &str) -> Vec<SlashCommand> {
+/// One inline-slash row: a host command, or a command a plugin registered.
+///
+/// The row's label is the whole of what the surface writes back, so the two are
+/// told apart here, at the boundary that produced them, and no consumer parses a
+/// label to find out which it holds. A plugin row carries the summary the host
+/// published, so the drawer writes the label and the sentence beside it without
+/// looking either up.
+#[derive(Debug, Clone, PartialEq)]
+pub enum InlineSlashSuggestion {
+    /// A host slash command.
+    Host(SlashCommand),
+    /// A command a plugin registered.
+    Plugin(PluginCommandSummary),
+}
+
+impl InlineSlashSuggestion {
+    /// The label the row renders and the surface writes back.
+    pub fn label(&self) -> String {
+        match self {
+            Self::Host(command) => command.label().to_string(),
+            Self::Plugin(command) => format!("/{}", command.name),
+        }
+    }
+}
+
+/// The inline-slash rows `input` offers: the host rows first, then the commands
+/// the session's plugins registered.
+///
+/// One prefix rule covers both pools: a row shows while its label — the name
+/// behind the `/` — starts with what the user typed behind the `/`. A plugin
+/// row's description is content the row displays, so it matches nothing. Text
+/// past a command token therefore matches nothing and the list closes.
+pub fn filter_inline_slash_suggestions(
+    input: &str,
+    plugin_commands: &[PluginCommandSummary],
+) -> Vec<InlineSlashSuggestion> {
     if !input.starts_with('/') {
         return Vec::new();
     }
 
     let query = input.trim_start_matches('/').to_ascii_lowercase();
-    SLASH_COMMAND_ORDER
+    let host_rows = SLASH_COMMAND_ORDER
         .iter()
         .copied()
         .filter(|command| {
             let candidate = command.label().trim_start_matches('/').to_ascii_lowercase();
             candidate.starts_with(query.as_str())
         })
-        .collect()
+        .map(InlineSlashSuggestion::Host);
+    let plugin_rows = plugin_commands
+        .iter()
+        .filter(|command| {
+            command
+                .name
+                .to_ascii_lowercase()
+                .starts_with(query.as_str())
+        })
+        .cloned()
+        .map(InlineSlashSuggestion::Plugin);
+
+    host_rows.chain(plugin_rows).collect()
 }
 
 pub fn parse_slash_command(input: &str) -> SlashParseResult {

@@ -423,11 +423,6 @@ fn test_plugin_events_every_lifecycle_capability_subscribes_to_its_own_event() -
         );
     }
     assert_eq!(
-        LifecycleEvent::subscribed(PluginCapability::Tool),
-        None,
-        "a tool contributes tools, so it names no notification"
-    );
-    assert_eq!(
         LifecycleEvent::subscribed(PluginCapability::OnPrompt),
         None,
         "an `on_prompt` handler augments the prompt, so it names no notification"

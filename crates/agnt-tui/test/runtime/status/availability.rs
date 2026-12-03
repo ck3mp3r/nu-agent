@@ -4,6 +4,7 @@
 use crate::rendering::theme::TuiTheme;
 use crate::state::AppState;
 use agnt_runtime::bus::{CommandFacts, CompactionAvailability, FactRecord};
+use unicode_width::UnicodeWidthStr;
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -12,6 +13,14 @@ type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 /// A reason the runtime could ship: the availability carries content, and the
 /// surface prints it verbatim.
 const REASON: &str = "nothing left to cut.";
+
+/// The popup width the row-display fixtures render at: wide enough for every row
+/// a fixture offers in full.
+const INLINE_SLASH_POPUP_WIDTH: u16 = 80;
+
+/// The description the plugin-row fixtures carry: the sentence a hint shows
+/// beside its label.
+const WEATHER_DESCRIPTION: &str = "Report the current weather for one city.";
 
 /// The pair a conversation that ends in its compaction answers.
 fn compacted() -> CommandFacts {
@@ -60,7 +69,7 @@ fn test_runtime_status_slash_availability_dims_the_unavailable_row() -> Result<(
 
     // -- Check: the row keeps its own words, carries no reason text, and every
     // span carries the dimmed style.
-    let rows = inline_slash_row_styles(&state);
+    let rows = inline_slash_row_styles(&state, INLINE_SLASH_POPUP_WIDTH);
     let (text, spans) = rows
         .iter()
         .find(|(text, _)| text.contains("/compact"))
@@ -118,7 +127,7 @@ fn test_runtime_status_slash_availability_reads_the_uncompact_arm() -> Result<()
     );
 
     // -- Check: the undo's row is dimmed on its own answer, not on the sweep's.
-    let rows = inline_slash_row_styles(&state);
+    let rows = inline_slash_row_styles(&state, INLINE_SLASH_POPUP_WIDTH);
     let (undo, undo_spans) = rows
         .iter()
         .find(|(text, _)| text.contains("/uncompact"))
@@ -160,7 +169,7 @@ fn test_runtime_status_slash_availability_leaves_available_rows_undimmed() -> Re
     );
 
     // -- Exec
-    let rows = inline_slash_row_styles(&state);
+    let rows = inline_slash_row_styles(&state, INLINE_SLASH_POPUP_WIDTH);
 
     // -- Check: the gated command's row is offered in full, and its label carries
     // the row's own label style rather than the dim one.
@@ -198,7 +207,7 @@ fn test_runtime_status_slash_availability_dims_both_rows_before_the_fact() -> Re
     let theme = TuiTheme::default();
 
     // -- Exec
-    let rows = inline_slash_row_styles(&state);
+    let rows = inline_slash_row_styles(&state, INLINE_SLASH_POPUP_WIDTH);
 
     // -- Exec & Check: each gated row paints every span in the dim style.
     for label in ["/compact", "/uncompact"] {
@@ -246,25 +255,111 @@ fn test_runtime_status_availability_folds_the_published_fact_once() -> Result<()
     Ok(())
 }
 
+/// WHEN the inline list offers a plugin command, THE row SHALL read
+/// `/{name} — {description}`: the label in the row's label style, one hint beside
+/// it in the summary style, and no second line.
+#[test]
+fn test_runtime_status_plugin_command_row_shows_label_and_description() -> Result<()> {
+    // -- Setup & Fixtures: one loaded plugin declaring `/weather`.
+    let mut state = AppState::default();
+    state
+        .status
+        .reduce_fact_record(crate::test_support::plugin_loaded(
+            "weather",
+            &[("weather", WEATHER_DESCRIPTION)],
+        ));
+    state.check_inline_slash("/w");
+    let theme = TuiTheme::default();
+
+    // -- Exec
+    let rows = inline_slash_row_styles(&state, INLINE_SLASH_POPUP_WIDTH);
+
+    // -- Check: one row, the label and the hint in their own styles.
+    assert_eq!(rows.len(), 1, "one plugin row matches /w: {rows:?}");
+    let (text, spans) = rows.first().ok_or("the /weather row must be listed")?;
+    assert_eq!(
+        text, "❯ /weather — Report the current weather for one city.",
+        "the row reads the label and the hint beside it"
+    );
+    assert!(
+        spans
+            .iter()
+            .any(|(span, style)| span == "/weather" && *style == theme.subtle_meta),
+        "the label keeps the row's label style: {spans:?}"
+    );
+    assert!(
+        spans
+            .iter()
+            .any(|(span, style)| span == WEATHER_DESCRIPTION && *style == theme.tool_meta),
+        "the hint takes the summary style: {spans:?}"
+    );
+    Ok(())
+}
+
+/// WHILE a plugin row is wider than the popup, THE row SHALL stay on one line,
+/// cut at the popup's width and ending in the ellipsis: never wrapped.
+#[test]
+fn test_runtime_status_plugin_command_row_cuts_at_the_popup_width() -> Result<()> {
+    // -- Setup & Fixtures: one loaded plugin declaring `/weather`.
+    let mut state = AppState::default();
+    state
+        .status
+        .reduce_fact_record(crate::test_support::plugin_loaded(
+            "weather",
+            &[("weather", WEATHER_DESCRIPTION)],
+        ));
+    state.check_inline_slash("/w");
+    let popup_width = 40;
+
+    // -- Exec: a popup narrower than the row it offers.
+    let rows = inline_slash_row_styles(&state, popup_width);
+
+    // -- Check: one line, cut inside the popup's border, ending in the ellipsis.
+    assert_eq!(rows.len(), 1, "one plugin row matches /w: {rows:?}");
+    let (text, _) = rows.first().ok_or("the /weather row must be listed")?;
+    assert!(
+        text.starts_with("❯ /weather — "),
+        "the cut row keeps its label and hint opening: {text:?}"
+    );
+    assert!(
+        text.ends_with('…'),
+        "an over-wide row is cut with the ellipsis: {text:?}"
+    );
+    assert!(
+        !text.contains('\n'),
+        "the row never wraps onto a second line: {text:?}"
+    );
+    assert!(
+        UnicodeWidthStr::width(text.as_str()) <= usize::from(popup_width - 2),
+        "the row stays inside the popup's inner width: {text:?}"
+    );
+    Ok(())
+}
+
 // region:    --- Test Support
 
 /// The inline-slash rows with each span's text and style: the row text alone
 /// cannot say how the row is drawn.
 fn inline_slash_row_styles(
     state: &AppState,
+    popup_width: u16,
 ) -> Vec<(String, Vec<(String, ratatui::style::Style)>)> {
-    crate::runtime::status::help::inline_slash_lines_for_render(state, &TuiTheme::default())
-        .into_iter()
-        .map(|line| {
-            let text = line.to_string();
-            let spans = line
-                .spans
-                .into_iter()
-                .map(|span| (span.content.to_string(), span.style))
-                .collect();
-            (text, spans)
-        })
-        .collect()
+    crate::runtime::status::help::inline_slash_lines_for_render(
+        state,
+        &TuiTheme::default(),
+        popup_width,
+    )
+    .into_iter()
+    .map(|line| {
+        let text = line.to_string();
+        let spans = line
+            .spans
+            .into_iter()
+            .map(|span| (span.content.to_string(), span.style))
+            .collect();
+        (text, spans)
+    })
+    .collect()
 }
 
 // endregion: --- Test Support

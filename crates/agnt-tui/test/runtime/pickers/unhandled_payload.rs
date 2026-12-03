@@ -132,7 +132,7 @@ async fn test_inline_slash_draws_fallback_for_unhandled_payload() -> Result<()> 
     state.picker.open(ActivePicker::InlineSlash);
 
     // -- Exec
-    let lines = crate::runtime::inline_slash_lines_for_test(&state);
+    let lines = crate::runtime::inline_slash_lines_for_test(&state, 80);
 
     // -- Check
     assert_eq!(

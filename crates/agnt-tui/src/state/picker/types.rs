@@ -114,6 +114,15 @@ pub enum PickerPayload {
         command: SlashCommand,
         available: bool,
     },
+    /// A command a plugin registered, named without its leading `/`, with the
+    /// sentence the row lists beside the label. The accept fills the input with
+    /// the row's label instead of submitting: the user writes the arguments, then
+    /// Enter sends the whole line.
+    PluginCommand {
+        name: String,
+        /// What the command does, as the row lists it beside the label.
+        description: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -294,6 +303,7 @@ impl PickerPayload {
             Self::Theme => "Theme",
             Self::Command(_) => "Command",
             Self::Slash { .. } => "Slash",
+            Self::PluginCommand { .. } => "PluginCommand",
         }
     }
 }

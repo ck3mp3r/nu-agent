@@ -39,7 +39,7 @@ Forbidden edges:
 
 **The 500-line cap has one sanctioned exception.** A production source file over 500 lines is a hygiene defect, and the fix is the same as any other split. The composition-root assembly files are the exception: the crate-boundary law above outranks the cap there, because those files are the one place the layers meet, and cutting them by topic is a text-split of the façade, not a cut along a forbidden edge.
 
-- `crates/agnt-runtime/src/conversation/runtime.rs`
+- `crates/agnt-runtime/src/conversation/runtime/mod.rs`
 - `crates/agnt-runtime/src/conversation/runtime_build.rs`
 - `crates/agnt-runtime/src/conversation/runtime_parts.rs`
 

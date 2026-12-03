@@ -2,16 +2,16 @@
 //! declared record into the manifest the host registers.
 //!
 //! A plugin script declares itself by defining `plugin_manifest`, which returns one
-//! record: the plugin's name, its version, the capabilities it brings, and the
-//! tools it exposes. Each declared capability also names the command the host
-//! calls for it, by convention:
+//! record: the plugin's name, its version, the capabilities it brings, the tools it
+//! exposes, and the slash commands it declares. Each declared capability also names
+//! the command the host calls for it, by convention:
 //!
 //! | Capability | Command |
 //! |---|---|
-//! | `tool` | one command per declared tool name |
-//! | any other capability | the capability's own wire name |
+//! | every capability | the capability's own wire name |
 //!
-//! The command is the wire name, so nothing spells a second name for it.
+//! The command is the wire name, so nothing spells a second name for it. A tool
+//! declares no capability: its own name is the command the host calls.
 //!
 //! The boot sequence is: the host reads the script, parses it once, evaluates
 //! `plugin_manifest`, lists the commands the script defines, and converts what it
@@ -23,7 +23,9 @@
 use std::path::Path;
 use std::str::FromStr;
 
-use agnt_kernel::plugin::{PluginCapability, PluginManifest, PluginTool, UnknownCapability};
+use agnt_kernel::plugin::{
+    PluginCapability, PluginCommand, PluginManifest, PluginTool, UnknownCapability,
+};
 use nu_protocol::{Record, Value};
 
 use super::json::json_of;
@@ -124,6 +126,29 @@ pub(crate) enum DeclarationError {
         /// The declared tool whose parameters are unusable.
         tool: String,
     },
+    /// The declaration names the same command more than once.
+    #[error("the plugin declaration names the command `{name}` twice")]
+    DuplicateCommand {
+        /// The repeated command, by its name.
+        name: String,
+    },
+    /// A declared command's name is empty, carries whitespace, or carries the `/`
+    /// the surface renders.
+    #[error(
+        "the command name `{name}` must be non-empty, carry no whitespace, and start without `/`"
+    )]
+    InvalidCommandName {
+        /// The name the declaration carries.
+        name: String,
+    },
+    /// A declared command names a tool the manifest does not declare.
+    #[error("the command `{command}` names the tool `{tool}`, which the plugin does not declare")]
+    UnknownCommandTool {
+        /// The declared command whose tool list is unusable.
+        command: String,
+        /// The tool name the command lists.
+        tool: String,
+    },
 }
 
 // endregion: --- Types
@@ -156,7 +181,8 @@ impl PluginDeclaration {
 // region:    --- PluginDeclaration: Accessors
 
 impl PluginDeclaration {
-    /// The manifest the host registers: identity, capabilities and tools.
+    /// The manifest the host registers: identity, capabilities, tools and slash
+    /// commands.
     pub(crate) fn manifest(&self) -> &PluginManifest {
         &self.manifest
     }
@@ -180,8 +206,11 @@ fn checked_manifest(
         version: declared_text(record, "version")?,
         capabilities: declared_capabilities(record)?,
         tools: declared_tools(record)?,
+        commands: declared_commands(record)?,
     };
     ensure_unique_capabilities(&manifest.capabilities)?;
+    ensure_unique_commands(&manifest.commands)?;
+    ensure_command_tools(&manifest)?;
     ensure_handlers(&manifest, commands)?;
     Ok(manifest)
 }
@@ -239,6 +268,39 @@ fn declared_tool(entry: &Value) -> Result<PluginTool, DeclarationError> {
     })
 }
 
+/// The commands `record` declares.
+///
+/// A missing `commands` key is the rollout case, not a malformed declaration: a
+/// plugin written before commands existed declares none, and it keeps loading. The
+/// key present with any other shape is a load failure, so a mistyped command list
+/// never becomes a plugin with no commands.
+fn declared_commands(record: &Record) -> Result<Vec<PluginCommand>, DeclarationError> {
+    let Some(entry) = record.get("commands") else {
+        return Ok(Vec::new());
+    };
+    let list = entry.as_list().map_err(|_| DeclarationError::Field {
+        field: "commands",
+        expected: "list of command records",
+    })?;
+    list.iter().map(declared_command).collect()
+}
+
+/// The command `entry` declares.
+fn declared_command(entry: &Value) -> Result<PluginCommand, DeclarationError> {
+    let record = entry.as_record().map_err(|_| DeclarationError::Field {
+        field: "commands",
+        expected: "list of command records",
+    })?;
+    let name = declared_text(record, "name")?;
+    ensure_command_name(&name)?;
+    Ok(PluginCommand {
+        name,
+        description: declared_text(record, "description")?,
+        instruction: declared_text(record, "instruction")?,
+        tools: declared_texts(record, "tools")?,
+    })
+}
+
 /// The list `record` declares at `field`.
 fn declared_list<'a>(
     record: &'a Record,
@@ -251,6 +313,21 @@ fn declared_list<'a>(
             field,
             expected: "list",
         })
+}
+
+/// The texts `record` declares at `field`.
+fn declared_texts(record: &Record, field: &'static str) -> Result<Vec<String>, DeclarationError> {
+    declared_list(record, field)?
+        .iter()
+        .map(|item| {
+            item.as_str()
+                .map(str::to_string)
+                .map_err(|_| DeclarationError::Field {
+                    field,
+                    expected: "list of strings",
+                })
+        })
+        .collect()
 }
 
 /// Every declared capability is named once.
@@ -270,12 +347,67 @@ fn ensure_unique_capabilities(capabilities: &[PluginCapability]) -> Result<(), D
     Ok(())
 }
 
+/// Every declared command is named once.
+///
+/// A repeated name is rejected here for the reason a repeated capability is: the
+/// manifest is faithful data, so the registry would receive one command twice.
+fn ensure_unique_commands(commands: &[PluginCommand]) -> Result<(), DeclarationError> {
+    for (index, command) in commands.iter().enumerate() {
+        if commands[..index]
+            .iter()
+            .any(|seen| seen.name == command.name)
+        {
+            return Err(DeclarationError::DuplicateCommand {
+                name: command.name.clone(),
+            });
+        }
+    }
+    Ok(())
+}
+
+/// A command's name is the `/` label without its `/`.
+///
+/// The surface renders the slash, so a name that is empty or already carries one
+/// would render a label the user cannot type.
+///
+/// The resolver keys the first whitespace-delimited token after the `/`, so a name
+/// that carries whitespace is one no invocation can reach: the registry would hold
+/// a command the user can never run.
+fn ensure_command_name(name: &str) -> Result<(), DeclarationError> {
+    if name.is_empty() || name.starts_with('/') || name.contains(char::is_whitespace) {
+        return Err(DeclarationError::InvalidCommandName {
+            name: name.to_string(),
+        });
+    }
+    Ok(())
+}
+
+/// Every tool a declared command names is a tool the plugin declares.
+///
+/// The tool list is display and validation data: naming a tool the plugin does not
+/// expose would list a capability the plugin does not have.
+fn ensure_command_tools(manifest: &PluginManifest) -> Result<(), DeclarationError> {
+    for command in &manifest.commands {
+        for tool in &command.tools {
+            if !manifest.tools.iter().any(|declared| &declared.name == tool) {
+                return Err(DeclarationError::UnknownCommandTool {
+                    command: command.name.clone(),
+                    tool: tool.clone(),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Every declared capability and tool has the command the host calls for it.
+///
+/// A capability's handler is the capability's own wire name, so the host spells
+/// no second name and a declaration is checked against the same text the manifest
+/// carries. A tool's handler is the tool's own name.
 fn ensure_handlers(manifest: &PluginManifest, commands: &[String]) -> Result<(), DeclarationError> {
     for capability in &manifest.capabilities {
-        let Some(command) = handler_command(*capability) else {
-            continue;
-        };
+        let command = capability.as_str();
         if !commands.iter().any(|defined| defined == command) {
             return Err(DeclarationError::MissingHandler {
                 capability: capability.as_str(),
@@ -291,19 +423,6 @@ fn ensure_handlers(manifest: &PluginManifest, commands: &[String]) -> Result<(),
         }
     }
     Ok(())
-}
-
-/// The command the host calls for `capability`, when it calls one.
-///
-/// A `tool` capability names no single command, because every declared tool name is
-/// one. Every other capability's handler is the capability's own wire name, so the
-/// host spells no second name and a declaration is checked against the same text
-/// the manifest carries.
-fn handler_command(capability: PluginCapability) -> Option<&'static str> {
-    match capability {
-        PluginCapability::Tool => None,
-        _ => Some(capability.as_str()),
-    }
 }
 
 // endregion: --- Support

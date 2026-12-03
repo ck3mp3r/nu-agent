@@ -1,4 +1,4 @@
-use agnt_kernel::PluginCapability;
+use agnt_kernel::{PluginCapability, PluginCommandSummary};
 use ratatui::{layout::Constraint, text::Line};
 use unicode_width::UnicodeWidthStr;
 
@@ -29,18 +29,18 @@ pub(in crate::runtime) struct PluginsTableModel {
 /// row's style follows the fact and nothing display-shaped is stored.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(in crate::runtime) struct PluginTableRow {
-    pub(in crate::runtime) cells: [String; 4],
+    pub(in crate::runtime) cells: [String; 3],
     pub(in crate::runtime) skipped: bool,
 }
 
-/// The plugin table's column constraints: the plugin name, its version, the
-/// capabilities it declares, and its tool count. Shared with the renderer so
-/// the ellipsize budgets come from the constraints the table resolves.
-pub(in crate::runtime) const PLUGINS_TABLE_COLUMNS: [Constraint; 4] = [
-    Constraint::Min(16),
-    Constraint::Length(9),
+/// The plugin table's column constraints: the plugin name, its version, and the
+/// loaded/skipped state the row reads. Shared with the renderer so the ellipsize
+/// budgets come from the constraints the table resolves. What a plugin declares
+/// — capabilities, tools, commands — belongs to the details pane, not the row.
+pub(in crate::runtime) const PLUGINS_TABLE_COLUMNS: [Constraint; 3] = [
+    Constraint::Min(10),
+    Constraint::Length(6),
     Constraint::Min(12),
-    Constraint::Length(5),
 ];
 
 /// Column spacing of the plugin table.
@@ -81,7 +81,6 @@ pub(in crate::runtime) fn plugins_table_model(
     );
     let name_budget = budgets.first().copied().unwrap_or_default();
     let version_budget = budgets.get(1).copied().unwrap_or_default();
-    let capabilities_budget = budgets.get(2).copied().unwrap_or_default();
     let plugins = state.status.plugin.plugins_filtered();
     let all_rows = plugins
         .iter()
@@ -89,11 +88,7 @@ pub(in crate::runtime) fn plugins_table_model(
             cells: [
                 ellipsize(&plugin.name, name_budget),
                 ellipsize(plugin_declared_cell(&plugin.version), version_budget),
-                ellipsize(
-                    &plugin_capabilities_summary(&plugin.capabilities),
-                    capabilities_budget,
-                ),
-                plugin.tools.len().to_string(),
+                plugin_disposition(plugin.loaded).to_string(),
             ],
             skipped: !plugin.loaded,
         })
@@ -166,8 +161,7 @@ pub(in crate::runtime) fn plugins_table_model(
         columns: vec![
             "Name".to_string(),
             "Version".to_string(),
-            "Capabilities".to_string(),
-            "Tools".to_string(),
+            "State".to_string(),
         ],
         rows,
         selected,
@@ -182,7 +176,7 @@ pub(crate) fn plugins_selected_details_lines(state: &AppState) -> Vec<Line<'stat
     let Some(plugin) = state.status.plugin.selected_plugin() else {
         return Vec::new();
     };
-    let disposition = if plugin.loaded { "loaded" } else { "skipped" };
+    let disposition = plugin_disposition(plugin.loaded);
     let mut lines = vec![Line::from(format!(
         "Plugin: {} ({disposition})",
         plugin.name
@@ -202,6 +196,10 @@ pub(crate) fn plugins_selected_details_lines(state: &AppState) -> Vec<Line<'stat
             plugin.tools.join(", ")
         };
         lines.push(Line::from(format!("Tools: {tools}")));
+        lines.push(Line::from(format!(
+            "Commands: {}",
+            plugin_commands_summary(&plugin.commands)
+        )));
     } else {
         lines.push(Line::from(format!(
             "Error: {}",
@@ -236,6 +234,12 @@ fn plugin_declared_cell(value: &str) -> &str {
     if value.is_empty() { "—" } else { value }
 }
 
+/// The plugin's disposition as one word: the row's state cell and the details'
+/// identity line read the same vocabulary.
+fn plugin_disposition(loaded: bool) -> &'static str {
+    if loaded { "loaded" } else { "skipped" }
+}
+
 /// The declared capabilities as one cell: their wire names in declaration
 /// order, or a dash when the plugin declares none.
 fn plugin_capabilities_summary(capabilities: &[PluginCapability]) -> String {
@@ -245,6 +249,19 @@ fn plugin_capabilities_summary(capabilities: &[PluginCapability]) -> String {
     capabilities
         .iter()
         .map(|capability| capability.as_str())
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// The registered commands as one cell: their names in declaration order, or a
+/// dash when the plugin registered none — a skipped plugin registers nothing.
+fn plugin_commands_summary(commands: &[PluginCommandSummary]) -> String {
+    if commands.is_empty() {
+        return "—".to_string();
+    }
+    commands
+        .iter()
+        .map(|command| command.name.as_str())
         .collect::<Vec<_>>()
         .join(", ")
 }

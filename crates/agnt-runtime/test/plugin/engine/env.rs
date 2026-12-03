@@ -91,6 +91,30 @@ async fn test_plugin_engine_keeps_the_cwd_as_pwd() -> Result<()> {
     Ok(())
 }
 
+/// The state carries the same `PWD` the stack does: a const-evaluated path command
+/// reads the working directory from the `EngineState` alone, exactly as the
+/// `http` family does at call time, so a state with no `PWD` fails at parse time
+/// with `$env.PWD not found` however the stack is seeded.
+#[tokio::test]
+async fn test_plugin_engine_seeds_the_state_cwd() -> Result<()> {
+    // -- Setup & Fixtures
+    let temp = tempfile::tempdir()?;
+    std::fs::write(temp.path().join("probe.txt"), "probe")?;
+    let engine = EmbeddedEngine::new(temp.path(), Signals::empty(), HostServices::default())?;
+
+    // -- Exec
+    let read = engine
+        .eval_script("const probe = ('probe.txt' | path exists)\n$probe")
+        .await?;
+
+    // -- Check
+    assert!(
+        read.as_bool()?,
+        "a const `path exists` must resolve the state's PWD to the cwd argument: {read:?}"
+    );
+    Ok(())
+}
+
 /// A value that is not valid UTF-8 is read lossily, never dropped and never a
 /// panic: `std::env::vars()` panics on such a pair, which is why the handover
 /// walks `vars_os()`.

@@ -5,12 +5,13 @@ use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use agnt_kernel::plugin::{PluginCapability, PluginTool};
+use agnt_kernel::plugin::{PluginCapability, PluginCommand, PluginCommandSummary, PluginTool};
 use nu_protocol::Signals;
 use rig::tool::{DynamicTool, ToolExecutionError, ToolOutput};
 
 use crate::bus::{CancelEvent, FactRecord};
 use crate::config::defaults;
+use crate::protocol::slash::SLASH_COMMAND_ORDER;
 use crate::types::ToolName;
 
 use super::super::discovery::MOD_SCRIPT;
@@ -55,9 +56,11 @@ impl PluginHost {
         let declaration = declare(engine.clone(), module.join(MOD_SCRIPT)).await?;
         let manifest = declaration.manifest();
         self.register_tools(&engine, manifest.tools.as_slice())?;
+        let commands = self.register_commands(manifest.commands.as_slice())?;
         // The fact is the manifest's own summary, published once the catalog has
-        // taken the tools: a plugin whose tool name the catalog refuses is a
-        // skip, and a skip publishes the failure instead.
+        // taken the tools and the registry has taken the commands: a plugin whose
+        // tool name the catalog refuses, or whose command name the registry
+        // refuses, is a skip, and a skip publishes the failure instead.
         self.retain_and_publish(FactRecord::PluginLoaded {
             name: manifest.name.clone(),
             version: manifest.version.clone(),
@@ -66,6 +69,13 @@ impl PluginHost {
                 .tools
                 .iter()
                 .map(|tool| tool.name.clone())
+                .collect(),
+            commands: commands
+                .iter()
+                .map(|command| PluginCommandSummary {
+                    name: command.name.clone(),
+                    description: command.description.clone(),
+                })
                 .collect(),
         });
         log::info!(
@@ -81,6 +91,7 @@ impl PluginHost {
         let mut loaded = LoadedPlugin {
             prompt: Vec::new(),
             lifecycle: Vec::new(),
+            commands,
         };
         for capability in &manifest.capabilities {
             if *capability == PluginCapability::OnPrompt {
@@ -161,6 +172,31 @@ impl PluginHost {
         Ok(())
     }
 
+    /// Check every command `commands` declares, and answer the ones the session
+    /// registers.
+    ///
+    /// A command's name is the label the surface renders with a `/`, so it may not
+    /// repeat a host slash label and may not repeat a name an earlier plugin
+    /// registered. Every name is checked before the first one registers, so a plugin
+    /// whose commands are partly unusable registers none of them.
+    fn register_commands(&self, commands: &[PluginCommand]) -> Result<Vec<PluginCommand>, String> {
+        for command in commands {
+            if let Some(label) = host_label(&command.name) {
+                return Err(format!(
+                    "the command `{}` collides with the host slash command `{label}`",
+                    command.name
+                ));
+            }
+            if self.commands.contains_key(&command.name) {
+                return Err(format!(
+                    "the command `{}` is already registered by a plugin loaded earlier this session",
+                    command.name
+                ));
+            }
+        }
+        Ok(commands.to_vec())
+    }
+
     /// The turn's interrupt guard: its drop asks the gate to stand the turn's
     /// interrupt down — clearing the flag now when the turn's own calls are done,
     /// or leaving the clear to the last of them.
@@ -202,6 +238,18 @@ pub(super) fn plugin_name(plugin: &Path) -> String {
         || plugin.display().to_string(),
         |name| name.to_string_lossy().into_owned(),
     )
+}
+
+/// The host slash label `name` collides with, when it names one.
+///
+/// [`SlashCommand::label`] is the reserved-name authority and carries the leading
+/// `/`; a declared command's name carries none, so the two are compared after it
+/// is trimmed.
+fn host_label(name: &str) -> Option<&'static str> {
+    SLASH_COMMAND_ORDER
+        .into_iter()
+        .map(|command| command.label())
+        .find(|label| label.trim_start_matches('/') == name)
 }
 
 // endregion: --- Support

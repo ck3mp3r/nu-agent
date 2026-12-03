@@ -18,7 +18,10 @@ pub use a2a::{
     ExternalPart, ExternalRole, ExternalTaskRecord, ExternalTaskState, ExternalTaskStatus,
 };
 pub use builtin::{BuiltinKind, ToolKind};
-pub use plugin::{PluginCapability, PluginManifest, PluginTool, UnknownCapability};
+pub use plugin::{
+    PluginCapability, PluginCommand, PluginCommandSummary, PluginManifest, PluginTool,
+    UnknownCapability,
+};
 pub use vocabulary::ToolName;
 
 pub use records::{
