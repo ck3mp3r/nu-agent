@@ -1,8 +1,8 @@
 on:
   workflow_dispatch:
-  # push:
-  #   paths:
-  #     - docs/*
+  push:
+    paths:
+      - "docs/**"
 
 name: Build and deploy GH Pages
 jobs:

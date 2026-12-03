@@ -554,13 +554,7 @@ The tree-sitter tools perform structural code analysis using tree-sitter grammar
 
 ### Prerequisites
 
-The tree-sitter tools require the `tree-sitter` CLI to install and compile grammars. Install it with:
-
-```sh
-cargo install tree-sitter-cli
-```
-
-Or via your package manager:
+Install the tree-sitter CLI via your package manager:
 
 ```sh
 # macOS (Homebrew)

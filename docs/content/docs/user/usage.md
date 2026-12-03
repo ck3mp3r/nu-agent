@@ -383,7 +383,7 @@ Safety semantics:
 - Rule-identity mismatch submissions => ignored
 - Prompt handling remains deterministic and non-blocking for overall UI loop
 
-TUI rendering guardrails:
+How the permission card renders:
 
 - Prompt content is rendered as an **inline transcript card** anchored to the related tool row (not a blocking modal).
 - Permission decision controls are rendered in a **sticky footer row** so controls remain visible independent of transcript window clipping.

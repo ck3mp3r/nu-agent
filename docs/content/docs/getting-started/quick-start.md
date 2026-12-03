@@ -1,6 +1,6 @@
 +++
 title = "Quick Start"
-description = "Build nu-agent, install the Nushell plugin, configure a model, and make your first run."
+description = "Configure a model and make your first run."
 weight = 1
 draft = false
 template = "docs/page.html"
@@ -8,21 +8,6 @@ template = "docs/page.html"
 [extra]
 toc = true
 +++
-
-## Build and install
-
-nu-agent is a Nushell plugin, so it ships as a separate binary. Build it in
-release mode and register it with Nushell:
-
-```bash
-cargo build --release
-plugin add target/release/nu_plugin_agent
-plugin use agent
-```
-
-`plugin add` records the binary path in Nushell's plugin registry, and
-`plugin use` loads it. The command name is `agent`: the `nu_plugin_` prefix is
-what makes the binary a plugin.
 
 ## Configure a model
 
