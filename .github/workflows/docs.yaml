@@ -15,7 +15,7 @@ jobs:
       - uses: DeterminateSystems/nix-installer-action@main
       - run: |
           cd docs
-          nix develop --no-pure-eval --command zola check
+          nix develop --no-pure-eval .#zola --command zola check
 
   build:
     runs-on: ubuntu-latest
@@ -31,7 +31,7 @@ jobs:
       - name: Build the site with the devshell zola
         run: |
           cd docs
-          nix develop --no-pure-eval --command zola build
+          nix develop --no-pure-eval .#zola --command zola build
       - name: Publish to gh_pages
         run: |
           set -euo pipefail

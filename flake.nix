@@ -6,8 +6,7 @@
     nixpkgs.follows = "base-nixpkgs/unstable";
     # Zola 0.22.x for the docs site. The nixpkgs above carries zola 0.23,
     # which moved to Tera 2 and cannot parse the adidoks theme pinned by
-    # docs/themes/adidoks (Tera 1 macros). 0.22.1 is also the version the
-    # deploy action runs (shalzz/zola-deploy-action v0.22.1).
+    # docs/themes/adidoks (Tera 1 macros).
     nixpkgs-zola.url = "github:NixOS/nixpkgs/b5553f65a977d833d9e25bcc15fd4f8569ab61da";
     flake-parts = {
       url = "github:hercules-ci/flake-parts";
@@ -76,6 +75,11 @@
           # Classic shell for CI
           ci = import ./nix/ci.nix {
             inherit pkgs inputs system;
+          };
+
+          # Zola-only shell for the docs site
+          zola = import ./nix/zola.nix {
+            inherit pkgs zola;
           };
         };
 
