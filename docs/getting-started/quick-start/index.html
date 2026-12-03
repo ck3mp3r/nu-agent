@@ -47,7 +47,7 @@
 	
 
 <title>Quick Start | nu-agent</title>
-<meta name="description" content="Build nu-agent, install the Nushell plugin, configure a model, and make your first run.">
+<meta name="description" content="Configure a model and make your first run.">
 <link rel="canonical" href="https://ck3mp3r.github.io/nu-agent/docs/getting-started/quick-start/">
 
 
@@ -238,6 +238,8 @@
 									<li><a class="docs-link" href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/">Usage</a></li>
 							                           
 									<li><a class="docs-link" href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/">Configuration</a></li>
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/">Plugins</a></li>
 							
 					</ul>
 					
@@ -264,9 +266,6 @@
   			<nav id="TableOfContents">
   					<ul>
   							
-  							<li><a href="https://ck3mp3r.github.io/nu-agent/docs/getting-started/quick-start/#build-and-install">Build and install</a></li>
-  							
-  							
   							<li><a href="https://ck3mp3r.github.io/nu-agent/docs/getting-started/quick-start/#configure-a-model">Configure a model</a></li>
   							
   							
@@ -288,16 +287,7 @@
       <main class="docs-content col-lg-11 col-xl-9">
         <h1>Quick Start</h1>
         
-        <h2 id="build-and-install">Build and install</h2>
-<p>nu-agent is a Nushell plugin, so it ships as a separate binary. Build it in
-release mode and register it with Nushell:</p>
-<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">cargo</span><span style="color: #A6E3A1;"> build --release</span></span>
-<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">plugin</span><span style="color: #A6E3A1;"> add target/release/nu_plugin_agent</span></span>
-<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">plugin</span><span style="color: #A6E3A1;"> use agent</span></span></code></pre>
-<p><code>plugin add</code> records the binary path in Nushell's plugin registry, and
-<code>plugin use</code> loads it. The command name is <code>agent</code>: the <code>nu_plugin_</code> prefix is
-what makes the binary a plugin.</p>
-<h2 id="configure-a-model">Configure a model</h2>
+        <h2 id="configure-a-model">Configure a model</h2>
 <p>Generate a starter config from your environment:</p>
 <pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">agent</span><span style="color: #A6E3A1;"> config init</span><span style="color: #9399B2;font-style: italic;">          # creates config.toml (errors if it already exists)</span></span>
 <span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">agent</span><span style="color: #A6E3A1;"> config init --force</span><span style="color: #9399B2;font-style: italic;">  # overwrite an existing config.toml</span></span></code></pre>
@@ -331,7 +321,7 @@ local Ollama server:</p>
 <span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Load a persona for instructions and configuration</span></span>
 <span class="giallo-l"><span style="color: #A6E3A1;">&quot;implement the feature&quot;</span><span style="color: #CBA6F7;"> |</span><span style="color: #F9E2AF;font-style: italic;"> agent</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">agent</span><span style="color: #A6E3A1;"> coder</span></span></code></pre><h2 id="what-s-next">What's next?</h2>
 <ul>
-<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/">Usage</a> — the full command surface: sessions, hooks, permissions, and the TUI.</li>
+<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/">Usage</a> — the full command surface: sessions, permissions, and the TUI.</li>
 <li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/">Configuration</a> — config.toml, secret storage, the models cache, and precedence.</li>
 <li><a href="https://ck3mp3r.github.io/nu-agent/docs/integration/mcp/">MCP</a> — wire nu-agent to MCP servers for extra tools.</li>
 </ul>

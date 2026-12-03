@@ -1,0 +1,860 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="x-ua-compatible" content="ie=edge">
+<meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+
+  <link rel="preload" as="font" href="https://ck3mp3r.github.io/nu-agent/fonts/vendor/jost/jost-v4-latin-regular.woff2" type="font/woff2" crossorigin>
+  <link rel="preload" as="font" href="https://ck3mp3r.github.io/nu-agent/fonts/vendor/jost/jost-v4-latin-700.woff2"  type="font/woff2" crossorigin>
+
+
+<link rel="stylesheet" href="https://ck3mp3r.github.io/nu-agent/main.css">
+
+
+
+  
+  
+    
+  
+
+  
+  
+    
+    
+  
+  
+  
+    
+  
+  
+  
+  
+    
+  
+  
+  
+
+
+  <meta name="robots" content="index, follow">
+  <meta name="googlebot" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+  <meta name="bingbot" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+
+
+	
+
+
+	
+
+<title>Plugins | nu-agent</title>
+<meta name="description" content="Nushell plugin for running an LLM agent from pipelines.">
+<link rel="canonical" href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/">
+
+
+
+
+
+
+
+
+
+
+<script type="application/ld+json">
+  {
+    "@context": "http://schema.org",
+    "@type": "BreadcrumbList",
+    
+      
+      
+        
+        
+        
+        
+        
+        
+        
+        
+          {
+            "@type": "ListItem",
+            "position":  1 ,
+            "name": "Home",
+            "item": "https://ck3mp3r.github.io/nu-agent/"
+          },
+          
+          
+          {
+            "@type": "ListItem",
+            "position":  2 ,
+            "name": "Docs",
+            "item": "https://ck3mp3r.github.io/nu-agent/docs/"
+          },
+        
+      
+        
+        
+        
+        
+        
+        
+        
+        
+          
+          
+          {
+            "@type": "ListItem",
+            "position":  3 ,
+            "name": "User",
+            "item": "https://ck3mp3r.github.io/nu-agent/docs/user/"
+          },
+        
+      
+        
+        
+        
+        
+        
+        
+        
+        
+          
+          
+          {
+            "@type": "ListItem",
+            "position":  4 ,
+            "name": "Plugins",
+            "item": "https://ck3mp3r.github.io/nu-agent/docs/user/plugins/"
+          },
+        
+      
+    
+  }
+</script>
+
+
+
+
+
+
+  <meta name="theme-color" content="#fff">
+  <link rel="apple-touch-icon" sizes="180x180" href="https://ck3mp3r.github.io/nu-agent/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="https://ck3mp3r.github.io/nu-agent/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="https://ck3mp3r.github.io/nu-agent/favicon-16x16.png">
+  
+    <link rel="manifest" href="https://ck3mp3r.github.io/nu-agent/site.webmanifest" crossorigin>
+  
+
+
+  
+
+</head>
+
+  
+
+<body class="docs single">
+  
+  
+  
+  
+<div class="header-bar fixed-top"></div>
+<header class="navbar fixed-top navbar-expand-md navbar-light">
+	<div class="container">
+		<input class="menu-btn order-0" type="checkbox" id="menu-btn">
+		<label class="menu-icon d-md-none" for="menu-btn"><span class="navicon"></span></label>
+		<a class="navbar-brand order-1 order-md-0 me-auto" href="https://ck3mp3r.github.io/nu-agent/">nu-agent</a>
+		<button id="mode" class="btn btn-link order-2 order-md-4" type="button" aria-label="Toggle mode">
+			<span class="toggle-dark"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-moon"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg></span>
+			<span class="toggle-light"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-sun"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg></span>
+		</button>
+		<ul class="navbar-nav fork-me order-3 order-md-5">
+			
+				
+					<li class="nav-item">
+						<a class="nav-link" href="https://github.com/ck3mp3r/nu-agent"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-github"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"></path></svg><span class="ms-2 visually-hidden">GitHub</span></a>
+					</li>
+				
+			
+		</ul>
+		<div class="collapse navbar-collapse order-4 order-md-1">
+			<ul class="navbar-nav main-nav me-auto order-5 order-md-2">
+				
+					
+				
+				
+				
+					
+						<li class="nav-item docs active">
+							<a class="nav-link" href="https://ck3mp3r.github.io/nu-agent/docs/getting-started/quick-start/">Docs</a>
+						</li>
+					
+				
+			</ul>
+			<div class="break order-6 d-md-none"></div>
+			
+				<form class="navbar-form flex-grow-1 order-7 order-md-3">
+					<input id="userinput" class="form-control is-search" type="search" placeholder="Search docs..."
+						aria-label="Search docs..." autocomplete="off">
+					<div id="suggestions" class="shadow bg-white rounded"></div>
+				</form>
+			
+		</div>
+	</div>
+</header>
+
+
+
+  
+<div class="wrap container" role="document">
+  <div class="content">
+    <div class="row flex-xl-nowrap">
+	  
+<div class="col-lg-5 col-xl-4 docs-sidebar">
+	<nav class="docs-links" aria-label="Main navigation">
+			
+			
+			
+			
+					
+					
+					
+							<h3>Getting Started</h3>
+							<ul class="list-unstyled">
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/nu-agent/docs/getting-started/quick-start/">Quick Start</a></li>
+							
+					</ul>
+					
+					
+					
+					
+							<h3>User guide</h3>
+							<ul class="list-unstyled">
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/">Usage</a></li>
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/">Configuration</a></li>
+							                           
+									<li><a class="docs-link active" href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/">Plugins</a></li>
+							
+					</ul>
+					
+					
+					
+					
+							<h3>Integration</h3>
+							<ul class="list-unstyled">
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/nu-agent/docs/integration/mcp/">MCP</a></li>
+							
+					</ul>
+					
+					
+			
+	</nav>
+</div>
+
+	  
+  
+  <nav class="docs-toc d-none d-xl-block col-xl-3" aria-label="Secondary navigation">
+  	<div class="page-links">
+  			<h3>On this page</h3>
+  			<nav id="TableOfContents">
+  					<ul>
+  							
+  							<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/#discovery">Discovery</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/#the-plugin-script">The plugin script</a></li>
+  							
+  									<ul>
+  											
+  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/#capability-names">Capability names</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/#handler-context">Handler context</a></li>
+  											
+  									</ul>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/#the-three-seams">The three seams</a></li>
+  							
+  									<ul>
+  											
+  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/#1-tools">1. Tools</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/#2-the-on-prompt-filter">2. The on_prompt filter</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/#3-lifecycle-notifications">3. Lifecycle notifications</a></li>
+  											
+  									</ul>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/#commands">Commands</a></li>
+  							
+  									<ul>
+  											
+  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/#reserved-names">Reserved names</a></li>
+  											
+  									</ul>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/#host-commands">Host commands</a></li>
+  							
+  									<ul>
+  											
+  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/#log">log</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/#agent-config">agent-config</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/#exec">exec</a></li>
+  											
+  									</ul>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/#what-a-script-can-call">What a script can call</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/#failure-behavior">Failure behavior</a></li>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/#worked-example">Worked example</a></li>
+  							
+  							
+  					</ul>
+  			</nav>
+  	</div>
+  </nav>
+  
+
+      <main class="docs-content col-lg-11 col-xl-9">
+        <h1>Plugins</h1>
+        
+        <p>A plugin is a directory that holds one Nushell script, <code>mod.nu</code>. The script
+declares what the plugin brings: tools, slash commands, a prompt supplement, and
+lifecycle notifications. The host reads the declaration once and installs each
+declared part on the seam that serves it.</p>
+<p>A plugin runs in-process, in a Nushell engine the session builds for it. It
+reaches no new capability: the host decides what a script can call, and the
+permission gate still covers every tool call.</p>
+<h2 id="discovery">Discovery</h2>
+<p>The plugin directory holds one subdirectory per plugin. That subdirectory holds
+the plugin's <code>mod.nu</code>, and any sibling file that <code>mod.nu</code> uses:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="plain"><span class="giallo-l"><span>plugins/</span></span>
+<span class="giallo-l"><span>  greeter/</span></span>
+<span class="giallo-l"><span>    mod.nu</span></span>
+<span class="giallo-l"><span>    helpers.nu</span></span></code></pre>
+<p>The host scans one directory. Every subdirectory that holds a <code>mod.nu</code> is one
+plugin; a subdirectory without one is not a plugin and is skipped silently, and a
+directory that does not exist holds no plugins. Neither case is an error. The
+plugins load in directory-name order.</p>
+<p>Nothing in <code>config.toml</code> names a plugin: the plugin's own manifest declares its
+name, version, capabilities and tools.</p>
+<p>The plugin directory resolves in this order, highest first:</p>
+<ol>
+<li><code>--plugin-path &lt;dir&gt;</code></li>
+<li><code>AGENT_PLUGIN_PATH</code></li>
+<li><code>[plugins].path</code> in <code>config.toml</code> — relative to the config directory, or absolute</li>
+<li>the config directory's own <code>plugins</code> subdirectory</li>
+</ol>
+<p><code>discover_plugins</code> (<code>crates/agnt-runtime/src/plugin/discovery.rs</code>) scans the
+directory. <code>PluginsConfig::resolve_dir</code> (<code>crates/agnt-runtime/src/config/plugin.rs</code>)
+picks it.</p>
+<p>See <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#plugins"><code>[plugins]</code></a> for the table reference.</p>
+<h2 id="the-plugin-script">The plugin script</h2>
+<p>The plugin's <code>mod.nu</code> declares itself with the <code>plugin_manifest</code> command. That
+command returns one record:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">def</span><span style="color: #F9E2AF;font-style: italic;"> plugin_manifest</span><span style="color: #EBA0AC;font-style: italic;"> []</span><span style="color: #9399B2;"> {</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">    {</span></span>
+<span class="giallo-l"><span>        name</span><span style="color: #CBA6F7;">:</span><span style="color: #A6E3A1;"> &quot;greeter&quot;</span></span>
+<span class="giallo-l"><span>        version</span><span style="color: #CBA6F7;">:</span><span style="color: #A6E3A1;"> &quot;0.1.0&quot;</span></span>
+<span class="giallo-l"><span>        capabilities</span><span style="color: #CBA6F7;">:</span><span> [</span><span style="color: #A6E3A1;">&quot;on_agent_stopped&quot;</span><span>]</span></span>
+<span class="giallo-l"><span>        tools</span><span style="color: #CBA6F7;">:</span><span> [</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">            {</span></span>
+<span class="giallo-l"><span>                name</span><span style="color: #CBA6F7;">:</span><span style="color: #A6E3A1;"> &quot;greet&quot;</span></span>
+<span class="giallo-l"><span>                description</span><span style="color: #CBA6F7;">:</span><span style="color: #A6E3A1;"> &quot;Greet one person by name.&quot;</span></span>
+<span class="giallo-l"><span>                parameters</span><span style="color: #CBA6F7;">:</span><span style="color: #9399B2;"> {</span></span>
+<span class="giallo-l"><span>                    type</span><span style="color: #CBA6F7;">:</span><span style="color: #A6E3A1;"> &quot;object&quot;</span></span>
+<span class="giallo-l"><span>                    properties</span><span style="color: #CBA6F7;">:</span><span style="color: #9399B2;"> {</span></span>
+<span class="giallo-l"><span>                        name</span><span style="color: #CBA6F7;">:</span><span style="color: #9399B2;"> {</span><span> type</span><span style="color: #CBA6F7;">:</span><span style="color: #A6E3A1;"> &quot;string&quot;</span><span> description</span><span style="color: #CBA6F7;">:</span><span style="color: #A6E3A1;"> &quot;The name to greet.&quot;</span><span style="color: #9399B2;"> }</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">                    }</span></span>
+<span class="giallo-l"><span>                    required</span><span style="color: #CBA6F7;">:</span><span> [</span><span style="color: #A6E3A1;">&quot;name&quot;</span><span>]</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">                }</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">            }</span></span>
+<span class="giallo-l"><span>        ]</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">    }</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">}</span></span></code></pre>
+<p>A tool declares no capability: its own name is the command the host calls.</p>
+<table><thead><tr><th>Field</th><th>Type</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>name</code></td><td>string</td><td>The plugin's name, as its handler failures report it.</td></tr>
+<tr><td><code>version</code></td><td>string</td><td>The plugin's own version. The host carries it and does not read it.</td></tr>
+<tr><td><code>capabilities</code></td><td>list of capability names</td><td>The seams this plugin feeds. Each name occurs once.</td></tr>
+<tr><td><code>tools</code></td><td>list of tool records</td><td>Each tool has <code>name</code>, <code>description</code>, and a JSON Schema <code>parameters</code> record.</td></tr>
+<tr><td><code>commands</code></td><td>list of command records</td><td>Each command has <code>name</code>, <code>description</code>, <code>instruction</code>, and a <code>tools</code> list. A plugin that declares no command omits the key.</td></tr>
+</tbody></table>
+<p>The host parses the script once, at load time, and keeps the converted manifest.
+No seam reads the script again.</p>
+<p>The script is the plugin's <code>mod.nu</code>. The host reads it from its own path, so a
+<code>use</code> statement resolves against the plugin's directory and not the session's
+working directory: <code>use helpers.nu *</code> finds the <code>helpers.nu</code> that sits beside the
+<code>mod.nu</code>.</p>
+<p><code>MANIFEST_COMMAND</code> in <code>crates/agnt-runtime/src/plugin/declaration.rs</code> names the
+command. The same file holds the parse that converts the record and checks it.</p>
+<h3 id="capability-names">Capability names</h3>
+<p>The capability name is the wire name of a <code>PluginCapability</code> variant
+(<code>crates/agnt-kernel/src/plugin.rs</code>). A name that matches no variant fails the
+load, so a misspelled capability never runs as an unknown capability.</p>
+<table><thead><tr><th>Capability</th><th>Command the host calls</th></tr></thead><tbody>
+<tr><td><code>on_prompt</code></td><td><code>on_prompt</code></td></tr>
+<tr><td><code>on_turn_started</code></td><td><code>on_turn_started</code></td></tr>
+<tr><td><code>on_turn_completed</code></td><td><code>on_turn_completed</code></td></tr>
+<tr><td><code>on_tool_started</code></td><td><code>on_tool_started</code></td></tr>
+<tr><td><code>on_tool_completed</code></td><td><code>on_tool_completed</code></td></tr>
+<tr><td><code>on_session_started</code></td><td><code>on_session_started</code></td></tr>
+<tr><td><code>on_session_ended</code></td><td><code>on_session_ended</code></td></tr>
+<tr><td><code>on_permission_requested</code></td><td><code>on_permission_requested</code></td></tr>
+<tr><td><code>on_permission_decision_timed_out</code></td><td><code>on_permission_decision_timed_out</code></td></tr>
+<tr><td><code>on_permission_decision_submitted</code></td><td><code>on_permission_decision_submitted</code></td></tr>
+<tr><td><code>on_permission_decision_ignored</code></td><td><code>on_permission_decision_ignored</code></td></tr>
+<tr><td><code>on_permission_request_cancelled</code></td><td><code>on_permission_request_cancelled</code></td></tr>
+<tr><td><code>on_permission_auto_resolved</code></td><td><code>on_permission_auto_resolved</code></td></tr>
+<tr><td><code>on_compaction_started</code></td><td><code>on_compaction_started</code></td></tr>
+<tr><td><code>on_compaction_completed</code></td><td><code>on_compaction_completed</code></td></tr>
+<tr><td><code>on_compaction_failed</code></td><td><code>on_compaction_failed</code></td></tr>
+<tr><td><code>on_agent_switched</code></td><td><code>on_agent_switched</code></td></tr>
+<tr><td><code>on_model_switched</code></td><td><code>on_model_switched</code></td></tr>
+<tr><td><code>on_agent_started</code></td><td><code>on_agent_started</code></td></tr>
+<tr><td><code>on_agent_stopped</code></td><td><code>on_agent_stopped</code></td></tr>
+</tbody></table>
+<p>Every capability names one command, and that command is the
+capability's own wire name, so the script spells one name and not two. A tool
+declares no capability: its own name is the command the host calls.</p>
+<p>The command name is a convention, not a field: the host derives it from the
+capability. A declared capability whose command the script does not define fails
+the load. A declared tool whose name is not a command the script defines fails the
+load too. The same check rejects a capability the manifest lists twice, because
+every seam iterates the list: a repeated <code>on_prompt</code> would augment each prompt
+twice.</p>
+<h3 id="handler-context">Handler context</h3>
+<p>The host binds a command's arguments by parameter name. An <code>on_prompt</code> or
+lifecycle command takes one positional parameter named <code>context</code>; a script that
+names it anything else fails the call. A declared tool takes the parameters named
+in its schema.</p>
+<table><thead><tr><th>Command</th><th>Context record</th></tr></thead><tbody>
+<tr><td>a declared tool</td><td>the tool's own parameters, by the names in its schema</td></tr>
+<tr><td><code>on_prompt</code></td><td><code>prompt</code> (the turn's prompt) and <code>augmentation</code> (what the handlers before it composed)</td></tr>
+<tr><td>the lifecycle commands</td><td><code>cwd</code>, <code>prompt</code>, <code>agent</code>, <code>model</code>, <code>session_id</code>, <code>timestamp</code>, and <code>payload</code> — the record below</td></tr>
+</tbody></table>
+<p>A lifecycle handler's answer is discarded. An <code>on_prompt</code> handler's answer is the
+augmentation text, or nothing, which contributes nothing.</p>
+<h4 id="the-lifecycle-context">The lifecycle context</h4>
+<p>Every lifecycle handler reads one <code>LifecycleContext</code>
+(<code>crates/agnt-runtime/src/plugin/events.rs</code>). The observer stamps the record once
+per event, so a handler reads what the producer knew and derives nothing itself.</p>
+<table><thead><tr><th>Field</th><th>Value</th></tr></thead><tbody>
+<tr><td><code>cwd</code></td><td>The session's working directory, as the handler sees it.</td></tr>
+<tr><td><code>prompt</code></td><td>The prompt of the turn the observer last saw start. It is empty until the first turn starts, and empty for <code>on_agent_started</code> and <code>on_agent_stopped</code>.</td></tr>
+<tr><td><code>agent</code></td><td>The agent identity active at dispatch, or <code>null</code> when the host does not know it.</td></tr>
+<tr><td><code>model</code></td><td>The model identity active at dispatch, or <code>null</code> when the host does not know it.</td></tr>
+<tr><td><code>session_id</code></td><td>The session the event belongs to. It is empty until a session starts, and empty for the two agent-class events.</td></tr>
+<tr><td><code>timestamp</code></td><td>When the producer dispatched the event, as RFC 3339.</td></tr>
+<tr><td><code>payload</code></td><td>The event's own data, as the record the bus carried it in holds it. See the keys below.</td></tr>
+</tbody></table>
+<h4 id="payload-keys"><code>payload</code> keys</h4>
+<p>The <code>payload</code> value is the record's own data: raw arguments, counts, deltas, and
+enumerated names. It holds no rendered text and no truncated copy, so a handler
+derives whatever it prints. <code>payload</code> is <code>null</code> for an event whose record names no
+data of its own. <code>crates/agnt-runtime/src/plugin/observer/payload.rs</code> holds the
+mapping.</p>
+<table><thead><tr><th>Capability</th><th><code>payload</code> keys</th></tr></thead><tbody>
+<tr><td><code>on_turn_started</code></td><td><code>task_id</code></td></tr>
+<tr><td><code>on_turn_completed</code></td><td><code>tool_calls</code>, <code>input_tokens</code>, <code>output_tokens</code>, <code>total_tokens</code>, <code>cost</code>, <code>cost_complete</code>, <code>duration_ms</code></td></tr>
+<tr><td><code>on_tool_started</code></td><td><code>name</code>, <code>source</code>, <code>arguments</code></td></tr>
+<tr><td><code>on_tool_completed</code></td><td><code>name</code>, <code>source</code>, <code>arguments</code>, <code>success</code>, <code>error_kind</code>, <code>message</code></td></tr>
+<tr><td><code>on_session_started</code></td><td><code>session_id</code>, <code>hydrated</code></td></tr>
+<tr><td><code>on_session_ended</code></td><td><code>session_id</code>, <code>input_tokens</code>, <code>output_tokens</code>, <code>total_tokens</code>, <code>cost</code>, <code>cost_complete</code></td></tr>
+<tr><td><code>on_permission_requested</code></td><td><code>request_id</code>, <code>tool_key</code>, <code>source</code>, <code>mode</code>, <code>matched_rule_identity</code>, <code>scope</code>, <code>target_field</code>, <code>pattern</code>, <code>summary</code></td></tr>
+<tr><td><code>on_permission_decision_submitted</code></td><td><code>request_id</code>, <code>decision</code>, <code>matched_rule_identity</code></td></tr>
+<tr><td><code>on_permission_decision_timed_out</code></td><td><code>request_id</code></td></tr>
+<tr><td><code>on_permission_decision_ignored</code></td><td><code>request_id</code>, <code>reason</code></td></tr>
+<tr><td><code>on_permission_request_cancelled</code></td><td><code>request_id</code>, <code>matched_rule_identity</code></td></tr>
+<tr><td><code>on_permission_auto_resolved</code></td><td><code>matched_rule_identity</code>, <code>action</code>, <code>reason</code></td></tr>
+<tr><td><code>on_compaction_started</code></td><td><code>source</code></td></tr>
+<tr><td><code>on_compaction_completed</code></td><td><code>source</code>, <code>summary</code></td></tr>
+<tr><td><code>on_compaction_failed</code></td><td><code>source</code>, <code>message</code></td></tr>
+<tr><td><code>on_agent_switched</code></td><td><code>from</code>, <code>to</code></td></tr>
+<tr><td><code>on_model_switched</code></td><td><code>from</code>, <code>to</code></td></tr>
+<tr><td><code>on_agent_started</code></td><td><code>mode</code></td></tr>
+<tr><td><code>on_agent_stopped</code></td><td><code>reason</code></td></tr>
+</tbody></table>
+<p>A key that names an enumeration carries the variant's wire name: a tool <code>source</code>
+is <code>closure</code>, <code>builtin</code>, <code>mcp</code>, or <code>unknown</code>; an <code>error_kind</code> is <code>invalid_args</code>,
+<code>timeout</code>, <code>cancelled</code>, <code>not_found</code>, <code>permission_denied</code>, <code>rate_limited</code>,
+<code>provider</code>, <code>network</code>, <code>other</code>, or <code>denied</code>; a compaction <code>source</code> is <code>auto</code> or
+<code>manual</code>; an <code>action</code> is <code>allow</code> or <code>deny</code>.</p>
+<h2 id="the-three-seams">The three seams</h2>
+<h3 id="1-tools">1. Tools</h3>
+<p>Every record in <code>tools</code> becomes a tool on the session's tool server. The model
+calls it like any other tool, and the host evaluates the script's command of that
+name with the model's JSON arguments. The host registers these entries from the
+<code>tools</code> list itself, and no capability announces the contribution. The command's
+positional parameter names must match the property names in
+the declared schema; the values bind by name.</p>
+<p>The command's answer becomes the tool result. A tool therefore passes the same
+permission gate, the same result truncation, and the same transcript rendering as a
+builtin tool. <code>PluginHost::register_tools</code>
+(<code>crates/agnt-runtime/src/plugin/loader/plugin.rs</code>) builds the dynamic tool;
+<code>positional_arguments</code> (<code>crates/agnt-runtime/src/plugin/engine/session.rs</code>) binds
+the arguments.</p>
+<h3 id="2-the-on-prompt-filter">2. The <code>on_prompt</code> filter</h3>
+<p>A plugin that declares <code>on_prompt</code> adds a turn-scoped section to the prompt of
+every turn. The composed text rides the turn: it is a text section of the
+turn's user message, ahead of the prompt, and never a part of the system block.
+The handler runs before the model call, in load order, and reads what the
+handlers before it composed.</p>
+<p>The composed augmentation fills a token budget. Four characters count as one
+token. An augmentation that would cross the budget is cut at it, and no handler
+declared after it runs. <code>PromptFilters::compose</code>
+(<code>crates/agnt-runtime/src/plugin/on_prompt.rs</code>) runs the step.</p>
+<p>The budget resolves in this order, highest first:</p>
+<ol>
+<li><code>--on-prompt-budget-tokens &lt;int&gt;</code></li>
+<li><code>AGENT_ON_PROMPT_BUDGET_TOKENS</code></li>
+<li><code>on_prompt_budget_tokens</code> in <code>config.toml</code></li>
+<li>the built-in default <code>4096</code> — <code>ON_PROMPT_BUDGET_TOKENS</code> in
+<code>crates/agnt-runtime/src/plugin/on_prompt.rs</code></li>
+</ol>
+<p>See <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#on-prompt-budget"><code>on_prompt</code> budget</a>.</p>
+<p>A handler that errors is logged and skipped. The turn continues with the prompt
+the other handlers composed, so a failing plugin never stops a turn.</p>
+<h3 id="3-lifecycle-notifications">3. Lifecycle notifications</h3>
+<p>The nineteen lifecycle capabilities subscribe to the session's own events. The
+observer delivers each one in-process, in load order, and awaits the handler under
+a wall-clock deadline.</p>
+<table><thead><tr><th>Capability</th><th>Moment</th></tr></thead><tbody>
+<tr><td><code>on_turn_started</code>, <code>on_turn_completed</code></td><td>The turn's own steps, from the session's lifecycle spine.</td></tr>
+<tr><td><code>on_tool_started</code>, <code>on_tool_completed</code></td><td>One tool call's start and end, from the session stream.</td></tr>
+<tr><td><code>on_session_started</code>, <code>on_session_ended</code></td><td>The session opens and closes.</td></tr>
+<tr><td><code>on_permission_*</code></td><td>One permission decision's six outcomes.</td></tr>
+<tr><td><code>on_compaction_started</code>, <code>on_compaction_completed</code>, <code>on_compaction_failed</code></td><td>A compaction sweep.</td></tr>
+<tr><td><code>on_agent_switched</code>, <code>on_model_switched</code></td><td>The session switched agent or model.</td></tr>
+<tr><td><code>on_agent_started</code>, <code>on_agent_stopped</code></td><td>The process started and is shutting down.</td></tr>
+</tbody></table>
+<p>Every handler is observe-only. It may journal, announce, or audit, and none of
+that is a write the turn depends on: a handler that fails, or runs past its
+deadline, is logged and the turn and session continue. Every matching handler
+runs even when an earlier one failed, so one plugin's failure never silences
+another plugin.</p>
+<p>The observer (<code>crates/agnt-runtime/src/plugin/observer/</code>) folds two channels:
+the session's <code>Stream</code> and <code>LifecycleTx</code> for the seventeen session-class events,
+and the process-wide agent channel for the two agent-class ones. The session's
+handlers are dispatched by <code>LifecycleHandlers::dispatch</code>
+(<code>crates/agnt-runtime/src/plugin/events.rs</code>).</p>
+<p><strong>Turn and process brackets are authoritative checkpoints.</strong> A plugin may treat
+<code>on_turn_completed</code> and <code>on_agent_stopped</code> as an unconditional repaint of its own
+state: whatever per-event beat it missed — a settle dropped under lag, a gate
+cancelled before its decision — never outlasts the next bracket, and the pane it
+draws from that bracket is the post-turn state.</p>
+<h2 id="commands">Commands</h2>
+<p>A command is a slash label the user invokes. The plugin declares it in the
+<code>commands</code> list, and the session registers the name in its command registry when
+the plugin loads:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">def</span><span style="color: #F9E2AF;font-style: italic;"> plugin_manifest</span><span style="color: #EBA0AC;font-style: italic;"> []</span><span style="color: #9399B2;"> {</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">    {</span></span>
+<span class="giallo-l"><span>        name</span><span style="color: #CBA6F7;">:</span><span style="color: #A6E3A1;"> &quot;team&quot;</span></span>
+<span class="giallo-l"><span>        version</span><span style="color: #CBA6F7;">:</span><span style="color: #A6E3A1;"> &quot;0.1.0&quot;</span></span>
+<span class="giallo-l"><span>        capabilities</span><span style="color: #CBA6F7;">:</span><span> []</span></span>
+<span class="giallo-l"><span>        tools</span><span style="color: #CBA6F7;">:</span><span> [</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">            {</span></span>
+<span class="giallo-l"><span>                name</span><span style="color: #CBA6F7;">:</span><span style="color: #A6E3A1;"> &quot;roster&quot;</span></span>
+<span class="giallo-l"><span>                description</span><span style="color: #CBA6F7;">:</span><span style="color: #A6E3A1;"> &quot;List the team roster.&quot;</span></span>
+<span class="giallo-l"><span>                parameters</span><span style="color: #CBA6F7;">:</span><span style="color: #9399B2;"> {</span><span> type</span><span style="color: #CBA6F7;">:</span><span style="color: #A6E3A1;"> &quot;object&quot;</span><span style="color: #9399B2;"> }</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">            }</span></span>
+<span class="giallo-l"><span>        ]</span></span>
+<span class="giallo-l"><span>        commands</span><span style="color: #CBA6F7;">:</span><span> [</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">            {</span></span>
+<span class="giallo-l"><span>                name</span><span style="color: #CBA6F7;">:</span><span style="color: #A6E3A1;"> &quot;team&quot;</span></span>
+<span class="giallo-l"><span>                description</span><span style="color: #CBA6F7;">:</span><span style="color: #A6E3A1;"> &quot;Show the team roster.&quot;</span></span>
+<span class="giallo-l"><span>                instruction</span><span style="color: #CBA6F7;">:</span><span style="color: #A6E3A1;"> &quot;List the team roster and summarize it.&quot;</span></span>
+<span class="giallo-l"><span>                tools</span><span style="color: #CBA6F7;">:</span><span> [</span><span style="color: #A6E3A1;">&quot;roster&quot;</span><span>]</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">            }</span></span>
+<span class="giallo-l"><span>        ]</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">    }</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">}</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">def</span><span style="color: #F9E2AF;font-style: italic;"> roster</span><span style="color: #EBA0AC;font-style: italic;"> []</span><span style="color: #9399B2;"> {</span></span>
+<span class="giallo-l"><span>    [</span><span style="color: #A6E3A1;">&quot;ada&quot; &quot;grace&quot;</span><span>]</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">}</span></span></code></pre><table><thead><tr><th>Field</th><th>Type</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>name</code></td><td>string</td><td>The command's label, without the <code>/</code> the surface renders.</td></tr>
+<tr><td><code>description</code></td><td>string</td><td>What the command does, as the surface lists it.</td></tr>
+<tr><td><code>instruction</code></td><td>string</td><td>The text the model is told when the command runs.</td></tr>
+<tr><td><code>tools</code></td><td>list of tool names</td><td>The tools the command advertises. Display and validation data only.</td></tr>
+</tbody></table>
+<p>A command names no handler: the model drives the command's tools through the tool
+seam. Every tool the plugin declares is registered whether or not a command names
+it, and a command that names a tool the plugin does not declare fails the load.</p>
+<p>An invocation is <code>/</code> and the command's name, followed by optional arguments. The
+session keys the first token into the registry and submits the command's
+<code>instruction</code>, followed by the arguments the user typed, as the turn's prompt. A
+bare invocation submits the instruction alone. The session resolves no other
+step: the composed text is the prompt the turn runs.</p>
+<h3 id="reserved-names">Reserved names</h3>
+<p>A command's name may not repeat a host slash label: <code>/compact</code>, <code>/uncompact</code>,
+<code>/mcp</code>, <code>/help</code>, <code>/stats</code>, <code>/status</code>, <code>/models</code>, <code>/agent</code>, <code>/new</code>, <code>/session</code>,
+<code>/theme</code>, <code>/skills</code>, <code>/plugins</code>. It may not repeat a name an earlier plugin
+registered in the session either. Either collision skips the plugin, and a skip
+registers none of that plugin's commands.</p>
+<p>A name that is empty, or that already carries the <code>/</code>, fails the load. So does a
+name the same manifest lists twice.</p>
+<p>The parse (<code>crates/agnt-runtime/src/plugin/declaration.rs</code>) rejects the unusable
+names, and <code>PluginHost::register_commands</code>
+(<code>crates/agnt-runtime/src/plugin/loader/plugin.rs</code>) holds the two collision
+checks.</p>
+<h2 id="host-commands">Host commands</h2>
+<p>The session's engine registers three commands beside the Nushell families. They
+are the only route to host state.</p>
+<h3 id="log"><code>log</code></h3>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #F9E2AF;font-style: italic;">log</span><span style="color: #A6E3A1;"> info &quot;greeter started&quot;</span></span></code></pre>
+<p><code>log &lt;level&gt; &lt;message&gt;</code> writes one line to the host's log sink, with the target
+<code>plugin</code>. The level is one of <code>error</code>, <code>warn</code>, <code>info</code>, <code>debug</code>, <code>trace</code>. The sink is
+the <code>log</code> crate, so the line lands in the instance log file beside the host's own
+lines. <code>LogDecl</code> (<code>crates/agnt-runtime/src/plugin/host/log.rs</code>) implements it.</p>
+<h3 id="agent-config"><code>agent-config</code></h3>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #F9E2AF;font-style: italic;">agent-config</span><span style="color: #A6E3A1;"> theme</span><span style="color: #CBA6F7;"> | get</span><span style="color: #A6E3A1;"> theme</span></span>
+<span class="giallo-l"><span style="color: #F9E2AF;font-style: italic;">agent-config</span><span style="color: #A6E3A1;"> session-store</span></span></code></pre>
+<p><code>agent-config [field]</code> reads the session's resolved configuration. It is read-only:
+there is no setter, and the record holds no provider block, no vault entry and no
+raw <code>[permissions]</code> table.</p>
+<table><thead><tr><th>Field</th><th>Value</th></tr></thead><tbody>
+<tr><td><code>agents</code></td><td>record with <code>planner-enabled</code>, <code>maker-enabled</code>, <code>default</code>, <code>fallback</code></td></tr>
+<tr><td><code>plugins</code></td><td>the <code>[plugins]</code> table as written: <code>path</code> and <code>exec-timeout</code></td></tr>
+<tr><td><code>theme</code></td><td>the configured theme, or null</td></tr>
+<tr><td><code>a2a-enabled</code></td><td>bool</td></tr>
+<tr><td><code>session-store</code></td><td><code>sqlite</code> or <code>memory</code></td></tr>
+<tr><td><code>highlight-languages</code></td><td>the configured list, or null</td></tr>
+</tbody></table>
+<p>With no argument the command returns the whole record. An unknown field name is an
+error that lists the readable fields. <code>AgentConfigDecl</code>
+(<code>crates/agnt-runtime/src/plugin/host/config.rs</code>) implements it.</p>
+<h3 id="exec"><code>exec</code></h3>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #CBA6F7;">exec</span><span style="color: #A6E3A1;"> &quot;git status --short&quot;</span></span>
+<span class="giallo-l"><span style="color: #CBA6F7;">exec</span><span style="color: #A6E3A1;"> &quot;npm test&quot;</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">timeout</span><span style="color: #FAB387;"> 300</span></span></code></pre>
+<p><code>exec &lt;command&gt; [--timeout &lt;seconds&gt;]</code> runs one command line through the platform
+shell (<code>sh -c</code> on Unix, <code>cmd /C</code> elsewhere) and returns a record with <code>exit_code</code>,
+<code>stdout</code>, and <code>stderr</code>. The child starts in the session's working directory. The
+wall clock defaults to 120 seconds.</p>
+<p>On Unix the child leads its own process group. A cancelled turn or an expired
+deadline kills the whole group, so no process the command started survives it.
+Elsewhere the child leads no group and the agent sends no kill signal: it drains
+the streams, waits for the child to exit, and a process the command started can
+outlive the call. Both cases answer the script with an error.</p>
+<p><code>ExecDecl</code> (<code>crates/agnt-runtime/src/plugin/host/exec.rs</code>) implements it. The
+session registers this command, never Nushell's process-replacing <code>exec</code>.</p>
+<h2 id="what-a-script-can-call">What a script can call</h2>
+<p>The engine registers the real Nushell command families: data filters, strings,
+math, formats, conversions, bytes, paths, date and hash, generators and env,
+filesystem, and network. A script that reaches for <code>open</code>, <code>where</code>, <code>each</code>,
+<code>from json</code>, or <code>http get</code> finds the command it would find in Nushell itself.</p>
+<p>The engine registers no process or terminal family: <code>exit</code>, the job family,
+<code>start</code>, <code>watch</code>, the clipboard, input, and index families are absent.
+Registration is the gate — a command that is not registered does not exist in the
+session. <code>register_surface</code> (<code>crates/agnt-runtime/src/plugin/engine/surface.rs</code>)
+holds the list.</p>
+<p>A script runs an external binary with <code>^binary</code> (or <code>run-external</code>), because the
+engine registers nushell's <code>run-external</code>. The child gets the session's env, not
+the host's raw process env: that env is a copy of the host environment with
+<code>$env.PWD</code> set to the session's working directory, so a bare name resolves and a
+marker reads as it does in the host. Unlike <code>exec</code>, the child leads no process
+group, so a cancelled turn does not reach it.</p>
+<p>Each plugin runs in an engine of its own, so its declarations, variables, and env
+reach no other plugin and never the host process. <code>$env.X = …</code> lands in that
+plugin's stack. The env starts as a copy of the host process environment —
+<code>PATH</code>, <code>HOME</code>, the markers a multiplexer exports (<code>HERDR_PANE_ID</code>,
+<code>HERDR_SOCKET_PATH</code>, <code>HERDR_SESSION</code>, <code>REX_BLOCK</code>), and every other variable the
+host names — with <code>$env.PWD</code> overwritten by the session's working directory. The
+handover is read-only and one way: a plugin can read every variable the host
+exports, including any token or credential in it, and nothing a plugin writes to
+its <code>$env</code> reaches the host.</p>
+<h2 id="failure-behavior">Failure behavior</h2>
+<table><thead><tr><th>Failure</th><th>Result</th></tr></thead><tbody>
+<tr><td>A subdirectory holds no <code>mod.nu</code></td><td>It is not a plugin; discovery skips it silently.</td></tr>
+<tr><td>The plugin directory does not exist</td><td>The session loads no plugins.</td></tr>
+<tr><td>The plugin's <code>mod.nu</code> cannot be read or parsed</td><td>The plugin is logged and skipped; the remaining plugins load.</td></tr>
+<tr><td>The manifest is not a record, or a field is missing or wrong-typed</td><td>The plugin is skipped.</td></tr>
+<tr><td>A capability name matches no variant, or repeats</td><td>The plugin is skipped.</td></tr>
+<tr><td>A declared capability or tool names no command the script defines</td><td>The plugin is skipped.</td></tr>
+<tr><td>A declared tool name is empty</td><td>The plugin is skipped.</td></tr>
+<tr><td>A tool call fails</td><td>The tool result carries the error; the turn continues.</td></tr>
+<tr><td>An <code>on_prompt</code> handler fails</td><td>The handler is logged and skipped; the turn continues.</td></tr>
+<tr><td>A lifecycle handler fails, or runs past <code>exec_timeout</code></td><td>The handler is logged and the next one runs; the turn and the session continue.</td></tr>
+</tbody></table>
+<p>The load contract is fail-open per plugin: the host logs a plugin it cannot load
+and installs the rest. <code>PluginHost::load</code>
+(<code>crates/agnt-runtime/src/plugin/loader/lifecycle.rs</code>) is the one place that decides it.</p>
+<p>The deadline that bounds one handler is <code>exec_timeout</code> in the <code>[plugins]</code> table,
+in milliseconds; unset, it is <code>10000</code> (ten seconds). See
+<a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#plugins"><code>[plugins]</code></a> for the key.</p>
+<h2 id="worked-example">Worked example</h2>
+<p>Create the script at <code>{config dir}/plugins/greeter/mod.nu</code>:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># A plugin with one tool and one shutdown notification.</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">def</span><span style="color: #F9E2AF;font-style: italic;"> plugin_manifest</span><span style="color: #EBA0AC;font-style: italic;"> []</span><span style="color: #9399B2;"> {</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">    {</span></span>
+<span class="giallo-l"><span>        name</span><span style="color: #CBA6F7;">:</span><span style="color: #A6E3A1;"> &quot;greeter&quot;</span></span>
+<span class="giallo-l"><span>        version</span><span style="color: #CBA6F7;">:</span><span style="color: #A6E3A1;"> &quot;0.1.0&quot;</span></span>
+<span class="giallo-l"><span>        capabilities</span><span style="color: #CBA6F7;">:</span><span> [</span><span style="color: #A6E3A1;">&quot;on_agent_stopped&quot;</span><span>]</span></span>
+<span class="giallo-l"><span>        tools</span><span style="color: #CBA6F7;">:</span><span> [</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">            {</span></span>
+<span class="giallo-l"><span>                name</span><span style="color: #CBA6F7;">:</span><span style="color: #A6E3A1;"> &quot;greet&quot;</span></span>
+<span class="giallo-l"><span>                description</span><span style="color: #CBA6F7;">:</span><span style="color: #A6E3A1;"> &quot;Greet one person by name.&quot;</span></span>
+<span class="giallo-l"><span>                parameters</span><span style="color: #CBA6F7;">:</span><span style="color: #9399B2;"> {</span></span>
+<span class="giallo-l"><span>                    type</span><span style="color: #CBA6F7;">:</span><span style="color: #A6E3A1;"> &quot;object&quot;</span></span>
+<span class="giallo-l"><span>                    properties</span><span style="color: #CBA6F7;">:</span><span style="color: #9399B2;"> {</span></span>
+<span class="giallo-l"><span>                        name</span><span style="color: #CBA6F7;">:</span><span style="color: #9399B2;"> {</span><span> type</span><span style="color: #CBA6F7;">:</span><span style="color: #A6E3A1;"> &quot;string&quot;</span><span> description</span><span style="color: #CBA6F7;">:</span><span style="color: #A6E3A1;"> &quot;The name to greet.&quot;</span><span style="color: #9399B2;"> }</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">                    }</span></span>
+<span class="giallo-l"><span>                    required</span><span style="color: #CBA6F7;">:</span><span> [</span><span style="color: #A6E3A1;">&quot;name&quot;</span><span>]</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">                }</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">            }</span></span>
+<span class="giallo-l"><span>        ]</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">    }</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">}</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># The body of the declared `greet` tool. The parameter name is the property</span></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># name the model fills.</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">def</span><span style="color: #F9E2AF;font-style: italic;"> greet</span><span style="color: #EBA0AC;font-style: italic;"> [name: </span><span style="color: #F9E2AF;font-style: italic;">string</span><span style="color: #EBA0AC;font-style: italic;">]</span><span style="color: #9399B2;"> {</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">    $&quot;hello, (</span><span>$name</span><span style="color: #A6E3A1;">)!&quot;</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">}</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># The session&#39;s last call. `cwd` is the session working directory.</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">def</span><span style="color: #F9E2AF;font-style: italic;"> on_agent_stopped</span><span style="color: #EBA0AC;font-style: italic;"> [context]</span><span style="color: #9399B2;"> {</span></span>
+<span class="giallo-l"><span style="color: #F9E2AF;font-style: italic;">    log</span><span style="color: #A6E3A1;"> info $&quot;greeter stopped in (</span><span>$context.cwd</span><span style="color: #A6E3A1;">)&quot;</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">}</span></span></code></pre>
+<p>Nothing goes in <code>config.toml</code>: the host discovers the directory. To keep the
+plugin directory elsewhere, name it:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="toml"><span class="giallo-l"><span style="color: #9399B2;">[</span><span>plugins</span><span style="color: #9399B2;">]</span></span>
+<span class="giallo-l"><span>path</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;/srv/nu-agent/plugins&quot;</span><span style="color: #9399B2;font-style: italic;">   # a relative value joins the config directory</span></span></code></pre>
+<p>Start a session. The host loads the plugin before the first turn. The model then
+sees a <code>greet</code> tool beside the builtin tools, and the model can call it with
+<code>{"name": "Ada"}</code>, which answers <code>hello, Ada!</code>. When the session ends, the host
+delivers <code>on_agent_stopped</code> and the instance log file gains the line
+<code>greeter stopped in &lt;cwd&gt;</code>.</p>
+
+        
+        
+<div class="docs-navigation d-flex justify-content-between">
+  
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+          
+        
+      
+        
+        
+          
+        
+      
+        
+        
+          
+            
+              
+              <a href="https:&#x2F;&#x2F;ck3mp3r.github.io&#x2F;nu-agent&#x2F;docs&#x2F;getting-started&#x2F;quick-start&#x2F;">
+                <div class="card my-1">
+                  <div class="card-body py-2">
+                    &larr; Quick Start
+                  </div>
+                </div>
+              </a>
+            
+            
+            
+          
+        
+      
+    
+  
+
+  
+  
+  
+  
+  
+    
+    
+    
+      
+      
+        
+      
+    
+      
+      
+        
+      
+    
+      
+      
+        
+          
+          
+          <a class="ms-auto" href="https:&#x2F;&#x2F;ck3mp3r.github.io&#x2F;nu-agent&#x2F;docs&#x2F;integration&#x2F;mcp&#x2F;">
+            <div class="card my-1">
+              <div class="card-body py-2">
+                MCP &rarr;
+              </div>
+            </div>
+          </a>
+          
+          
+          
+        
+      
+    
+  
+</div>
+
+      </main>
+    </div>
+  </div>
+</div>
+
+
+  
+    
+<footer class="footer text-muted">
+	<div class="container">
+		<div class="row">
+			<div class="col-lg-8 order-last order-lg-first">
+				<ul class="list-inline">
+					
+						<li class="list-inline-item"> </li>
+					
+				</ul>
+			</div>
+			<div class="col-lg-8 order-first order-lg-last text-lg-end">
+				<ul class="list-inline">
+					
+				</ul>
+			</div>
+		</div>
+	</div>
+</footer>
+
+  
+
+  
+<script type="text/javascript" src="https://ck3mp3r.github.io/nu-agent/js/main.js" defer></script>
+
+  <script type="text/javascript" src="https://ck3mp3r.github.io/nu-agent/plugins/elasticlunr.min.js" defer></script>
+  <script type="text/javascript" src="https://ck3mp3r.github.io/nu-agent/search_index.en.js" defer></script>
+  <script type="text/javascript" src="https://ck3mp3r.github.io/nu-agent/js/search.js" defer></script>
+
+  
+</body>
+</html>

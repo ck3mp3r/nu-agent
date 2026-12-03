@@ -232,6 +232,8 @@
 									<li><a class="docs-link" href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/">Usage</a></li>
 							                           
 									<li><a class="docs-link" href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/">Configuration</a></li>
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/">Plugins</a></li>
 							
 					</ul>
 					
@@ -380,6 +382,10 @@ a structured tool result payload that the LLM can consume for retry/replanning.<
 <li>Tool returns structured failure payload above.</li>
 <li>LLM sees payload in tool-result stream and issues corrected tool call.</li>
 </ol>
+<p>Connect failures are not fatal either. Each server's startup handshake is bounded, so a server that
+exits, rejects the connection, or never completes its <code>initialize</code> handshake is skipped with a
+startup warning that names it, and the remaining servers still connect. Its tools stay absent until
+the agent restarts — the same rule that applies when a connected server drops at runtime.</p>
 <p>Fatal errors still remain for unrecoverable command-level failures (for example: invalid top-level
 agent config or LLM provider initialization failures).</p>
 <h2 id="collision-prevention">Collision prevention</h2>
@@ -463,10 +469,10 @@ the exposed names remain unique via server namespacing:</p>
           
             
               
-              <a href="https:&#x2F;&#x2F;ck3mp3r.github.io&#x2F;nu-agent&#x2F;docs&#x2F;user&#x2F;configuration&#x2F;">
+              <a href="https:&#x2F;&#x2F;ck3mp3r.github.io&#x2F;nu-agent&#x2F;docs&#x2F;user&#x2F;plugins&#x2F;">
                 <div class="card my-1">
                   <div class="card-body py-2">
-                    &larr; Configuration
+                    &larr; Plugins
                   </div>
                 </div>
               </a>

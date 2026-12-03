@@ -232,6 +232,8 @@
 									<li><a class="docs-link" href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/">Usage</a></li>
 							                           
 									<li><a class="docs-link active" href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/">Configuration</a></li>
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/">Plugins</a></li>
 							
 					</ul>
 					
@@ -284,7 +286,7 @@
   											
   											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#a2a">A2A</a></li>
   											
-  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#hooks">Hooks</a></li>
+  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#plugins">Plugins</a></li>
   											
   									</ul>
   							
@@ -493,9 +495,24 @@
 <li><code>theme</code> — default TUI theme (optional, see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#theme">Theme</a>)</li>
 <li><code>highlight_languages</code> — languages the transcript renderer highlights (optional,
 see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#highlight-languages">Highlight languages</a>)</li>
-<li><code>[[hooks]]</code> — user hook handlers (optional, see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#hooks">Hooks</a>)</li>
+<li><code>[plugins]</code> — the directory the session discovers its plugins in, and the
+handler deadline (optional, see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#plugins">Plugins</a>)</li>
+<li><code>on_prompt_budget_tokens</code> — token budget the plugins' <code>on_prompt</code> augmentation may fill
+(optional, default <code>4096</code>, see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#on-prompt-budget"><code>on_prompt</code> budget</a>)</li>
 <li><code>cmd_timeout_secs</code> — timeout in seconds for a <code>cmd:</code> reference (optional, see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#cmd-reference-syntax"><code>cmd:</code> reference syntax</a>)</li>
 </ul>
+<h4 id="on-prompt-budget"><code>on_prompt</code> budget</h4>
+<p>A plugin that declares the <code>on_prompt</code> capability adds a turn-scoped section
+to every turn's prompt: the composed text rides the turn's user message, ahead
+of the prompt, never the system block. <code>on_prompt_budget_tokens</code> caps the
+composed augmentation in tokens; four characters count as one token. See
+<a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/">Plugins</a> for the handler that composes it.</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="toml"><span class="giallo-l"><span>on_prompt_budget_tokens</span><span style="color: #94E2D5;"> =</span><span style="color: #FAB387;"> 4096</span></span></code></pre>
+<p>Precedence, highest first: <code>--on-prompt-budget-tokens</code> &gt;
+<code>AGENT_ON_PROMPT_BUDGET_TOKENS</code> &gt; <code>on_prompt_budget_tokens</code> in <code>config.toml</code> &gt;
+the built-in default <code>4096</code>. An augmentation that would cross the budget is cut
+at it, and no handler declared after it runs. A handler that fails is logged and
+skipped, so the turn continues with the prompt the other handlers composed.</p>
 <h4 id="paths">Paths</h4>
 <p>Every path <code>nu-agent</code> touches follows one 4-level ladder per tree, most specific
 first:</p>
@@ -541,11 +558,8 @@ directory: the first consumer that writes there creates it.</li>
 point-of-use XDG resolution.</li>
 <li><strong>The <code>-dev</code> split.</strong> <code>APP_DIR_NAME</code> is <code>nu-agent-dev</code> in debug builds and
 <code>nu-agent</code> in release builds. The split applies to every derived path,
-including the config file's app directory: <code>.env</code>, hooks, and <code>agents/</code> anchor
-with it.</li>
-<li><strong>Hooks stay relative to the config file's dir.</strong> A relative <code>script</code> in
-<code>[[hooks]]</code> resolves against the directory holding <code>config.toml</code> (see
-<a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#hooks">Hooks</a>).</li>
+including the config file's app directory: <code>.env</code> and <code>agents/</code> anchor with
+it.</li>
 </ul>
 <h3 id="theme">Theme</h3>
 <p>The <code>theme</code> key sets the default TUI theme. Valid values are the four built-in Catppuccin flavors:</p>
@@ -717,7 +731,7 @@ the full ladder.</p>
 <p>One backend writes the store: SQLite. It holds every session in
 <code>{cache}/{APP_DIR_NAME}/sessions.db</code>, or in an in-memory database when
 <code>"memory"</code> is selected — nothing persists after the process exits there, which
-is useful for ephemeral sessions and testing. The file has no key of its own:
+suits a run you throw away. The file has no key of its own:
 the cache ladder in <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#paths">Paths</a> moves it, and nothing else does.</p>
 <p>Precedence for store type: CLI <code>--store</code> flag &gt; <code>AGENT_SESSION_STORE_TYPE</code> env var &gt; config &gt; built-in default (SQLite).</p>
 <h3 id="compaction">Compaction</h3>
@@ -757,140 +771,49 @@ model switch. The call is priced at that model's rates.</p>
 <h3 id="a2a">A2A</h3>
 <pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="toml"><span class="giallo-l"><span>a2a_enabled</span><span style="color: #94E2D5;"> =</span><span style="color: #FAB387;"> true</span></span></code></pre>
 <p>Enable A2A (agent-to-agent) JSON-RPC 2.0 over HTTP. Default is <code>false</code>.</p>
-<h3 id="hooks">Hooks</h3>
-<p>A <code>[[hooks]]</code> entry runs a Nushell script when the agent publishes a lifecycle event. Hooks are observe-only: they never change the turn, the tool result, or the agent output.</p>
-<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="toml"><span class="giallo-l"><span style="color: #9399B2;">[[</span><span>hooks</span><span style="color: #9399B2;">]]</span></span>
-<span class="giallo-l"><span>name</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;herdr&quot;</span></span>
-<span class="giallo-l"><span>events</span><span style="color: #94E2D5;"> =</span><span style="color: #9399B2;"> [</span><span style="color: #A6E3A1;">&quot;turn_started&quot;</span><span style="color: #9399B2;">,</span><span style="color: #A6E3A1;"> &quot;turn_completed&quot;</span><span style="color: #9399B2;">]</span></span>
-<span class="giallo-l"><span>script</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;hooks/herdr.nu&quot;</span></span>
-<span class="giallo-l"><span>timeout_ms</span><span style="color: #94E2D5;"> =</span><span style="color: #FAB387;"> 5000</span></span></code></pre>
+<h3 id="plugins">Plugins</h3>
+<p>A plugin is a subdirectory of the plugin directory, holding the plugin's own
+<code>mod.nu</code>. That script declares tools, a prompt supplement, and lifecycle
+notifications, and the host installs each declared part when the session starts.
+Discovery needs no entry: every subdirectory that holds a <code>mod.nu</code> is one plugin,
+and the plugin's manifest declares its own name.</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="toml"><span class="giallo-l"><span style="color: #9399B2;">[</span><span>plugins</span><span style="color: #9399B2;">]</span></span>
+<span class="giallo-l"><span>path</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;plugins&quot;</span></span>
+<span class="giallo-l"><span>exec_timeout</span><span style="color: #94E2D5;"> =</span><span style="color: #FAB387;"> 10000</span></span></code></pre>
 <p>Fields:</p>
 <ul>
-<li><code>name</code> — required, non-empty. Identifies the hook in log messages.</li>
-<li><code>events</code> — required array of event names. An empty array is valid and starts no runner. See <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#hook-events">Hook events</a>.</li>
-<li><code>script</code> — required, non-empty. Path to a Nushell script. A relative path resolves against the directory that holds <code>config.toml</code>; an absolute path is used as written.</li>
-<li><code>timeout_ms</code> — optional. Subprocess timeout in milliseconds. Default <code>10000</code>.</li>
+<li><code>path</code> — the directory holding one subdirectory per plugin. A relative path
+resolves against the directory that holds <code>config.toml</code>; an absolute path is used
+as written. Omit it to use the config directory's own <code>plugins</code> subdirectory.</li>
+<li><code>exec_timeout</code> — wall-clock bound one plugin lifecycle handler may take, in
+milliseconds. Omit it to use the built-in default <code>10000</code>.</li>
 </ul>
-<h4 id="hook-events">Hook events</h4>
-<p>Nineteen event names are valid, in two classes.</p>
-<p>Session class — per-session events:</p>
-<ul>
-<li><code>turn_started</code></li>
-<li><code>turn_completed</code></li>
-<li><code>tool_started</code></li>
-<li><code>tool_completed</code></li>
-<li><code>session_started</code></li>
-<li><code>session_ended</code></li>
-<li><code>permission_requested</code></li>
-<li><code>permission_decision_timed_out</code></li>
-<li><code>permission_decision_submitted</code></li>
-<li><code>permission_decision_ignored</code></li>
-<li><code>permission_request_cancelled</code></li>
-<li><code>permission_auto_resolved</code></li>
-<li><code>compaction_started</code> — fires when a context compaction begins, with its source.</li>
-<li><code>compaction_completed</code> — fires when compaction finishes, with a summary preview.</li>
-<li><code>compaction_failed</code> — fires when compaction errors, with the message.</li>
-<li><code>agent_switched</code> — fires when a user switches the persona, with the slug it left and the slug now active.</li>
-<li><code>model_switched</code> — fires when a user switches the model, with the identity it left and the identity now active.</li>
-</ul>
-<p>Agent class — per-process events:</p>
-<ul>
-<li><code>agent_started</code></li>
-<li><code>agent_shutdown</code></li>
-</ul>
-<p>A hook that declares only session-class events runs on the session hook runner. A hook that declares only agent-class events runs on the process-wide agent hook runner. A hook that declares both runs on both runners. The class is not derivable from the name: <code>agent_switched</code> is session-class because a switch belongs to one session, while the <code>agent_</code> prefix marks per-process events only for <code>agent_started</code> and <code>agent_shutdown</code>.</p>
-<h4 id="the-permission-requested-event">The <code>permission_requested</code> event</h4>
-<p><code>permission_requested</code> fires when the agent asks the user to approve a tool call. It fires once per prompt, after the agent publishes the request and before the user answers.</p>
-<p>The event fires in TUI mode and in ACP mode. It never fires in stderr mode: that mode resolves permissions by policy and never prompts.</p>
-<p>Payload fields:</p>
-<ul>
-<li><code>request_id</code> — the prompt's identifier.</li>
-<li><code>tool</code> — the tool's display name.</li>
-<li><code>tool_key</code> — the exact call key, <code>{tool_name}\n{raw_arguments}</code>.</li>
-<li><code>source</code> — the tool's source.</li>
-<li><code>mode</code> — the call's <code>mode</code> argument, or null.</li>
-<li><code>matched_rule_identity</code> — the rule that produced the prompt.</li>
-<li><code>scope</code> — the rule's scope.</li>
-<li><code>target_field</code> — the argument field the rule matched, or null.</li>
-<li><code>pattern</code> — the rule's pattern.</li>
-<li><code>summary</code> — the one-line summary shown on the card.</li>
-</ul>
-<p>The payload carries no rendered preview. The card's diff preview is a UI artifact and is not part of the envelope.</p>
-<h4 id="the-switch-events">The switch events</h4>
-<p><code>agent_switched</code> fires when the user switches the persona. <code>model_switched</code> fires when the user switches the model. Both fire after the switch took effect, and both carry the session id they belong to.</p>
-<p>The events fire in TUI interactive mode, from the agent and model pickers, and in ACP mode, from the client's config options. They never fire in stderr mode, TUI single-turn, or the plugin: none of those has a switch path. In ACP the startup default-agent load is not a switch, and it publishes before the session hook runner subscribes, so no hook observes it.</p>
-<p>Payload fields:</p>
-<ul>
-<li><code>from</code> — the value in use before the switch. For <code>agent_switched</code> it is a persona slug, or null when the session had no persona. For <code>model_switched</code> it is a <code>provider/model</code> identity and is always present.</li>
-<li><code>to</code> — the value now active: the persona slug or the <code>provider/model</code> identity.</li>
-</ul>
-<p>Re-selecting the current value still counts as a switch, so the payload reports <code>from</code> equal to <code>to</code>. The envelope's <code>agent</code> and <code>model</code> fields report the post-switch state, because the runner stamps them after the switch.</p>
-<p>A persona switch whose model override takes effect emits <code>agent_switched</code> before <code>model_switched</code> on the same channel: two user-meaningful facts changed, so a hook sees two invocations.</p>
-<h4 id="the-permission-decision-timed-out-event">The <code>permission_decision_timed_out</code> event</h4>
-<p><code>permission_decision_timed_out</code> fires when an unanswered permission card reaches its decision timeout. The agent then auto-denies the call. See <code>decision_timeout_secs</code> under <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#permissions">Permissions</a>.</p>
-<p>The event fires in TUI mode and in ACP mode. It never fires in stderr mode: that mode resolves permissions by policy and never prompts.</p>
-<p>Payload fields:</p>
-<ul>
-<li><code>request_id</code> — the timed-out prompt's identifier. It matches the <code>request_id</code> of the earlier <code>permission_requested</code> event for the same card.</li>
-</ul>
-<p>The payload carries no tool identity. Correlate with the <code>permission_requested</code> event by <code>request_id</code>.</p>
-<h4 id="the-permission-decision-submitted-event">The <code>permission_decision_submitted</code> event</h4>
-<p><code>permission_decision_submitted</code> fires when a decision reaches the permission resolver for a prompted request. It fires once per answered card, before the agent applies the decision.</p>
-<p>The event fires in TUI mode and in ACP mode. It never fires in stderr mode: that mode resolves permissions by policy and never prompts.</p>
-<p>The event reports every decision that reaches the resolver, whatever its origin. The payload carries no origin field. These all arrive as a submitted decision:</p>
-<ul>
-<li>the TUI user's answer to the card</li>
-<li>the ACP client's answer to the <code>session/request_permission</code> prompt</li>
-<li>an ACP reject-always memory deny, which the bridge answers without prompting</li>
-<li>the ACP drain-end forced deny, which the bridge answers when the session drains</li>
-</ul>
-<p>A request that times out or is cancelled publishes no submitted event. Those paths return before the decision funnel, so <code>permission_decision_timed_out</code> owns the timeout moment and <code>permission_request_cancelled</code> owns the cancel moment.</p>
-<p>Payload fields:</p>
-<ul>
-<li><code>request_id</code> — the answered prompt's identifier. It matches the <code>request_id</code> of the earlier <code>permission_requested</code> event for the same card.</li>
-<li><code>decision</code> — <code>"allow_once"</code>, <code>"allow_always"</code>, or <code>"deny"</code>.</li>
-<li><code>matched_rule_identity</code> — the rule that produced the prompt. It matches the <code>matched_rule_identity</code> of the earlier <code>permission_requested</code> event for the same card.</li>
-</ul>
-<h4 id="the-permission-decision-ignored-event">The <code>permission_decision_ignored</code> event</h4>
-<p><code>permission_decision_ignored</code> fires when a decision is submitted for a request that is no longer pending. The request timed out, was cancelled, was already resolved, or its turn ended. The agent drops the decision, so the event makes the drop observable.</p>
-<p>The event fires in TUI mode and in ACP mode. It never fires in stderr mode: that mode resolves permissions by policy, never prompts, and so has no decision submission path.</p>
-<p>Payload fields:</p>
-<ul>
-<li><code>request_id</code> — the dropped decision's request identifier. It matches the <code>request_id</code> of the earlier <code>permission_requested</code> event for the same card.</li>
-<li><code>reason</code> — why the decision was dropped. The v1 reason set is closed: <code>"request_not_pending"</code> is the only value. Neither emission site can tell a timeout from a cancel from an already-resolved request, so the event states only that the request was not pending.</li>
-</ul>
-<p>The payload carries no decision and no tool identity. Correlate with the <code>permission_requested</code> event by <code>request_id</code>.</p>
-<h4 id="the-permission-request-cancelled-event">The <code>permission_request_cancelled</code> event</h4>
-<p><code>permission_request_cancelled</code> fires when the turn is cancelled while a permission prompt is open. The agent abandons the pending request and denies the call, so the event makes the abandoned prompt observable.</p>
-<p>The event fires in TUI mode and in ACP mode. It never fires in stderr mode: that mode resolves permissions by policy and never prompts.</p>
-<p>Payload fields:</p>
-<ul>
-<li><code>request_id</code> — the abandoned prompt's identifier. It matches the <code>request_id</code> of the earlier <code>permission_requested</code> event for the same card.</li>
-<li><code>matched_rule_identity</code> — the rule that produced the prompt. It matches the <code>matched_rule_identity</code> of the earlier <code>permission_requested</code> event for the same card.</li>
-</ul>
-<p>The payload carries no decision: no decision exists at the moment of the cancel. Correlate with the <code>permission_requested</code> event by <code>request_id</code>.</p>
-<h4 id="the-permission-auto-resolved-event">The <code>permission_auto_resolved</code> event</h4>
-<p><code>permission_auto_resolved</code> fires when the policy resolves a tool call without prompting the user. The agent then executes the call or blocks it, and the event makes that policy decision observable.</p>
-<p>The event fires in all three modes. It is the only permission event that fires in stderr mode: that mode resolves every call by policy and never prompts. In TUI and ACP mode it fires for every call the policy resolves without a prompt; a call the policy sends to the prompt publishes <code>permission_requested</code> instead.</p>
-<p>Payload fields:</p>
-<ul>
-<li><code>matched_rule_identity</code> — the rule that resolved the call.</li>
-<li><code>action</code> — <code>"allow"</code> or <code>"deny"</code>.</li>
-<li><code>reason</code> — the rule-derived denial reason, or null. It is set only when <code>action</code> is <code>"deny"</code>.</li>
-</ul>
-<p>The payload carries no tool identity. <code>tool_started</code> precedes this event on the same channel, so a hook correlates by order or subscribes to both events.</p>
-<p><strong>Volume and opt-in.</strong> The event fires once per policy-resolved tool call: every tool call in stderr mode, and every non-asked call in TUI and ACP mode. A hook that declares it runs a subprocess for each of those calls. The subprocess spawns only when the hook declares <code>permission_auto_resolved</code> in <code>events</code>, so a hook that does not declare it pays nothing. Declare it only for hooks that need the policy decision itself, and keep the handler short.</p>
-<h4 id="validation-errors">Validation errors</h4>
-<p>The agent rejects <code>config.toml</code> at load time when:</p>
-<ul>
-<li><code>hooks</code> is not an array of tables</li>
-<li>an entry has an empty or missing <code>name</code></li>
-<li>an entry has an empty or missing <code>script</code></li>
-<li>an entry has no <code>events</code> array</li>
-<li>an event name is not a string</li>
-<li>an event name is not one of the nineteen names above</li>
-</ul>
-<p>The error names the hook and the offending event, and lists the valid names. A hook that fails to resolve at runtime is logged and skipped. Hooks never block a turn.</p>
+<p>An unknown key in the table, or an entry array in place of the table, rejects the
+whole <code>config.toml</code>: the table is parsed with <code>deny_unknown_fields</code>, so a
+misspelled key never sits there overriding nothing.</p>
+<p>The plugin directory resolves in this order, highest first:</p>
+<ol>
+<li><code>--plugin-path &lt;dir&gt;</code></li>
+<li><code>AGENT_PLUGIN_PATH</code></li>
+<li><code>path</code> in the <code>[plugins]</code> table</li>
+<li>the config directory's own <code>plugins</code> subdirectory</li>
+</ol>
+<p>Discovery is fail-open. A subdirectory without a <code>mod.nu</code> is not a plugin and is
+skipped silently, an absent plugin directory holds no plugins, and a plugin whose
+script does not load is logged and skipped while the remaining plugins load.</p>
+<p>A plugin that declares <code>on_prompt</code> composes a turn-scoped section of the turn's
+user message under the <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#on-prompt-budget"><code>on_prompt</code> budget</a>. See
+<a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/">Plugins</a> for the script shape, the handler commands,
+and the host commands.</p>
+<h4 id="plugin-handler-deadline">Plugin handler deadline</h4>
+<p><code>exec_timeout</code> bounds one lifecycle handler's evaluation, in milliseconds. It is
+the wall-clock ceiling an observe-only handler may take before the harness stops
+waiting and logs the deadline.</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="toml"><span class="giallo-l"><span style="color: #9399B2;">[</span><span>plugins</span><span style="color: #9399B2;">]</span></span>
+<span class="giallo-l"><span>exec_timeout</span><span style="color: #94E2D5;"> =</span><span style="color: #FAB387;"> 10000</span></span></code></pre>
+<p>Unset, it is <code>10000</code> (ten seconds). A handler that runs past it is logged and the
+next one runs; the turn and the session continue. The file is the only input: no
+CLI flag and no environment variable override it.</p>
 <h2 id="permissions">Permissions</h2>
 <p>The <code>[permissions]</code> table controls tool execution policy.</p>
 <pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="toml"><span class="giallo-l"><span style="color: #9399B2;">[</span><span>permissions</span><span style="color: #9399B2;">]</span></span>
@@ -927,9 +850,7 @@ model switch. The call is priced at that model's rates.</p>
 <h2 id="tree-sitter-tools-code-analysis">Tree-sitter tools (code analysis)</h2>
 <p>The tree-sitter tools perform structural code analysis using tree-sitter grammars. They are language-generic — they work with any tree-sitter grammar you have installed. They are read-only and auto-allowed by default.</p>
 <h3 id="prerequisites">Prerequisites</h3>
-<p>The tree-sitter tools require the <code>tree-sitter</code> CLI to install and compile grammars. Install it with:</p>
-<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">cargo</span><span style="color: #A6E3A1;"> install tree-sitter-cli</span></span></code></pre>
-<p>Or via your package manager:</p>
+<p>Install the tree-sitter CLI via your package manager:</p>
 <pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="shellscript"><span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># macOS (Homebrew)</span></span>
 <span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">brew</span><span style="color: #A6E3A1;"> install tree-sitter</span></span>
 <span class="giallo-l"></span>
@@ -1115,7 +1036,7 @@ model switch. The call is priced at that model's rates.</p>
 <table><thead><tr><th>Backend</th><th>Storage</th><th>Use case</th></tr></thead><tbody>
 <tr><td>Keychain</td><td>OS credential store</td><td>Desktop systems with a keychain</td></tr>
 <tr><td>File</td><td>JSON file, mode <code>0600</code></td><td>Headless Linux, containers with a mounted data directory</td></tr>
-<tr><td>Environment only</td><td>Nothing</td><td>Docker and CI with environment variables only</td></tr>
+<tr><td>Environment only</td><td>Nothing</td><td>Containers and machines without a keychain</td></tr>
 </tbody></table>
 <h3 id="agent-vault-backend-override"><code>AGENT_VAULT_BACKEND</code> override</h3>
 <p>Set <code>AGENT_VAULT_BACKEND</code> to select the backend explicitly. The override replaces the startup hierarchy.</p>
@@ -1126,7 +1047,7 @@ model switch. The call is priced at that model's rates.</p>
 <tr><td><code>auto</code></td><td>The startup hierarchy. This is the default.</td></tr>
 </tbody></table>
 <p>An unknown value logs a warning and uses the startup hierarchy.</p>
-<p>Under nextest, the agent selects the environment-only backend when <code>AGENT_VAULT_BACKEND</code> is unset. nextest sets <code>NEXTEST=1</code> in every test process, and the agent reads that variable as a request for the environment-only backend. An explicit <code>AGENT_VAULT_BACKEND</code> value always wins. Plain <code>cargo test</code> does not set <code>NEXTEST</code> and still probes the keychain.</p>
+<p>Set <code>AGENT_VAULT_BACKEND=env</code> for a container or a machine without a keychain.</p>
 <h3 id="env-files"><code>.env</code> files</h3>
 <p>The agent loads two <code>.env</code> files at startup, before it reads any environment variable:</p>
 <ol>
@@ -1213,7 +1134,7 @@ model switch. The call is priced at that model's rates.</p>
 <h2 id="resolution-priority">Resolution priority</h2>
 <p>When resolving the runtime config for a model, values are filled from the highest-priority source that sets them, falling through to the next. Highest to lowest:</p>
 <ol>
-<li><strong>CLI flags</strong> — <code>--model</code>, <code>--api-key</code>, <code>--base-url</code>, <code>--temperature</code>, <code>--max-context-tokens</code>, <code>--max-output-tokens</code>, <code>--max-turns</code>, and <code>--repetition-guard</code> override all config</li>
+<li><strong>CLI flags</strong> — <code>--model</code>, <code>--api-key</code>, <code>--base-url</code>, <code>--temperature</code>, <code>--max-context-tokens</code>, <code>--max-output-tokens</code>, <code>--max-turns</code>, <code>--on-prompt-budget-tokens</code>, and <code>--repetition-guard</code> override all config</li>
 <li><strong>Persona front matter</strong> — a persona's <code>model:</code> field selects a role or literal model</li>
 <li><strong>Role-level config</strong> — the <code>[models.&lt;role&gt;]</code> record for the selected role (e.g. <code>models.heavy</code>)</li>
 <li><strong>Provider/model-level config</strong> — <code>[providers.&lt;name&gt;]</code> and <code>[providers.&lt;name&gt;.models.&lt;model&gt;]</code></li>
@@ -1254,6 +1175,8 @@ model switch. The call is priced at that model's rates.</p>
 <li><code>AGENT_REPETITION_GUARD</code> — enable repetition guard (tool-call + output repetition detection); <code>true</code>/<code>false</code> (default <code>true</code>)</li>
 <li><code>AGENT_READ_TIMEOUT_SECS</code> — HTTP read timeout in seconds (default 120). 0 disables.</li>
 <li><code>AGENT_A2A_ENABLED</code> — enable A2A (default <code>false</code>)</li>
+<li><code>AGENT_PLUGIN_PATH</code> — plugin directory; it outranks <code>[plugins].path</code> and is outranked by <code>--plugin-path</code></li>
+<li><code>AGENT_ON_PROMPT_BUDGET_TOKENS</code> — token budget the plugins' <code>on_prompt</code> augmentation may fill (default <code>4096</code>); it outranks <code>on_prompt_budget_tokens</code> in <code>config.toml</code></li>
 <li><code>AGENT_SESSION_STORE_TYPE</code> — <code>sqlite</code> or <code>memory</code></li>
 <li><code>{PROVIDER}_API_KEY</code> — e.g. <code>OPENAI_API_KEY</code>, <code>ANTHROPIC_API_KEY</code> (for providers with direct env naming)</li>
 </ul>

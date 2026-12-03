@@ -232,6 +232,8 @@
 									<li><a class="docs-link active" href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/">Usage</a></li>
 							                           
 									<li><a class="docs-link" href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/">Configuration</a></li>
+							                           
+									<li><a class="docs-link" href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/">Plugins</a></li>
 							
 					</ul>
 					
@@ -363,28 +365,7 @@
   											
   											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#mcp-panel-error-presentation">MCP panel error presentation</a></li>
   											
-  									</ul>
-  							
-  							
-  							<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#hooks">Hooks</a></li>
-  							
-  									<ul>
-  											
-  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#handler-convention">Handler convention</a></li>
-  											
-  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#envelope">Envelope</a></li>
-  											
-  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#session-id">Session id</a></li>
-  											
-  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#ordering">Ordering</a></li>
-  											
-  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#failure-behavior">Failure behavior</a></li>
-  											
-  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#mode-coverage">Mode coverage</a></li>
-  											
-  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#example-signal-an-external-app">Example: signal an external app</a></li>
-  											
-  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#deferred">Deferred</a></li>
+  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#plugins-panel">Plugins panel</a></li>
   											
   									</ul>
   							
@@ -411,6 +392,8 @@
   							<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#subcommands">Subcommands</a></li>
   							
   									<ul>
+  											
+  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#provider-auth-os-keychain">Provider auth (OS keychain)</a></li>
   											
   											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#a2a-serve">A2A serve</a></li>
   											
@@ -741,7 +724,7 @@ cancel auto-denies the pending request and closes the card.</p>
 <li>Rule-identity mismatch submissions =&gt; ignored</li>
 <li>Prompt handling remains deterministic and non-blocking for overall UI loop</li>
 </ul>
-<p>TUI rendering guardrails:</p>
+<p>How the permission card renders:</p>
 <ul>
 <li>Prompt content is rendered as an <strong>inline transcript card</strong> anchored to the related tool row (not a blocking modal).</li>
 <li>Permission decision controls are rendered in a <strong>sticky footer row</strong> so controls remain visible independent of transcript window clipping.</li>
@@ -763,7 +746,6 @@ cancel auto-denies the pending request and closes the card.</p>
 <li>The edit tool's diff display renders in the same code surface. Each diff body line carries a muted line-number gutter (old and new columns) followed by the syntax-highlighted code body, on a line-level tint: added lines get a dim green background, removed lines a dim red one, and context lines stay untinted. Hunk headers (<code>@@</code>), file headers (<code>---</code>/<code>+++</code>), and the no-newline marker render as plain meta rows.</li>
 <li>Consecutive tool entries carry no separator row: a tool entry is flush, so the displays' own padding rows supply the spacing. A tool entry next to assistant prose keeps one separator row, in either order. A padding row on the frame's first or last row is clipped, so the frame opens and closes on content rows.</li>
 <li>Other tools keep their existing previews (edit shows a diff, nu shows the command) or none.</li>
-<li>See <code>docs/contribution-guardrails.md</code> for the pre-authorize zero-write rules behind the edit preview.</li>
 </ul>
 <p>Lifecycle events emitted by runtime/UI path (all delivered on the single <code>ui_event</code> bus channel):</p>
 <ul>
@@ -972,7 +954,7 @@ built-ins.</p>
 the backend:</p>
 <table><thead><tr><th><code>--store</code></th><th>Where the session lives</th></tr></thead><tbody>
 <tr><td><code>sqlite</code> (default)</td><td><code>{cache}/{APP_DIR_NAME}/sessions.db</code> — one database holds every session</td></tr>
-<tr><td><code>memory</code></td><td>An in-memory database. Nothing survives the process, so it is for tests and one-shot runs</td></tr>
+<tr><td><code>memory</code></td><td>An in-memory database. Nothing survives the process, so it fits one-off runs where nothing may persist</td></tr>
 </tbody></table>
 <p><code>APP_DIR_NAME</code> is <code>nu-agent-dev</code> in debug builds and <code>nu-agent</code> in release
 builds. One backend writes the store: SQLite, in a file or in memory. Pointing
@@ -1047,6 +1029,7 @@ the store that was dropped.</p>
 <li>Manual slash trigger:
 <ul>
 <li><code>/compact</code> triggers force compaction immediately (bypasses the threshold gate)</li>
+<li>a session that ends in its most recent compaction has nothing left to cut: <code>/compact</code> answers a warning saying so, publishes no completion block, and the inline suggestion row carries that reason instead of the command's summary — a turn after the compaction makes the command available again</li>
 <li><code>/uncompact</code> restores what the most recent compaction replaced (with nothing to undo it warns and changes nothing)</li>
 <li><code>/compact &lt;args&gt;</code> is treated as unknown for now</li>
 <li>unknown slash commands emit a warning and processing continues</li>
@@ -1086,6 +1069,7 @@ the store that was dropped.</p>
 <li>If slash prefix is removed, inline suggestions close cleanly and never fallback to command palette.</li>
 <li><code>Up</code> and <code>BackTab</code> move the suggestion highlight up, and <code>Down</code> moves it down.</li>
 <li><code>Tab</code> and <code>Enter</code> both accept the highlighted suggestion and submit it; the accepted command is not echoed into the transcript.</li>
+<li>Commands a loaded plugin declared are offered beside the built-in ones, under the same <code>/</code> label. A plugin row reads <code>/name — &lt;description&gt;</code>, with the description the manifest declares beside the label; a row wider than the popup is cut with an ellipsis and never wrapped. Accepting a plugin command fills the input with <code>/name </code> and submits nothing: write the arguments after it, then press <code>Enter</code>. A submission whose first word names a plugin command runs as a turn, so the user row appears in the transcript; any other unmatched <code>/</code> text is dropped with a warning.</li>
 <li><code>Esc</code> closes the suggestion list.</li>
 <li>Supported slash commands:
 <ul>
@@ -1101,15 +1085,20 @@ the store that was dropped.</p>
 <li><code>/session</code></li>
 <li><code>/theme</code></li>
 <li><code>/stats</code></li>
+<li><code>/plugins</code></li>
+<li>any command a loaded plugin declares, as <code>/&lt;name&gt;</code></li>
 </ul>
 </li>
-<li><code>/help</code>, <code>/status</code>, <code>/mcp</code>, and <code>/skills</code> route to the same action handlers as Ctrl-P entries.</li>
+<li><code>/help</code>, <code>/status</code>, <code>/mcp</code>, <code>/skills</code>, and <code>/plugins</code> route to the same action handlers as Ctrl-P entries.</li>
 <li><code>/models</code> and Ctrl-P <code>Models</code> route to the same shared model-picker action handler.</li>
 <li><code>/stats</code> toggles the render-stats band: it sits under the status line at the screen bottom, two rows tall — a data row of counters plus a legend row decoding them — never covers the input box, the status line, or the transcript, and only <code>/stats</code> turns it on or off.</li>
 <li><code>/new</code> clears the transcript, starts a new session, and shows the startup logo.</li>
 <li><code>/new</code> and a session switch both settle the display the session that left was showing: the status line, an open permission card, the compaction display, and a stranded busy phase do not cross the boundary into the session that arrives. A turn still running keeps its own display.</li>
 <li>While a turn runs, <code>/new</code>, a model switch, and an agent switch apply when that turn finishes, and the status bar says so when the command arrives.</li>
+<li>A warning is transient footer state: it marks the status bar while it shows and never becomes a transcript row, so a resumed session replays no warning.</li>
+<li>A persisted system line replays as one transcript notice row, drawn in the system lane: transcript content is the only thing a resumed session replays.</li>
 <li>Unknown slash commands emit deterministic warning text and the interactive loop continues.</li>
+<li>A plugin command resolves at submit: the session submits the command's own instruction, followed by the arguments typed after the label, as the turn's prompt.</li>
 <li>Immediate slash command text is not echoed into the transcript and is not persisted as a session turn message.</li>
 <li>Compaction result artifacts remain transcript-visible (for example, compaction summary/source/count rows).</li>
 <li>Input soft-wraps at word boundaries; the input box grows up to 6 rows, then scrolls internally keeping the caret visible.</li>
@@ -1152,7 +1141,7 @@ the store that was dropped.</p>
 <li>Modal layout uses one policy source keyed by panel kind.</li>
 <li>Help modal uses larger readable viewport.</li>
 <li>Status modal uses compact content-fit viewport.</li>
-<li>MCP/Skills/Models use balanced default modal layout.</li>
+<li>MCP/Skills/Plugins/Models use balanced default modal layout.</li>
 <li>Modal containers use rounded borders with dimmed backdrop while modal/picker is open.</li>
 </ul>
 <h3 id="mcp-panel-error-presentation">MCP panel error presentation</h3>
@@ -1168,166 +1157,15 @@ the store that was dropped.</p>
 <li>Keyboard selection behavior is unchanged; moving selection updates the details pane.</li>
 <li>Top legend line is removed; controls remain compact (<code>Session-only toggles | Enter/Space toggle | Esc close</code>).</li>
 </ul>
-<h2 id="hooks">Hooks</h2>
-<p>A hook is a Nushell script that runs when the agent publishes a lifecycle event. Hooks observe the agent. They never change a turn, a tool result, or the agent output.</p>
-<p>Configure hooks in <code>config.toml</code>. See <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#hooks">Configuration § Hooks</a> for the fields.</p>
-<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="toml"><span class="giallo-l"><span style="color: #9399B2;">[[</span><span>hooks</span><span style="color: #9399B2;">]]</span></span>
-<span class="giallo-l"><span>name</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;herdr&quot;</span></span>
-<span class="giallo-l"><span>events</span><span style="color: #94E2D5;"> =</span><span style="color: #9399B2;"> [</span><span style="color: #A6E3A1;">&quot;turn_started&quot;</span><span style="color: #9399B2;">,</span><span style="color: #A6E3A1;"> &quot;turn_completed&quot;</span><span style="color: #9399B2;">]</span></span>
-<span class="giallo-l"><span>script</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;hooks/herdr.nu&quot;</span></span></code></pre><h3 id="handler-convention">Handler convention</h3>
-<p>The agent runs one handler per event. The handler is a function named after the event. It takes one argument: the envelope as a record.</p>
-<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">def</span><span style="color: #F9E2AF;font-style: italic;"> turn_started</span><span style="color: #EBA0AC;font-style: italic;"> [event: </span><span style="color: #F9E2AF;font-style: italic;">record</span><span style="color: #EBA0AC;font-style: italic;">]</span><span style="color: #9399B2;"> {</span></span>
-<span class="giallo-l"><span style="color: #CBA6F7;">    print</span><span style="color: #A6E3A1;"> $&quot;turn started in session (</span><span>$event.session_id</span><span style="color: #A6E3A1;">)&quot;</span></span>
-<span class="giallo-l"><span style="color: #9399B2;">}</span></span></code></pre>
-<p>The agent invokes the handler with this command:</p>
-<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #F9E2AF;font-style: italic;">nu</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">stdin</span><span style="color: #CBA6F7;"> -</span><span style="color: #EBA0AC;font-style: italic;">c</span><span style="color: #A6E3A1;"> &quot;source &#39;&lt;script&gt;&#39;; &lt;event&gt; ($in | from json)&quot;</span></span></code></pre>
-<p>The agent writes the JSON envelope to the child process stdin. <code>--stdin</code> binds that input to <code>$in</code>, and <code>from json</code> turns it into the record the handler receives. The handler runs in the session working directory and inherits the environment.</p>
-<h3 id="envelope">Envelope</h3>
-<p>Every invocation receives one JSON envelope:</p>
-<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="json"><span class="giallo-l"><span style="color: #9399B2;">{</span></span>
-<span class="giallo-l"><span style="color: #9399B2;">  &quot;</span><span style="color: #89B4FA;">version</span><span style="color: #9399B2;">&quot;:</span><span style="color: #FAB387;"> 1</span><span style="color: #9399B2;">,</span></span>
-<span class="giallo-l"><span style="color: #9399B2;">  &quot;</span><span style="color: #89B4FA;">event</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;"> &quot;turn_started&quot;</span><span style="color: #9399B2;">,</span></span>
-<span class="giallo-l"><span style="color: #9399B2;">  &quot;</span><span style="color: #89B4FA;">timestamp</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;"> &quot;2026-10-25T14:32:07.481920+00:00&quot;</span><span style="color: #9399B2;">,</span></span>
-<span class="giallo-l"><span style="color: #9399B2;">  &quot;</span><span style="color: #89B4FA;">session_id</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;"> &quot;9dad1e4e08b0b11c-main&quot;</span><span style="color: #9399B2;">,</span></span>
-<span class="giallo-l"><span style="color: #9399B2;">  &quot;</span><span style="color: #89B4FA;">agent</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;"> &quot;planner&quot;</span><span style="color: #9399B2;">,</span></span>
-<span class="giallo-l"><span style="color: #9399B2;">  &quot;</span><span style="color: #89B4FA;">model</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;"> &quot;openai/gpt-4o&quot;</span><span style="color: #9399B2;">,</span></span>
-<span class="giallo-l"><span style="color: #9399B2;">  &quot;</span><span style="color: #89B4FA;">payload</span><span style="color: #9399B2;">&quot;: {</span></span>
-<span class="giallo-l"><span style="color: #9399B2;">    &quot;</span><span style="color: #89B4FA;">prompt</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;"> &quot;list the rust files&quot;</span><span style="color: #9399B2;">,</span></span>
-<span class="giallo-l"><span style="color: #9399B2;">    &quot;</span><span style="color: #89B4FA;">task_id</span><span style="color: #9399B2;">&quot;:</span><span style="color: #FAB387;"> null</span></span>
-<span class="giallo-l"><span style="color: #9399B2;">  }</span></span>
-<span class="giallo-l"><span style="color: #9399B2;">}</span></span></code></pre>
+<h3 id="plugins-panel">Plugins panel</h3>
 <ul>
-<li><code>version</code> — envelope schema version. Current value is <code>1</code>.</li>
-<li><code>event</code> — the event name.</li>
-<li><code>timestamp</code> — RFC 3339 UTC time of the invocation.</li>
-<li><code>session_id</code> — the session the event belongs to. See <a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#session-id">Session id</a>.</li>
-<li><code>agent</code> — the persona slug in effect when the invocation was built. A string, or <code>null</code> when no persona is loaded. A handler reads it as <code>$event.agent</code>.</li>
-<li><code>model</code> — the active model identity, as <code>provider/model</code>.</li>
-<li><code>payload</code> — event-specific fields.</li>
+<li>The panel is read-only: it lists every plugin the host reported, in declaration order.</li>
+<li>Each row shows the plugin's name, its version, and whether the host loaded or skipped it. The capabilities, tools and commands the plugin declares belong to the details pane, not the row.</li>
+<li>A plugin the host skipped carries no declaration: its version cell shows <code>—</code>, its state cell reads <code>skipped</code>, and the row is drawn in the error style. There are no capability, tool-count or command cells.</li>
+<li>The details pane follows the selected row: a running plugin shows its version, capabilities, tools, and commands; a skipped plugin shows the error that stopped it.</li>
+<li>The pane wraps a long row to its width and cuts the stack head-first at its height, so the identity row and the reason always survive.</li>
+<li>Type to filter the rows, <code>Up</code>/<code>Down</code> (<code>Ctrl-P</code>/<code>Ctrl-K</code>, <code>Ctrl-N</code>/<code>Ctrl-J</code>) to move, <code>PgUp</code>/<code>PgDn</code> to page, <code>Backspace</code> to widen, <code>Esc</code> to clear the query and close.</li>
 </ul>
-<p><code>agent</code> and <code>model</code> are additive observability fields. <code>version</code> remains <code>1</code>, so a handler that reads only the five original keys keeps working.</p>
-<p>The runner stamps both values when it builds the invocation, not when the event was published. A persona or model switch that lands between publish and stamping stamps the newer value on the earlier event. The values also reflect the most recently constructed or switched runtime, which matches the best-effort cross-channel attribution of <code>session_id</code>.</p>
-<p>Agent-class events report the process-level resolved model, which may differ from a session's switched model: an ACP session that switches model or persona updates only its own per-session context.</p>
-<p>Payload fields per event:</p>
-<table><thead><tr><th>Event</th><th>Payload fields</th></tr></thead><tbody>
-<tr><td><code>turn_started</code></td><td><code>prompt</code> (string), <code>task_id</code> (string or null)</td></tr>
-<tr><td><code>turn_completed</code></td><td><code>tool_calls</code> (integer), <code>input_tokens</code> (integer), <code>output_tokens</code> (integer), <code>total_tokens</code> (integer or null), <code>cost</code> (number or null), <code>cost_complete</code> (bool), <code>duration_ms</code> (integer)</td></tr>
-<tr><td><code>tool_started</code></td><td><code>name</code>, <code>source</code>, <code>arguments</code> (raw JSON string)</td></tr>
-<tr><td><code>tool_completed</code></td><td><code>name</code>, <code>source</code>, <code>arguments</code>, <code>success</code> (bool), <code>error_kind</code> (string or null), <code>message</code> (string or null)</td></tr>
-<tr><td><code>session_started</code></td><td><code>session_id</code> (string), <code>hydrated</code> (bool)</td></tr>
-<tr><td><code>session_ended</code></td><td><code>session_id</code> (string), <code>input_tokens</code> (integer), <code>output_tokens</code> (integer), <code>total_tokens</code> (integer or null), <code>cost</code> (number or null), <code>cost_complete</code> (bool)</td></tr>
-<tr><td><code>permission_requested</code></td><td><code>request_id</code>, <code>tool</code>, <code>tool_key</code>, <code>source</code>, <code>mode</code> (string or null), <code>matched_rule_identity</code>, <code>scope</code>, <code>target_field</code> (string or null), <code>pattern</code>, <code>summary</code></td></tr>
-<tr><td><code>permission_decision_timed_out</code></td><td><code>request_id</code></td></tr>
-<tr><td><code>permission_decision_submitted</code></td><td><code>request_id</code>, <code>decision</code> (<code>"allow_once"</code>, <code>"allow_always"</code>, or <code>"deny"</code>), <code>matched_rule_identity</code></td></tr>
-<tr><td><code>permission_decision_ignored</code></td><td><code>request_id</code>, <code>reason</code> (<code>"request_not_pending"</code>)</td></tr>
-<tr><td><code>permission_request_cancelled</code></td><td><code>request_id</code>, <code>matched_rule_identity</code></td></tr>
-<tr><td><code>permission_auto_resolved</code></td><td><code>matched_rule_identity</code>, <code>action</code> (<code>"allow"</code> or <code>"deny"</code>), <code>reason</code> (string or null)</td></tr>
-<tr><td><code>compaction_started</code></td><td><code>source</code> (string)</td></tr>
-<tr><td><code>compaction_completed</code></td><td><code>source</code> (string), <code>summary_preview</code> (string)</td></tr>
-<tr><td><code>compaction_failed</code></td><td><code>source</code> (string), <code>message</code> (string)</td></tr>
-<tr><td><code>agent_switched</code></td><td><code>from</code> (string or null), <code>to</code> (string)</td></tr>
-<tr><td><code>model_switched</code></td><td><code>from</code> (string), <code>to</code> (string)</td></tr>
-<tr><td><code>agent_started</code></td><td><code>mode</code> (<code>"tui"</code>, <code>"stderr"</code>, or <code>"acp"</code>)</td></tr>
-<tr><td><code>agent_shutdown</code></td><td><code>reason</code> (<code>"completed"</code>, <code>"shutdown"</code>, or <code>"error"</code>)</td></tr>
-</tbody></table>
-<p><code>task_id</code> is set only when an A2A task drives the turn. The TUI single-turn path, the stderr path, and the ACP path publish no A2A attribution, so <code>task_id</code> is null there.</p>
-<p>The <code>turn_completed</code> usage fields are the turn's sums across its LLM calls, accumulated as each call completed. <code>total_tokens</code> is the sum of the per-call totals, each the wire's total or input + output when the wire omitted it; it is null only when no call reported a total. <code>cost</code> is the sum of the reported per-call costs and is null when none was priced. <code>cost_complete</code> is the AND of the per-call flags, so a sum with one incomplete component is a lower bound. <code>duration_ms</code> is the turn's wall-clock span.</p>
-<p>The <code>session_ended</code> usage fields are the session's cumulative sums across every turn it ran, with the same fallback and completeness conventions. They reset when the runtime switches sessions, so the totals cover the session that ended only. Compaction never resets them: it shrinks the context, not the billing total.</p>
-<p><code>agent_switched</code> and <code>model_switched</code> report a switch that already happened. Their payloads hold two values: <code>from</code> is the value in use before the switch, <code>to</code> is the value now active. <code>agent_switched</code> carries persona slugs, and its <code>from</code> is null when the session had no persona. <code>model_switched</code> carries <code>provider/model</code> identities, and its <code>from</code> is always present. Re-selecting the current value is still a switch, so it reports <code>from</code> equal to <code>to</code>. Both envelopes are stamped after the switch, so their <code>agent</code> and <code>model</code> fields report the new state.</p>
-<h3 id="session-id">Session id</h3>
-<p>The runner tracks the session id from <code>SessionEvent::Started</code> and <code>SessionEvent::Switched</code> on the session bus. The envelope carries the tracked id.</p>
-<p>The id is an empty string in two cases:</p>
-<ul>
-<li>The runtime published no session event. Stderr mode and TUI single-turn publish none, so their turn and tool envelopes carry <code>""</code>.</li>
-<li>The event is agent-class. Agent events are process-scoped, so <code>agent_started</code> and <code>agent_shutdown</code> always carry <code>""</code>. This is by design.</li>
-</ul>
-<p>The switch events are session-class, so <code>agent_switched</code> and <code>model_switched</code> carry the tracked session id like every other session event.</p>
-<h3 id="ordering">Ordering</h3>
-<p>The agent guarantees order in two scopes:</p>
-<ul>
-<li>Within one <code>[[hooks]]</code> entry on one runner. The entry has one subscriber task per runner. It runs one handler to completion before it takes the next event, so a hook never overlaps itself.</li>
-<li>Within one event channel. Events on one channel arrive in publish order. <code>turn_started</code> and <code>turn_completed</code> share the turn channel, so <code>turn_started</code> always precedes <code>turn_completed</code>.</li>
-</ul>
-<p>Order across channels is best-effort. A <code>tool_started</code> and a <code>turn_completed</code> that are both ready can arrive in either order. A hook that declares both session-class and agent-class events runs on two runners, so its <code>agent_started</code> and <code>turn_started</code> have no relative order.</p>
-<p>The switch events share the session channel with the session lifecycle events, so they are ordered against them. A persona switch whose model override takes effect emits <code>agent_switched</code> before <code>model_switched</code>: two user-meaningful facts changed, so a hook sees two invocations.</p>
-<h3 id="failure-behavior">Failure behavior</h3>
-<p>A hook failure never affects the agent run.</p>
-<ul>
-<li>A handler that exits non-zero, fails to spawn, or exceeds <code>timeout_ms</code> produces one warning log line: <code>hook '&lt;name&gt;' failed on &lt;event&gt;: &lt;error&gt;</code>.</li>
-<li>The warning goes to the agent log file in <code>{state base}/nu-agent/logs/</code> (see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#log-file">Log file</a>). The agent never writes log output to the terminal.</li>
-<li>A timeout kills the subprocess.</li>
-<li>The agent never retries a failed hook.</li>
-<li>The agent never publishes a hook result.</li>
-<li>The turn continues.</li>
-</ul>
-<p>At exit the agent gives a running handler limited grace:</p>
-<ul>
-<li>Agent-class runners: one 2 s budget shared by every runner, so a hook that hangs never holds exit past it.</li>
-<li>Session-class runner in stderr mode: one 250 ms pause in total, after the turn.</li>
-<li>Session-class runner in TUI and ACP: no exit wait. A handler still running when the process exits is abandoned.</li>
-</ul>
-<h3 id="mode-coverage">Mode coverage</h3>
-<table><thead><tr><th>Event</th><th>TUI interactive</th><th>TUI single-turn</th><th>stderr</th><th>ACP</th></tr></thead><tbody>
-<tr><td><code>turn_started</code>, <code>turn_completed</code></td><td>yes</td><td>yes</td><td>yes</td><td>yes</td></tr>
-<tr><td><code>tool_started</code>, <code>tool_completed</code></td><td>yes</td><td>yes</td><td>yes</td><td>yes</td></tr>
-<tr><td><code>session_started</code>, <code>session_ended</code></td><td>yes</td><td>no</td><td>no</td><td>yes</td></tr>
-<tr><td><code>permission_requested</code></td><td>yes</td><td>yes</td><td>no</td><td>yes</td></tr>
-<tr><td><code>permission_decision_timed_out</code></td><td>yes</td><td>yes</td><td>no</td><td>yes</td></tr>
-<tr><td><code>permission_decision_submitted</code></td><td>yes</td><td>no</td><td>no</td><td>yes</td></tr>
-<tr><td><code>permission_decision_ignored</code></td><td>yes</td><td>no</td><td>no</td><td>yes</td></tr>
-<tr><td><code>permission_request_cancelled</code></td><td>yes</td><td>no</td><td>no</td><td>yes</td></tr>
-<tr><td><code>permission_auto_resolved</code></td><td>yes</td><td>yes</td><td>yes</td><td>yes</td></tr>
-<tr><td><code>compaction_started</code>, <code>compaction_completed</code></td><td>yes</td><td>no</td><td>no</td><td>yes</td></tr>
-<tr><td><code>compaction_failed</code></td><td>yes</td><td>yes</td><td>yes</td><td>yes</td></tr>
-<tr><td><code>agent_switched</code>, <code>model_switched</code></td><td>yes</td><td>no</td><td>no</td><td>yes</td></tr>
-<tr><td><code>agent_started</code>, <code>agent_shutdown</code></td><td>yes</td><td>yes</td><td>yes</td><td>yes</td></tr>
-</tbody></table>
-<p><code>session_started</code> and <code>session_ended</code> are per-session events. They fire where a session lifecycle exists: the TUI interactive loop and ACP sessions. Stderr mode and TUI single-turn run one turn and publish no session lifecycle event.</p>
-<p><code>permission_requested</code> fires where the agent prompts the user: TUI and ACP. Stderr mode resolves permissions by policy and never prompts, so it never fires there.</p>
-<p><code>permission_decision_timed_out</code> fires where a permission card can time out. In TUI single-turn the request is published but no card consumer runs, so the request waits out its decision timeout and the event fires there too. Stderr mode never prompts, so it never fires there.</p>
-<p><code>permission_decision_submitted</code> fires where a decision reaches the permission resolver. In TUI single-turn the resolver is installed but no card consumer runs, so no decision is ever submitted and the event never fires there. Stderr mode never prompts, so it never fires there either.</p>
-<p><code>permission_decision_ignored</code> fires where a submitted decision can outlive its request. In TUI single-turn the resolver is installed but no card consumer runs, so no decision is ever submitted and the event never fires there. Stderr mode never prompts, so it has no decision submission path and the event never fires there either.</p>
-<p><code>permission_request_cancelled</code> fires where a permission prompt can be open when the turn is cancelled. In TUI single-turn the resolver is installed but no card consumer runs and no cancel handling exists, so no cancel reaches the resolver while a request is pending and the event never fires there. Stderr mode never prompts, so it never fires there either.</p>
-<p><code>permission_auto_resolved</code> fires where the policy resolves a tool call without prompting. That is every tool call in stderr mode, and every non-asked call in TUI interactive, TUI single-turn, and ACP mode. It is the only permission event that fires in stderr mode. The event fires once per policy-resolved call, so a hook that declares it runs one subprocess per call; the subprocess spawns only when the hook declares the event.</p>
-<p><code>compaction_started</code> and <code>compaction_completed</code> fire where compaction runs. The chain's threshold decision fires in every mode, but only two modes consume the request: the TUI interactive loop dispatches it through the orchestrator, for both auto threshold compaction and <code>/compact</code>, and an ACP session runs it post-turn, after the turn's drain ends and inside a second drain, so the client sees the events. Stderr mode and TUI single-turn run <code>run_single_turn</code>, which bypasses the orchestrator loop: the turn pipeline still publishes the compaction request, but nothing dispatches it, so no compaction runs there. <code>compaction_failed</code> is the exception: the turn pipeline's store-open failure and its session-load failure emit it in every mode, even where no compaction attempt runs.</p>
-<p><code>compaction_completed</code> carries the summary preview only: the full summary body is unbounded and stays out of the envelope. The streamed <code>CompactionSummaryChunk</code> is not a hook event, because one subprocess per streamed chunk is unbounded volume.</p>
-<p><code>agent_started</code> and <code>agent_shutdown</code> are per-process events. They fire exactly once per process in all three modes. The pair is best-effort on signals: no SIGTERM handler exists, so SIGTERM and SIGKILL produce no <code>agent_shutdown</code>.</p>
-<p><code>agent_switched</code> fires on a user-initiated agent switch: the TUI agent picker and the ACP agent config option. <code>model_switched</code> fires on a user-initiated model switch: the TUI model picker and the ACP model config option. Neither fires in stderr mode, TUI single-turn, or the plugin, because none of them has a switch path. A persona switch whose model override takes effect emits <code>agent_switched</code> before <code>model_switched</code> on the same channel, because two user-meaningful facts changed. In ACP the startup default-agent load is not a switch, and it publishes before the session hook runner subscribes, so no hook observes it.</p>
-<p>The plugin <code>agent</code> command runs turns but starts no hook runner. Hooks never fire there. The <code>agent</code> binary does start the runners. See <a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#example-signal-an-external-app">Example: signal an external app</a>.</p>
-<h3 id="example-signal-an-external-app">Example: signal an external app</h3>
-<p>This script posts each turn boundary to a local HTTP endpoint. Save it as <code>$XDG_CONFIG_HOME/nu-agent/hooks/herdr.nu</code>.</p>
-<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># ~/.config/nu-agent/hooks/herdr.nu</span></span>
-<span class="giallo-l"><span style="color: #CBA6F7;">const</span><span> HERDR_URL</span><span style="color: #CBA6F7;"> =</span><span style="color: #A6E3A1;"> &quot;http://127.0.0.1:7777/events&quot;</span></span>
-<span class="giallo-l"></span>
-<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">def</span><span style="color: #F9E2AF;font-style: italic;"> turn_started</span><span style="color: #EBA0AC;font-style: italic;"> [event: </span><span style="color: #F9E2AF;font-style: italic;">record</span><span style="color: #EBA0AC;font-style: italic;">]</span><span style="color: #9399B2;"> {</span></span>
-<span class="giallo-l"><span style="color: #CBA6F7;">    let</span><span> body</span><span style="color: #CBA6F7;"> =</span><span style="color: #9399B2;"> {</span></span>
-<span class="giallo-l"><span>        kind</span><span style="color: #CBA6F7;">:</span><span style="color: #A6E3A1;"> &quot;turn_started&quot;</span></span>
-<span class="giallo-l"><span>        session</span><span style="color: #CBA6F7;">:</span><span> $event.session_id</span></span>
-<span class="giallo-l"><span>        prompt</span><span style="color: #CBA6F7;">:</span><span> $event.payload.prompt</span></span>
-<span class="giallo-l"><span style="color: #9399B2;">    }</span></span>
-<span class="giallo-l"><span style="color: #CBA6F7;">    http post --</span><span style="color: #EBA0AC;font-style: italic;">content-type</span><span style="color: #A6E3A1;"> application/json</span><span> $HERDR_URL ($body</span><span style="color: #CBA6F7;"> | to json</span><span>)</span></span>
-<span class="giallo-l"><span style="color: #9399B2;">}</span></span>
-<span class="giallo-l"></span>
-<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">def</span><span style="color: #F9E2AF;font-style: italic;"> turn_completed</span><span style="color: #EBA0AC;font-style: italic;"> [event: </span><span style="color: #F9E2AF;font-style: italic;">record</span><span style="color: #EBA0AC;font-style: italic;">]</span><span style="color: #9399B2;"> {</span></span>
-<span class="giallo-l"><span style="color: #CBA6F7;">    let</span><span> body</span><span style="color: #CBA6F7;"> =</span><span style="color: #9399B2;"> {</span></span>
-<span class="giallo-l"><span>        kind</span><span style="color: #CBA6F7;">:</span><span style="color: #A6E3A1;"> &quot;turn_completed&quot;</span></span>
-<span class="giallo-l"><span>        session</span><span style="color: #CBA6F7;">:</span><span> $event.session_id</span></span>
-<span class="giallo-l"><span>        tool_calls</span><span style="color: #CBA6F7;">:</span><span> $event.payload.tool_calls</span></span>
-<span class="giallo-l"><span style="color: #9399B2;">    }</span></span>
-<span class="giallo-l"><span style="color: #CBA6F7;">    http post --</span><span style="color: #EBA0AC;font-style: italic;">content-type</span><span style="color: #A6E3A1;"> application/json</span><span> $HERDR_URL ($body</span><span style="color: #CBA6F7;"> | to json</span><span>)</span></span>
-<span class="giallo-l"><span style="color: #9399B2;">}</span></span></code></pre>
-<p>Register it in <code>config.toml</code>:</p>
-<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="toml"><span class="giallo-l"><span style="color: #9399B2;">[[</span><span>hooks</span><span style="color: #9399B2;">]]</span></span>
-<span class="giallo-l"><span>name</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;herdr&quot;</span></span>
-<span class="giallo-l"><span>events</span><span style="color: #94E2D5;"> =</span><span style="color: #9399B2;"> [</span><span style="color: #A6E3A1;">&quot;turn_started&quot;</span><span style="color: #9399B2;">,</span><span style="color: #A6E3A1;"> &quot;turn_completed&quot;</span><span style="color: #9399B2;">]</span></span>
-<span class="giallo-l"><span>script</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;hooks/herdr.nu&quot;</span></span>
-<span class="giallo-l"><span>timeout_ms</span><span style="color: #94E2D5;"> =</span><span style="color: #FAB387;"> 5000</span></span></code></pre>
-<p>Run one turn with the <code>agent</code> binary:</p>
-<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #94E2D5;">^</span><span style="color: #F9E2AF;font-style: italic;">agent</span><span style="color: #A6E3A1;"> &quot;list the rust files&quot;</span></span></code></pre>
-<p>The caret forces the external <code>agent</code> binary. With the plugin registered, <code>agent</code> alone calls the plugin command, which starts no hook runner. The binary runs one turn in stderr mode, where the runners are wired.</p>
-<p>The endpoint receives one <code>turn_started</code> post and one <code>turn_completed</code> post. If the endpoint is down, <code>http post</code> fails, the handler exits non-zero, and the agent logs one warning. The turn still completes.</p>
-<h3 id="deferred">Deferred</h3>
-<p>Hooks cannot veto or modify an event. Hooks run without a sandbox. There is no <code>/hooks</code> panel. The agent spawns one process per event; a persistent-stdio mode is not implemented.</p>
 <h2 id="permission-based-tool-visibility">Permission-based tool visibility</h2>
 <p>Permissions control both <strong>visibility</strong> and <strong>authorization</strong>. Denied tools are
 hidden from the LLM entirely — they never appear in the tool list.</p>
@@ -1367,6 +1205,7 @@ should never be available:</p>
 <li><code>--max-context-tokens &lt;int&gt;</code> — maximum context window size (input + output)</li>
 <li><code>--max-output-tokens &lt;int&gt;</code> — maximum output tokens</li>
 <li><code>--max-turns &lt;int&gt;</code> — maximum tool calling turns</li>
+<li><code>--on-prompt-budget-tokens &lt;int&gt;</code> — token budget the plugins' <code>on_prompt</code> augmentation may fill (default: 4096; see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/">Plugins</a>)</li>
 <li><code>--tools &lt;record&gt;</code> — record of tool closures <code>{name: closure, ...}</code></li>
 <li><code>--permissions &lt;record&gt;</code> — structured permissions overlay for this run</li>
 <li><code>--tool-timeout &lt;duration&gt;</code> / <code>-t</code> — tool execution timeout (default: 30s)</li>
@@ -1395,7 +1234,7 @@ should never be available:</p>
 <li>Each instance keeps its own file, appended run after run. A second instance starting never rotates, truncates, or collects the file another instance is writing.</li>
 <li>At open the store keeps the newest 20 instance files. Three files are never collected: the opening instance's own file, a file modified within the last hour, and a file the platform refuses to remove. A writer that froze still leaves a recent trail, so that trail survives.</li>
 <li>When the state ladder does not resolve or the instance's file cannot open, the log goes to <code>{temp dir}/nu-agent-log-{pid}.log</code> with the reason as its first line, and the run continues.</li>
-<li>On quit and on a panic, the last 500 lines are appended to the file as a <code>ring dump</code> block.</li>
+<li>Each line reaches the file once, as it is written. On quit and on a panic, the last 500 lines are appended as a <code>ring dump</code> block only when the file does not already hold them: an <code>--log-level off</code> run, or a run whose file could not be opened or written. An audible run appends nothing, so its file carries each line once.</li>
 </ul>
 <h2 id="subcommands">Subcommands</h2>
 <pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Configuration</span></span>
@@ -1421,7 +1260,9 @@ should never be available:</p>
 <span class="giallo-l"><span style="color: #F9E2AF;font-style: italic;">agent</span><span style="color: #A6E3A1;"> session inspect &lt;id&gt;</span><span> [</span><span style="color: #A6E3A1;">--store &lt;type&gt;</span><span>]</span></span>
 <span class="giallo-l"></span>
 <span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># A2A mesh peer (--agent is required)</span></span>
-<span class="giallo-l"><span style="color: #F9E2AF;font-style: italic;">agent</span><span style="color: #A6E3A1;"> a2a</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">agent</span><span style="color: #A6E3A1;"> &lt;name&gt;</span><span> [</span><span style="color: #A6E3A1;">--port &lt;port&gt;</span><span>] [</span><span style="color: #A6E3A1;">--mesh-key &lt;key&gt;</span><span>]</span></span></code></pre><h3 id="a2a-serve">A2A serve</h3>
+<span class="giallo-l"><span style="color: #F9E2AF;font-style: italic;">agent</span><span style="color: #A6E3A1;"> a2a</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">agent</span><span style="color: #A6E3A1;"> &lt;name&gt;</span><span> [</span><span style="color: #A6E3A1;">--port &lt;port&gt;</span><span>] [</span><span style="color: #A6E3A1;">--mesh-key &lt;key&gt;</span><span>]</span></span></code></pre><h3 id="provider-auth-os-keychain">Provider auth (OS keychain)</h3>
+<p>Provider credentials live in the OS keychain, and the startup probe that detects it is time-bounded. If the keychain service does not answer within 5 seconds, the agent stops waiting and reports the keychain backend as unavailable instead of blocking startup. The report names the escape: set <code>AGENT_VAULT_BACKEND=env</code> to read secrets from the environment, or <code>AGENT_VAULT_BACKEND=file</code> to use the plaintext file store.</p>
+<h3 id="a2a-serve">A2A serve</h3>
 <p><code>agent a2a</code> serves this agent on the mesh. A mesh peer must be launched with <code>--agent &lt;name&gt;</code>; without it the peer refuses to serve, because its identity, hook envelopes, facts, and agent card all stamp from the persona.</p>
 <ul>
 <li><code>--mesh-key &lt;string&gt;</code> — mesh isolation key; agents only discover peers with the same key (default: SHA-256 of cwd)</li>
@@ -1542,7 +1383,6 @@ truecolor is not guaranteed. The codes are:</p>
 <tr><td>Code string / number / operator</td><td><code>32</code> / <code>33</code> / <code>36</code></td></tr>
 <tr><td>Code punctuation / comment</td><td><code>90</code> / <code>3;90</code></td></tr>
 </tbody></table>
-<p>See also: <code>docs/contribution-guardrails.md</code> for contributor-facing invariants and test mapping.</p>
 <h3 id="examples-1">Examples</h3>
 <p>Pipeline-safe capture of final output:</p>
 <pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #CBA6F7;">let</span><span> result</span><span style="color: #CBA6F7;"> =</span><span> (</span><span style="color: #A6E3A1;">&quot;Summarize repo&quot;</span><span style="color: #CBA6F7;"> |</span><span style="color: #F9E2AF;font-style: italic;"> agent</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">quiet</span><span>)</span></span>
