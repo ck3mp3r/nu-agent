@@ -76,7 +76,7 @@ fn hydration_compaction_fenced_body_renders_markdown_not_raw() {
     coordinator.hydrate_transcript_from_messages(
         vec![UiMessageSnapshot::new(
             "compaction",
-            "```\n## Work State\n### Completed\n- Mapped `63e90e73`; confirmed `7722bef9`.\n```",
+            "```\n## Work State\n### Completed\n- Mapped `9f01d3aa`; confirmed `d4c19f02`.\n```",
         )],
         None,
     );

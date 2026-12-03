@@ -79,7 +79,7 @@ pub async fn run_a2a(args: &AgentArgs, a2a: &A2aArgs) -> Result<()> {
     // values the full resolution below applies.
     let discovery = agnt_runtime::config::Paths::resolve_for_process(None)
         .map_err(|e| Error::Custom(format!("Failed to resolve application paths: {e}")))?;
-    let (mut config, plugin_config) = resolve_config_from_clap(args, &discovery.config_path)?;
+    let (mut config, plugin_config) = resolve_config_from_clap(args, &discovery.config_path, true)?;
 
     // The renderer resolves every language hint against one syntax set; install
     // the configured one before the first transcript is drawn.

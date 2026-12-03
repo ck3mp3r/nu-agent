@@ -434,6 +434,13 @@ the host's raw process env: that env is a copy of the host environment with
 marker reads as it does in the host. Unlike `exec`, the child leads no process
 group, so a cancelled turn does not reach it.
 
+A script captures that child with `^binary | complete`: the command returns the
+record `{stdout, stderr, exit_code}`, so a plugin reads what the child wrote and
+how it ended without a `try` wrapper. The captured child is the one `^binary`
+starts, with the same session env handover. A plugin that defines its own
+`complete` in its script keeps its own definition: the declaration the script
+makes is the one the session calls.
+
 Each plugin runs in an engine of its own, so its declarations, variables, and env
 reach no other plugin and never the host process. `$env.X = …` lands in that
 plugin's stack. The env starts as a copy of the host process environment —
@@ -443,6 +450,29 @@ host names — with `$env.PWD` overwritten by the session's working directory. T
 handover is read-only and one way: a plugin can read every variable the host
 exports, including any token or credential in it, and nothing a plugin writes to
 its `$env` reaches the host.
+
+### Session environment variables
+
+The session hands the plugin's env the process environment unchanged. It is a
+copy of every variable the host exported, with `$env.PWD` set to the session's
+working directory. Nothing in it is app-scoped or seeded by the host, so a
+script reads exactly what the process set: a `XDG_CACHE_HOME` in the session is
+the one the process exported, not a directory this application resolved.
+
+The teams plugin honors `NU_AGENT_CACHE_HOME` instead. The value is a cache
+root — the top of the cache tree, not the application directory. The consumer
+joins the plain `nu-agent` application directory to that root, then its own
+`teams` subtree. Unset, the same ladder supplies the root: `$env.XDG_CACHE_HOME?`
+first, else `$env.HOME | path join .cache`. Both legs end at
+`<root>/nu-agent/teams/`.
+
+Build-flavor isolation is not carried: a dev build shares the `nu-agent` teams
+tree unless its variable points at a dedicated root outside the app-dir
+convention.
+
+Without the override a plain `nu` probe sees no build flavor: it resolves the
+plain `nu-agent` tree, the same as a release session. The teams plugin's
+`teams_state_path` (`plugins/teams/state.nu`) follows exactly this rule.
 
 ## Failure behavior
 

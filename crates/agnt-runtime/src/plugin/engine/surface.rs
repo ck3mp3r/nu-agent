@@ -337,6 +337,7 @@ pub(super) fn register_surface<S: LogSink>(
 
     // -- Process
     bind! {
+        nu::Complete,
         nu::External,
     };
 

@@ -29,7 +29,7 @@ fn compaction_summary_chunks_render_as_markdown() -> Result<()> {
         &mut fenced,
         completed(
             CompactionSource::Auto,
-            "```\n## Work State\n### Completed\n- Mapped c5t notes for project `63e90e73`; confirmed `7722bef9`.\n```",
+            "```\n## Work State\n### Completed\n- Mapped notes for project `9f01d3aa`; confirmed `d4c19f02`.\n```",
         ),
     );
 

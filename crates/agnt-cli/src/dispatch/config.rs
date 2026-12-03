@@ -19,20 +19,30 @@ use crate::error::{Error, Result};
 /// `config_path` is the config file the entry point discovered from the resolved
 /// [`Paths`](agnt_runtime::config::Paths); this function never re-derives it.
 ///
+/// `a2a_session` marks the session the a2a subcommand starts: it always runs the
+/// A2A server, so its plugin config is marked a2a-capable even when config.toml
+/// stays silent. Other entry points pass `false` and keep config.toml's value.
+///
 /// Resolution pipeline:
 /// 1. Load `PluginConfig` from config.toml and resolve the active model role.
 ///    `--model` selects the role; otherwise `models.default` is used.
 /// 2. Apply clap flag overrides (temperature, max-context/output-tokens, etc.).
-/// 3. Validate and return.
+/// 3. Mark the plugin config a2a-capable for an a2a session.
+/// 4. Validate and return.
 pub fn resolve_config_from_clap(
     args: &AgentArgs,
     config_path: &Path,
+    a2a_session: bool,
 ) -> Result<(Config, PluginConfig)> {
-    let (mut config, plugin_config) =
+    let (mut config, mut plugin_config) =
         config::load_and_resolve_config(config_path, args.model.as_deref())
             .map_err(map_config_load_error)?;
 
     apply_cli_flags_from_clap(&mut config, args);
+
+    if a2a_session {
+        plugin_config.a2a_enabled = Some(true);
+    }
 
     config
         .validate()

@@ -80,6 +80,10 @@ mod engine_test;
 #[path = "../../../test/plugin/engine/env.rs"]
 mod env_test;
 
+#[cfg(test)]
+#[path = "../../../test/plugin/engine/complete.rs"]
+mod complete_test;
+
 #[cfg(all(test, feature = "integration"))]
 #[path = "../../../test/plugin/engine_integration.rs"]
 mod engine_integration_test;

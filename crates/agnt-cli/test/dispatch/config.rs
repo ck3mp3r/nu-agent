@@ -22,6 +22,26 @@ fn parse_args(argv: &[&str]) -> Result<AgentArgs> {
     Ok(cli.args)
 }
 
+/// Keep the config load from probing the OS keychain.
+///
+/// nextest runs each test in its own process, so mutating the process
+/// environment here cannot race with another test.
+fn force_env_only_vault() {
+    // SAFETY: nextest gives each test its own process, so no other thread
+    // reads the environment concurrently.
+    unsafe { std::env::set_var("AGENT_VAULT_BACKEND", "env") }
+}
+
+/// Write `contents` to `<dir>/nu-agent/config.toml` and return the path.
+fn write_config(dir: &tempfile::TempDir, contents: &str) -> Result<std::path::PathBuf> {
+    let config_dir = dir.path().join("nu-agent");
+    std::fs::create_dir_all(&config_dir)
+        .map_err(|e| format!("failed to create config dir: {e}"))?;
+    let path = config_dir.join("config.toml");
+    std::fs::write(&path, contents).map_err(|e| format!("failed to write config: {e}"))?;
+    Ok(path)
+}
+
 // endregion: --- Test Support
 
 #[test]
@@ -484,5 +504,56 @@ fn test_dispatch_config_session_store_type_from_config_load_default() -> Result<
 
     // -- Check
     assert_eq!(store_type, None);
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_config_resolve_config_from_clap_marks_the_a2a_session() -> Result<()> {
+    // -- Setup & Fixtures
+    force_env_only_vault();
+    let dir = tempfile::TempDir::new()?;
+    let config_path = write_config(
+        &dir,
+        r#"
+[models.default]
+model = "ollama/llama3"
+
+[providers.ollama]
+base_url = "http://localhost:11434"
+"#,
+    )?;
+    let args = parse_args(&[])?;
+
+    // -- Exec
+    let (_config, plugin_config) = resolve_config_from_clap(&args, &config_path, true)?;
+
+    // -- Check
+    assert_eq!(plugin_config.a2a_enabled, Some(true));
+    Ok(())
+}
+
+#[test]
+fn test_dispatch_config_resolve_config_from_clap_leaves_the_non_a2a_session_untouched() -> Result<()>
+{
+    // -- Setup & Fixtures
+    force_env_only_vault();
+    let dir = tempfile::TempDir::new()?;
+    let config_path = write_config(
+        &dir,
+        r#"
+[models.default]
+model = "ollama/llama3"
+
+[providers.ollama]
+base_url = "http://localhost:11434"
+"#,
+    )?;
+    let args = parse_args(&[])?;
+
+    // -- Exec
+    let (_config, plugin_config) = resolve_config_from_clap(&args, &config_path, false)?;
+
+    // -- Check
+    assert_eq!(plugin_config.a2a_enabled, None);
     Ok(())
 }
