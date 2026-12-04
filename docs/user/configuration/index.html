@@ -491,7 +491,8 @@
 <li><code>[permissions]</code> — tool execution policy (optional, see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#permissions">Permissions</a>)</li>
 <li><code>[mcp]</code> — MCP server definitions (optional, see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#mcp-servers">MCP Servers</a>)</li>
 <li><code>[paths]</code> — base-directory overrides for the data, cache, and state trees (optional, see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#paths">Paths</a>)</li>
-<li><code>a2a_enabled</code> — enable A2A (agent-to-agent) protocol (default: <code>false</code>)</li>
+<li><code>a2a_enabled</code> — reported to plugins as <code>a2a-enabled</code> by <code>agent-config</code>
+(default: <code>false</code>); the key switches nothing on, see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#a2a">A2A</a></li>
 <li><code>theme</code> — default TUI theme (optional, see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#theme">Theme</a>)</li>
 <li><code>highlight_languages</code> — languages the transcript renderer highlights (optional,
 see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#highlight-languages">Highlight languages</a>)</li>
@@ -770,7 +771,11 @@ model switch. The call is priced at that model's rates.</p>
 <p>Defaults: planner enabled, maker enabled, <code>default</code> = <code>"planner"</code>, no fallback. <code>fallback</code> is used only when <code>default</code> names a disabled built-in persona and must reference a file under <code>.agents/</code> or <code>$XDG_CONFIG_HOME/nu-agent/agents/</code>.</p>
 <h3 id="a2a">A2A</h3>
 <pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="toml"><span class="giallo-l"><span>a2a_enabled</span><span style="color: #94E2D5;"> =</span><span style="color: #FAB387;"> true</span></span></code></pre>
-<p>Enable A2A (agent-to-agent) JSON-RPC 2.0 over HTTP. Default is <code>false</code>.</p>
+<p>The key is read from this file and reported to plugins as <code>a2a-enabled</code> by
+<a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/#agent-config"><code>agent-config</code></a>. Its default is <code>false</code>.
+It enables nothing by itself: the A2A server and the incoming-task bridge
+follow the session mode, and <code>agent a2a</code> marks its session a2a-capable whether
+or not the key is set. Other entry points start no A2A server.</p>
 <h3 id="plugins">Plugins</h3>
 <p>A plugin is a subdirectory of the plugin directory, holding the plugin's own
 <code>mod.nu</code>. That script declares tools, a prompt supplement, and lifecycle
@@ -1174,7 +1179,7 @@ CLI flag and no environment variable override it.</p>
 <li><code>AGENT_OUTPUT_BUDGET_RAISE_CAP</code> — absolute ceiling for the raised max_tokens (default <code>32768</code>)</li>
 <li><code>AGENT_REPETITION_GUARD</code> — enable repetition guard (tool-call + output repetition detection); <code>true</code>/<code>false</code> (default <code>true</code>)</li>
 <li><code>AGENT_READ_TIMEOUT_SECS</code> — HTTP read timeout in seconds (default 120). 0 disables.</li>
-<li><code>AGENT_A2A_ENABLED</code> — enable A2A (default <code>false</code>)</li>
+<li><code>AGENT_A2A_ENABLED</code> — the parsed env fallback for <code>a2a_enabled</code>, but nothing reads the value it feeds; the <code>a2a-enabled</code> value plugins read follows <code>a2a_enabled</code> in <code>config.toml</code>, see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#a2a">A2A</a></li>
 <li><code>AGENT_PLUGIN_PATH</code> — plugin directory; it outranks <code>[plugins].path</code> and is outranked by <code>--plugin-path</code></li>
 <li><code>AGENT_ON_PROMPT_BUDGET_TOKENS</code> — token budget the plugins' <code>on_prompt</code> augmentation may fill (default <code>4096</code>); it outranks <code>on_prompt_budget_tokens</code> in <code>config.toml</code></li>
 <li><code>AGENT_SESSION_STORE_TYPE</code> — <code>sqlite</code> or <code>memory</code></li>

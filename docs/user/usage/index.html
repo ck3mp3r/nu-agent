@@ -397,6 +397,8 @@
   											
   											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#a2a-serve">A2A serve</a></li>
   											
+  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#a2a-mesh-details">A2A mesh details</a></li>
+  											
   									</ul>
   							
   							
@@ -1267,6 +1269,22 @@ should never be available:</p>
 <ul>
 <li><code>--mesh-key &lt;string&gt;</code> — mesh isolation key; agents only discover peers with the same key (default: SHA-256 of cwd)</li>
 </ul>
+<h3 id="a2a-mesh-details">A2A mesh details</h3>
+<p>A mesh key isolates one mesh from another: agents discover only peers that use
+the same key. The key resolves in this order, highest first: <code>--mesh-key</code>,
+<code>AGENT_MESH_KEY</code>, then a value derived from the working directory — the SHA-256
+of the cwd, first 7 hex characters.</p>
+<p>A peer client must spell the message role exactly <code>ROLE_USER</code> or <code>ROLE_AGENT</code>.
+Any other spelling, lowercase <code>user</code> for example, fails deserialization: the
+server answers HTTP 400 with <code>INVALID_ARGUMENT</code> and <code>Invalid request: malformed 'message'</code>. A message must also carry a non-empty <code>parts</code> list.</p>
+<p>A peer task that reaches a terminal state shows up as one user row in the
+transcript: <code>[A2A] Task {id-8chars} by {peer label}: {STATE}.</code> The id is the
+first 8 characters of the task id, the peer label is the local label of the peer
+the task went to, and the state is uppercase with no <code>TASK_STATE_</code> prefix, such
+as <code>COMPLETED</code>, <code>FAILED</code>, or <code>CANCELED</code>. The full task record — history and
+artifacts — stays in the model's context, not in the row.</p>
+<p>An <code>agent a2a</code> session registers six peer tools for the model: <code>agent_list</code>,
+<code>agent_getCard</code>, <code>tasks_send</code>, <code>tasks_get</code>, <code>tasks_cancel</code>, and <code>tasks_list</code>.</p>
 <h2 id="mcp-authentication-commands">MCP Authentication Commands</h2>
 <p>Manage OAuth credentials for MCP servers. These commands operate on the credential store (not config.toml).</p>
 <h3 id="agent-mcp-auth-login"><code>agent mcp auth login</code></h3>
