@@ -311,6 +311,12 @@
   							
   							<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/#what-a-script-can-call">What a script can call</a></li>
   							
+  									<ul>
+  											
+  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/#session-environment-variables">Session environment variables</a></li>
+  											
+  									</ul>
+  							
   							
   							<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/#failure-behavior">Failure behavior</a></li>
   							
@@ -663,6 +669,12 @@ the host's raw process env: that env is a copy of the host environment with
 <code>$env.PWD</code> set to the session's working directory, so a bare name resolves and a
 marker reads as it does in the host. Unlike <code>exec</code>, the child leads no process
 group, so a cancelled turn does not reach it.</p>
+<p>A script captures that child with <code>^binary | complete</code>: the command returns the
+record <code>{stdout, stderr, exit_code}</code>, so a plugin reads what the child wrote and
+how it ended without a <code>try</code> wrapper. The captured child is the one <code>^binary</code>
+starts, with the same session env handover. A plugin that defines its own
+<code>complete</code> in its script keeps its own definition: the declaration the script
+makes is the one the session calls.</p>
 <p>Each plugin runs in an engine of its own, so its declarations, variables, and env
 reach no other plugin and never the host process. <code>$env.X = …</code> lands in that
 plugin's stack. The env starts as a copy of the host process environment —
@@ -672,6 +684,24 @@ host names — with <code>$env.PWD</code> overwritten by the session's working d
 handover is read-only and one way: a plugin can read every variable the host
 exports, including any token or credential in it, and nothing a plugin writes to
 its <code>$env</code> reaches the host.</p>
+<h3 id="session-environment-variables">Session environment variables</h3>
+<p>The session hands the plugin's env the process environment unchanged. It is a
+copy of every variable the host exported, with <code>$env.PWD</code> set to the session's
+working directory. Nothing in it is app-scoped or seeded by the host, so a
+script reads exactly what the process set: a <code>XDG_CACHE_HOME</code> in the session is
+the one the process exported, not a directory this application resolved.</p>
+<p>The teams plugin honors <code>NU_AGENT_CACHE_HOME</code> instead. The value is a cache
+root — the top of the cache tree, not the application directory. The consumer
+joins the plain <code>nu-agent</code> application directory to that root, then its own
+<code>teams</code> subtree. Unset, the same ladder supplies the root: <code>$env.XDG_CACHE_HOME?</code>
+first, else <code>$env.HOME | path join .cache</code>. Both legs end at
+<code>&lt;root&gt;/nu-agent/teams/</code>.</p>
+<p>Build-flavor isolation is not carried: a dev build shares the <code>nu-agent</code> teams
+tree unless its variable points at a dedicated root outside the app-dir
+convention.</p>
+<p>Without the override a plain <code>nu</code> probe sees no build flavor: it resolves the
+plain <code>nu-agent</code> tree, the same as a release session. The teams plugin's
+<code>teams_state_path</code> (<code>plugins/teams/state.nu</code>) follows exactly this rule.</p>
 <h2 id="failure-behavior">Failure behavior</h2>
 <table><thead><tr><th>Failure</th><th>Result</th></tr></thead><tbody>
 <tr><td>A subdirectory holds no <code>mod.nu</code></td><td>It is not a plugin; discovery skips it silently.</td></tr>
