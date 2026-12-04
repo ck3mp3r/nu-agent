@@ -6,7 +6,7 @@
 // region:    --- Types
 
 /// A tool's name. Newtype so tool identity stays typed wherever it travels.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ToolName(pub String);
 
 // endregion: --- Types

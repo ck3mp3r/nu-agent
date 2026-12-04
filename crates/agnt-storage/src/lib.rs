@@ -21,8 +21,8 @@ pub use engine::Work;
 pub use error::{Result, StorageError};
 pub use rig_adapter::RigAdapter;
 pub use services::{
-    A2aTaskFact, A2aTasks, CallFact, Entries, EntryTurn, MessageKey, Settle, SettleRecord,
-    ToolCallStatus, ToolCalls, TurnFacts, Turns,
+    A2aTaskFact, A2aTasks, CallFact, CallGateFact, CallGates, Entries, EntryTurn, MessageKey,
+    Settle, SettleRecord, ToolCallStatus, ToolCalls, TurnFacts, Turns,
 };
 pub use storage::Storage;
 pub use transcript::{

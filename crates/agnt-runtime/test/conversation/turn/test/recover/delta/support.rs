@@ -58,6 +58,7 @@ pub(super) fn record(call_id: &str, result: Option<&str>) -> Result<TurnToolReco
         success: result.map(|_| true),
         error_kind: None,
         status: result.map(|_| ToolStatus::Success),
+        gate: None,
     })
 }
 

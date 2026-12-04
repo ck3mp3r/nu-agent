@@ -373,6 +373,7 @@ impl RepetitionTurnFixture {
                 )),
                 closure_registry: Arc::new(crate::tools::closure::ClosureRegistry::default()),
                 mcp_registry: Arc::new(crate::tools::handler::McpToolRegistry::empty()),
+                turn_tools: None,
             },
             session,
         );

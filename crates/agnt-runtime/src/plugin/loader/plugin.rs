@@ -57,6 +57,14 @@ impl PluginHost {
         let manifest = declaration.manifest();
         self.register_tools(&engine, manifest.tools.as_slice())?;
         let commands = self.register_commands(manifest.commands.as_slice())?;
+        // The cards the plugin's tools declare are recorded last, once its tools
+        // and its commands are both accepted: a plugin the host skips contributes
+        // no card, so a gated call never asks an engine the load abandoned.
+        let timeout = self.handler_timeout();
+        self.previews =
+            self.previews
+                .clone()
+                .append_tools(manifest.tools.as_slice(), &engine, timeout);
         // The fact is the manifest's own summary, published once the catalog has
         // taken the tools and the registry has taken the commands: a plugin whose
         // tool name the catalog refuses, or whose command name the registry

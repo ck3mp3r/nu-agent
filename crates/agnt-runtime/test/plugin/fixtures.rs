@@ -11,7 +11,7 @@ use crate::plugin::discovery::{MOD_SCRIPT, discover_plugins};
 use super::Result;
 
 /// The scenario configs the journey loads.
-pub(super) const SCENARIOS: [&str; 9] = [
+pub(super) const SCENARIOS: [&str; 10] = [
     "tools",
     "on-prompt",
     "on-prompt-fail-open",
@@ -21,6 +21,7 @@ pub(super) const SCENARIOS: [&str; 9] = [
     "lifecycle-failing",
     "shell-out",
     "broken-alongside",
+    "mermaid",
 ];
 
 /// The fixtures directory of this crate.

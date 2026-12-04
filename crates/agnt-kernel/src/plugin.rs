@@ -84,6 +84,10 @@ pub struct PluginTool {
     pub description: String,
     /// The tool's parameters, as a JSON Schema object.
     pub parameters: serde_json::Value,
+    /// The command that renders this tool's pre-gate card, when the tool draws
+    /// one. A tool that declares no preview draws no card.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview: Option<String>,
 }
 
 /// One slash command a plugin declares.

@@ -59,9 +59,10 @@ const AGGREGATE_NAMES: [&str; 2] = ["AgentRuntime", "AgentConversationRuntime"];
 ///
 /// The aggregate names its own type here, which is the definition speaking, not
 /// a consumer reaching for it.
-const ROOT_FILES: [&str; 11] = [
+const ROOT_FILES: [&str; 12] = [
     "agnt-runtime/src/conversation/runtime/accessors.rs",
     "agnt-runtime/src/conversation/runtime/constructors.rs",
+    "agnt-runtime/src/conversation/runtime/gate_fill.rs",
     "agnt-runtime/src/conversation/runtime/mcp.rs",
     "agnt-runtime/src/conversation/runtime/mod.rs",
     "agnt-runtime/src/conversation/runtime/model.rs",

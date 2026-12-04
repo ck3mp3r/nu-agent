@@ -155,9 +155,10 @@ async fn interactive_ask_path_records_a_card_not_an_auto_resolution() -> Result<
     else {
         panic!("expected a Requested permission record")
     };
-    assert!(
-        preview.is_none(),
-        "the card is the surface's derivation; the Ask path adds no content it cannot compute"
+    assert_eq!(
+        preview.as_deref(),
+        Some("ls"),
+        "the producer carries the nu command as the card's content"
     );
     let request_id = request_id.clone();
     submit_decision(

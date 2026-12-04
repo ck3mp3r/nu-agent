@@ -1,7 +1,16 @@
 use super::*;
 
-use crate::hook::permission_resolver::{AsyncPermissionResolver, PermissionDecision};
+use crate::hook::permission_resolver::{
+    AsyncPermissionResolver, PermissionDecision, PolicyPermissionResolver,
+};
 use crate::hook::turn_tools::TurnToolLog;
+use crate::session::settle::{FactStore, SettleInput};
+use crate::session::{RigStoreConfig, StoreType};
+use crate::tools::authz::{PermissionsConfig, SessionGrantCache};
+use crate::tools::closure::ClosureRegistry;
+use crate::tools::handler::McpToolRegistry;
+use agnt_kernel::PermissionRecord;
+use agnt_storage::CallGates;
 
 /// A resolver that allows every tool, so the turn reaches the tool instead of
 /// stopping at the permission gate. The accumulator is what these tests
@@ -43,7 +52,10 @@ fn tool_turn(model: &MockCompletionModel) -> Result<ToolTurn> {
 }
 
 /// Drive one turn on `hook` against `model`, with the `add` tool registered.
-async fn drive_add(hook: HookChain<AllowAllResolver>, model: MockCompletionModel) -> Result<()> {
+async fn drive_add<P: AsyncPermissionResolver>(
+    hook: HookChain<P>,
+    model: MockCompletionModel,
+) -> Result<()> {
     let agent = rig::agent::AgentBuilder::new(model.erase())
         .add_hook(hook)
         .tool(rig::test_utils::MockAddTool)
@@ -178,6 +190,84 @@ async fn turn_tools_stay_empty_when_no_tool_fires() -> Result<()> {
     assert!(
         turn_tools.records().is_empty(),
         "a turn with no tool call must record nothing"
+    );
+    Ok(())
+}
+
+/// The policy resolver a live turn runs with when no prompt is drawn.
+fn policy_resolver() -> PolicyPermissionResolver {
+    PolicyPermissionResolver {
+        permissions: Arc::new(PermissionsConfig::safe_defaults(false)),
+        session_grants: Arc::new(std::sync::Mutex::new(SessionGrantCache::default())),
+        closure_registry: Arc::new(ClosureRegistry::default()),
+        mcp_registry: Arc::new(McpToolRegistry::empty()),
+        turn_tools: None,
+    }
+}
+
+/// WHEN a live turn dispatches a gated call, THE turn's record SHALL carry the
+/// narration the resolver published, and settling that record SHALL write the
+/// call's `call_gates` row.
+#[tokio::test]
+async fn turn_tools_carry_the_gate_narration_a_live_turn_settles() -> Result<()> {
+    // -- Setup & Fixtures: a real chain over the real policy resolver.
+    let model = tool_call_turn(MockStreamEvent::tool_call(
+        "tc1",
+        "add",
+        serde_json::json!({"x": 1, "y": 2}),
+    ));
+    let session = HookStateFixture::default()
+        .with_conversation_id("turn-tools-gate-conv")
+        .with_repetition_guard(false)
+        .with_model(model.clone().erase());
+    let hook = build_chain(Bus::default(), policy_resolver(), session);
+    let turn_tools = hook.turn_tools();
+
+    // -- Exec: one live turn.
+    drive_add(hook, model).await?;
+    let records = turn_tools.records();
+
+    // -- Check: the dispatch's record carries the narration the gate published.
+    let [record] = records.as_slice() else {
+        return Err(format!("one gated call yields one record: {records:?}").into());
+    };
+    let gate = record
+        .gate
+        .as_ref()
+        .ok_or("the live gate's narration must ride the call's record")?;
+    assert!(
+        matches!(gate, PermissionRecord::AutoResolved { .. }),
+        "the policy resolved the call without a prompt: {gate:?}"
+    );
+
+    // -- Exec: settle the turn the way the executor does.
+    let temp_dir = tempfile::tempdir()?;
+    let rig = RigStoreConfig::new(StoreType::Sqlite).with_cache_dir(temp_dir.path());
+    let facts = FactStore::open(&rig).await?;
+    facts
+        .settle(SettleInput {
+            session_id: "live-gate-session",
+            model: "anthropic/claude-sonnet-4-5",
+            agent: "tester",
+            submitted_millis: 1_790_974_800_000,
+            keys: Some(Vec::new()),
+            records: &records,
+            a2a_task: None,
+        })
+        .await?;
+
+    // -- Check: the live turn's gate facts are on disk, keyed by its call.
+    let gates = CallGates::new(rig.facts_blocking()?)
+        .read("live-gate-session")
+        .await?;
+    let [stored] = gates.as_slice() else {
+        return Err(format!("a gated live call writes one row: {gates:?}").into());
+    };
+    assert_eq!(stored.call, record.call_id.to_string());
+    assert!(
+        stored.record.contains(r#""preview":null"#),
+        "the facts are stored with the content stripped: {}",
+        stored.record
     );
     Ok(())
 }

@@ -35,13 +35,14 @@ pub struct PermissionCard {
 ///
 /// Mints the request id, publishes the gate snapshot the surface draws and the
 /// `PermissionRecord::Requested` every consumer folds — one value, two concerns —
-/// and hands the id back to the caller that awaits the answer.
+/// and hands the id and that same record back to the caller: the one that awaits
+/// the answer is also the one that carries the narration past the turn.
 pub fn request_permission(
     dispositions: &DispositionsTx,
     facts: &FactsTx,
     context: PermissionRequestContext,
     card: PermissionCard,
-) -> ChannelResult<RequestId> {
+) -> ChannelResult<(RequestId, PermissionRecord)> {
     let request_id = RequestId::mint();
     let record = PermissionRecord::Requested {
         request_id: request_id.clone(),
@@ -58,8 +59,8 @@ pub fn request_permission(
     let _ = facts.publish(FactRecord::PermissionGate(PermissionGate::Prompting(
         Box::new(record.clone()),
     )));
-    let _ = dispositions.publish(record);
-    Ok(request_id)
+    let _ = dispositions.publish(record.clone());
+    Ok((request_id, record))
 }
 
 /// Record one resolution of the open gate and close the gate.
@@ -72,15 +73,19 @@ pub fn settle_permission(dispositions: &DispositionsTx, facts: &FactsTx, record:
 }
 
 /// Publish a policy resolution that opened no card.
+///
+/// Hands the record it published back to the caller, so the caller that
+/// narrates the resolution also carries it to the turn's settle.
 pub fn auto_resolve_permission(
     dispositions: &DispositionsTx,
     facts: &FactsTx,
     record: PermissionRecord,
-) {
+) -> PermissionRecord {
     let _ = facts.publish(FactRecord::PermissionGate(PermissionGate::AutoResolved(
         Box::new(record.clone()),
     )));
-    let _ = dispositions.publish(record);
+    let _ = dispositions.publish(record.clone());
+    record
 }
 
 // endregion: --- Domain Functions

@@ -12,8 +12,8 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use agnt_storage::{
-    A2aTaskFact, A2aTasks, CallFact, Entries, EntryTurn, MessageKey, Settle, SettleRecord, Storage,
-    ToolCallStatus, ToolCalls, TurnFacts, Turns,
+    A2aTaskFact, A2aTasks, CallFact, CallGateFact, CallGates, Entries, EntryTurn, MessageKey,
+    Settle, SettleRecord, Storage, ToolCallStatus, ToolCalls, TurnFacts, Turns,
 };
 
 use super::MemoryError;
@@ -21,7 +21,7 @@ use super::blocking::on_pool;
 use super::factory::RigStoreConfig;
 use super::tool_status::{ToolStatus, ToolStatusMap};
 use crate::hook::TurnToolRecord;
-use agnt_kernel::A2aTaskRecord;
+use agnt_kernel::{A2aTaskRecord, PermissionRecord};
 
 // endregion:    --- Modules
 
@@ -45,7 +45,9 @@ pub struct SettleInput<'a> {
     /// started. When that read fails there is nothing to subtract: an empty
     /// "before" would name the session's whole history as this turn's entries.
     pub keys: Option<Vec<MessageKey>>,
-    /// Every call the turn dispatched, in dispatch order.
+    /// Every call the turn dispatched, in dispatch order. A call that gated
+    /// carries the permission facts it narrated; the settle writes them beside
+    /// the turn, with the rendered preview stripped.
     pub records: &'a [TurnToolRecord],
     /// The A2A completion record the turn carried, when the turn answered a
     /// remote task. The record rides the turn's settle, so a reload reads it
@@ -60,6 +62,9 @@ pub struct SessionFacts {
     pub entries: Vec<EntryTurn>,
     /// The statuses the session's calls settled with.
     pub calls: Vec<CallFact>,
+    /// The gate narration each of the session's calls carries, by call id, typed:
+    /// a stored record that no longer parses is logged and skipped when read.
+    pub gates: HashMap<String, PermissionRecord>,
     /// The session's settled turns, in turn order: the recorded submit instant
     /// and the identities each turn ran under.
     pub turns: Vec<TurnFacts>,
@@ -181,6 +186,11 @@ impl FactStore {
                 settled_millis,
             })
             .collect();
+        let gates = input
+            .records
+            .iter()
+            .filter_map(|record| gate_fact(input.session_id, turn_seq, record, settled_millis))
+            .collect();
         let record = SettleRecord {
             turn: TurnFacts {
                 session_id: input.session_id.to_owned(),
@@ -192,6 +202,7 @@ impl FactStore {
             },
             keys,
             calls,
+            gates,
             a2a_task: input
                 .a2a_task
                 .as_ref()
@@ -209,6 +220,10 @@ impl FactStore {
     ///
     /// [`MemoryError`] when a fact table cannot be read.
     pub async fn read(&self, session_id: &str) -> Result<SessionFacts, MemoryError> {
+        let stored = CallGates::new(Arc::clone(&self.storage))
+            .read(session_id)
+            .await
+            .map_err(MemoryError::backend)?;
         Ok(SessionFacts {
             entries: Entries::new(Arc::clone(&self.storage))
                 .read(session_id)
@@ -218,6 +233,7 @@ impl FactStore {
                 .read(session_id)
                 .await
                 .map_err(MemoryError::backend)?,
+            gates: gate_map(stored),
             turns: self.turns(session_id).await?,
             a2a_tasks: A2aTasks::new(Arc::clone(&self.storage))
                 .read(session_id)
@@ -254,6 +270,57 @@ impl FactStore {
 // endregion:    --- Operations
 
 // region:    --- Support
+
+/// The stored form of one call's gate narration: the call it belongs to, the
+/// turn it gated under, and the record's serialized facts.
+///
+/// The record is stripped before it is stored — the rendered preview is dropped,
+/// because a replay derives the card again rather than reads it back — and a
+/// record that narrates no card, or does not serialize, is logged and skipped:
+/// the turn settles without it.
+fn gate_fact(
+    session_id: &str,
+    turn_seq: i64,
+    record: &TurnToolRecord,
+    gated_millis: i64,
+) -> Option<CallGateFact> {
+    let stored = record.gate.clone()?.stored_form()?;
+    match serde_json::to_string(&stored) {
+        Ok(text) => Some(CallGateFact {
+            session_id: session_id.to_owned(),
+            call: record.call_id.to_string(),
+            turn_seq,
+            record: text,
+            gated_millis,
+        }),
+        Err(e) => {
+            log::warn!(
+                "Skipping the gate narration of call '{}' in session '{session_id}': {e}",
+                record.call_id
+            );
+            None
+        }
+    }
+}
+
+/// The stored gate facts, typed again, by call id.
+///
+/// A stored record that no longer parses is logged and skipped: the reload
+/// draws the call without a card rather than a half-read record.
+fn gate_map(stored: Vec<CallGateFact>) -> HashMap<String, PermissionRecord> {
+    stored
+        .into_iter()
+        .filter_map(
+            |fact| match serde_json::from_str::<PermissionRecord>(&fact.record) {
+                Ok(record) => Some((fact.call, record)),
+                Err(e) => {
+                    log::warn!("Skipping the gate narration of call '{}': {e}", fact.call);
+                    None
+                }
+            },
+        )
+        .collect()
+}
 
 /// The stored form of one completion record: the turn it belongs to and the
 /// record's serialized text.

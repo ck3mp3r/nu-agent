@@ -45,5 +45,11 @@ impl From<crate::bus::ReceiveError> for TestError {
     }
 }
 
+impl From<serde_json::Error> for TestError {
+    fn from(error: serde_json::Error) -> Self {
+        Self(format!("json error: {error}"))
+    }
+}
+
 /// The test-result alias for kernel contract tests.
 pub type Result<T> = core::result::Result<T, TestError>;

@@ -5,8 +5,8 @@ use crate::orchestrator::events::OrchestratorEvent;
 use crate::session::tool_status::ToolStatus;
 use agnt_kernel::{
     A2aTaskRecord, CompactionRecord, InferenceId, InferenceRecord, NoticeKind, NoticeRecord,
-    PromptRecord, PromptStamps, SessionRecord, ToolCall, ToolOutcome, ToolRecord, ToolSource,
-    TurnRecord, Usage,
+    PermissionRecord, PromptRecord, PromptStamps, SessionRecord, ToolCall, ToolOutcome, ToolRecord,
+    ToolSource, TurnRecord, Usage,
 };
 
 /// The panels every surface shares — the kernel's own closed set, re-exported
@@ -53,6 +53,15 @@ pub struct UiMessageSnapshot {
     /// entry point to build one.
     pub a2a_task: Option<A2aTaskRecord>,
     pub usage: Option<UiMessageUsageSnapshot>,
+    /// The call's gate narration, when the store holds one for it: the
+    /// permission facts, with the card's content filled by the replay boundary
+    /// where the tool can render it again.
+    ///
+    /// Presence is the row's gate fact: a snapshot that carries one projects a
+    /// `SessionRecord::Permission` between its call's start and its completion.
+    /// Public like `usage`: the load joins the record to the row, and a fold test
+    /// needs no second entry point to build one.
+    pub gate: Option<PermissionRecord>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,6 +86,7 @@ impl UiMessageSnapshot {
             stamp_agent: None,
             a2a_task: None,
             usage: None,
+            gate: None,
         }
     }
 
@@ -125,6 +135,11 @@ impl UiMessageSnapshot {
     pub fn with_tool_status(mut self, status: ToolStatus) -> Self {
         self.tool_status = Some(status);
         self
+    }
+
+    /// The call's gate narration, when the row carries one.
+    pub(crate) fn gate(&self) -> Option<&PermissionRecord> {
+        self.gate.as_ref()
     }
 
     pub fn role(&self) -> &str {
@@ -276,6 +291,12 @@ pub fn project_snapshots(
                 records.push(SessionRecord::Tool(ToolRecord::Started {
                     call: call.clone(),
                 }));
+                // The gate narration rides between the call's start and its
+                // completion, as the live gate publishes it: the fold joins the
+                // card to the call by identity, not by position.
+                if let Some(gate) = message.gate() {
+                    records.push(SessionRecord::Permission(gate.clone()));
+                }
                 records.push(SessionRecord::Tool(ToolRecord::Completed { call, outcome }));
                 turn_open = true;
             }

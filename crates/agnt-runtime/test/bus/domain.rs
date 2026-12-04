@@ -38,7 +38,7 @@ async fn request_permission_mints_one_record_for_both_concerns() -> Result<()> {
 
     // -- Exec
     let request_id =
-        request_permission(bus.dispositions(), bus.facts(), permission_context(), card)?;
+        request_permission(bus.dispositions(), bus.facts(), permission_context(), card)?.0;
 
     // -- Check
     assert!(
@@ -88,7 +88,8 @@ async fn settle_permission_publishes_the_record_and_closes_the_gate() -> Result<
         bus.facts(),
         permission_context(),
         PermissionCard::default(),
-    )?;
+    )?
+    .0;
 
     // -- Exec
     settle_permission(

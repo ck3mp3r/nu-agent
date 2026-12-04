@@ -1,8 +1,8 @@
 use super::*;
 
-/// M5 is the schema this build migrates a database to.
+/// M6 is the schema this build migrates a database to.
 #[tokio::test]
-async fn test_services_migration_migrates_to_m5() -> Result<()> {
+async fn test_services_migration_migrates_to_m6() -> Result<()> {
     // -- Setup & Fixtures
     let fixture = Fixture::new()?;
 
@@ -10,12 +10,12 @@ async fn test_services_migration_migrates_to_m5() -> Result<()> {
     let version = version(&fixture.storage).await?;
 
     // -- Check
-    assert_eq!(version, 5, "a fresh database migrates to M5");
+    assert_eq!(version, 6, "a fresh database migrates to M6");
     Ok(())
 }
 
 /// M1's tables survive, M2's three tables are added, M3-M4 add the
-/// transcript, and M5 adds the completion records.
+/// transcript, M5 adds the completion records, and M6 the call gates.
 #[tokio::test]
 async fn test_services_migration_holds_the_baseline_and_the_fact_tables() -> Result<()> {
     // -- Setup & Fixtures
@@ -30,6 +30,7 @@ async fn test_services_migration_holds_the_baseline_and_the_fact_tables() -> Res
         [
             "_sqlx_migrations",
             "a2a_tasks",
+            "call_gates",
             "entry_turns",
             "files",
             "logs",
@@ -51,7 +52,7 @@ async fn test_services_migration_no_fact_column_is_nullable() -> Result<()> {
     let mut nullable = Vec::new();
 
     // -- Exec
-    for table in ["turns", "entry_turns", "tool_calls"] {
+    for table in ["turns", "entry_turns", "tool_calls", "call_gates"] {
         for (column, not_null) in columns(&fixture.storage, table).await? {
             if !not_null {
                 nullable.push(format!("{table}.{column}"));
@@ -87,6 +88,27 @@ async fn test_services_migration_tool_status_is_checked() -> Result<()> {
             "the constraint SHALL name {status}, got: {ddl}"
         );
     }
+    Ok(())
+}
+
+/// A gate row's edge references the turn it was written under.
+#[tokio::test]
+async fn test_services_migration_call_gate_edge_references_turns() -> Result<()> {
+    // -- Setup & Fixtures
+    let fixture = Fixture::new()?;
+
+    // -- Exec
+    let ddl = table_sql(&fixture.storage, "call_gates").await?;
+
+    // -- Check
+    assert!(
+        ddl.contains("REFERENCES turns"),
+        "the edge SHALL reference turns, got: {ddl}"
+    );
+    assert!(
+        ddl.contains("PRIMARY KEY (session_id, call)"),
+        "one narration SHALL hold one call, got: {ddl}"
+    );
     Ok(())
 }
 

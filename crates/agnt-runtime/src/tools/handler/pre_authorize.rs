@@ -9,15 +9,17 @@ use super::edit::EditTool;
 #[derive(Debug, Clone, Default)]
 pub struct PreAuthorizeOutput {
     pub ask_context: AskContext,
-    /// The preview content only the producer can supply — the edit diff, planned
-    /// against the file on disk. The surface derives how to draw it.
+    /// The preview content the producer computes at gate time: the `nu` command
+    /// the call will run, or the edit diff planned against the file on disk. The
+    /// surface derives how to draw it, never what it says.
     pub preview: Option<String>,
 }
 
-/// Build the pre-execution preview for a builtin tool: the edit diff, planned
-/// against the target file. No writes, no process spawn. `Some` means the gate
-/// has a card for this call; `preview` carries only the content a surface cannot
-/// derive from the call's own arguments (a `nu` command needs none).
+/// Build the pre-execution preview for a builtin tool: the `nu` command the call
+/// will run, or the edit diff planned against the target file. No writes, no
+/// process spawn. `Some` means the gate has a card for this call, and `preview`
+/// carries its content — the one datum a surface would otherwise have to read out
+/// of the call's own arguments.
 pub(crate) fn pre_authorize_fs_tool(
     kind: Option<BuiltinKind>,
     arguments: &JsonMap<String, JsonValue>,
@@ -26,31 +28,35 @@ pub(crate) fn pre_authorize_fs_tool(
     let kind = kind?;
     // `Previewable::preview` takes the arguments as a `JsonValue`.
     let args = JsonValue::Object(arguments.clone());
-    // Whether the gate has any card to show at all: `edit` always draws a diff,
-    // and a `nu` card is the command itself, so a call without one has none.
-    let shows_preview = match kind {
-        BuiltinKind::Edit => true,
-        BuiltinKind::Nu => arguments
-            .get("command")
-            .and_then(JsonValue::as_str)
-            .is_some_and(|command| !command.is_empty()),
-        _ => return None,
-    };
-    if !shows_preview {
-        return None;
-    }
+    // The card's content, computed here for every kind that has one: an `edit`
+    // with no plan to show, and a `nu` call with no non-empty command, have no
+    // card at all (`?` answers `None` for both).
     let preview = match kind {
-        BuiltinKind::Edit => Some(EditTool::preview(&args, cwd)?),
-        _ => None,
+        BuiltinKind::Edit => EditTool::preview(&args, cwd)?,
+        BuiltinKind::Nu => nu_command(arguments)?,
+        _ => return None,
     };
 
     Some(PreAuthorizeOutput {
         ask_context: AskContext {
-            preview: preview.clone(),
+            preview: Some(preview.clone()),
             shows_preview: true,
         },
-        preview,
+        preview: Some(preview),
     })
+}
+
+/// The command a `nu` call will run, when its arguments name a non-empty one.
+///
+/// The command is the card: the producer reads it here, at gate time, and a
+/// replay reads it again from the stored arguments, so the drawer derives
+/// nothing from the call's arguments.
+pub(crate) fn nu_command(arguments: &JsonMap<String, JsonValue>) -> Option<String> {
+    arguments
+        .get("command")
+        .and_then(JsonValue::as_str)
+        .filter(|command| !command.is_empty())
+        .map(str::to_string)
 }
 
 #[cfg(test)]

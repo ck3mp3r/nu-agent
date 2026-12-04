@@ -110,12 +110,14 @@ async fn session_grant_arc_is_shared_across_resolver_instances() {
         session_grants: Arc::clone(&session_grants),
         closure_registry: Arc::new(ClosureRegistry::default()),
         mcp_registry: Arc::new(McpToolRegistry::empty()),
+        turn_tools: None,
     };
     let resolver2 = PolicyPermissionResolver {
         permissions: Arc::new(ask_global_with_read_allowed_config()),
         session_grants: Arc::clone(&session_grants),
         closure_registry: Arc::new(ClosureRegistry::default()),
         mcp_registry: Arc::new(McpToolRegistry::empty()),
+        turn_tools: None,
     };
 
     // Before any grant: resolver1 sees Deny (global Ask → NoOpAskHook → Deny).

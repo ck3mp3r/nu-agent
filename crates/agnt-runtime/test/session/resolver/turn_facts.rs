@@ -63,6 +63,7 @@ async fn reload_stamps_the_recorded_submit_instant_and_identities() -> Result<()
         &statuses,
         &turns,
         &completions,
+        &std::collections::HashMap::new(),
     );
 
     // -- Check: the prompt carries the submit instant, never the settle instant
@@ -111,6 +112,7 @@ async fn reload_of_a_fact_less_store_carries_nothing() -> Result<()> {
         &statuses,
         &turns,
         &completions,
+        &std::collections::HashMap::new(),
     );
 
     // -- Check
@@ -156,6 +158,7 @@ async fn reload_of_a_zero_stamp_carries_nothing() -> Result<()> {
         &statuses,
         &turns,
         &completions,
+        &std::collections::HashMap::new(),
     );
 
     // -- Check
@@ -204,6 +207,7 @@ async fn reloaded_user(
         &statuses,
         &turns,
         &completions,
+        &std::collections::HashMap::new(),
     );
     snapshots
         .into_iter()

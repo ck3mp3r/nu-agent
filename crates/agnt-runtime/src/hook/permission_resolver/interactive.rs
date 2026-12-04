@@ -14,6 +14,8 @@ use agnt_kernel::{
 use crate::bus::{
     CancelTx, DispositionsTx, FactsTx, PermissionCard, request_permission, settle_permission,
 };
+use crate::hook::turn_tools::TurnToolLog;
+use crate::plugin::PluginPreviews;
 use crate::protocol::event::{
     PermissionDecision as ProtocolPermissionDecision, PermissionRequestContext,
 };
@@ -31,7 +33,7 @@ use super::gate::{GateOutcome, OpenGate, await_gate_decision};
 use super::{
     AsyncPermissionResolver, DECISION_TIMED_OUT_DENY_REASON, PermissionDecision,
     TURN_CANCELLED_DENY_REASON, lock_pending, lock_session_grants, publish_auto_resolved,
-    resolve_tool_source, summarize_ask_payload,
+    resolve_tool_source, stamp_gate, summarize_ask_payload,
 };
 
 /// Capturing hook for the interactive resolver: records whether Ask was
@@ -104,6 +106,14 @@ pub struct InteractivePermissionResolver {
     /// `std::env::current_dir()` is the plugin process cwd, which is frozen at
     /// plugin spawn and diverges from the Nushell session cwd after a `cd`.
     cwd: std::path::PathBuf,
+    /// The pre-gate card producers the session's plugins declare, keyed by tool
+    /// name. Empty for a session that loaded no plugin, and for a plugin tool whose
+    /// manifest names no `preview`: such a call has no card, exactly as before.
+    previews: PluginPreviews,
+    /// The turn's tool log, when the chain wired one: the narration this
+    /// resolver publishes is carried onto the call's record here, so the
+    /// settle writes the facts the call actually narrated.
+    turn_tools: Option<Arc<TurnToolLog>>,
 }
 
 impl InteractivePermissionResolver {
@@ -136,11 +146,28 @@ impl InteractivePermissionResolver {
             closure_registry,
             mcp_registry,
             cwd,
+            previews: PluginPreviews::default(),
+            turn_tools: None,
         }
+    }
+
+    /// Take the pre-gate card producers `previews` names, so a plugin tool whose
+    /// manifest declares a `preview` is asked for its card before the gate.
+    ///
+    /// A resolver built without this asks no plugin: a session whose plugins
+    /// declare no preview, and every test that gates a builtin, keeps the card its
+    /// own producer computes.
+    pub(crate) fn with_plugin_previews(mut self, previews: PluginPreviews) -> Self {
+        self.previews = previews;
+        self
     }
 }
 
 impl AsyncPermissionResolver for InteractivePermissionResolver {
+    fn set_turn_log(&mut self, turn_log: Arc<TurnToolLog>) {
+        self.turn_tools = Some(turn_log);
+    }
+
     fn resolve(
         &self,
         tool_name: &str,
@@ -161,17 +188,20 @@ impl AsyncPermissionResolver for InteractivePermissionResolver {
         let facts = facts.clone();
         let cancel = cancel.clone();
         let cwd = self.cwd.clone();
+        let previews = self.previews.clone();
+        let turn_tools = self.turn_tools.clone();
 
         async move {
             let args_json: JsonValue = serde_json::from_str(&arguments)
                 .unwrap_or(JsonValue::Object(serde_json::Map::new()));
             let call_id = tool_call_id.unwrap_or_else(|| "synthetic".to_string());
+            let call_key = CallId::from_wire(call_id);
             let source = resolve_tool_source(&tool_name, &closure_registry, &mcp_registry);
             // Build the pre-authorize preview (e.g. an edit diff) so the Ask
             // prompt below can show it before the user decides. The cwd is the
             // runtime's engine cwd — the same one the tool handlers use — so
             // relative paths resolve identically here and at execution time.
-            let ask_context = tool_name
+            let builtin_context = tool_name
                 .parse::<BuiltinKind>()
                 .ok()
                 .and_then(|kind| {
@@ -179,15 +209,25 @@ impl AsyncPermissionResolver for InteractivePermissionResolver {
                         .as_object()
                         .and_then(|args| pre_authorize_fs_tool(Some(kind), args, &cwd))
                 })
-                .map(|output| output.ask_context)
-                .unwrap_or_default();
+                .map(|output| output.ask_context);
+            // A plugin tool's card is its own `preview` command, called here with
+            // the arguments the model passed: the plugin renders, the gate only
+            // carries the answer. A tool whose manifest names none, and a preview
+            // that fails or times out, answers no card and the gate runs on.
+            let ask_context = match builtin_context {
+                Some(ask_context) => ask_context,
+                None => previews
+                    .ask_context(&tool_name, &args_json)
+                    .await
+                    .unwrap_or_default(),
+            };
             let Ok(tool_name_typed) = ToolName::new(tool_name.clone()) else {
                 return PermissionDecision::Deny {
                     reason: "Permission denied: empty tool name".to_string(),
                 };
             };
             let tool_call = ToolCall::new(
-                CallId::from_wire(call_id),
+                call_key.clone(),
                 ToolFunction::new(tool_name_typed, args_json),
             );
             let flow_context = AuthorizationFlowContext { ask_context };
@@ -219,13 +259,14 @@ impl AsyncPermissionResolver for InteractivePermissionResolver {
                     shows_preview: flow_context.ask_context.shows_preview,
                     content: flow_context.ask_context.preview.clone(),
                 };
-                publish_auto_resolved(
+                let record = publish_auto_resolved(
                     &dispositions,
                     &facts,
                     &outcome,
                     card,
                     KernelCallId::new(&tool_name, &arguments),
                 );
+                stamp_gate(&turn_tools, &call_key, record);
                 match outcome.deny_reason {
                     Some(reason) => PermissionDecision::Deny { reason },
                     None => PermissionDecision::Allow,
@@ -263,8 +304,15 @@ impl AsyncPermissionResolver for InteractivePermissionResolver {
                 // the publish could miss the stop the card provoked.
                 let mut cancel_rx = cancel.subscribe();
                 let gate_cancel_rx = cancel.subscribe();
-                let request_id = request_permission(&dispositions, &facts, context, card)
-                    .unwrap_or_else(|_| RequestId::mint());
+                let request_id = match request_permission(&dispositions, &facts, context, card) {
+                    Ok((request_id, record)) => {
+                        stamp_gate(&turn_tools, &call_key, record);
+                        request_id
+                    }
+                    // The lane was closed, so no record reached it: the gate
+                    // still needs an id to await, and nothing to carry.
+                    Err(_) => RequestId::mint(),
+                };
                 lock_pending(&pending).insert(request_id.as_str().to_string(), tx);
 
                 // The rule the card showed, read once here: the funnel and the

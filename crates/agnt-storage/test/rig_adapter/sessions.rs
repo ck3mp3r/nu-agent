@@ -69,6 +69,7 @@ fn test_rig_adapter_fresh_file_lists_no_sessions() -> Result<()> {
         [
             "_sqlx_migrations",
             "a2a_tasks",
+            "call_gates",
             "entry_turns",
             "files",
             "logs",

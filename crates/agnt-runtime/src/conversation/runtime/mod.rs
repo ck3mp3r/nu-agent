@@ -5,6 +5,7 @@
 
 mod accessors;
 mod constructors;
+mod gate_fill;
 mod mcp;
 mod model;
 mod plugin;

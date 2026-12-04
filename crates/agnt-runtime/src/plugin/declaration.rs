@@ -11,7 +11,9 @@
 //! | every capability | the capability's own wire name |
 //!
 //! The command is the wire name, so nothing spells a second name for it. A tool
-//! declares no capability: its own name is the command the host calls.
+//! declares no capability: its own name is the command the host calls, and the
+//! optional `preview` it may declare is the second command the host calls before
+//! the gate.
 //!
 //! The boot sequence is: the host reads the script, parses it once, evaluates
 //! `plugin_manifest`, lists the commands the script defines, and converts what it
@@ -119,6 +121,16 @@ pub(crate) enum DeclarationError {
     MissingTool {
         /// The declared tool's name.
         tool: String,
+    },
+    /// A declared tool names a preview command the script does not define.
+    #[error(
+        "the declared tool `{tool}` names the preview `{command}`, which the script does not define"
+    )]
+    MissingPreview {
+        /// The declared tool's name.
+        tool: String,
+        /// The preview command the tool names.
+        command: String,
     },
     /// A declared tool's parameters are not JSON data.
     #[error("the parameters of the declared tool `{tool}` must be JSON data")]
@@ -257,6 +269,7 @@ fn declared_tool(entry: &Value) -> Result<PluginTool, DeclarationError> {
     })?;
     let name = declared_text(record, "name")?;
     let description = declared_text(record, "description")?;
+    let preview = declared_preview(record)?;
     let parameters = record
         .get("parameters")
         .and_then(json_of)
@@ -265,7 +278,26 @@ fn declared_tool(entry: &Value) -> Result<PluginTool, DeclarationError> {
         name,
         description,
         parameters,
+        preview,
     })
+}
+
+/// The preview command `record` declares, when it declares one.
+///
+/// A missing `preview` key is the ordinary case: most tools draw no card. The key
+/// present with any other shape is a load failure, so a mistyped preview never
+/// becomes a tool that silently draws nothing.
+fn declared_preview(record: &Record) -> Result<Option<String>, DeclarationError> {
+    let Some(entry) = record.get("preview") else {
+        return Ok(None);
+    };
+    entry
+        .as_str()
+        .map(|command| Some(command.to_string()))
+        .map_err(|_| DeclarationError::Field {
+            field: "preview",
+            expected: "string",
+        })
 }
 
 /// The commands `record` declares.
@@ -400,11 +432,14 @@ fn ensure_command_tools(manifest: &PluginManifest) -> Result<(), DeclarationErro
     Ok(())
 }
 
-/// Every declared capability and tool has the command the host calls for it.
+/// Every declared capability and tool has the command the host calls for it, and
+/// every declared preview names one too.
 ///
 /// A capability's handler is the capability's own wire name, so the host spells
 /// no second name and a declaration is checked against the same text the manifest
-/// carries. A tool's handler is the tool's own name.
+/// carries. A tool's handler is the tool's own name, and its preview is the command
+/// the tool names: the host calls that command before the gate, so a preview the
+/// script does not define would be a card that never draws.
 fn ensure_handlers(manifest: &PluginManifest, commands: &[String]) -> Result<(), DeclarationError> {
     for capability in &manifest.capabilities {
         let command = capability.as_str();
@@ -419,6 +454,14 @@ fn ensure_handlers(manifest: &PluginManifest, commands: &[String]) -> Result<(),
         if !commands.iter().any(|defined| defined == &tool.name) {
             return Err(DeclarationError::MissingTool {
                 tool: tool.name.clone(),
+            });
+        }
+        if let Some(preview) = &tool.preview
+            && !commands.iter().any(|defined| defined == preview)
+        {
+            return Err(DeclarationError::MissingPreview {
+                tool: tool.name.clone(),
+                command: preview.clone(),
             });
         }
     }

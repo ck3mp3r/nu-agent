@@ -16,11 +16,13 @@ mod json;
 mod loader;
 pub mod observer;
 pub(crate) mod on_prompt;
+mod preview;
 
 pub use engine::EmbeddedEngine;
 pub use host::HostServices;
 pub use loader::PluginHost;
 pub use observer::{PLUGIN_DRAIN_TIMEOUT, SessionObserver};
+pub(crate) use preview::PluginPreviews;
 
 // endregion: --- Modules
 
@@ -33,6 +35,10 @@ mod declaration_test;
 #[cfg(test)]
 #[path = "../../test/plugin/declaration/commands.rs"]
 mod declaration_commands_test;
+
+#[cfg(test)]
+#[path = "../../test/plugin/declaration/preview.rs"]
+mod declaration_preview_test;
 
 #[cfg(test)]
 #[path = "../../test/plugin/docs_contract.rs"]

@@ -64,6 +64,10 @@ mod records_tool_test;
 mod records_permission_test;
 
 #[cfg(test)]
+#[path = "../test/records/gate.rs"]
+mod records_gate_test;
+
+#[cfg(test)]
 #[path = "../test/records/compaction.rs"]
 mod records_compaction_test;
 

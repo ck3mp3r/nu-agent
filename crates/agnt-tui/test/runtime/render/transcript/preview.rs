@@ -1,6 +1,7 @@
 use super::*;
 
 use agnt_render::RenderBackend;
+use agnt_render::tool_view::ToolView;
 use agnt_render::transcript::ir::{Display, DisplaySection};
 use agnt_runtime::protocol::contracts::UiMessageSnapshot;
 use agnt_runtime::session::tool_status::ToolStatus;
@@ -150,11 +151,11 @@ fn test_transcript_preview_diff_tint_wins_over_code_surface() -> Result<()> {
 // Rehydrated tool rows keep their gate bands (task 72f47717)
 // ---------------------------------------------------------------------------
 
-/// WHEN a hydrated tool call carries a display, THE replayed row SHALL paint it
-/// as the banded gate-preview block under the untinted call line with the
-/// persisted status glyph — main's hydrated look for every outcome (✓ success,
-/// ✕ failed, ⊘ cancelled). The band keys on the display sitting in the entry's
-/// PREVIEW slot, which is where main's hydration docked it.
+/// WHEN a tool row's preview slot carries the card content the producer computed,
+/// THE row SHALL paint it as the banded gate-preview block under the untinted
+/// call line with the persisted status glyph — the same look for every outcome
+/// (✓ success, ✕ failed, ⊘ cancelled). A card's content is the gate record's,
+/// so the row gets it from the producer, never from its own arguments.
 #[test]
 fn test_transcript_preview_hydrated_rows_paint_the_gate_band_per_status() -> Result<()> {
     // -- Setup & Fixtures: one persisted tool pair per outcome.
@@ -176,9 +177,17 @@ fn test_transcript_preview_hydrated_rows_paint_the_gate_band_per_status() -> Res
             )
             .with_tool_status(status);
 
-        // -- Exec: hydrate the row, then render a viewport exactly as tall. The
-        // gate-preview band is derived from the call's own arguments.
+        // -- Exec: hydrate the row, then attach the card the producer's gate
+        // record carries — a card's content is the record's, never the call's.
         coord.hydrate_transcript_from_messages(vec![snapshot], None);
+        let card = ToolCall::new(
+            "nu",
+            agnt_runtime::tools::handler::ToolSource::Builtin,
+            r#"{"command":"ls | select name"}"#,
+        )
+        .preview_body(Some("ls | select name"))
+        .ok_or("the producer's content must render a card")?;
+        coord.state.transcript.set_tool_preview_at(0, card);
         assert_eq!(
             coord.state.transcript.len(),
             1,

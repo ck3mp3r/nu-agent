@@ -6,7 +6,13 @@
 //! component means so the backends cannot drift apart on structure.
 
 use crate::transcript::entry::TranscriptEntry;
-use crate::transcript::ir::{ContentLine, DiffTint, DisplayStats, MessageRole, NoticeKind, Span};
+use crate::transcript::ir::{
+    ContentKind, ContentLine, DiffTint, Display, DisplayStats, MessageRole, NoticeKind, Span,
+    StyleHint,
+};
+use crate::transcript::markdown::{
+    project_code_block_lines, project_diff_lines, project_verbatim_lines,
+};
 use crate::transcript::renderer::ItemStatus;
 
 // region:    --- Types
@@ -196,33 +202,6 @@ impl CallLineRow {
     }
 }
 
-/// A display section's stats row: the display's own formatted stats line in
-/// muted, and no row when the stats carry no value.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StatRow {
-    pub stats: DisplayStats,
-}
-
-impl StatRow {
-    pub fn new(stats: DisplayStats) -> Self {
-        Self { stats }
-    }
-
-    pub fn text(&self) -> Option<String> {
-        crate::transcript::ir::format_stats_line(&self.stats)
-    }
-
-    pub fn spans(&self) -> Vec<Span> {
-        self.text()
-            .map(|text| vec![Span::muted(text)])
-            .unwrap_or_default()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.text().is_none()
-    }
-}
-
 /// A diff body: the projected diff rows. Each row carries its own line-number
 /// gutter in its spans and its own line-level tint.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -287,7 +266,7 @@ impl CodeSurface {
 pub enum CatalogComponent {
     LaneLine(LaneLine),
     CallLineRow(CallLineRow),
-    StatRow(StatRow),
+    StatRow(DisplayStats),
     DiffView(DiffView),
     CodeSurface(CodeSurface),
 }
@@ -302,6 +281,82 @@ impl CatalogComponent {
             Self::DiffView(_) => "diff-view",
             Self::CodeSurface(_) => "code-surface",
         }
+    }
+}
+
+/// A display, rendered: the rows a surface paints and whether they band.
+///
+/// The display owns how it is drawn — which is the whole point of the type. A
+/// surface calls [`Display::render`] once and paints what it is given: it never
+/// matches a [`ContentKind`](crate::transcript::ir::ContentKind) and never asks a
+/// banding question of its own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DisplayRender {
+    /// The rows, in the surface's own vocabulary: a diff section is a diff view
+    /// whose line tints paint over the region, and every other section is text.
+    pub rows: CodeSurface,
+    /// Whether the rows paint as a banded code region with its padding rows, or
+    /// bare on the pane as prose.
+    pub banded: bool,
+}
+
+impl Display {
+    /// This display as the rows a surface paints, and whether they band.
+    ///
+    /// The title row (when the producer set one), each section's `label (language)`
+    /// row, its stats row, and its body: a diff body is a diff view, a code body is
+    /// its highlighted rows, and a preformatted or plain body is one row per source
+    /// line. The band is `Display::bands`, read once here — a surface that paints
+    /// the result learns it as data, not as a predicate to evaluate.
+    pub fn render(&self) -> DisplayRender {
+        let mut rows = Vec::new();
+        if let Some(title) = &self.title {
+            rows.push(SurfaceRow::Text(ContentLine::single(
+                title.clone(),
+                StyleHint::Normal,
+            )));
+        }
+        for section in &self.sections {
+            if let Some(label) = &section.label {
+                rows.push(SurfaceRow::Text(ContentLine::single(
+                    format!("{} ({})", label, section.kind.language()),
+                    StyleHint::Normal,
+                )));
+            }
+            if let Some(text) = section
+                .stats
+                .clone()
+                .and_then(|stats| crate::transcript::ir::format_stats_line(&stats))
+            {
+                rows.push(SurfaceRow::Text(ContentLine::single(
+                    text,
+                    StyleHint::Muted,
+                )));
+            }
+            rows.extend(section_rows(section));
+        }
+        DisplayRender {
+            rows: CodeSurface::new(rows),
+            banded: self.bands(),
+        }
+    }
+}
+
+/// The rows one section contributes to a surface: a diff view for a diff body,
+/// and one text row per source line for anything the producer already rendered.
+fn section_rows(section: &crate::transcript::ir::DisplaySection) -> Vec<SurfaceRow> {
+    match &section.kind {
+        ContentKind::Diff { language, .. } => vec![SurfaceRow::Diff(DiffView::new(
+            project_diff_lines(&section.content, language),
+        ))],
+        ContentKind::Code { language } => project_code_block_lines(language, &section.content)
+            .into_iter()
+            .map(SurfaceRow::Text)
+            .collect(),
+        ContentKind::Verbatim | ContentKind::Plain => project_verbatim_lines(&section.content)
+            .into_iter()
+            .map(SurfaceRow::Text)
+            .collect(),
     }
 }
 

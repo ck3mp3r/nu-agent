@@ -1,16 +1,15 @@
 use super::*;
 
 // ---------------------------------------------------------------------------
-// Nu preview: a nu Ask-path card carries NO producer-side content. The code
-// block a gate card shows is derived by the surface from the command in the
-// call's own arguments.
+// Nu preview: a nu Ask-path card carries the command the producer extracted at
+// gate time. The drawer draws that content; it never reads the call's own
+// arguments for it.
 // ---------------------------------------------------------------------------
 
-/// A nu Builtin call on the Ask path records a card with no producer content:
-/// the command is already data in the arguments, so the drawer derives the
-/// block.
+/// A nu Builtin call on the Ask path records a card whose content is the command
+/// the producer computed from the arguments at gate time.
 #[tokio::test]
-async fn interactive_resolver_nu_call_carries_no_producer_preview() -> Result<()> {
+async fn interactive_resolver_nu_call_carries_the_command_as_preview() -> Result<()> {
     // -- Setup & Fixtures
     let (resolver, bus) = make_interactive(ask_global_with_read_allowed_config());
     let mut permission_rx = bus.dispositions().subscribe();
@@ -58,16 +57,11 @@ async fn interactive_resolver_nu_call_carries_no_producer_preview() -> Result<()
 
     // -- Check
     assert_eq!(decision, PermissionDecision::Allow);
-    // A nu call's card exists — the drawer derives its content from the
-    // command in the arguments — so the record claims a card and carries no
-    // producer-side content.
-    assert!(
-        shows_preview,
-        "nu's card exists; the drawer derives the code block from the call"
-    );
-    assert!(
-        preview.is_none(),
-        "nu carries no producer preview; the drawer derives the code block"
+    assert!(shows_preview, "a nu call with a command has a card");
+    assert_eq!(
+        preview.as_deref(),
+        Some("ls | where size > 1mb"),
+        "the producer computes the command, and the card carries it"
     );
     Ok(())
 }

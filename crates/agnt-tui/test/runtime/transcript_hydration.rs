@@ -324,8 +324,9 @@ fn assistant_message_event_sanitizes_pseudo_and_control_tags() -> Result<()> {
 }
 
 /// A stray persisted display row names no call and adds nothing: each hydrated
-/// row's card comes from its own arguments, and its completion body from its own
-/// result data.
+/// row's completion body comes from its own result data, and no row invents a
+/// card — the card's content is the producer's, and the store keeps no gate
+/// record.
 #[test]
 fn hydration_ignores_a_stray_display_row() -> Result<()> {
     // -- Setup & Fixtures
@@ -377,15 +378,18 @@ fn hydration_ignores_a_stray_display_row() -> Result<()> {
         return Err("expected Tool entry".into());
     };
     assert!(
-        nu.preview.is_some(),
-        "the nu card derives from the call's own arguments"
+        nu.preview.is_none(),
+        "a hydrated row carries no card: the store keeps no gate record"
     );
     assert!(generic.preview.is_none(), "a generic tool draws no card");
     assert!(
         generic.result.is_none(),
         "a generic tool draws no completion body"
     );
-    assert!(edit.preview.is_none(), "the replay carries no gate content");
+    assert!(
+        edit.preview.is_none(),
+        "a log without gate facts derives no card"
+    );
     assert!(
         edit.result.is_some(),
         "a snapshot riding a result yields the result body"

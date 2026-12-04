@@ -171,6 +171,25 @@ pub(super) fn tool_entry(
     })
 }
 
+/// A plugin call: a tool from the open set, whose rail would be the raw
+/// arguments summary when it carries no content.
+pub(super) fn plugin_entry(
+    preview: Option<Display>,
+    result: Option<Display>,
+    status: ItemStatus,
+) -> TranscriptEntry {
+    TranscriptEntry::Tool(ToolEntry {
+        call: ToolCall::new(
+            ToolName("write_diagram".to_string()),
+            agnt_runtime::tools::handler::ToolSource::Unknown,
+            r#"{"content":"graph TD"}"#,
+        ),
+        preview,
+        result,
+        status,
+    })
+}
+
 pub(super) fn plain_display(content: &str) -> Display {
     Display {
         title: None,
@@ -206,6 +225,18 @@ pub(super) fn diff_display(content: &str) -> Display {
                 language: "diff".to_string(),
                 path: "a.rs".to_string(),
             },
+            content: content.to_string(),
+            stats: None,
+        }],
+    }
+}
+
+pub(super) fn verbatim_display(content: &str) -> Display {
+    Display {
+        title: None,
+        sections: vec![DisplaySection {
+            label: None,
+            kind: ContentKind::Verbatim,
             content: content.to_string(),
             stats: None,
         }],

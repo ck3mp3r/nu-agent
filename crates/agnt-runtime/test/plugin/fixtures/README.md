@@ -96,6 +96,7 @@ Each plugin lives at `plugins/<scenario>/<plugin>/mod.nu`.
 | `sheller` | a tool that shells out through the host `exec` Decl |
 | `config-reader` | a handler that reads the resolved config through `agent-config` (the host bridge test) |
 | `team` | one declared command (`team`) naming its own tool, and no handler |
+| `mermaid` | one tool that declares a `preview` command, which renders its content |
 | `broken` | a plugin whose `mod.nu` cannot parse |
 
 ## The shell-out bridge name

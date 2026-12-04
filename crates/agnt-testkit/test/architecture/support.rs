@@ -92,10 +92,10 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
     (
         ARCH_4,
         &[
-            "ARCH-4 agnt-kernel/src/records.rs:473: `NoticeKind` is declared 2 times in the workspace",
-            "ARCH-4 agnt-render/src/transcript/ir.rs:48: `NoticeKind` is declared 2 times in the workspace",
-            "ARCH-4 agnt-kernel/src/records.rs:433: `PermissionDecision` is declared 2 times in the workspace",
-            "ARCH-4 agnt-runtime/src/hook/permission_resolver/mod.rs:57: `PermissionDecision` is declared 2 times in the workspace",
+            "ARCH-4 agnt-kernel/src/records.rs:419: `NoticeKind` is declared 2 times in the workspace",
+            "ARCH-4 agnt-render/src/transcript/ir.rs:59: `NoticeKind` is declared 2 times in the workspace",
+            "ARCH-4 agnt-kernel/src/records.rs:378: `PermissionDecision` is declared 2 times in the workspace",
+            "ARCH-4 agnt-runtime/src/hook/permission_resolver/mod.rs:59: `PermissionDecision` is declared 2 times in the workspace",
             "ARCH-4 agnt-tui/src/state/app_state/types.rs:35: `ToolCallStatus` is declared 2 times in the workspace",
             "ARCH-4 agnt-storage/src/services/tool_calls.rs:20: `ToolCallStatus` is declared 2 times in the workspace",
             "ARCH-4 agnt-tty/src/renderer/ui_renderer.rs:8: `RenderInput` is declared 2 times in the workspace",
@@ -130,8 +130,8 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
             // observer task folds `stream` + `lifecycle`. The host already took
             // the whole `Bus` (the parameter row below); this field is that
             // retention, not new composition-root authority.
-            "ARCH-8 agnt-runtime/src/plugin/loader/construct.rs:29: `Bus` is a parameter",
-            "ARCH-8 agnt-runtime/src/plugin/loader/mod.rs:102: `Bus` is a struct field",
+            "ARCH-8 agnt-runtime/src/plugin/loader/construct.rs:30: `Bus` is a parameter",
+            "ARCH-8 agnt-runtime/src/plugin/loader/mod.rs:103: `Bus` is a struct field",
             "ARCH-8 agnt-tui/src/interactive.rs:222: `Bus` is a parameter",
         ],
     ),

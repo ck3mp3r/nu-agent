@@ -10,6 +10,17 @@ use crate::a2a::A2aTaskRecord;
 use crate::builtin::ToolKind;
 use crate::vocabulary::ToolName;
 
+// region:    --- Modules
+
+mod compaction;
+mod permission;
+mod persist;
+
+pub use compaction::{CompactionRecord, CompactionSource, SummaryStage};
+pub use permission::PermissionRecord;
+
+// endregion: --- Modules
+
 // region:    --- Types
 
 /// The typed envelope of the session stream. The stream ring delivers these
@@ -173,7 +184,8 @@ pub enum ToolRecord {
 /// Where a tool call comes from. The variant is the whole classification: a
 /// consumer that acts on the difference matches it, and the layer that prints
 /// the label owns the text.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ToolSource {
     Closure,
     Builtin,
@@ -239,7 +251,7 @@ impl ToolCall {
 ///
 /// One constructor derives it, so the key cannot drift between producers, the
 /// permission gate, and a replayed transcript.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct ToolCallId(String);
 
 impl ToolCallId {
@@ -329,7 +341,7 @@ pub struct ToolOutcome {
 /// caller-supplied identifier. The counter is process-wide, so ids minted by the
 /// permission gate and by the domain method share one sequence and cannot
 /// collide within a process.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RequestId(String);
 
 impl RequestId {
@@ -360,76 +372,9 @@ impl RequestId {
     }
 }
 
-/// The authorization pipeline. A prompted call narrates `Requested` and then
-/// exactly one resolution (`Decided`, `TimedOut`, `Ignored`, or `Cancelled`); a
-/// call a policy resolved without prompting narrates `AutoResolved` and no
-/// `Requested`. Authorization records are the never-evicted class of the
-/// stream: losing one would strand a pause point.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PermissionRecord {
-    /// A permission card was opened for the call this record carries.
-    ///
-    /// The call is the record's identity and the only source of the tool's
-    /// name, its arguments and its source: no rendered label rides here, so
-    /// every drawer derives the text it prints from the one value the gate saw.
-    Requested {
-        request_id: RequestId,
-        call: ToolCall,
-        /// The rule that matched, as data.
-        rule_identity: String,
-        scope: String,
-        pattern: String,
-        target_field: Option<String>,
-        mode: Option<String>,
-        /// The question the card asks, as content text.
-        summary: String,
-        /// Whether this call has a card at all. The drawer keys its
-        /// `preview_body` attempt on this flag and never fabricates one from
-        /// it: `true` with `preview: None` draws an empty content slot, which
-        /// is exactly what a producer that computed no content shows.
-        shows_preview: bool,
-        /// The content only the producer can supply — an edit's proposed diff,
-        /// planned against the file on disk. A card whose content the drawer
-        /// derives from the call alone (a `nu` command) carries `None`.
-        preview: Option<String>,
-    },
-    /// A decision was submitted for the request.
-    Decided {
-        request_id: RequestId,
-        decision: PermissionDecision,
-        rule_identity: String,
-    },
-    /// The request expired without a decision (`ask` means deny on timeout).
-    TimedOut { request_id: RequestId },
-    /// A submitted decision was discarded.
-    Ignored {
-        request_id: RequestId,
-        reason: String,
-    },
-    /// The request was abandoned because the turn was cancelled.
-    Cancelled {
-        request_id: RequestId,
-        rule_identity: String,
-    },
-    /// The policy resolved the call without prompting.
-    AutoResolved {
-        rule_identity: String,
-        action: AutoResolution,
-        reason: Option<String>,
-        /// The call the policy resolved, so a drawer joins the card to it.
-        /// `None` only for a producer that resolved no specific call.
-        call_id: Option<ToolCallId>,
-        /// Whether this call has a card at all; see
-        /// [`PermissionRecord::Requested::shows_preview`].
-        shows_preview: bool,
-        /// The content only the producer can supply — the would-be diff of an
-        /// edit the policy denied. The drawer derives the rest.
-        preview: Option<String>,
-    },
-}
-
 /// What a user (or surface) answered to a permission card.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum PermissionDecision {
     AllowOnce,
     AllowAlways,
@@ -448,7 +393,8 @@ impl PermissionDecision {
 }
 
 /// The action a policy resolved a call to without prompting.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum AutoResolution {
     Allow,
     Deny,
@@ -476,66 +422,6 @@ pub enum NoticeKind {
     /// A transient warning: footer state on the narration lane, never persisted.
     Warning,
     TurnError,
-}
-
-/// Where a compaction came from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CompactionSource {
-    /// The conversation crossed the compaction threshold on its own.
-    Auto,
-    /// Something asked for the compaction explicitly.
-    Manual,
-}
-
-/// Which pass of a split-turn compaction streamed a summary delta: the history
-/// summary, or the earlier part of the turn the cut splits.
-///
-/// A split turn runs both passes into one block. The history pass is the larger,
-/// primary text and the pass a surface paints; the turn-prefix pass is the
-/// secondary one, whose text reaches the block through the merged summary the
-/// completion carries.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SummaryStage {
-    /// The history summary: the region the sweep replaces.
-    History,
-    /// The earlier part of the turn the cut splits.
-    TurnPrefix,
-}
-
-/// The compaction pipeline: the transcript-mutating sweep. A compaction that
-/// runs brackets its summary stream (`Started` … chunks … `Completed`); one
-/// that fails narrates `Failed` instead of `Completed`. The summary text is the
-/// transcript content that replaced the swept region.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum CompactionRecord {
-    /// A compaction was decided for the session.
-    Requested { source: CompactionSource },
-    /// The compaction sweep started.
-    Started { source: CompactionSource },
-    /// One streamed delta of the compaction summary; `stage` names the pass it
-    /// belongs to, and `aggregated` accumulates from that pass's start.
-    SummaryChunk {
-        source: CompactionSource,
-        stage: SummaryStage,
-        delta: String,
-        aggregated: String,
-    },
-    /// The sweep finished; `summary` is the text that replaced the region.
-    ///
-    /// A live sweep names its source. A replayed completion carries `None`: the
-    /// store persists the summary, not where the sweep came from.
-    Completed {
-        source: Option<CompactionSource>,
-        summary: String,
-    },
-    /// The sweep failed; the region is untouched and `message` says why.
-    Failed {
-        source: CompactionSource,
-        message: String,
-    },
-    /// The newest compaction was undone: the entries it replaced are back in
-    /// the transcript.
-    Uncompacted { source: CompactionSource },
 }
 
 /// Identity of one session.

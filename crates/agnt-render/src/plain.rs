@@ -78,7 +78,9 @@ fn component_rows(component: &CatalogComponent) -> Vec<String> {
     match component {
         CatalogComponent::LaneLine(line) => vec![line.prefix(false)],
         CatalogComponent::CallLineRow(row) => vec![row.plain_text(0)],
-        CatalogComponent::StatRow(row) => row.text().map_or_else(Vec::new, |text| vec![text]),
+        CatalogComponent::StatRow(stats) => {
+            crate::transcript::ir::format_stats_line(stats).map_or_else(Vec::new, |text| vec![text])
+        }
         CatalogComponent::DiffView(view) => {
             view.lines.iter().map(rendered_line_to_plain_text).collect()
         }
@@ -142,12 +144,16 @@ fn content_lines(entry: &TranscriptEntry, width: usize) -> Vec<ContentLine> {
             let mut spans = Vec::new();
             if name.is_empty() {
                 spans.push(Span::new(summary.to_string(), StyleHint::Muted));
+            } else if let Some(identity) = tool.call.identity_rail(tool.display().is_some()) {
+                // The content under the rail carries what the arguments summary
+                // would have said, so the rail is the identity alone.
+                spans.push(Span::new(identity, StyleHint::Emphasis));
             } else {
                 spans.push(Span::new(name.to_string(), StyleHint::Emphasis));
                 spans.push(Span::new(format!(" {summary}"), StyleHint::Muted));
             }
             let mut lines = vec![ContentLine::from_spans(spans)];
-            if let Some(display) = tool.result.as_ref().or(tool.preview.as_ref()) {
+            if let Some(display) = tool.display() {
                 lines.extend(display.project_lines());
             }
             lines

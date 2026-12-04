@@ -70,7 +70,7 @@ fn hydration_reconstructs_tool_entries_and_display() -> Result<()> {
     assert_eq!(tool_entry.status, ItemStatus::Done);
     assert!(
         tool_entry.preview.is_none(),
-        "the replay carries no gate content"
+        "a log without gate facts derives no card"
     );
     let result = tool_entry.result.as_ref().ok_or("should have the body")?;
     let body: String = result

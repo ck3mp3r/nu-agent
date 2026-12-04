@@ -1,7 +1,7 @@
 //! The ARCH-6 rows recorded for `agnt-render`.
 
 pub const ROWS: &[&str] = &[
-    "ARCH-6 agnt-render/src/catalog.rs:287: `CatalogComponent` has no consumer outside `agnt-render`",
+    "ARCH-6 agnt-render/src/catalog.rs:266: `CatalogComponent` has no consumer outside `agnt-render`",
     "ARCH-6 agnt-render/src/gallery.rs:29: `GallerySample` has no consumer outside `agnt-render`",
     "ARCH-6 agnt-render/src/gallery.rs:38: `GallerySnapshot` has no consumer outside `agnt-render`",
     "ARCH-6 agnt-render/src/gallery.rs:46: `GalleryComponentSample` has no consumer outside `agnt-render`",
@@ -17,23 +17,23 @@ pub const ROWS: &[&str] = &[
     "ARCH-6 agnt-render/src/transcript/highlight.rs:24: `SyntaxTokenChannel` has no consumer outside `agnt-render`",
     "ARCH-6 agnt-render/src/transcript/highlight.rs:39: `HighlightedSpan` has no consumer outside `agnt-render`",
     "ARCH-6 agnt-render/src/transcript/highlight.rs:322: `highlight_source_tokens` has no consumer outside `agnt-render`",
-    "ARCH-6 agnt-render/src/transcript/ir.rs:25: `DisplayStats` has no consumer outside `agnt-render`",
-    "ARCH-6 agnt-render/src/transcript/ir.rs:71: `format_stats_line` has no consumer outside `agnt-render`",
+    "ARCH-6 agnt-render/src/transcript/ir.rs:36: `DisplayStats` has no consumer outside `agnt-render`",
+    "ARCH-6 agnt-render/src/transcript/ir.rs:82: `format_stats_line` has no consumer outside `agnt-render`",
     "ARCH-6 agnt-render/src/transcript/markdown/render.rs:19: `project_markdown_to_lines` has no consumer outside `agnt-render`",
-    "ARCH-6 agnt-render/src/transcript/markdown/render.rs:284: `unwrap_single_fenced_block` has no consumer outside `agnt-render`",
+    "ARCH-6 agnt-render/src/transcript/markdown/render.rs:300: `unwrap_single_fenced_block` has no consumer outside `agnt-render`",
 ];
 
 /// The impl-member rows: a `pub` member on a type this crate surfaces, with no
 /// consumer outside it.
 pub const MEMBER_ROWS: &[&str] = &[
-    "ARCH-6 agnt-render/src/catalog.rs:28: `CURSOR_SLOT_WIDTH` has no consumer outside `agnt-render`",
-    "ARCH-6 agnt-render/src/catalog.rs:57: `marker` has no consumer outside `agnt-render`",
-    "ARCH-6 agnt-render/src/catalog.rs:70: `continuation_marker` has no consumer outside `agnt-render`",
-    "ARCH-6 agnt-render/src/catalog.rs:80: `cursor_slot` has no consumer outside `agnt-render`",
-    "ARCH-6 agnt-render/src/catalog.rs:115: `with_cursor` has no consumer outside `agnt-render`",
-    "ARCH-6 agnt-render/src/catalog.rs:190: `plain_text` has no consumer outside `agnt-render`",
-    "ARCH-6 agnt-render/src/catalog.rs:247: `tint` has no consumer outside `agnt-render`",
-    "ARCH-6 agnt-render/src/catalog.rs:269: `MARGIN_ROWS` has no consumer outside `agnt-render`",
+    "ARCH-6 agnt-render/src/catalog.rs:34: `CURSOR_SLOT_WIDTH` has no consumer outside `agnt-render`",
+    "ARCH-6 agnt-render/src/catalog.rs:63: `marker` has no consumer outside `agnt-render`",
+    "ARCH-6 agnt-render/src/catalog.rs:76: `continuation_marker` has no consumer outside `agnt-render`",
+    "ARCH-6 agnt-render/src/catalog.rs:86: `cursor_slot` has no consumer outside `agnt-render`",
+    "ARCH-6 agnt-render/src/catalog.rs:121: `with_cursor` has no consumer outside `agnt-render`",
+    "ARCH-6 agnt-render/src/catalog.rs:196: `plain_text` has no consumer outside `agnt-render`",
+    "ARCH-6 agnt-render/src/catalog.rs:226: `tint` has no consumer outside `agnt-render`",
+    "ARCH-6 agnt-render/src/catalog.rs:248: `MARGIN_ROWS` has no consumer outside `agnt-render`",
     "ARCH-6 agnt-render/src/gallery.rs:69: `WIDTH` has no consumer outside `agnt-render`",
     "ARCH-6 agnt-render/src/gallery.rs:72: `samples` has no consumer outside `agnt-render`",
     "ARCH-6 agnt-render/src/gallery.rs:231: `snapshots` has no consumer outside `agnt-render`",
@@ -43,9 +43,9 @@ pub const MEMBER_ROWS: &[&str] = &[
     "ARCH-6 agnt-render/src/plain.rs:36: `to_text` has no consumer outside `agnt-render`",
     "ARCH-6 agnt-render/src/plain.rs:48: `render_component` has no consumer outside `agnt-render`",
     "ARCH-6 agnt-render/src/transcript/entry.rs:112: `has_footer` has no consumer outside `agnt-render`",
-    "ARCH-6 agnt-render/src/transcript/ir.rs:15: `language` has no consumer outside `agnt-render`",
-    "ARCH-6 agnt-render/src/transcript/ir.rs:107: `has_diff` has no consumer outside `agnt-render`",
-    "ARCH-6 agnt-render/src/transcript/ir.rs:212: `emphasis` has no consumer outside `agnt-render`",
-    "ARCH-6 agnt-render/src/transcript/ir.rs:226: `muted` has no consumer outside `agnt-render`",
-    "ARCH-6 agnt-render/src/transcript/ir.rs:273: `single_with_tint` has no consumer outside `agnt-render`",
+    "ARCH-6 agnt-render/src/transcript/ir.rs:26: `language` has no consumer outside `agnt-render`",
+    "ARCH-6 agnt-render/src/transcript/ir.rs:124: `has_diff` has no consumer outside `agnt-render`",
+    "ARCH-6 agnt-render/src/transcript/ir.rs:232: `emphasis` has no consumer outside `agnt-render`",
+    "ARCH-6 agnt-render/src/transcript/ir.rs:246: `muted` has no consumer outside `agnt-render`",
+    "ARCH-6 agnt-render/src/transcript/ir.rs:293: `single_with_tint` has no consumer outside `agnt-render`",
 ];

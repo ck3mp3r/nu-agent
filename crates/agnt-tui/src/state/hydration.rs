@@ -10,9 +10,8 @@
 //! The store stays the persistence. The projection is a pure function of the
 //! snapshot list; the replay only folds and discards the effects.
 
-use agnt_render::tool_view::ToolView;
 use agnt_runtime::protocol::contracts::{UiMessageSnapshot, project_snapshots};
-use agnt_runtime::protocol::events::{CompactionRecord, SessionRecord, ToolRecord, TurnRecord};
+use agnt_runtime::protocol::events::{CompactionRecord, SessionRecord, TurnRecord};
 
 use super::{AppState, HISTORY_SOURCE_LABEL, PromptFacts};
 use crate::interaction::cancel::CancelController;
@@ -134,16 +133,6 @@ pub(crate) fn replay_records(
             other => {
                 reduce(state, RenderInput::Record(other), None);
             }
-        }
-        // A replayed call carries no gate record, so the drawer derives the card
-        // from the call itself: a resumed row shows the card the live gate would
-        // have shown, minus the producer-only content.
-        if let SessionRecord::Tool(ToolRecord::Started { call }) = &record
-            && let Some(display) = call.preview_body(None)
-        {
-            state
-                .tool
-                .set_tool_preview(&mut state.transcript, call.id(), &display);
         }
         // Effects out, never in: the replayed log's outbound effects are not
         // re-executed, and they do not queue for delivery either. A prompt

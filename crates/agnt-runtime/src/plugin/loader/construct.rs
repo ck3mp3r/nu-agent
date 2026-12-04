@@ -10,6 +10,7 @@ use crate::types::ToolServerHandle;
 
 use super::super::events::PluginLifecycle;
 use super::super::on_prompt::PluginPromptFilters;
+use super::super::preview::PluginPreviews;
 use super::PluginHost;
 
 // region:    --- PluginHost: Constructors
@@ -42,6 +43,7 @@ impl PluginHost {
             prompt: PluginPromptFilters::default(),
             lifecycle: PluginLifecycle::default(),
             commands: BTreeMap::new(),
+            previews: PluginPreviews::default(),
             session_observer: None,
         }
     }

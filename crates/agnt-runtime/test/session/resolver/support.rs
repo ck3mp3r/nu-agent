@@ -23,6 +23,7 @@ pub(super) fn convert_rig_messages_to_snapshots(messages: &[Message]) -> Vec<UiM
     let call_statuses = ToolStatusMap::new();
     let turns = std::collections::HashMap::new();
     let completions = std::collections::HashMap::new();
+    let gates = std::collections::HashMap::new();
     messages
         .iter()
         .flat_map(|m| {
@@ -33,6 +34,7 @@ pub(super) fn convert_rig_messages_to_snapshots(messages: &[Message]) -> Vec<UiM
                 &call_statuses,
                 &turns,
                 &completions,
+                &gates,
             )
         })
         .collect()
@@ -77,6 +79,23 @@ pub(super) fn hydrate_entries_with_statuses(
         statuses,
         &[],
         &std::collections::HashMap::new(),
+        &std::collections::HashMap::new(),
+    )
+}
+
+/// Hydrate `entries` with the gate narration `gates` carries, by call id.
+pub(super) fn hydrate_entries_with_gates(
+    entries: &[StoredEntry],
+    cwd: &std::path::Path,
+    gates: &std::collections::HashMap<String, agnt_kernel::PermissionRecord>,
+) -> Vec<UiMessageSnapshot> {
+    super::resolver::hydrate_transcript_messages(
+        entries,
+        cwd,
+        &ToolStatusMap::new(),
+        &[],
+        &std::collections::HashMap::new(),
+        gates,
     )
 }
 

@@ -68,6 +68,7 @@ fn policy_resolver() -> PolicyPermissionResolver {
         session_grants: Arc::new(Mutex::new(crate::tools::authz::SessionGrantCache::default())),
         closure_registry: Arc::new(crate::tools::closure::ClosureRegistry::default()),
         mcp_registry: Arc::new(crate::tools::handler::McpToolRegistry::empty()),
+        turn_tools: None,
     }
 }
 

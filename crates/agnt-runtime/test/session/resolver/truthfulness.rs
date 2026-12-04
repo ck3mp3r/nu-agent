@@ -44,6 +44,7 @@ async fn live_transcript(
         &facts.status_map(),
         &facts.turns,
         &facts.completion_records(),
+        &facts.gates,
     ))
 }
 
@@ -63,6 +64,7 @@ async fn attach_hydrates_the_transcript_the_live_fold_produces() -> Result<()> {
         success: None,
         error_kind: None,
         status: Some(ToolStatus::Cancelled),
+        gate: None,
     }];
     FactStore::open(&rig)
         .await?

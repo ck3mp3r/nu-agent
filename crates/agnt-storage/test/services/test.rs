@@ -5,6 +5,9 @@
 #[path = "entries.rs"]
 mod entries;
 
+#[path = "call_gates.rs"]
+mod call_gates;
+
 #[path = "schema.rs"]
 mod schema;
 
@@ -24,8 +27,8 @@ use std::sync::Arc;
 use sqlx::SqlitePool;
 
 use crate::{
-    CallFact, Entries, EntryTurn, MessageKey, Settle, SettleRecord, Storage, ToolCallStatus,
-    ToolCalls, TurnFacts, Turns, Work,
+    CallFact, CallGateFact, CallGates, Entries, EntryTurn, MessageKey, Settle, SettleRecord,
+    Storage, ToolCallStatus, ToolCalls, TurnFacts, Turns, Work,
 };
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
@@ -55,6 +58,10 @@ impl Fixture {
 
     fn tool_calls(&self) -> ToolCalls {
         ToolCalls::new(Arc::clone(&self.storage))
+    }
+
+    fn call_gates(&self) -> CallGates {
+        CallGates::new(Arc::clone(&self.storage))
     }
 
     fn settle(&self) -> Settle {
@@ -171,5 +178,16 @@ fn call_fact(turn_seq: i64, call: &str, status: ToolCallStatus) -> CallFact {
         turn_seq,
         status,
         settled_millis: 1_790_974_803_999,
+    }
+}
+
+/// One gated call's narration, every column known.
+fn gate_fact(turn_seq: i64, call: &str, record: &str) -> CallGateFact {
+    CallGateFact {
+        session_id: SESSION.to_owned(),
+        call: call.to_owned(),
+        turn_seq,
+        record: record.to_owned(),
+        gated_millis: 1_790_974_803_999,
     }
 }

@@ -31,6 +31,7 @@ async fn attach_records_the_fold_as_the_session_transcript() -> Result<()> {
         success: Some(true),
         error_kind: None,
         status: Some(ToolStatus::Success),
+        gate: None,
     }];
     FactStore::open(&rig)
         .await?

@@ -22,6 +22,14 @@ type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
 const RECORDS_FILE: &str = "../agnt-kernel/src/records.rs";
 
+/// The record vocabulary, as the crate splits it: the root file plus the topical
+/// submodules that declare payloads of their own.
+const RECORD_FILES: [&str; 3] = [
+    RECORDS_FILE,
+    "../agnt-kernel/src/records/permission.rs",
+    "../agnt-kernel/src/records/compaction.rs",
+];
+
 /// The hook chain's settled-outcome publisher: the one site that turns a tool
 /// result into a record.
 const OUTCOME_PRODUCER: &str = "src/hook/chain/outcome.rs";
@@ -49,7 +57,7 @@ const EXTERNALLY_MINTED_IDENTITIES: [&str; 1] = ["task_id"];
 #[test]
 fn test_architecture_typed_identity_record_payloads_are_typed() -> Result<()> {
     // -- Setup & Fixtures
-    let source = std::fs::read_to_string(crate_path(RECORDS_FILE))?;
+    let source = record_source()?;
 
     // -- Exec
     let mut violations = Vec::new();
@@ -104,7 +112,7 @@ fn test_architecture_typed_identity_check_flags_a_bare_string_id() -> Result<()>
 #[test]
 fn test_architecture_tool_outcome_carries_one_content_face() -> Result<()> {
     // -- Setup & Fixtures
-    let source = std::fs::read_to_string(crate_path(RECORDS_FILE))?;
+    let source = record_source()?;
     let body = braced_block(&source, "pub struct ToolOutcome {")?;
 
     // -- Exec
@@ -137,6 +145,17 @@ fn test_architecture_outcome_producer_does_not_parse_the_result_text() -> Result
 
 fn crate_path(relative: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join(relative)
+}
+
+/// The record vocabulary's source, whole: the root file and every submodule
+/// that declares a payload of its own.
+fn record_source() -> Result<String> {
+    let mut source = String::new();
+    for file in RECORD_FILES {
+        source.push_str(&std::fs::read_to_string(crate_path(file))?);
+        source.push('\n');
+    }
+    Ok(source)
 }
 
 /// The text between the braces that follow `header`.

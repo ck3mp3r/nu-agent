@@ -23,6 +23,12 @@ mod permission_auto_resolved;
 #[path = "permission_resolver/permission_request_cancelled.rs"]
 mod permission_request_cancelled;
 
+#[path = "permission_resolver/plugin_preview.rs"]
+mod plugin_preview;
+
+#[path = "permission_resolver/plugin_preview_cancel.rs"]
+mod plugin_preview_cancel;
+
 #[path = "permission_resolver/pre_authorize.rs"]
 mod pre_authorize;
 

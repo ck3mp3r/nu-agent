@@ -42,6 +42,19 @@ pub trait ToolView {
     /// every surface that names a tool names it the same way.
     fn display_name(&self) -> String;
 
+    /// The compact identity rail for a call that carries content under it, when
+    /// the content takes the rail's place.
+    ///
+    /// `carries_content` says the entry has a card or a completion body to draw
+    /// next: `result.or(preview)`, the one slot the surface holds. For a call
+    /// whose rail would only be the raw-arguments summary, that content is what
+    /// the arguments were going to say, so the rail becomes the tool's name
+    /// alone and `Some(name)` is answered. A call with a tailored line of its
+    /// own — `edit` names its path, `nu` its command — keeps that line, and a
+    /// call with no content keeps it too: both answer `None`, and the surface
+    /// draws [`ToolView::call_line`].
+    fn identity_rail(&self, carries_content: bool) -> Option<String>;
+
     /// The body a surface draws for the tool's result: `content` is the result
     /// text the record carries, the one content face there is. A tool whose
     /// result is JSON — its kind says so — has that text parsed here, because the
@@ -127,18 +140,44 @@ impl ToolView for ToolCall {
         format!("{}({arguments})", self.name.0)
     }
 
+    /// The compact identity rail: the tool's own name, and only for the calls
+    /// whose rail is otherwise the generic arguments summary. The tailored
+    /// builtins keep their lines — the path or command they name is already the
+    /// identity a reader needs — and a call with no content keeps them too.
+    fn identity_rail(&self, carries_content: bool) -> Option<String> {
+        let tailored = matches!(
+            self.kind(),
+            ToolKind::Builtin(
+                BuiltinKind::Read
+                    | BuiltinKind::Edit
+                    | BuiltinKind::Glob
+                    | BuiltinKind::Grep
+                    | BuiltinKind::Http
+                    | BuiltinKind::Nu
+            )
+        );
+        (carries_content && !tailored).then(|| self.name.0.clone())
+    }
+
     fn result_body(&self, content: Option<&str>) -> Option<Display> {
         match self.kind() {
             ToolKind::Builtin(BuiltinKind::Edit) => edit_body(self, content),
-            ToolKind::Builtin(_) | ToolKind::Other => None,
+            // A plugin tool answers `{ result, display }`; `display` is the
+            // preformatted text its own command rendered.
+            ToolKind::Other => verbatim_body(content),
+            ToolKind::Builtin(_) => None,
         }
     }
 
     fn preview_body(&self, content: Option<&str>) -> Option<Display> {
         match self.kind() {
-            ToolKind::Builtin(BuiltinKind::Nu) => nu_card(self),
+            ToolKind::Builtin(BuiltinKind::Nu) => nu_card(content),
             ToolKind::Builtin(BuiltinKind::Edit) => edit_card(self, content),
-            ToolKind::Builtin(_) | ToolKind::Other => None,
+            // A plugin tool's card is the terminal text its `preview` command
+            // rendered; a call without one keeps the call rail, as an MCP or
+            // closure tool does.
+            ToolKind::Other => verbatim_card(content),
+            ToolKind::Builtin(_) => None,
         }
     }
 }
@@ -172,10 +211,10 @@ fn edit_card(call: &ToolCall, content: Option<&str>) -> Option<Display> {
     Some(diff_display(path, content?.to_string(), None))
 }
 
-/// The pre-run card of a `nu` call: the command it is about to run. The command
-/// is in the arguments, so no producer-side content is needed for it.
-fn nu_card(call: &ToolCall) -> Option<Display> {
-    let command = nu_command_from_args(&call.arguments)?;
+/// The pre-run card of a `nu` call: the command the producer extracted from the
+/// call's arguments at gate time. The content is the producer's — the drawer
+/// renders it, and never reads the call's arguments for it.
+fn nu_card(content: Option<&str>) -> Option<Display> {
     Some(Display {
         title: None,
         sections: vec![DisplaySection {
@@ -183,10 +222,44 @@ fn nu_card(call: &ToolCall) -> Option<Display> {
             kind: ContentKind::Code {
                 language: "nu".to_string(),
             },
-            content: command,
+            content: content?.to_string(),
             stats: None,
         }],
     })
+}
+
+/// The completion body of a plugin tool: the `display` field of the
+/// `{ result, display }` record its command answered. The tool's result is its
+/// own JSON, so the drawer parses it — the tool kind says the text is JSON, and
+/// no producer had to sniff it. A result that is not a JSON object, or carries
+/// no string `display`, draws no body: `display`'s presence is the whole
+/// visual-versus-silent signal.
+fn verbatim_body(content: Option<&str>) -> Option<Display> {
+    let result: serde_json::Value = serde_json::from_str(content?).ok()?;
+    let display = result.get("display")?.as_str()?;
+    Some(verbatim_display(display))
+}
+
+/// The pre-run card of a plugin tool: the terminal text its `preview` command
+/// rendered. The producer supplies the whole card, so a call without one draws
+/// the rail.
+fn verbatim_card(content: Option<&str>) -> Option<Display> {
+    Some(verbatim_display(content?))
+}
+
+/// One verbatim section: preformatted terminal text the producer already
+/// rendered. The drawer adds no language and no highlight; the section's kind
+/// says how to paint it.
+fn verbatim_display(text: &str) -> Display {
+    Display {
+        title: None,
+        sections: vec![DisplaySection {
+            label: None,
+            kind: ContentKind::Verbatim,
+            content: text.to_string(),
+            stats: None,
+        }],
+    }
 }
 
 /// One diff section over `path`, with the stats row the payload reported.

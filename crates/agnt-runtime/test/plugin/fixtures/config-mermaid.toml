@@ -1,0 +1,7 @@
+# Scenario: a plugin whose tool declares a preview command.
+
+[permissions]
+"*" = "allow"
+
+[plugins]
+path = "plugins/mermaid"

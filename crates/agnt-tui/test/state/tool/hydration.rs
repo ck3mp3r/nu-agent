@@ -74,11 +74,10 @@ fn hydrated_call_does_not_steal_finish_from_later_live_call_with_same_key() -> R
     Ok(())
 }
 
-/// A rehydrated not-run row lands its persisted args display in the entry's
-/// PREVIEW slot — the slot main's hydration used and the slot the tool widget
-/// bands the code surface on — and stamps the ⊘ status displayless.
+/// A rehydrated not-run row stamps the ⊘ status with no display: the card's
+/// content is the producer's, and the store keeps no gate record.
 #[test]
-fn hydrated_not_run_row_renders_cancelled_with_the_gate_preview() -> Result<()> {
+fn hydrated_not_run_row_renders_cancelled_without_a_card() -> Result<()> {
     // -- Setup & Fixtures
     let mut state = AppState::default();
 
@@ -111,33 +110,28 @@ fn hydrated_not_run_row_renders_cancelled_with_the_gate_preview() -> Result<()> 
         "a rehydrated not-run row renders the ⊘ status"
     );
     assert!(
-        entry.preview.is_some(),
-        "the persisted display is the gate preview main's hydration docked"
+        entry.preview.is_none(),
+        "the card's content is the producer's, and the store keeps no gate record"
     );
     assert!(
         entry.result.is_none(),
-        "a cancelled call has no completion body, so the entry stays banded"
+        "a cancelled call has no completion body"
     );
-    let preview = entry.preview.as_ref().ok_or("should have preview")?;
     assert_eq!(
-        display_lines(preview),
-        "ls | sort",
-        "the gate preview carries the command"
-    );
-    assert!(
-        preview.has_code_or_diff(),
-        "a code display renders on the code surface"
+        entry.padding(),
+        (0, 0),
+        "a row with no banded card closes with no padding row"
     );
     Ok(())
 }
 
 /// The cancelled census: every persisted shape the store records the cancelled
 /// variant for (a denied result, an unanswered close, rig's no-result
-/// placeholder) replays as ⊘ with its args preview in the preview slot. A call
+/// placeholder) replays as ⊘ with no card and no completion body. A call
 /// with NO persisted result at all carries no verdict: the replay rule makes it
 /// a failed completion, and it invents no preview.
 #[test]
-fn hydrated_cancelled_census_keeps_the_gate_preview_for_every_shape() -> Result<()> {
+fn hydrated_cancelled_census_replays_as_cancelled_without_a_card() -> Result<()> {
     // -- Setup & Fixtures: the three persisted cancelled shapes, as the resolver
     // reads them from the store.
     let shapes = [
@@ -164,11 +158,14 @@ fn hydrated_cancelled_census_keeps_the_gate_preview_for_every_shape() -> Result<
             None,
         );
 
-        // -- Check: one entry, ⊘, preview in the gate slot whatever the
-        // persisted verdict flag says.
+        // -- Check: one entry, ⊘, and no card: the card's content is the
+        // producer's, and the store keeps no gate record.
         let entry = tool_entry_at(&state, 0)?;
         assert_eq!(entry.status, ItemStatus::Cancelled, "shape {text}");
-        assert!(entry.preview.is_some(), "shape {text}: the gate preview");
+        assert!(
+            entry.preview.is_none(),
+            "shape {text}: no gate record, so no card"
+        );
         assert!(entry.result.is_none(), "shape {text}: no completion body");
     }
 
@@ -187,21 +184,18 @@ fn hydrated_cancelled_census_keeps_the_gate_preview_for_every_shape() -> Result<
     );
 
     // -- Check: the wave's replay rule, not the retired hydration-only Unknown:
-    // a completion carries a verdict, the gate card is derived from the call's
-    // own arguments, and no completion body is invented.
+    // a completion carries a verdict, no card is invented (the card's content is
+    // the producer's, and the store keeps no gate record), and no completion
+    // body is invented either.
     let entry = tool_entry_at(&unanswered, 0)?;
     assert_eq!(
         entry.status,
         ItemStatus::Failed,
         "no verdict is not a success"
     );
-    let card = entry
-        .preview
-        .as_ref()
-        .ok_or("the nu card derives from the call's arguments")?;
     assert!(
-        display_lines(card).contains("ls"),
-        "the card carries the command"
+        entry.preview.is_none(),
+        "no gate record, so no card to render"
     );
     assert!(entry.result.is_none(), "no completion body");
     Ok(())

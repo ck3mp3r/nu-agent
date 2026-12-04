@@ -20,7 +20,7 @@ pub mod transcript;
 
 pub use backend::{RenderBackend, RowRect};
 pub use catalog::{
-    CallLineRow, CatalogComponent, CodeSurface, DiffView, LaneKind, LaneLine, StatRow, SurfaceRow,
+    CallLineRow, CatalogComponent, CodeSurface, DiffView, LaneKind, LaneLine, SurfaceRow,
 };
 pub use gallery::{
     Gallery, GalleryComponentSample, GalleryComponentSnapshot, GallerySample, GallerySnapshot,

@@ -85,7 +85,7 @@ A tool declares no capability: its own name is the command the host calls.
 | `name` | string | The plugin's name, as its handler failures report it. |
 | `version` | string | The plugin's own version. The host carries it and does not read it. |
 | `capabilities` | list of capability names | The seams this plugin feeds. Each name occurs once. |
-| `tools` | list of tool records | Each tool has `name`, `description`, and a JSON Schema `parameters` record. |
+| `tools` | list of tool records | Each tool has `name`, `description`, a JSON Schema `parameters` record, and an optional `preview` command name. |
 | `commands` | list of command records | Each command has `name`, `description`, `instruction`, and a `tools` list. A plugin that declares no command omits the key. |
 
 The host parses the script once, at load time, and keeps the converted manifest.
@@ -224,6 +224,72 @@ builtin tool. `PluginHost::register_tools`
 (`crates/agnt-runtime/src/plugin/loader/plugin.rs`) builds the dynamic tool;
 `positional_arguments` (`crates/agnt-runtime/src/plugin/engine/session.rs`) binds
 the arguments.
+
+#### The pre-gate preview
+
+A tool may name a second command in its manifest entry:
+
+```nu
+{
+    name: "write_diagram"
+    description: "Write a mermaid diagram to a file."
+    preview: "write_diagram_preview"
+    parameters: { type: "object" }
+}
+```
+
+The `preview` value names a command in the same script. The host calls it with the
+tool's own arguments before the permission gate settles the call, and its answer
+is the card the surface shows above the call: text the script already rendered for
+a terminal, drawn one row per line. The preview command renders and does not write,
+and it runs under the same interrupt class as the tool call it describes, so a
+cancelled turn stops it at its next check.
+
+The card is computed whether or not the policy asks. When the policy asks, the card
+rides the permission request the surface prompts on. When the policy resolves the
+call without asking — an allow rule, or a remembered grant — the card rides the
+auto-resolved record instead, so the decision the user reads carries the preview it
+would have prompted with.
+
+A `preview` name that is not a command the script defines fails the load. A preview
+command that fails or runs past `exec_timeout` is logged and skipped, and the gate
+runs without a card. A tool that declares no `preview` has no card.
+
+Declaring `preview` also shortens the tool's row: a call that carries a card, or the
+completion body that replaced it, renders the tool's name alone, and the content
+below carries what the arguments would have said.
+
+A reloaded session draws its cards again. The store keeps the permission facts and
+never the rendered card, so replay re-derives it from the arguments the store kept:
+the host runs the tool's `preview` command again, under the same deadline and the
+same interrupt class, and the answer becomes the card the row shows. A `nu` call's
+card comes from the command its stored arguments name, extracted without an engine.
+A builtin that plans content against the file system, `edit`, draws no card on
+replay — the stored result already carries the diff — and neither does a call whose
+plugin this session did not load: the facts still load, and the row keeps the result
+the store holds.
+
+#### The result record
+
+A tool's answer is its result. A command that answers a record with a `display`
+field also draws a body under the call:
+
+```nu
+def write_diagram [content: string, path: string] {
+    {
+        result: $"wrote ($path)"
+        display: (render_diagram $content)
+    }
+}
+```
+
+`display` is preformatted terminal text, drawn one row per line and not
+highlighted. `result` is the line the model reads. The whole `{ result, display }`
+record is the tool's result text — the host stringifies it — so the model reads
+`display` too.
+
+A result whose `display` is absent, `null`, or not a string draws no body: the call
+is silent on the surface and its result is the model's alone to read.
 
 ### 2. The `on_prompt` filter
 

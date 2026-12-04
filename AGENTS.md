@@ -7,6 +7,7 @@ cargo build
 cargo test
 cargo clippy --workspace --tests -- -D warnings   # warnings are errors
 cargo fmt -- --check
+prek run --all-files --stage pre-push             # the hand-off and push gate
 ```
 
 ## Tool Discipline
@@ -387,6 +388,13 @@ A blocked task is reported to the owner of the process. It is never resolved by 
 cargo clippy --workspace --tests -- -D warnings
 cargo test --workspace
 ```
+
+Those are the fast per-task gates. Before every review handoff and before every
+push, the battery MUST pass too: `prek run --all-files --stage pre-push`, the
+hook whose steps are described under Commands. The battery is the gate because
+feature-gated test code compiles only under it: a `#[cfg(all(test, feature =
+"integration"))]` module that stops compiling passes every fast gate above and
+fails only here.
 
 A reviewer subagent must sign off before committing. Clippy warnings are
 build failures. `#[allow(...)]` is never acceptable — fix the code instead.

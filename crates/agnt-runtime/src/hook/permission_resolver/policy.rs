@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex as StdMutex};
 use serde_json::Value as JsonValue;
 
 use crate::bus::{CancelTx, DispositionsTx, FactsTx, PermissionCard};
+use crate::hook::turn_tools::TurnToolLog;
 use crate::tools::authz::{
     AskApprovalHook, AskChoice, AskContext, PermissionsConfig, SessionGrantCache,
 };
@@ -17,6 +18,7 @@ use agnt_kernel::ToolCallId as KernelCallId;
 
 use super::{
     AsyncPermissionResolver, PermissionDecision, publish_auto_resolved, resolve_tool_source,
+    stamp_gate,
 };
 
 // ---------------------------------------------------------------------------
@@ -56,9 +58,17 @@ pub struct PolicyPermissionResolver {
     pub session_grants: Arc<StdMutex<SessionGrantCache>>,
     pub closure_registry: Arc<ClosureRegistry>,
     pub mcp_registry: Arc<McpToolRegistry>,
+    /// The turn's tool log, when the chain wired one: the narration this
+    /// resolver publishes is carried onto the call's record here, so the
+    /// settle writes the facts the call actually narrated.
+    pub turn_tools: Option<Arc<TurnToolLog>>,
 }
 
 impl AsyncPermissionResolver for PolicyPermissionResolver {
+    fn set_turn_log(&mut self, turn_log: Arc<TurnToolLog>) {
+        self.turn_tools = Some(turn_log);
+    }
+
     fn resolve(
         &self,
         tool_name: &str,
@@ -74,6 +84,7 @@ impl AsyncPermissionResolver for PolicyPermissionResolver {
         let session_grants = Arc::clone(&self.session_grants);
         let closure_registry = Arc::clone(&self.closure_registry);
         let mcp_registry = Arc::clone(&self.mcp_registry);
+        let turn_tools = self.turn_tools.clone();
         // No card is drawn in this mode, so the policy path never reads the
         // cancel concern: only the interactive resolver awaits an answer.
         let dispositions = dispositions.clone();
@@ -83,6 +94,7 @@ impl AsyncPermissionResolver for PolicyPermissionResolver {
             let args_json: JsonValue = serde_json::from_str(&arguments)
                 .unwrap_or(JsonValue::Object(serde_json::Map::new()));
             let call_id = tool_call_id.unwrap_or_else(|| "synthetic".to_string());
+            let call_key = CallId::from_wire(call_id);
             let source = resolve_tool_source(&tool_name, &closure_registry, &mcp_registry);
             let Ok(tool_name_typed) = ToolName::new(tool_name.clone()) else {
                 return PermissionDecision::Deny {
@@ -90,7 +102,7 @@ impl AsyncPermissionResolver for PolicyPermissionResolver {
                 };
             };
             let tool_call = ToolCall::new(
-                CallId::from_wire(call_id),
+                call_key.clone(),
                 ToolFunction::new(tool_name_typed, args_json),
             );
             let flow_context = AuthorizationFlowContext {
@@ -109,13 +121,14 @@ impl AsyncPermissionResolver for PolicyPermissionResolver {
 
             // The policy resolved without a card: no surface draws one, so the
             // record carries no preview and names the call it resolved.
-            publish_auto_resolved(
+            let record = publish_auto_resolved(
                 &dispositions,
                 &facts,
                 &outcome,
                 PermissionCard::default(),
                 KernelCallId::new(&tool_name, &arguments),
             );
+            stamp_gate(&turn_tools, &call_key, record);
 
             match outcome.deny_reason {
                 Some(reason) => PermissionDecision::Deny { reason },

@@ -53,6 +53,44 @@ fn test_plain_backend_tool_renders_call_line_and_preview() -> Result<()> {
     Ok(())
 }
 
+/// WHEN a call whose rail would be the raw-arguments summary carries content,
+/// THE row SHALL drop the summary span: the rail is the tool's name alone and
+/// the card sits under it.
+#[test]
+fn test_plain_backend_identity_rail_replaces_the_summary() -> Result<()> {
+    // -- Setup & Fixtures
+    let entry = plugin_entry(Some(code_display()));
+    let rows = PlainBackend::default().measure(&entry, 40);
+    let mut backend = PlainBackend::default();
+
+    // -- Exec
+    backend.render(&entry, RowRect::new(0, 40, rows), &Theme::default());
+
+    // -- Check: no arrow, no arguments text — the name, then the card's rows.
+    assert_eq!(backend.output(), ["write_diagram", "fn a() {}"]);
+    Ok(())
+}
+
+/// WHEN the same call carries no content, THE row SHALL keep the summary span:
+/// the rail is where its arguments have to show.
+#[test]
+fn test_plain_backend_previewless_plugin_keeps_the_summary() -> Result<()> {
+    // -- Setup & Fixtures
+    let entry = plugin_entry(None);
+    let rows = PlainBackend::default().measure(&entry, 40);
+    let mut backend = PlainBackend::default();
+
+    // -- Exec
+    backend.render(&entry, RowRect::new(0, 40, rows), &Theme::default());
+
+    // -- Check
+    assert_eq!(
+        backend.output(),
+        [r#"write_diagram → {"content":"graph TD"}"#]
+    );
+    Ok(())
+}
+
 /// `measure` reports exactly the rows `render` writes, for every family.
 #[test]
 fn test_plain_backend_measure_matches_rendered_rows() -> Result<()> {
@@ -140,6 +178,21 @@ fn tool_entry(path: &str, preview: Display) -> TranscriptEntry {
             format!(r#"{{"path":"{path}"}}"#),
         ),
         preview: Some(preview),
+        result: None,
+        status: ItemStatus::Done,
+    })
+}
+
+/// A plugin call: a tool from the open set, so its rail would be the raw
+/// arguments summary. `preview` is the content the producer shipped, if any.
+fn plugin_entry(preview: Option<Display>) -> TranscriptEntry {
+    TranscriptEntry::Tool(ToolEntry {
+        call: ToolCall::new(
+            ToolName("write_diagram".to_string()),
+            agnt_kernel::ToolSource::Unknown,
+            r#"{"content":"graph TD"}"#,
+        ),
+        preview,
         result: None,
         status: ItemStatus::Done,
     })

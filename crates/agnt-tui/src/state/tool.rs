@@ -73,15 +73,13 @@ impl ToolState {
         true
     }
 
-    /// Open a replay batch: the switch marker has folded, and every call the
-    /// replayed log carries derives its card from the call itself, because a
-    /// replayed call is accompanied by no gate record.
+    /// Open a replay batch: the switch marker has folded, and the replayed log's
+    /// own turn boundaries end the turns it carries at rest.
     pub(crate) fn open_replay(&mut self) {
         self.replay_open = true;
     }
 
-    /// Close the replay batch: the first live turn after it derives its cards
-    /// from gate records alone.
+    /// Close the replay batch: the first live turn after it is a live turn.
     pub(crate) fn close_replay(&mut self) {
         self.replay_open = false;
     }
@@ -90,27 +88,6 @@ impl ToolState {
     /// session's log and the first live turn has not started yet.
     pub(crate) fn replay_open(&self) -> bool {
         self.replay_open
-    }
-
-    /// Derive a replayed call's pre-run card while a replay batch is folding.
-    ///
-    /// No producer content is supplied: only the gate computes a diff, and a
-    /// replayed call has no gate record. A call outside a replay batch derives
-    /// no card here — the gate is the live card's only source.
-    ///
-    /// Returns whether a card was set.
-    pub(crate) fn derive_replayed_preview(
-        &mut self,
-        store: &mut TranscriptStore,
-        call: &ToolCall,
-    ) -> bool {
-        if !self.replay_open {
-            return false;
-        }
-        let Some(display) = call.preview_body(None) else {
-            return false;
-        };
-        self.set_tool_preview(store, call.id(), &display)
     }
 
     pub(crate) fn start_tool_call(&mut self, store: &mut TranscriptStore, call: &ToolCall) {

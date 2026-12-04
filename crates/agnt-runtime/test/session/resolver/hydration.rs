@@ -255,6 +255,71 @@ fn hydrate_store_entries_carry_the_tool_result_text() -> Result<()> {
 
 // -- Test Support
 
+/// WHEN the store holds gate narration for a call, THE hydrated snapshot SHALL
+/// carry it as facts, and THE projection SHALL emit it between the call's start
+/// and its completion.
+#[test]
+fn hydrate_store_entries_join_the_gate_facts_by_call() -> Result<()> {
+    // -- Setup & Fixtures: one answered call the store gated.
+    let entries: Vec<_> = tool_call_entries("call-1", "the file's text", false)?
+        .into_iter()
+        .map(StoredEntry::from)
+        .collect();
+    let gate = agnt_kernel::PermissionRecord::Requested {
+        request_id: agnt_kernel::RequestId::from_minted("perm-0000000000000009"),
+        call: agnt_kernel::ToolCall::new(
+            "read_file",
+            agnt_kernel::ToolSource::Builtin,
+            r#"{"path":"/tmp/a.txt"}"#,
+        ),
+        rule_identity: "tool:read_file".to_string(),
+        scope: "tool".to_string(),
+        pattern: "read_file".to_string(),
+        target_field: None,
+        mode: None,
+        summary: "{}".to_string(),
+        shows_preview: true,
+        preview: None,
+    };
+    let mut gates = std::collections::HashMap::new();
+    gates.insert("call-1".to_string(), gate.clone());
+
+    // -- Exec
+    let snapshots =
+        super::support::hydrate_entries_with_gates(&entries, std::path::Path::new("."), &gates);
+    let carried = snapshots
+        .iter()
+        .find_map(|snapshot| snapshot.gate())
+        .cloned();
+    let (records, _total) = crate::protocol::contracts::project_snapshots(snapshots);
+
+    // -- Check: the snapshot carries the facts, and they project inside the pair.
+    assert_eq!(
+        carried,
+        Some(gate),
+        "the join attaches the call's gate facts"
+    );
+    let kinds: Vec<&str> = records
+        .iter()
+        .filter_map(|record| match record {
+            crate::protocol::events::SessionRecord::Tool(
+                crate::protocol::events::ToolRecord::Started { .. },
+            ) => Some("started"),
+            crate::protocol::events::SessionRecord::Tool(
+                crate::protocol::events::ToolRecord::Completed { .. },
+            ) => Some("completed"),
+            crate::protocol::events::SessionRecord::Permission(_) => Some("gate"),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        kinds,
+        ["started", "gate", "completed"],
+        "a gated call projects the gate between its pair"
+    );
+    Ok(())
+}
+
 /// The wrapper rig-memory writes around the summary a compaction splices in.
 fn wrapped_summary(summary: &str) -> String {
     format!(

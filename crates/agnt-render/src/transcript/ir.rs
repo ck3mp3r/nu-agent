@@ -5,17 +5,28 @@ pub use agnt_kernel::ToolName;
 /// producer's.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ContentKind {
-    Diff { language: String, path: String },
-    Code { language: String },
+    Diff {
+        language: String,
+        path: String,
+    },
+    Code {
+        language: String,
+    },
     Plain,
+    /// Preformatted terminal text a producer already rendered — a plugin tool's
+    /// own output. Monospace, one row per source line, no reflow and no syntax
+    /// highlighting, banded like code: it is neither source code with a language
+    /// nor prose to rewrap, so it is a kind of its own.
+    Verbatim,
 }
 
 impl ContentKind {
-    /// The language marker this content kind carries; empty for plain content.
+    /// The language marker this content kind carries; empty for plain and
+    /// verbatim content.
     pub fn language(&self) -> &str {
         match self {
             Self::Diff { language, .. } | Self::Code { language } => language,
-            Self::Plain => "",
+            Self::Plain | Self::Verbatim => "",
         }
     }
 }
@@ -92,9 +103,15 @@ pub fn format_stats_line(stats: &DisplayStats) -> Option<String> {
 }
 
 impl Display {
-    /// Returns true when any section carries diff or code content — the
-    /// signal the planner reads to decide whether an entry is filled.
-    pub fn has_code_or_diff(&self) -> bool {
+    /// Whether this display paints as a banded block: any section carries a diff,
+    /// code or preformatted text, so the rows sit on the code region with its
+    /// padding rows. A display of plain sections only reads as prose and stays
+    /// bare.
+    ///
+    /// This is the display's own rendering decision, not a surface's: the surface
+    /// paints what [`Display::render`](crate::catalog::DisplayRender) hands it, and
+    /// the planner that sizes an entry's close reads the same signal here.
+    pub(crate) fn bands(&self) -> bool {
         self.sections
             .iter()
             .any(|section| !matches!(section.kind, ContentKind::Plain))
@@ -151,6 +168,9 @@ impl Display {
                     section.content.clone(),
                     StyleHint::Normal,
                 )),
+                ContentKind::Verbatim => lines.extend(
+                    crate::transcript::markdown::project_verbatim_lines(&section.content),
+                ),
             }
         }
         lines

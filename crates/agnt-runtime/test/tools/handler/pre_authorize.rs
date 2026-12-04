@@ -5,44 +5,51 @@ use super::*;
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
 #[test]
-fn test_pre_authorize_fs_tool_nu_carries_no_producer_preview() -> Result<()> {
+fn test_pre_authorize_fs_tool_nu_preview_is_the_command() -> Result<()> {
     // -- Setup & Fixtures: a nu call whose command is in the arguments. The
-    // code block a gate card shows is derived by the surface from that
-    // command, so the producer owes no preview for it. A nu call without a
+    // producer computes the card from it at gate time, so the surface never
+    // reads the call's arguments for the command. A nu call without a
     // non-empty command has no card at all.
-    let cases: Vec<(&str, serde_json::Value, bool)> = vec![
+    let cases: Vec<(&str, serde_json::Value, Option<&str>)> = vec![
         (
             "string command",
             json!({"command": "ls | where size > 1mb"}),
-            true,
+            Some("ls | where size > 1mb"),
         ),
-        ("missing command", json!({}), false),
-        ("non-string command", json!({"command": 42}), false),
+        ("missing command", json!({}), None),
+        ("non-string command", json!({"command": 42}), None),
+        ("empty command", json!({"command": ""}), None),
     ];
 
     // -- Exec & Check
-    for (name, arguments, has_card) in cases {
+    for (name, arguments, expected) in cases {
         let args = arguments
             .as_object()
             .ok_or("case arguments must be an object")?;
         let output =
             pre_authorize_fs_tool(Some(BuiltinKind::Nu), args, std::path::Path::new("/tmp"));
 
-        if !has_card {
+        let Some(expected) = expected else {
             assert!(
                 output.is_none(),
-                "case '{name}': a nu call without a command has no card"
+                "case '{name}': a nu call without a non-empty command has no card"
             );
             continue;
-        }
+        };
         let output = output.ok_or("a nu call with a command must carry a card")?;
-        assert!(
-            output.preview.is_none(),
-            "case '{name}': nu carries no producer preview"
+        assert_eq!(
+            output.preview.as_deref(),
+            Some(expected),
+            "case '{name}': the producer computes the command as the card"
+        );
+        assert_eq!(
+            output.ask_context.preview.as_deref(),
+            Some(expected),
+            "case '{name}': the ask context carries the same command"
         );
         assert!(
-            output.ask_context.preview.is_none(),
-            "case '{name}': the ask context carries none either"
+            output.ask_context.shows_preview,
+            "case '{name}': a card with content is a card"
         );
     }
     Ok(())

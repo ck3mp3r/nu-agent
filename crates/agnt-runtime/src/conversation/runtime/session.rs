@@ -273,13 +273,15 @@ where
         // The session the surface now shows is the one `/compact` answers for.
         self.publish_compaction_availability().await;
 
-        Ok(crate::session::resolver::hydrate_transcript_messages(
+        let snapshots = crate::session::resolver::hydrate_transcript_messages(
             &entries,
             &self.cwd,
             &facts.status_map(),
             &facts.turns,
             &facts.completion_records(),
-        ))
+            &facts.gates,
+        );
+        Ok(self.fill_gate_previews(snapshots).await)
     }
 
     async fn list_sessions(&self, cwd: &std::path::Path) -> Result<Vec<SessionInfo>, String> {
@@ -309,19 +311,19 @@ where
         self.publish_compaction_availability().await;
 
         let (statuses, turns) = (facts.status_map(), &facts.turns);
-        Ok(crate::session::resolver::hydrate_transcript_messages(
+        let snapshots = crate::session::resolver::hydrate_transcript_messages(
             &entries,
             &self.cwd,
             &statuses,
             turns,
             &facts.completion_records(),
-        ))
+            &facts.gates,
+        );
+        Ok(self.fill_gate_previews(snapshots).await)
     }
 }
 
 // endregion: --- Session persistence
-
-// region:    --- Support
 
 /// Clear the hook inputs that describe the session the runtime is leaving.
 ///

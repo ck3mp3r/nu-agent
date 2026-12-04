@@ -101,13 +101,9 @@ pub(super) fn reduce_input(state: &mut AppState, input: RenderInput<'_>) -> bool
         ),
         RenderInput::Record(SessionRecord::Tool(ToolRecord::Started { call })) => {
             state.tool.start_call(&mut state.transcript, call);
-            // A call the replayed log carries has no gate record: while the
-            // replay is folding, the drawer derives its card from the call
-            // itself. A live call derives nothing here — its card comes from
-            // the gate record.
-            state
-                .tool
-                .derive_replayed_preview(&mut state.transcript, call);
+            // A card's content is the producer's, and the only producer of a
+            // card is the gate record: a started call carries none, live or
+            // replayed.
             true
         }
         RenderInput::Record(SessionRecord::Tool(ToolRecord::Completed { call, outcome })) => state
@@ -117,8 +113,14 @@ pub(super) fn reduce_input(state: &mut AppState, input: RenderInput<'_>) -> bool
             record @ PermissionRecord::Requested { request_id, .. },
         )) => {
             apply_permission_request_display(state, record);
-            state.permission.open_prompt(request_id.as_str());
-            state.scroll.scroll_transcript_to_bottom();
+            // A replayed gate record is a request the session already settled:
+            // the card attaches to its call and no prompt opens for it. The
+            // replay latch closes at the first live turn, so a live request
+            // keeps today's prompt.
+            if !state.tool.replay_open() {
+                state.permission.open_prompt(request_id.as_str());
+                state.scroll.scroll_transcript_to_bottom();
+            }
             state.ensure_invariants();
             true
         }

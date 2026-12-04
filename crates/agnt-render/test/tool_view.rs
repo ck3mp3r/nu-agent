@@ -7,6 +7,7 @@
 //! show.
 
 use crate::tool_view::ToolView;
+use crate::transcript::ir::{ContentKind, StyleHint};
 use agnt_kernel::{ToolCall, ToolSource};
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
@@ -142,6 +143,46 @@ fn test_tool_view_display_name_shows_nested_object_as_compact_json() -> Result<(
         rendered.starts_with("complex(config=") && rendered.contains(r#"{"key":"value""#),
         "a nested object must render as compact JSON: {rendered}"
     );
+    Ok(())
+}
+
+#[test]
+fn test_tool_view_identity_rail_replaces_the_generic_summary_only() -> Result<()> {
+    // -- Setup & Fixtures: every kind a rail can print for, with and without
+    // content under it.
+    let cases = [
+        (
+            "a plugin tool carrying its card",
+            "write_diagram",
+            true,
+            Some("write_diagram"),
+        ),
+        (
+            "an MCP tool carrying its card",
+            "mcp__docs__search",
+            true,
+            Some("mcp__docs__search"),
+        ),
+        (
+            "a plugin tool with no content",
+            "write_diagram",
+            false,
+            None,
+        ),
+        ("edit keeps its path line", "edit", true, None),
+        ("nu keeps its command line", "nu", true, None),
+        ("read keeps its window line", "read", true, None),
+    ];
+
+    // -- Exec & Check
+    for (case, name, carries_content, expected) in cases {
+        let rail = call(name, r#"{"path":"a.rs","command":"ls"}"#).identity_rail(carries_content);
+        assert_eq!(
+            rail.as_deref(),
+            expected,
+            "{case}: the rail decision must follow the kind and the content"
+        );
+    }
     Ok(())
 }
 
@@ -295,3 +336,137 @@ fn test_tool_view_call_line_draws_each_tools_own_prefix() -> Result<()> {
     }
     Ok(())
 }
+
+// region:    --- Plugin preview and result
+
+/// WHEN a plugin tool's gate record carries preview content, THE `preview_body`
+/// SHALL answer one verbatim section carrying exactly that text.
+#[test]
+fn test_tool_view_plugin_preview_body_carries_the_rendering() -> Result<()> {
+    // -- Setup & Fixtures
+    let rendered = "graph TD\nnodes: a, b\nedges:\n  a --> b";
+    let drawn = call(
+        "write_diagram",
+        r#"{"content":"graph TD; a-->b","path":"diagram.md"}"#,
+    );
+
+    // -- Exec
+    let display = drawn
+        .preview_body(Some(rendered))
+        .ok_or("a plugin preview must draw a card")?;
+
+    // -- Check
+    assert_eq!(display.sections.len(), 1, "the card is one section");
+    let section = &display.sections[0];
+    assert_eq!(
+        section.kind,
+        ContentKind::Verbatim,
+        "a plugin's own rendering is verbatim, not code and not prose"
+    );
+    assert_eq!(
+        section.content, rendered,
+        "the card must carry the producer's text unchanged"
+    );
+    assert!(section.stats.is_none(), "a plugin card reports no stats");
+    Ok(())
+}
+
+/// WHEN the tool carries no preview content, THE `preview_body` SHALL answer no
+/// card: an MCP or closure tool keeps today's call rail.
+#[test]
+fn test_tool_view_plugin_preview_body_absent_answers_no_card() -> Result<()> {
+    // -- Exec
+    let drawn = call("k8s__list_pods", r#"{"namespace":"prod"}"#).preview_body(None);
+
+    // -- Check
+    assert!(
+        drawn.is_none(),
+        "a call with no preview content must draw no card"
+    );
+    Ok(())
+}
+
+/// WHEN a plugin tool's result text is JSON carrying a string `display`, THE
+/// `result_body` SHALL answer one verbatim section carrying that field.
+#[test]
+fn test_tool_view_plugin_result_body_carries_the_display_field() -> Result<()> {
+    // -- Setup & Fixtures
+    let content = r#"{"result":"wrote diagram.md","display":"graph TD\n  a --> b"}"#;
+
+    // -- Exec
+    let display = call("write_diagram", r#"{"path":"diagram.md"}"#)
+        .result_body(Some(content))
+        .ok_or("a result carrying a display must draw a body")?;
+
+    // -- Check
+    let [section] = display.sections.as_slice() else {
+        return Err(format!("the body is one section: {display:?}").into());
+    };
+    assert_eq!(section.kind, ContentKind::Verbatim);
+    assert_eq!(
+        section.content, "graph TD\n  a --> b",
+        "the body must carry the `display` field, not the whole result"
+    );
+    Ok(())
+}
+
+/// WHEN the result text is not a JSON object, or carries no string `display`,
+/// THE `result_body` SHALL answer no body: `display`'s presence is the whole
+/// visual-versus-silent signal.
+#[test]
+fn test_tool_view_plugin_result_body_silent_shapes_answer_no_body() -> Result<()> {
+    // -- Setup & Fixtures
+    let cases = [
+        ("no display field", r#"{"result":"ok"}"#),
+        ("null display", r#"{"result":"ok","display":null}"#),
+        ("non-string display", r#"{"result":"ok","display":42}"#),
+        ("json array", "[1,2,3]"),
+        ("json string", r#""just text""#),
+        ("plain text", "diagram written"),
+    ];
+
+    // -- Exec & Check
+    for (case, content) in cases {
+        let drawn = call("write_diagram", r#"{"path":"diagram.md"}"#).result_body(Some(content));
+        assert!(drawn.is_none(), "case '{case}' must draw no body");
+    }
+    Ok(())
+}
+
+/// THE verbatim section SHALL project one unhighlighted row per source line, so
+/// the plugin's own columns survive and nothing is recoloured or reflowed.
+#[test]
+fn test_tool_view_verbatim_projects_one_unhighlighted_row_per_line() -> Result<()> {
+    // -- Setup & Fixtures
+    let display = call("write_diagram", "{}")
+        .preview_body(Some("graph TD\n  a --> b\n  b --> c"))
+        .ok_or("a plugin preview must draw a card")?;
+
+    // -- Exec
+    let lines = display.project_lines();
+
+    // -- Check
+    let rows: Vec<String> = lines
+        .iter()
+        .map(|line| line.spans.iter().map(|span| span.text.as_str()).collect())
+        .collect();
+    assert_eq!(
+        rows,
+        vec!["graph TD", "  a --> b", "  b --> c"],
+        "one row per source line, with the producer's own spacing"
+    );
+    assert!(
+        lines
+            .iter()
+            .flat_map(|line| &line.spans)
+            .all(|span| span.hint == StyleHint::Normal),
+        "verbatim content carries no syntax highlight"
+    );
+    assert!(
+        lines.iter().all(|line| line.diff_tint.is_none()),
+        "verbatim content carries no diff tint"
+    );
+    Ok(())
+}
+
+// endregion: --- Plugin preview and result

@@ -53,6 +53,7 @@ use super::engine::{EmbeddedEngine, ToolGate};
 use super::events::{LifecycleEvent, PluginLifecycle, ScriptLifecycleHandler};
 use super::observer::SessionObserver;
 use super::on_prompt::{PluginPromptFilters, ScriptPromptHandler};
+use super::preview::PluginPreviews;
 
 // endregion: --- Modules
 
@@ -141,6 +142,13 @@ pub struct PluginHost {
     /// The kernel's own data, cloned at registration: a surface lists the commands
     /// the session holds without reading a script.
     commands: BTreeMap<String, PluginCommand>,
+    /// The pre-gate card producers the loaded plugins declare, keyed by tool name:
+    /// one entry per tool whose manifest names a `preview` command.
+    ///
+    /// The permission resolver holds a clone and asks for a tool's card before it
+    /// enforces authorization, so the card is the plugin's own rendering of the
+    /// arguments the model passed.
+    previews: PluginPreviews,
     /// The session-class observer task, when a plugin declared a session-class
     /// capability: the exit order drains it before the agent stop.
     session_observer: Option<SessionObserver>,

@@ -67,8 +67,25 @@ fn tool(name: &str, arguments: &str, result: &str, success: Option<bool>) -> UiM
         )
 }
 
-/// The result text an `edit` call leaves in the transcript: the path it changed
-/// and the diff it made, as the handler returned them.
+/// A gate record for the call `name`/`arguments`, carrying `preview` as the
+/// card's content — the shape the replay boundary hands the fold.
+fn gate(name: &str, arguments: &str, preview: Option<&str>) -> agnt_kernel::PermissionRecord {
+    agnt_kernel::PermissionRecord::Requested {
+        request_id: agnt_kernel::RequestId::from_minted("perm-0000000000000001"),
+        call: agnt_kernel::ToolCall::new(name, agnt_kernel::ToolSource::Builtin, arguments),
+        rule_identity: format!("tool:{name}"),
+        scope: "tool".to_string(),
+        pattern: name.to_string(),
+        target_field: None,
+        mode: None,
+        summary: "{}".to_string(),
+        shows_preview: true,
+        preview: preview.map(str::to_string),
+    }
+}
+
+/// The `edit` result text an `edit` call leaves in the transcript: the path it
+/// changed and the diff it made, as the handler returned them.
 fn edit_result(path: &str, diff: &str) -> String {
     // `serde_json` is not a test dependency here: build the handler's own shape.
     let escaped = diff

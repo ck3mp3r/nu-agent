@@ -15,6 +15,9 @@
 #[path = "fixtures.rs"]
 mod fixtures;
 
+#[path = "preview_replay.rs"]
+mod preview_replay;
+
 #[cfg(all(test, feature = "integration"))]
 #[path = "harness.rs"]
 mod harness;

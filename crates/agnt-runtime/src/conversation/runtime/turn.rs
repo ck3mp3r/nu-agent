@@ -167,7 +167,8 @@ where
                     Arc::clone(&closure_registry),
                     Arc::clone(&mcp_registry),
                     self.cwd.clone(),
-                );
+                )
+                .with_plugin_previews(self.plugin_host.previews());
                 executor
                     .execute(
                         ExecuteInput {
@@ -189,6 +190,7 @@ where
                     session_grants: Arc::clone(&session_grants),
                     closure_registry: Arc::clone(&closure_registry),
                     mcp_registry: Arc::clone(&mcp_registry),
+                    turn_tools: None,
                 };
                 executor
                     .execute(

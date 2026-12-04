@@ -60,12 +60,12 @@ fn tool_entries(coordinator: &RuntimeCoordinator) -> Vec<&ToolEntry> {
 }
 
 /// WHEN a mid-loop switch replay covers multiple turns, THE replayed fold SHALL
-/// derive the nu card on every replayed nu entry and the edit's diff body from
-/// the stored result text; the inter-turn `TurnCompleted` boundaries SHALL NOT
-/// close the replay latch; WHEN the first live `TurnStarted` folds, THE latch
-/// SHALL close and a live ungated call SHALL derive nothing.
+/// land one row per replayed call and derive the edit's diff body from the stored
+/// result text; the inter-turn `TurnCompleted` boundaries SHALL NOT close the
+/// replay latch; WHEN the first live `TurnStarted` folds, THE latch SHALL close.
+/// A card comes only from a gate record, which the store keeps for no call.
 #[test]
-fn test_runtime_replay_preview_derives_across_every_replayed_turn() -> Result<()> {
+fn test_runtime_replay_preview_lands_rows_and_bodies_across_every_turn() -> Result<()> {
     // -- Setup & Fixtures: a two-turn session, projected as the switch publishes
     // it: a nu call in the first turn, an edit and a second nu call in the
     // second.
@@ -93,16 +93,12 @@ fn test_runtime_replay_preview_derives_across_every_replayed_turn() -> Result<()
     let tools = tool_entries(&coordinator);
     assert_eq!(tools.len(), 3, "one entry per replayed call");
 
-    // -- Check: the first turn's nu call derives its card, after the switch
-    // marker alone opened the replay.
+    // -- Check: the first turn's nu call lands with no card: the store keeps no
+    // gate record, and the drawer reads no content out of the call's arguments.
     let first = tools.first().ok_or("should have the first nu entry")?;
-    let card = first
-        .preview
-        .as_ref()
-        .ok_or("the first turn's nu card must derive on replay")?;
     assert!(
-        display_text(card).contains("ls"),
-        "the card carries the command"
+        first.preview.is_none(),
+        "a replayed nu row carries no card without its gate record"
     );
 
     // -- Check: the second turn's edit carries its diff as the completion body,
@@ -117,16 +113,12 @@ fn test_runtime_replay_preview_derives_across_every_replayed_turn() -> Result<()
         "the stored result is the completion body"
     );
 
-    // -- Check: the inter-turn boundary did not close the latch — the second
-    // turn's nu call derives its card too.
+    // -- Check: the inter-turn boundary did not close the latch, and the second
+    // turn's nu call carries no card either.
     let third = tools.get(2).ok_or("should have the second nu entry")?;
-    let late_card = third
-        .preview
-        .as_ref()
-        .ok_or("the second turn's nu card must derive on replay")?;
     assert!(
-        display_text(late_card).contains("pwd"),
-        "the card carries the command"
+        third.preview.is_none(),
+        "a replayed nu row carries no card without its gate record"
     );
 
     // -- Exec: the first live turn after the batch starts.

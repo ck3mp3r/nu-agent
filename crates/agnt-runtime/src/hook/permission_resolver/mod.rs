@@ -24,6 +24,8 @@ use agnt_kernel::bus::OneshotTx;
 use agnt_kernel::{AutoResolution, PermissionRecord, ToolCallId as KernelCallId};
 
 use crate::bus::{CancelTx, DispositionsTx, FactsTx, PermissionCard, auto_resolve_permission};
+use crate::hook::turn_tools::TurnToolLog;
+use crate::types::CallId;
 
 use crate::protocol::event::PermissionDecision as ProtocolPermissionDecision;
 use crate::tools::authz::SessionGrantCache;
@@ -85,6 +87,22 @@ pub(super) fn summarize_ask_payload(args: &JsonValue) -> String {
     compact
 }
 
+/// Hand the gate narration a resolver just published to the turn's log.
+///
+/// The resolver mints the record and publishes it; the same value goes onto the
+/// call's record, so the settle derives the gate facts from the narration the
+/// call produced instead of a copy made somewhere else. A resolver with no log
+/// (a test double, or a chain that never wired one) carries nothing.
+pub(super) fn stamp_gate(
+    turn_tools: &Option<Arc<TurnToolLog>>,
+    call_id: &CallId,
+    record: PermissionRecord,
+) {
+    if let Some(turn_tools) = turn_tools {
+        turn_tools.record_gate(call_id, record);
+    }
+}
+
 /// Publish the policy-resolved-without-prompting record for `outcome`.
 ///
 /// `action` is `Deny` when the gate produced a denial reason, `Allow`
@@ -97,7 +115,7 @@ pub(super) fn publish_auto_resolved(
     outcome: &AuthzOutcome,
     card: PermissionCard,
     call_id: KernelCallId,
-) {
+) -> PermissionRecord {
     let action = if outcome.deny_reason.is_some() {
         AutoResolution::Deny
     } else {
@@ -114,7 +132,7 @@ pub(super) fn publish_auto_resolved(
             shows_preview: card.shows_preview,
             preview: card.content,
         },
-    );
+    )
 }
 
 /// Resolve once the decision deadline passes. A `None` deadline never resolves,
@@ -136,6 +154,14 @@ pub(super) async fn wait_for_decision_timeout(deadline: Option<tokio::time::Inst
 ///   decision via a oneshot channel.
 /// - TTY mode: evaluates policy inline and returns immediately.
 pub trait AsyncPermissionResolver: Clone + Send + Sync + 'static {
+    /// Hand the resolver the turn's tool log, so the narration it publishes
+    /// rides the call's own record into the settle.
+    ///
+    /// A resolver that publishes no narration keeps the default and carries
+    /// nothing: the log is where a gate's facts reach persistence, not where a
+    /// gate is decided.
+    fn set_turn_log(&mut self, _turn_log: Arc<TurnToolLog>) {}
+
     fn resolve(
         &self,
         tool_name: &str,

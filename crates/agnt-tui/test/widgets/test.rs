@@ -24,4 +24,7 @@ mod support;
 #[path = "tool.rs"]
 mod tool;
 
+#[path = "tool_rail.rs"]
+mod tool_rail;
+
 // endregion: --- Modules

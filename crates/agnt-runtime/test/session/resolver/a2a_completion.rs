@@ -43,6 +43,7 @@ async fn reload(rig: &RigStoreConfig, session_id: &str) -> Result<Vec<SessionRec
         &statuses,
         &turns,
         &completions,
+        &std::collections::HashMap::new(),
     );
     Ok(crate::protocol::contracts::project_snapshots(snapshots).0)
 }

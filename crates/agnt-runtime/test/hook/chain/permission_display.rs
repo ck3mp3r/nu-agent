@@ -166,6 +166,7 @@ async fn on_dispatch_publishes_the_call_that_derives_the_fallback_line() -> Resu
             session_grants: Arc::new(Mutex::new(crate::tools::authz::SessionGrantCache::default())),
             closure_registry: Arc::new(crate::tools::closure::ClosureRegistry::default()),
             mcp_registry: Arc::new(crate::tools::handler::McpToolRegistry::empty()),
+            turn_tools: None,
         },
         session,
     );
@@ -242,6 +243,7 @@ async fn on_dispatch_publishes_the_call_that_derives_its_line() -> Result<()> {
             session_grants: Arc::new(Mutex::new(crate::tools::authz::SessionGrantCache::default())),
             closure_registry: Arc::new(crate::tools::closure::ClosureRegistry::default()),
             mcp_registry: Arc::new(crate::tools::handler::McpToolRegistry::empty()),
+            turn_tools: None,
         },
         session,
     );

@@ -16,7 +16,7 @@ use agnt_kernel::{ToolCall, ToolSource};
 
 use crate::backend::{RenderBackend, RowRect};
 use crate::catalog::{
-    CallLineRow, CatalogComponent, CodeSurface, DiffView, LaneKind, LaneLine, StatRow, SurfaceRow,
+    CallLineRow, CatalogComponent, CodeSurface, DiffView, LaneKind, LaneLine, SurfaceRow,
 };
 use crate::plain::PlainBackend;
 use crate::planner::EntryFamily;
@@ -266,12 +266,12 @@ impl Gallery {
             },
             GalleryComponentSample {
                 name: "stat-row",
-                component: CatalogComponent::StatRow(StatRow::new(DisplayStats {
+                component: CatalogComponent::StatRow(DisplayStats {
                     files_changed: Some(1),
                     insertions: Some(2),
                     deletions: Some(0),
                     ..DisplayStats::default()
-                })),
+                }),
             },
             GalleryComponentSample {
                 name: "diff-view",

@@ -362,3 +362,59 @@ fn test_widgets_tool_plain_display_renders_stats_row() -> Result<()> {
     assert!(row_text(&backend, 2).contains("body"));
     Ok(())
 }
+
+// ---------------------------------------------------------------------------
+// Verbatim surface
+// ---------------------------------------------------------------------------
+
+/// WHEN the tool widget renders a verbatim display, THE body SHALL band like a
+/// code block and SHALL keep one row per source line: the producer's own text
+/// arrives preformatted, so the drawer recolours and reflows nothing.
+#[test]
+fn test_widgets_tool_verbatim_preview_bands_one_row_per_line() -> Result<()> {
+    // -- Setup & Fixtures
+    let entry = tool_entry(
+        Some(verbatim_display("graph TD\nnodes: a, b\nedges:\n  a --> b")),
+        None,
+        ItemStatus::Done,
+    );
+    let theme = test_theme();
+
+    // -- Exec
+    let (backend, rows) = render_at(&entry, 0)?;
+
+    // -- Check: the call row, the band's two margins, then one row per line.
+    assert_eq!(rows, 7, "call + two margins + four verbatim rows");
+    assert!(
+        is_untinted(cell_bg(&backend, 0, 0)),
+        "the call line stays untinted"
+    );
+    for y in 1u16..7 {
+        assert_eq!(
+            cell_bg(&backend, 0, y),
+            Some(terminal(theme.code_surface)),
+            "row {y} paints the code surface"
+        );
+        assert_eq!(
+            cell_bg(&backend, WIDTH - 1, y),
+            Some(terminal(theme.code_surface)),
+            "row {y} bands to the pane edge"
+        );
+    }
+    let body: Vec<String> = (2u16..6).map(|y| row_text(&backend, y)).collect();
+    for (row, line) in body
+        .iter()
+        .zip(["graph TD", "nodes: a, b", "edges:", "  a --> b"])
+    {
+        assert!(
+            row.contains(line),
+            "the body keeps the producer's own line: {row:?}"
+        );
+    }
+    assert_eq!(
+        cell_fg(&backend, 4, 2),
+        Some(terminal(theme.text)),
+        "verbatim rows carry no syntax highlight"
+    );
+    Ok(())
+}

@@ -1,5 +1,5 @@
 use crate::catalog::{
-    CallLineRow, CatalogComponent, CodeSurface, DiffView, LaneKind, LaneLine, StatRow, SurfaceRow,
+    CallLineRow, CatalogComponent, CodeSurface, DiffView, LaneKind, LaneLine, SurfaceRow,
 };
 use crate::transcript::entry::{
     BannerEntry, MessageEntry, NoticeEntry, TaskEntry, ToolEntry, TranscriptEntry,
@@ -154,8 +154,8 @@ fn test_catalog_call_line_row_indicator_follows_status() -> Result<()> {
 // StatRow
 // ---------------------------------------------------------------------------
 
-/// The stats row renders the display's own formatted stats line in muted, and
-/// yields no row when the stats carry no value.
+/// The stats row carries the display's stats as data, and the display's own
+/// formatter draws the line — or nothing when the stats carry no value.
 #[test]
 fn test_catalog_stat_row_renders_formatted_stats() -> Result<()> {
     // -- Setup & Fixtures
@@ -165,15 +165,19 @@ fn test_catalog_stat_row_renders_formatted_stats() -> Result<()> {
         deletions: Some(0),
         ..DisplayStats::default()
     };
-    let row = StatRow::new(stats);
-    let empty = StatRow::new(DisplayStats::default());
 
-    // -- Exec & Check
-    assert_eq!(row.text().as_deref(), Some("files=1 +2 -0"));
-    assert_eq!(hints(&row.spans()), [("files=1 +2 -0", StyleHint::Muted)]);
-    assert_eq!(empty.text(), None);
-    assert!(empty.spans().is_empty());
-    assert!(empty.is_empty());
+    // -- Exec
+    let line = crate::transcript::ir::format_stats_line(&stats);
+    let empty = crate::transcript::ir::format_stats_line(&DisplayStats::default());
+
+    // -- Check
+    assert_eq!(line.as_deref(), Some("files=1 +2 -0"));
+    assert_eq!(empty, None, "stats with no value draw no row");
+    assert_eq!(
+        CatalogComponent::StatRow(stats).name(),
+        "stat-row",
+        "the component keeps its name"
+    );
     Ok(())
 }
 
@@ -244,7 +248,7 @@ fn test_catalog_component_bundles_every_kind() -> Result<()> {
     let components = [
         CatalogComponent::LaneLine(LaneLine::new(LaneKind::Tool)),
         CatalogComponent::CallLineRow(CallLineRow::new("read", "→ a.rs", None)),
-        CatalogComponent::StatRow(StatRow::new(DisplayStats::default())),
+        CatalogComponent::StatRow(DisplayStats::default()),
         CatalogComponent::DiffView(DiffView::new(Vec::new())),
         CatalogComponent::CodeSurface(CodeSurface::new(Vec::new())),
     ];

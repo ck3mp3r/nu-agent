@@ -24,6 +24,7 @@ async fn test_services_settle_records_the_turn_its_keys_and_its_calls() -> Resul
         turn: turn.clone(),
         keys: keys.to_vec(),
         calls: calls.to_vec(),
+        gates: Vec::new(),
         a2a_task: None,
     };
 
@@ -49,6 +50,33 @@ async fn test_services_settle_records_the_turn_its_keys_and_its_calls() -> Resul
     Ok(())
 }
 
+/// A settled turn carries its gate narration in the same unit: the rows land
+/// with the turn, or none of them do.
+#[tokio::test]
+async fn test_services_settle_lands_the_gate_rows_with_the_turn() -> Result<()> {
+    // -- Setup & Fixtures
+    let fixture = Fixture::new()?;
+    let turn = fixture.turn_facts(0);
+    let gate = gate_fact(0, "call-a", r#"{"Requested":{"summary":"ls"}}"#);
+
+    // -- Exec
+    fixture
+        .settle()
+        .record(SettleRecord {
+            turn: turn.clone(),
+            keys: Vec::new(),
+            calls: vec![call_fact(0, "call-a", ToolCallStatus::Success)],
+            gates: vec![gate.clone()],
+            a2a_task: None,
+        })
+        .await?;
+
+    // -- Check
+    assert_eq!(fixture.turns().read(SESSION).await?, vec![turn]);
+    assert_eq!(fixture.call_gates().read(SESSION).await?, vec![gate]);
+    Ok(())
+}
+
 /// A unit that fails on one edge writes none of its rows: the turn edge, its
 /// keys and its calls land whole or not at all.
 #[tokio::test]
@@ -67,6 +95,7 @@ async fn test_services_settle_writes_all_three_or_none() -> Result<()> {
             id: 0,
         }],
         calls: vec![stray],
+        gates: Vec::new(),
         a2a_task: None,
     };
 
@@ -100,6 +129,7 @@ async fn test_services_settle_replaces_the_rows_by_key() -> Result<()> {
             turn: turn.clone(),
             keys: vec![key],
             calls: vec![call.clone()],
+            gates: Vec::new(),
             a2a_task: None,
         })
         .await?;
@@ -114,6 +144,7 @@ async fn test_services_settle_replaces_the_rows_by_key() -> Result<()> {
             turn: settled.clone(),
             keys: vec![key],
             calls: vec![success.clone()],
+            gates: Vec::new(),
             a2a_task: None,
         })
         .await?;

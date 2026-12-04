@@ -37,13 +37,18 @@ use super::{HookChain, HookEnv};
 impl<P: AsyncPermissionResolver> HookChain<P> {
     pub fn new(
         env: HookEnv,
-        permission_resolver: P,
+        mut permission_resolver: P,
         closure_registry: Arc<ClosureRegistry>,
         mcp_registry: Arc<McpToolRegistry>,
         max_tool_calls_per_subturn: Option<usize>,
         hook_state: HookState,
     ) -> Self {
         let cancel_rx = Arc::new(Mutex::new(env.bus.cancel().subscribe()));
+        // The turn's tool log is created here; the resolver that narrates a
+        // gate is handed the same log, so the narration it publishes rides the
+        // call's own record into the settle without a second carry.
+        let turn_tools = Arc::new(TurnToolLog::default());
+        permission_resolver.set_turn_log(Arc::clone(&turn_tools));
         Self {
             cancel_rx,
             subturn: SubTurnCap::new(
@@ -58,7 +63,7 @@ impl<P: AsyncPermissionResolver> HookChain<P> {
                 breaker: hook_state.circuit_breaker,
             },
             history: HistorySnapshot::default(),
-            turn_tools: Arc::new(TurnToolLog::default()),
+            turn_tools,
             permission: permission_resolver,
             bus: env.bus,
             closure_registry,

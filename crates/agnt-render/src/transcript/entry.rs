@@ -98,7 +98,7 @@ impl ToolEntry {
     /// carries none. Every other entry is flush.
     pub fn padding(&self) -> (usize, usize) {
         let bottom = match (&self.result, &self.preview) {
-            (None, Some(preview)) => usize::from(preview.has_code_or_diff()),
+            (None, Some(preview)) => usize::from(preview.bands()),
             (Some(result), _) => usize::from(result.has_diff()),
             (None, None) => 0,
         };

@@ -64,7 +64,10 @@ fn test_state_hydration_replay_matches_live_reduction() -> Result<()> {
         })
         .ok_or("should have the replayed tool entry")?;
     assert_eq!(tool.status, ItemStatus::Done, "the persisted verdict");
-    assert!(tool.preview.is_none(), "the replay carries no gate content");
+    assert!(
+        tool.preview.is_none(),
+        "a log without gate facts derives no card"
+    );
     let result = tool.result.as_ref().ok_or("should have the edit body")?;
     assert!(
         display_text(result).contains("+++ b"),
@@ -126,7 +129,10 @@ fn test_state_hydration_replay_lands_one_terminal_tool_entry() -> Result<()> {
         return Err("expected a Tool entry".into());
     };
     assert_eq!(tool.status, ItemStatus::Done);
-    assert!(tool.preview.is_none(), "the replay carries no gate content");
+    assert!(
+        tool.preview.is_none(),
+        "a log without gate facts derives no card"
+    );
     let result = tool
         .result
         .as_ref()
@@ -279,6 +285,138 @@ fn test_state_hydration_stamped_replay_carries_the_facts() -> Result<()> {
     assert_eq!(rows[1].timestamp_millis, None);
     assert_eq!(rows[1].model, None);
     assert_eq!(rows[1].agent, None);
+    Ok(())
+}
+
+/// The mermaid render the boundary fills a card with, as the fixture's preview
+/// command answers it.
+const MERMAID_PREVIEW: &str = "graph TD\nnodes: a, b\nedges:\n  a --> b";
+
+/// The `{ result, display }` answer the mermaid tool leaves in the transcript.
+const MERMAID_RESULT: &str =
+    r#"{"result":"wrote diagram.md","display":"graph TD\nnodes: a, b\nedges:\n  a --> b"}"#;
+
+/// The mermaid tool's arguments, as the store keeps them.
+const MERMAID_ARGS: &str = r#"{"content":"graph TD; a-->b","path":"diagram.md"}"#;
+
+/// WHEN a replayed tool snapshot carries a filled gate record, THE row SHALL
+/// carry the card its content draws and settle at the persisted verdict with the
+/// stored result body: the record is transport, the fold renders it.
+#[test]
+fn test_state_hydration_replay_plugin_card_rides_the_gate_facts() -> Result<()> {
+    // -- Setup & Fixtures: the boundary's filled record for a plugin call.
+    let mut state = AppState::default();
+    let mut snapshot = tool("write_diagram", MERMAID_ARGS, MERMAID_RESULT, Some(true));
+    snapshot.gate = Some(gate("write_diagram", MERMAID_ARGS, Some(MERMAID_PREVIEW)));
+
+    // -- Exec
+    hydrate_by_replay(&mut state, vec![snapshot], None);
+
+    // -- Check
+    assert_eq!(state.transcript.len(), 1, "one call, one entry");
+    let entry = state
+        .transcript
+        .entries()
+        .first()
+        .ok_or("should have the tool entry")?;
+    let TranscriptEntry::Tool(tool) = entry else {
+        return Err("expected a Tool entry".into());
+    };
+    let preview = tool.preview.as_ref().ok_or("the row carries its card")?;
+    assert_eq!(
+        display_text(preview),
+        MERMAID_PREVIEW,
+        "the card is the record's content, drawn verbatim"
+    );
+    assert_eq!(tool.status, ItemStatus::Done, "the persisted verdict");
+    assert!(
+        tool.result.is_some(),
+        "the stored result body stays on the row"
+    );
+    Ok(())
+}
+
+/// WHEN a replayed plugin record carries no content — stripped, or a tool the
+/// session could not render — THE row SHALL draw no card and SHALL settle at the
+/// persisted verdict with the stored result body.
+#[test]
+fn test_state_hydration_replay_stripped_plugin_record_draws_no_card() -> Result<()> {
+    // -- Setup & Fixtures: the store's stripped facts, no content.
+    let mut state = AppState::default();
+    let mut snapshot = tool("write_diagram", MERMAID_ARGS, MERMAID_RESULT, Some(true));
+    snapshot.gate = Some(gate("write_diagram", MERMAID_ARGS, None));
+
+    // -- Exec
+    hydrate_by_replay(&mut state, vec![snapshot], None);
+
+    // -- Check
+    let entry = state
+        .transcript
+        .entries()
+        .first()
+        .ok_or("should have the tool entry")?;
+    let TranscriptEntry::Tool(tool) = entry else {
+        return Err("expected a Tool entry".into());
+    };
+    assert!(
+        tool.preview.is_none(),
+        "a record with no content draws no card"
+    );
+    assert_eq!(tool.status, ItemStatus::Done, "the persisted verdict");
+    assert!(
+        tool.result.is_some(),
+        "the stored result body stays on the row"
+    );
+    Ok(())
+}
+
+/// WHEN a replayed `edit` record carries no content, THE row SHALL draw no card
+/// and its completion body SHALL stay the stored diff — byte-identical to the
+/// same call folding with no record at all.
+#[test]
+fn test_state_hydration_replay_stripped_edit_record_matches_the_gateless_fold() -> Result<()> {
+    // -- Setup & Fixtures: the same stored call, once with the stripped record
+    // and once with none.
+    let arguments = r#"{"path":"a.rs"}"#;
+    let result = edit_result("a.rs", "--- a\n+++ b\n");
+    let mut with_record = AppState::default();
+    let mut recorded = tool("edit", arguments, &result, Some(true));
+    recorded.gate = Some(gate("edit", arguments, None));
+    hydrate_by_replay(&mut with_record, vec![recorded], None);
+    let mut without_record = AppState::default();
+    hydrate_by_replay(
+        &mut without_record,
+        vec![tool("edit", arguments, &result, Some(true))],
+        None,
+    );
+
+    // -- Check: no card either way, and the rows are byte-identical.
+    let row = |state: &AppState| -> Result<(ItemStatus, Option<String>, String)> {
+        let entry = state
+            .transcript
+            .entries()
+            .first()
+            .ok_or("should have the tool entry")?;
+        let TranscriptEntry::Tool(tool) = entry else {
+            return Err("expected a Tool entry".into());
+        };
+        Ok((
+            tool.status,
+            tool.preview.as_ref().map(display_text),
+            tool.result.as_ref().map(display_text).unwrap_or_default(),
+        ))
+    };
+    let recorded = row(&with_record)?;
+    let gateless = row(&without_record)?;
+    assert_eq!(recorded.1, None, "an `edit` record draws no card");
+    assert_eq!(
+        recorded, gateless,
+        "the stripped record changes no byte of the `edit` row"
+    );
+    assert!(
+        recorded.2.contains("+++ b"),
+        "the stored diff stays the completion body"
+    );
     Ok(())
 }
 

@@ -27,7 +27,7 @@ fn test_tool_parity_live_and_rehydrate_entry_lists_match_per_variant() -> Result
 
     // -- Exec & Check
     for (label, status, expected) in cases {
-        let live = live_entries("read", arguments, cwd, status, None)?;
+        let live = live_entries("read", arguments, cwd, status, None, None)?;
         let rehydrated = rehydrated_entries("read", arguments, cwd, "", status)?;
 
         assert_eq!(
@@ -43,9 +43,10 @@ fn test_tool_parity_live_and_rehydrate_entry_lists_match_per_variant() -> Result
 
 /// The cancelled class spans three persisted shapes — a wall-clock kill, the
 /// user's cancel, and a call that never ran — and the store records one variant
-/// for all of them. Each replays as the same ⊘ row carrying the command preview
-/// the live plane pushes, which is the determinism property
-/// `reduce(replay(log)) == reduce(log)` for the class.
+/// for all of them. Each replays as the same ⊘ row; the live plane's card is the
+/// content its gate record carries, and the store keeps no record, so only the
+/// live row carries one. That is the determinism property
+/// `reduce(replay(log)) == reduce(log)` for the row's text and status.
 #[test]
 fn test_tool_parity_cancelled_nu_shapes_rehydrate_as_one_row() -> Result<()> {
     // -- Setup & Fixtures: the rows verbatim as the store holds them. The texts
@@ -68,6 +69,7 @@ fn test_tool_parity_cancelled_nu_shapes_rehydrate_as_one_row() -> Result<()> {
         cwd,
         ToolStatus::Cancelled,
         Some("the turn stopped before this call ran"),
+        Some("ls | sort"),
     )?;
     for (label, row_text) in rows {
         let rehydrated = rehydrated_entries("nu", arguments, cwd, row_text, ToolStatus::Cancelled)?;
@@ -126,6 +128,7 @@ fn live_entries(
     _cwd: &std::path::Path,
     status: ToolStatus,
     message: Option<&str>,
+    preview: Option<&str>,
 ) -> Result<Vec<TranscriptEntry>> {
     let mut coordinator = RuntimeCoordinator::new(120, 30, Some(true));
     let call = || {
@@ -138,7 +141,7 @@ fn live_entries(
     coordinator.fold_record(&SessionRecord::Tool(ToolRecord::Started { call: call() }));
     apply_permission_request_display(
         &mut coordinator.state,
-        &permission_requested(tool_call(tool, arguments), None),
+        &permission_requested(tool_call(tool, arguments), preview),
     );
     coordinator.fold_record(&SessionRecord::Tool(ToolRecord::Completed {
         call: call(),
@@ -186,6 +189,7 @@ fn rehydrated_entries(
         cwd,
         &statuses,
         &[],
+        &std::collections::HashMap::new(),
         &std::collections::HashMap::new(),
     );
     let mut coordinator = RuntimeCoordinator::new(120, 30, Some(true));

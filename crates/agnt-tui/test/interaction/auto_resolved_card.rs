@@ -101,9 +101,9 @@ fn only_tool_preview(state: &AppState) -> Result<Option<Display>> {
 }
 
 #[test]
-fn test_interaction_auto_resolved_card_allow_derives_nu_card() -> Result<()> {
+fn test_interaction_auto_resolved_card_allow_renders_the_producer_preview() -> Result<()> {
     // -- Setup & Fixtures: the call is tracked and in progress when the policy
-    // resolves it.
+    // resolves it, and the record carries the command the producer extracted.
     let mut state = AppState::default();
     let call = nu_call();
     fold_record(&mut state, tool_started(call.clone()));
@@ -111,16 +111,16 @@ fn test_interaction_auto_resolved_card_allow_derives_nu_card() -> Result<()> {
     // -- Exec
     let changed = fold_record(
         &mut state,
-        auto_resolved(AutoResolution::Allow, Some(nu_key()), true, None),
+        auto_resolved(AutoResolution::Allow, Some(nu_key()), true, Some("ls")),
     );
 
-    // -- Check: the card derives from the call's own arguments.
+    // -- Check: the card is the record's content, rendered as the nu code block.
     assert!(
         changed,
         "attaching the card is a change the surface must paint"
     );
     let preview = only_tool_preview(&state)?
-        .ok_or("an auto-allowed nu call should carry the card its arguments name")?;
+        .ok_or("an auto-allowed nu call should carry the command the record names")?;
     let section = preview
         .sections
         .first()
@@ -149,11 +149,11 @@ fn test_interaction_auto_resolved_card_matches_gate_card() -> Result<()> {
     // -- Exec
     fold_record(
         &mut auto,
-        auto_resolved(AutoResolution::Allow, Some(nu_key()), true, None),
+        auto_resolved(AutoResolution::Allow, Some(nu_key()), true, Some("ls")),
     );
     let _ = reduce(
         &mut gate,
-        RenderInput::Record(&gate_record(true, None)),
+        RenderInput::Record(&gate_record(true, Some("ls"))),
         None,
     );
 

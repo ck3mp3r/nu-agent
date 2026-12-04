@@ -378,4 +378,103 @@ fn test_plugin_capability_parse_rejects_the_tool_wire_name() -> Result<()> {
     Ok(())
 }
 
+/// WHEN a tool declares a `preview`, THE parse SHALL carry the command on that
+/// tool; WHEN another tool declares none, THE parse SHALL carry no preview for it.
+#[test]
+fn test_plugin_manifest_parse_yields_the_declared_preview() -> Result<()> {
+    // -- Setup & Fixtures
+    let declared = r#"{
+        "name": "diagram",
+        "version": "0.1.0",
+        "capabilities": [],
+        "tools": [
+            {
+                "name": "write_diagram",
+                "description": "Write a diagram.",
+                "parameters": { "type": "object" },
+                "preview": "write_diagram_preview"
+            },
+            {
+                "name": "read_diagram",
+                "description": "Read a diagram.",
+                "parameters": { "type": "object" }
+            }
+        ]
+    }"#;
+
+    // -- Exec
+    let manifest = serde_json::from_str::<PluginManifest>(declared)
+        .map_err(|error| format!("the declared manifest must parse: {error}"))?;
+
+    // -- Check
+    let writer = manifest
+        .tools
+        .first()
+        .ok_or("the manifest must declare `write_diagram`")?;
+    assert_eq!(
+        writer.preview.as_deref(),
+        Some("write_diagram_preview"),
+        "the declared preview command must survive the parse"
+    );
+    let reader = manifest
+        .tools
+        .get(1)
+        .ok_or("the manifest must declare `read_diagram`")?;
+    assert_eq!(
+        reader.preview, None,
+        "a tool that declares no `preview` must parse to no preview"
+    );
+    Ok(())
+}
+
+/// The preview is pure data: it survives a round trip through JSON unchanged, and a
+/// tool that declares none carries no `preview` key at all — the field is absent, not
+/// null, so a manifest without one round-trips to the text it arrived as.
+#[test]
+fn test_plugin_manifest_preview_round_trips_through_json() -> Result<()> {
+    // -- Setup & Fixtures
+    let declared = r#"{
+        "name": "diagram",
+        "version": "0.1.0",
+        "capabilities": [],
+        "tools": [
+            {
+                "name": "write_diagram",
+                "description": "Write a diagram.",
+                "parameters": { "type": "object" },
+                "preview": "write_diagram_preview"
+            },
+            {
+                "name": "read_diagram",
+                "description": "Read a diagram.",
+                "parameters": { "type": "object" }
+            }
+        ]
+    }"#;
+    let manifest = serde_json::from_str::<PluginManifest>(declared)
+        .map_err(|error| format!("the declared manifest must parse: {error}"))?;
+
+    // -- Exec
+    let text = serde_json::to_string(&manifest)
+        .map_err(|error| format!("the manifest must serialize: {error}"))?;
+    let again = serde_json::from_str::<PluginManifest>(&text)
+        .map_err(|error| format!("the serialized manifest must parse: {error}"))?;
+    let raw = serde_json::from_str::<serde_json::Value>(&text)
+        .map_err(|error| format!("the serialized manifest must be JSON: {error}"))?;
+
+    // -- Check
+    assert_eq!(again, manifest, "a round trip must yield the same manifest");
+    assert_eq!(
+        raw["tools"][0]["preview"],
+        serde_json::json!("write_diagram_preview"),
+        "the round trip must carry the declared preview command"
+    );
+    assert_eq!(
+        raw["tools"][1].get("preview"),
+        None,
+        "a tool that declares no preview must carry no `preview` key"
+    );
+    Ok(())
+}
+
 // endregion: --- Tests

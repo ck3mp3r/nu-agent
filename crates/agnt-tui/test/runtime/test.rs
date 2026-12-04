@@ -12,6 +12,7 @@ mod clock_frame;
 mod command_palette;
 mod compaction;
 mod ctrl_c_guard;
+mod gate_hydration;
 mod help_commands;
 mod help_panel;
 mod input_caret;

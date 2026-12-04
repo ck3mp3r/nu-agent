@@ -2,6 +2,7 @@
 
 // region:    --- Modules
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -130,6 +131,11 @@ impl DefaultSessionResolver {
 
 /// The transcript of `session_id`, read from the store's own record: the fold
 /// writes the session's blocks as rows, and the rows answer the hydration.
+///
+/// The gate narration is joined as facts only: this resolver runs before the
+/// session's plugin engine exists, so no card content can be derived here. The
+/// runtime boundary that publishes these snapshots fills it where the tool can
+/// render again; a startup seed therefore carries no card of its own.
 pub(crate) async fn hydrate_transcript(
     rig: &RigStoreConfig,
     store: &Arc<dyn rig_memory::Store>,
@@ -143,6 +149,7 @@ pub(crate) async fn hydrate_transcript(
         &statuses,
         &turns,
         &completions,
+        &HashMap::new(),
     ))
 }
 

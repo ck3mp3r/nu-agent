@@ -15,6 +15,7 @@ use sqlx::SqlitePool;
 use crate::engine::Work;
 use crate::error::{Result, StorageError};
 use crate::services::a2a_tasks::A2aTaskFact;
+use crate::services::call_gates::CallGateFact;
 use crate::services::entries::MessageKey;
 use crate::services::tool_calls::CallFact;
 use crate::services::turns::TurnFacts;
@@ -33,6 +34,9 @@ pub struct SettleRecord {
     pub keys: Vec<MessageKey>,
     /// The status each of the turn's calls settled with.
     pub calls: Vec<CallFact>,
+    /// The gate narration the turn's gated calls carry. A call that narrated no
+    /// card has no row here, and an empty list is a turn that gated nothing.
+    pub gates: Vec<CallGateFact>,
     /// The A2A completion record the turn carried, when it ran one: the record
     /// is the turn's data, so it lands in the same unit the turn does.
     pub a2a_task: Option<A2aTaskFact>,
@@ -124,8 +128,29 @@ impl Work for Record {
         if let Some(fact) = &record.a2a_task {
             insert_a2a_task(&mut tx, fact).await?;
         }
+        for gate in &record.gates {
+            insert_call_gate(&mut tx, gate).await?;
+        }
         tx.commit().await
     }
+}
+
+/// Writes one gated call's narration inside the settle's transaction.
+async fn insert_call_gate(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    fact: &CallGateFact,
+) -> sqlx::Result<()> {
+    sqlx::query(
+        "INSERT INTO call_gates (session_id, call, turn_seq, record, gated_millis)\n         VALUES (?1, ?2, ?3, ?4, ?5)\n         ON CONFLICT(session_id, call) DO UPDATE SET\n             turn_seq = excluded.turn_seq,\n             record = excluded.record,\n             gated_millis = excluded.gated_millis",
+    )
+    .bind(&fact.session_id)
+    .bind(&fact.call)
+    .bind(fact.turn_seq)
+    .bind(&fact.record)
+    .bind(fact.gated_millis)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 /// Writes one turn's A2A completion record inside the settle's transaction.

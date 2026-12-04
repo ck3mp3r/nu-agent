@@ -2,9 +2,13 @@
 //! The settle's key computation: a turn whose pre-turn log could not be read
 //! records nothing, and never repoints the session's history.
 
+use crate::hook::TurnToolRecord;
 use crate::session::settle::{FactStore, SettleInput, a2a_task_from_payload, new_keys};
+use crate::session::tool_status::ToolStatus;
 use crate::session::{RigStoreConfig, StoreType};
-use agnt_storage::{Entries, MessageKey, ToolCalls, Turns};
+use crate::types::{CallId, ToolName};
+use agnt_kernel::{PermissionRecord, RequestId};
+use agnt_storage::{CallGates, Entries, MessageKey, ToolCalls, Turns};
 
 pub(crate) type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -117,6 +121,229 @@ fn a2a_task_from_payload_recovers_the_record_it_carries() -> Result<()> {
     );
     assert_eq!(absent, None, "no payload is no record");
     assert_eq!(prompt, None, "a prompt that is no record is no record");
+    Ok(())
+}
+
+/// A turn whose records carry gate narration writes one gate row per gated
+/// call, with the rendered preview stripped; a turn whose records carry none
+/// writes none.
+#[tokio::test]
+async fn settle_writes_the_gate_facts_its_records_carry() -> Result<()> {
+    // -- Setup & Fixtures: one gated call and one call that narrated no card.
+    let temp_dir = tempfile::tempdir()?;
+    let rig = facts_config(temp_dir.path());
+    let facts = FactStore::open(&rig).await?;
+    let call = CallId::from_wire("call-gated");
+    let quiet = CallId::from_wire("call-quiet");
+    let records = [
+        TurnToolRecord {
+            call_id: call.clone(),
+            name: ToolName::new("nu")?,
+            arguments: r#"{"command":"ls"}"#.to_string(),
+            result: None,
+            success: None,
+            error_kind: None,
+            status: Some(ToolStatus::Success),
+            gate: Some(PermissionRecord::Requested {
+                request_id: RequestId::from_minted("perm-0000000000000001"),
+                call: agnt_kernel::ToolCall::new(
+                    "nu",
+                    agnt_kernel::ToolSource::Builtin,
+                    r#"{"command":"ls"}"#,
+                ),
+                rule_identity: "tool:nu".to_string(),
+                scope: "tool".to_string(),
+                pattern: "nu".to_string(),
+                target_field: None,
+                mode: Some("ask".to_string()),
+                summary: "ls".to_string(),
+                shows_preview: true,
+                preview: Some("ls".to_string()),
+            }),
+        },
+        TurnToolRecord {
+            call_id: quiet,
+            name: ToolName::new("read_file")?,
+            arguments: r#"{"path":"/tmp/a.txt"}"#.to_string(),
+            result: Some("a.txt".to_string()),
+            success: Some(true),
+            error_kind: None,
+            status: Some(ToolStatus::Success),
+            gate: None,
+        },
+    ];
+
+    // -- Exec
+    facts
+        .settle(SettleInput {
+            session_id: SESSION,
+            model: "anthropic/claude-sonnet-4-5",
+            agent: "tester",
+            submitted_millis: 1_790_974_800_000,
+            keys: Some(Vec::new()),
+            records: &records,
+            a2a_task: None,
+        })
+        .await?;
+
+    // -- Check: one gate row, its record stripped of the rendered preview.
+    let gates = CallGates::new(rig.facts_blocking()?).read(SESSION).await?;
+    let [gate] = gates.as_slice() else {
+        return Err(format!("one gated call writes one row: {gates:?}").into());
+    };
+    assert_eq!(gate.call, call.to_string());
+    assert!(
+        gate.record.contains(r#""preview":null"#),
+        "the rendered preview is stripped at write time: {}",
+        gate.record
+    );
+    let PermissionRecord::Requested {
+        summary,
+        shows_preview,
+        preview,
+        ..
+    } = serde_json::from_str::<PermissionRecord>(&gate.record)?
+    else {
+        return Err(format!("the stored record is the narration: {}", gate.record).into());
+    };
+    assert_eq!(summary, "ls", "the facts survive the round trip");
+    assert!(shows_preview, "the card flag survives the round trip");
+    assert_eq!(preview, None, "the content is never stored");
+
+    // -- Check: the read exposes the facts by call id.
+    let read = facts.read(SESSION).await?;
+    assert!(
+        matches!(
+            read.gates.get(&call.to_string()),
+            Some(PermissionRecord::Requested { .. })
+        ),
+        "the gate map answers the call's facts: {:?}",
+        read.gates
+    );
+    assert!(
+        read.gates.len() == 1,
+        "a call with no narration has no entry: {:?}",
+        read.gates
+    );
+    Ok(())
+}
+
+/// A stored gate row whose record text no longer parses is skipped: the reload
+/// answers the session's other facts and draws the unreadable call with no card.
+#[tokio::test]
+async fn settle_read_skips_a_gate_row_whose_record_does_not_parse() -> Result<()> {
+    // -- Setup & Fixtures: one readable row and one garbage row.
+    let temp_dir = tempfile::tempdir()?;
+    let rig = facts_config(temp_dir.path());
+    let facts = FactStore::open(&rig).await?;
+    let good = CallId::from_wire("call-good");
+    let garbage = CallId::from_wire("call-garbage");
+    let records = [TurnToolRecord {
+        call_id: good.clone(),
+        name: ToolName::new("nu")?,
+        arguments: r#"{"command":"ls"}"#.to_string(),
+        result: None,
+        success: None,
+        error_kind: None,
+        status: Some(ToolStatus::Success),
+        gate: Some(PermissionRecord::Requested {
+            request_id: RequestId::from_minted("perm-0000000000000002"),
+            call: agnt_kernel::ToolCall::new(
+                "nu",
+                agnt_kernel::ToolSource::Builtin,
+                r#"{"command":"ls"}"#,
+            ),
+            rule_identity: "tool:nu".to_string(),
+            scope: "tool".to_string(),
+            pattern: "nu".to_string(),
+            target_field: None,
+            mode: Some("ask".to_string()),
+            summary: "ls".to_string(),
+            shows_preview: true,
+            preview: Some("ls".to_string()),
+        }),
+    }];
+    facts
+        .settle(SettleInput {
+            session_id: SESSION,
+            model: "anthropic/claude-sonnet-4-5",
+            agent: "tester",
+            submitted_millis: 1_790_974_800_000,
+            keys: Some(Vec::new()),
+            records: &records,
+            a2a_task: None,
+        })
+        .await?;
+    // -- Setup: a row a newer producer would not have written.
+    CallGates::new(rig.facts_blocking()?)
+        .record(agnt_storage::CallGateFact {
+            session_id: SESSION.to_string(),
+            call: garbage.to_string(),
+            turn_seq: 1,
+            record: "{ this is not a record".to_string(),
+            gated_millis: 1_790_974_800_000,
+        })
+        .await?;
+
+    // -- Exec
+    let read = facts.read(SESSION).await?;
+
+    // -- Check: the unreadable row is skipped, and the readable one still answers.
+    assert!(
+        !read.gates.contains_key(&garbage.to_string()),
+        "the unparseable row is skipped: {:?}",
+        read.gates
+    );
+    assert!(
+        matches!(
+            read.gates.get(&good.to_string()),
+            Some(PermissionRecord::Requested { .. })
+        ),
+        "the other facts still answer: {:?}",
+        read.gates
+    );
+    Ok(())
+}
+
+/// A turn whose records carry no gate narration writes none.
+#[tokio::test]
+async fn settle_writes_no_gate_rows_without_gate_narration() -> Result<()> {
+    // -- Setup & Fixtures
+    let temp_dir = tempfile::tempdir()?;
+    let rig = facts_config(temp_dir.path());
+    let facts = FactStore::open(&rig).await?;
+    let records = [TurnToolRecord {
+        call_id: CallId::from_wire("call-plain"),
+        name: ToolName::new("read_file")?,
+        arguments: r#"{"path":"/tmp/a.txt"}"#.to_string(),
+        result: Some("a.txt".to_string()),
+        success: Some(true),
+        error_kind: None,
+        status: Some(ToolStatus::Success),
+        gate: None,
+    }];
+
+    // -- Exec
+    facts
+        .settle(SettleInput {
+            session_id: SESSION,
+            model: "anthropic/claude-sonnet-4-5",
+            agent: "tester",
+            submitted_millis: 1_790_974_800_000,
+            keys: Some(Vec::new()),
+            records: &records,
+            a2a_task: None,
+        })
+        .await?;
+
+    // -- Check
+    assert!(
+        CallGates::new(rig.facts_blocking()?)
+            .read(SESSION)
+            .await?
+            .is_empty(),
+        "a turn that narrated no card writes no gate row"
+    );
     Ok(())
 }
 

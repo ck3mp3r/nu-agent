@@ -7,9 +7,11 @@
 
 use crate::protocol::contracts::{UiMessageSnapshot, project_snapshots};
 use crate::protocol::events::{
-    CompactionRecord, NoticeKind, NoticeRecord, SessionRecord, ToolRecord, TurnRecord,
+    CompactionRecord, NoticeKind, NoticeRecord, PermissionRecord, RequestId, SessionRecord,
+    ToolCall, ToolRecord, TurnRecord,
 };
 use crate::session::tool_status::ToolStatus;
+use agnt_kernel::ToolSource;
 
 pub(super) type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -160,5 +162,63 @@ fn test_protocol_projection_system_line_is_a_system_notice() -> Result<()> {
         "a persisted system line is transcript content, not a footer warning"
     );
     assert_eq!(notice.text, "context restored");
+    Ok(())
+}
+
+/// WHEN a tool snapshot carries gate data, THE projection SHALL emit the
+/// permission record between that call's start and its completion, and SHALL
+/// produce today's output unchanged for a snapshot that carries none.
+#[test]
+fn test_protocol_projection_gate_record_rides_between_the_pair() -> Result<()> {
+    // -- Setup & Fixtures: two calls, the first gated and the second not.
+    let arguments = r#"{"command":"ls"}"#;
+    let gate = PermissionRecord::Requested {
+        request_id: RequestId::from_minted("perm-0000000000000001"),
+        call: ToolCall::new("nu", ToolSource::Builtin, arguments),
+        rule_identity: "tool:nu".to_string(),
+        scope: "tool".to_string(),
+        pattern: "nu".to_string(),
+        target_field: None,
+        mode: Some("ask".to_string()),
+        summary: "ls".to_string(),
+        shows_preview: true,
+        preview: Some("ls".to_string()),
+    };
+    let mut gated = tool_row("nu", arguments, None, Some(true));
+    gated.gate = Some(gate.clone());
+    let messages = vec![
+        UiMessageSnapshot::new("user", "first question"),
+        gated,
+        tool_row("read_file", r#"{"path":"a.txt"}"#, Some("a"), Some(true)),
+    ];
+
+    // -- Exec
+    let (records, _total) = project_snapshots(messages);
+
+    // -- Check: the gated call's three records are the start, the gate and the
+    // completion, in that order; the ungated call keeps the pair alone.
+    let kinds: Vec<&str> = records
+        .iter()
+        .filter_map(|record| match record {
+            SessionRecord::Tool(ToolRecord::Started { .. }) => Some("started"),
+            SessionRecord::Tool(ToolRecord::Completed { .. }) => Some("completed"),
+            SessionRecord::Permission(_) => Some("gate"),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        kinds,
+        ["started", "gate", "completed", "started", "completed"],
+        "the gate rides between its call's start and its completion"
+    );
+    let emitted = records.iter().find_map(|record| match record {
+        SessionRecord::Permission(record) => Some(record),
+        _ => None,
+    });
+    assert_eq!(
+        emitted,
+        Some(&gate),
+        "the record is the one the snapshot carried"
+    );
     Ok(())
 }

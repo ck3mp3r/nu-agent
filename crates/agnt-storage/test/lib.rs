@@ -18,9 +18,10 @@ use crate::{Storage, StorageError, Work};
 
 /// The tables a migrated database holds: the engine's, and the framework's
 /// migration bookkeeping.
-const ENGINE_TABLES: [&str; 9] = [
+const ENGINE_TABLES: [&str; 10] = [
     "_sqlx_migrations",
     "a2a_tasks",
+    "call_gates",
     "entry_turns",
     "files",
     "logs",
@@ -48,7 +49,7 @@ fn test_storage_open_creates_file_and_migrates() -> Result<()> {
     let versions = storage.call_blocking(AppliedVersions)??;
     assert_eq!(
         versions,
-        [1, 2, 3, 4, 5],
+        [1, 2, 3, 4, 5, 6],
         "open SHALL apply every migration of a new database"
     );
     let tables = storage.call_blocking(Tables)??;
@@ -70,7 +71,7 @@ fn test_storage_open_migrates_nothing_at_target_version() -> Result<()> {
 
     // -- Check
     let versions = storage.call_blocking(AppliedVersions)??;
-    assert_eq!(versions, [1, 2, 3, 4, 5]);
+    assert_eq!(versions, [1, 2, 3, 4, 5, 6]);
     let tables = storage.call_blocking(Tables)??;
     assert_eq!(tables, ENGINE_TABLES);
     Ok(())
@@ -223,7 +224,7 @@ async fn test_storage_call_awaits_reply() -> Result<()> {
     let versions = storage.call(AppliedVersions).await??;
 
     // -- Check
-    assert_eq!(versions, [1, 2, 3, 4, 5]);
+    assert_eq!(versions, [1, 2, 3, 4, 5, 6]);
     Ok(())
 }
 

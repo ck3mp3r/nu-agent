@@ -11,6 +11,7 @@ use crate::bus::FactRecord;
 use crate::tools::closure::{ClosureEvaluator, NoopEvaluator};
 
 use super::super::on_prompt::PluginPromptFilters;
+use super::super::preview::PluginPreviews;
 use super::PluginHost;
 
 // region:    --- PluginHost: Accessors
@@ -47,6 +48,15 @@ impl PluginHost {
     /// seeds its plugin view from it.
     pub fn summary(&self) -> &[FactRecord] {
         &self.summary
+    }
+
+    /// The pre-gate card producers the loaded plugins declare, keyed by tool name.
+    ///
+    /// The permission resolver takes this map and asks it for a tool's card before
+    /// the gate: a plugin tool whose manifest names a `preview` is rendered by its
+    /// own script, and a tool with no entry has no card.
+    pub(crate) fn previews(&self) -> PluginPreviews {
+        self.previews.clone()
     }
 }
 

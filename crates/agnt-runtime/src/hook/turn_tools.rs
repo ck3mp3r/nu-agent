@@ -7,6 +7,8 @@
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use agnt_kernel::PermissionRecord;
+
 use crate::session::tool_status::ToolStatus;
 use crate::types::{CallId, ToolCall, ToolName};
 
@@ -36,6 +38,11 @@ pub struct TurnToolRecord {
     pub error_kind: Option<String>,
     /// The structural status the outcome settled with.
     pub status: Option<ToolStatus>,
+    /// The gate narration the call produced, when it gated: the permission
+    /// facts the store keeps. The rendered `preview` is stripped at write time
+    /// — a replay derives the card again rather than reads it back — so this is
+    /// the record's facts, not its content.
+    pub gate: Option<PermissionRecord>,
 }
 
 /// What a settled call carries: the result the dispatch produced, the
@@ -104,6 +111,7 @@ impl TurnToolLog {
             success: None,
             error_kind: None,
             status: None,
+            gate: None,
         });
     }
 
@@ -135,7 +143,21 @@ impl TurnToolLog {
             success: Some(settled.success),
             error_kind: settled.error_kind,
             status: Some(settled.status),
+            gate: None,
         });
+    }
+
+    /// Attach the gate narration the call `call_id` produced.
+    ///
+    /// The resolver that minted the record hands it here, keyed by the call id
+    /// the dispatch recorded, so the turn's settle carries the narration the
+    /// call actually produced. A call the turn never dispatched keeps none:
+    /// nothing reads a gate for a call that never ran.
+    pub(crate) fn record_gate(&self, call_id: &CallId, gate: PermissionRecord) {
+        let mut records = self.lock_records();
+        if let Some(record) = records.iter_mut().find(|record| &record.call_id == call_id) {
+            record.gate = Some(gate);
+        }
     }
 
     /// The turn's records, in dispatch order.

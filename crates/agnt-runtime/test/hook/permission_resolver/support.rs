@@ -5,12 +5,16 @@
 //! `use super::*;`.
 
 pub(super) use std::collections::HashMap;
+pub(super) use std::path::{Path, PathBuf};
 pub(super) use std::sync::{Arc, Mutex as StdMutex};
 
+pub(super) use crate::agent_context::AgentContext;
 pub(super) use crate::bus::Bus;
+pub(super) use crate::config::{PluginConfig, PluginsConfig};
 pub(super) use crate::hook::permission_resolver::{
     AsyncPermissionResolver, InteractivePermissionResolver, PolicyPermissionResolver,
 };
+pub(super) use crate::plugin::PluginHost;
 pub(super) use crate::protocol::event::PermissionDecision as ProtocolPermissionDecision;
 pub(super) use crate::tools::authz::{
     PermissionAction, PermissionDecision as AuthzPermissionDecision, PermissionRuleMatch,
@@ -18,6 +22,7 @@ pub(super) use crate::tools::authz::{
 };
 pub(super) use crate::tools::closure::ClosureRegistry;
 pub(super) use crate::tools::handler::McpToolRegistry;
+pub(super) use crate::types::ToolServer;
 pub(super) use agnt_kernel::PermissionRecord;
 
 pub(super) type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
@@ -60,6 +65,7 @@ pub(super) fn make_policy(permissions: PermissionsConfig) -> PolicyPermissionRes
         session_grants: Arc::new(StdMutex::new(SessionGrantCache::default())),
         closure_registry: Arc::new(ClosureRegistry::default()),
         mcp_registry: Arc::new(McpToolRegistry::empty()),
+        turn_tools: None,
     }
 }
 
@@ -134,3 +140,36 @@ pub(crate) fn submit_decision(
 }
 
 // endregion: --- Test Support
+
+// region:    --- Plugin host fixtures
+
+/// A host over `workdir` that has loaded every plugin `plugins` holds, publishing
+/// its facts and watching its cancel on `bus`.
+pub(super) async fn loaded_host_on(
+    bus: Bus,
+    workdir: &Path,
+    plugins: &Path,
+    config: PluginConfig,
+) -> Result<PluginHost> {
+    let mut host = PluginHost::new(workdir.to_path_buf(), ToolServer::new().run(), bus, config);
+    host.load(plugins, AgentContext::default()).await;
+    Ok(host)
+}
+
+/// A host on its own bus over `workdir` that has loaded every plugin `plugins`
+/// holds.
+pub(super) async fn loaded_host(workdir: &Path, plugins: &Path) -> Result<PluginHost> {
+    loaded_host_on(Bus::default(), workdir, plugins, PluginConfig::default()).await
+}
+
+/// A plugin directory under `workdir` holding one plugin whose script is
+/// `script`, and the directory the host scans.
+pub(super) fn written_plugin(workdir: &Path, script: &str) -> Result<PathBuf> {
+    let plugins = workdir.join("plugins");
+    let plugin = plugins.join("boom");
+    std::fs::create_dir_all(&plugin)?;
+    std::fs::write(plugin.join("mod.nu"), script)?;
+    Ok(plugins)
+}
+
+// endregion: --- Plugin host fixtures

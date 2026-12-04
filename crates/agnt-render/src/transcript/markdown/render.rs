@@ -44,7 +44,7 @@ pub fn project_markdown_to_lines(markdown: &str, max_width: Option<u16>) -> Vec<
 /// (the block sits at the lane column). This bypasses the markdown round-trip
 /// so tool-display code keeps its syntax highlighting instead of being flattened
 /// to plain text.
-pub fn project_code_block_lines(language: &str, source: &str) -> Vec<ContentLine> {
+pub(crate) fn project_code_block_lines(language: &str, source: &str) -> Vec<ContentLine> {
     let block = CodeBlockState {
         language_hint: if language.trim().is_empty() {
             None
@@ -74,6 +74,22 @@ pub fn project_code_block_lines(language: &str, source: &str) -> Vec<ContentLine
     lines
 }
 
+/// Project preformatted terminal text — a plugin tool's own rendering — into
+/// content lines: one row per source line, no syntax highlighting.
+///
+/// The text arrived rendered: the producer chose its own columns and its own
+/// hard breaks, so the drawer adds no colour per token and reflows nothing. An
+/// empty source yields one empty row, the shape a code block takes.
+pub(crate) fn project_verbatim_lines(source: &str) -> Vec<ContentLine> {
+    if source.is_empty() {
+        return vec![ContentLine::empty()];
+    }
+    source
+        .lines()
+        .map(|line| ContentLine::single(line.to_string(), StyleHint::Normal))
+        .collect()
+}
+
 pub fn rendered_line_to_plain_text(line: &ContentLine) -> String {
     line.spans
         .iter()
@@ -98,7 +114,7 @@ pub fn rendered_line_to_plain_text(line: &ContentLine) -> String {
 /// `ContentKind::Diff` language field carries the coarse `"diff"` marker for
 /// every edit display. `language_hint` is the fallback when no file header is
 /// present.
-pub fn project_diff_lines(source: &str, language_hint: &str) -> Vec<ContentLine> {
+pub(crate) fn project_diff_lines(source: &str, language_hint: &str) -> Vec<ContentLine> {
     let normalized = source.replace("\r\n", "\n").replace('\r', "\n");
     let language = resolve_diff_language(language_hint, &normalized);
     let mut lines = Vec::new();

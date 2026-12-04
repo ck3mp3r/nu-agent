@@ -12,7 +12,7 @@ use crate::protocol::contracts::UiMessageSnapshot;
 use crate::session::resolver::record::result_text;
 use crate::session::tool_status::{ToolStatus, ToolStatusMap};
 use crate::types::{AssistantContent, CallId, Message, UserContent};
-use agnt_kernel::A2aTaskRecord;
+use agnt_kernel::{A2aTaskRecord, PermissionRecord};
 use agnt_storage::TurnFacts;
 
 // endregion: --- Modules
@@ -84,6 +84,8 @@ impl From<EntryRef<'_>> for StoredEntry {
 ///   from the call and the result the store recorded.
 /// * `statuses` - The structural status of every call the session's store
 ///   carries, by call
+/// * `gates` - The gate narration the store kept, by call. A snapshot carries
+///   it as facts; the card's content is the replay boundary's to derive.
 ///
 /// # Returns
 /// The `UiMessageSnapshot`s the transcript hydrates from, in store order
@@ -93,6 +95,7 @@ pub fn hydrate_transcript_messages(
     statuses: &ToolStatusMap,
     turns: &[TurnFacts],
     completions: &HashMap<i64, A2aTaskRecord>,
+    gates: &HashMap<String, PermissionRecord>,
 ) -> Vec<UiMessageSnapshot> {
     // Pass 1: collect call_id → tool_name and call_id → arguments from all
     //         ToolCalls, call_id → result text from all ToolResults, and
@@ -171,6 +174,7 @@ pub fn hydrate_transcript_messages(
                 &call_statuses,
                 &turns_by_seq,
                 completions,
+                gates,
             )
         })
         .collect()
@@ -193,6 +197,7 @@ pub(crate) fn hydrate_single_message(
     call_statuses: &ToolStatusMap,
     turns: &HashMap<i64, &TurnFacts>,
     completions: &HashMap<i64, A2aTaskRecord>,
+    gates: &HashMap<String, PermissionRecord>,
 ) -> Vec<UiMessageSnapshot> {
     let mut snapshots = Vec::new();
 
@@ -250,7 +255,7 @@ pub(crate) fn hydrate_single_message(
                             .get(&tool_call.id.to_string())
                             .copied()
                             .unwrap_or(ToolStatus::Failed);
-                        let snapshot = UiMessageSnapshot::new("tool", String::new())
+                        let mut snapshot = UiMessageSnapshot::new("tool", String::new())
                             .with_tool_name(tool_call.function.name.to_string())
                             .with_tool_details(
                                 Some(args_json),
@@ -258,6 +263,11 @@ pub(crate) fn hydrate_single_message(
                                 tool_success_map.get(&tool_call.id).copied(),
                             )
                             .with_tool_status(status);
+                        // The gate narration the store kept for this call, as
+                        // facts: the card's content is the replay boundary's to
+                        // derive, so a snapshot the resolver builds carries the
+                        // facts and no content.
+                        snapshot.gate = gates.get(&tool_call.id.to_string()).cloned();
                         snapshots.push(snapshot);
                     }
                     _ => {} // Reasoning, Image, etc.
