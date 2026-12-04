@@ -23,7 +23,7 @@ id = "clippy"
 name = "cargo clippy"
 language = "system"
 entry = "cargo clippy --all-features --tests -- -D warnings"
-files = "\\.rs$"
+files = { glob = ["**/*.rs", "**/Cargo.toml", "Cargo.lock", "**/*.nix", "*.nix", "flake.lock"] }
 pass_filenames = false
 stages = ["pre-push"]
 
@@ -32,6 +32,7 @@ id = "tests"
 name = "cargo nextest"
 language = "system"
 entry = "cargo nextest run --features integration --profile ci"
+files = { glob = ["**/*.rs", "**/Cargo.toml", "Cargo.lock", "**/*.nix", "*.nix", "flake.lock"] }
 stages = ["pre-push"]
 pass_filenames = false
 
@@ -40,5 +41,6 @@ id = "doctests"
 name = "cargo test doc"
 language = "system"
 entry = "cargo test --doc --workspace"
+files = { glob = ["**/*.rs", "**/Cargo.toml", "Cargo.lock", "**/*.nix", "*.nix", "flake.lock"] }
 stages = ["pre-push"]
 pass_filenames = false

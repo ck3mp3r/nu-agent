@@ -453,26 +453,27 @@ its `$env` reaches the host.
 
 ### Session environment variables
 
-The session hands the plugin's env the process environment unchanged. It is a
-copy of every variable the host exported, with `$env.PWD` set to the session's
-working directory. Nothing in it is app-scoped or seeded by the host, so a
-script reads exactly what the process set: a `XDG_CACHE_HOME` in the session is
-the one the process exported, not a directory this application resolved.
+Nothing in that env is app-scoped or seeded by the host, so a script reads
+exactly what the process set: a `XDG_CACHE_HOME` in the session is the one the
+process exported, not a directory this application resolved.
 
 The teams plugin honors `NU_AGENT_CACHE_HOME` instead. The value is a cache
 root — the top of the cache tree, not the application directory. The consumer
 joins the plain `nu-agent` application directory to that root, then its own
-`teams` subtree. Unset, the same ladder supplies the root: `$env.XDG_CACHE_HOME?`
+`teams` subtree. Unset, the env ladder supplies the root: `$env.XDG_CACHE_HOME?`
 first, else `$env.HOME | path join .cache`. Both legs end at
-`<root>/nu-agent/teams/`.
+`<root>/nu-agent/teams/`. [`[paths].cache_home`](@/docs/user/configuration.md#paths)
+does not move this root: the plugin reads the environment, never the config
+file.
 
 Build-flavor isolation is not carried: a dev build shares the `nu-agent` teams
 tree unless its variable points at a dedicated root outside the app-dir
 convention.
 
 Without the override a plain `nu` probe sees no build flavor: it resolves the
-plain `nu-agent` tree, the same as a release session. The teams plugin's
-`teams_state_path` (`plugins/teams/state.nu`) follows exactly this rule.
+plain `nu-agent` tree, the same as a release session. The teams plugin builds
+its state root by that rule: the root the env names, then `nu-agent`, then
+`teams`.
 
 ## Failure behavior
 

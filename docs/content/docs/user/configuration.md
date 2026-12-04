@@ -69,7 +69,8 @@ Top-level sections:
 - `[permissions]` — tool execution policy (optional, see [Permissions](#permissions))
 - `[mcp]` — MCP server definitions (optional, see [MCP Servers](#mcp-servers))
 - `[paths]` — base-directory overrides for the data, cache, and state trees (optional, see [Paths](#paths))
-- `a2a_enabled` — enable A2A (agent-to-agent) protocol (default: `false`)
+- `a2a_enabled` — reported to plugins as `a2a-enabled` by `agent-config`
+  (default: `false`); the key switches nothing on, see [A2A](#a2a)
 - `theme` — default TUI theme (optional, see [Theme](#theme))
 - `highlight_languages` — languages the transcript renderer highlights (optional,
   see [Highlight languages](#highlight-languages))
@@ -438,7 +439,11 @@ Defaults: planner enabled, maker enabled, `default` = `"planner"`, no fallback. 
 a2a_enabled = true
 ```
 
-Enable A2A (agent-to-agent) JSON-RPC 2.0 over HTTP. Default is `false`.
+The key is read from this file and reported to plugins as `a2a-enabled` by
+[`agent-config`](@/docs/user/plugins.md#agent-config). Its default is `false`.
+It enables nothing by itself: the A2A server and the incoming-task bridge
+follow the session mode, and `agent a2a` marks its session a2a-capable whether
+or not the key is set. Other entry points start no A2A server.
 
 ### Plugins
 
@@ -1024,7 +1029,7 @@ Environment variables still work as a fallback when `config.toml` and the Vault 
 - `AGENT_OUTPUT_BUDGET_RAISE_CAP` — absolute ceiling for the raised max_tokens (default `32768`)
 - `AGENT_REPETITION_GUARD` — enable repetition guard (tool-call + output repetition detection); `true`/`false` (default `true`)
 - `AGENT_READ_TIMEOUT_SECS` — HTTP read timeout in seconds (default 120). 0 disables.
-- `AGENT_A2A_ENABLED` — enable A2A (default `false`)
+- `AGENT_A2A_ENABLED` — the parsed env fallback for `a2a_enabled`, but nothing reads the value it feeds; the `a2a-enabled` value plugins read follows `a2a_enabled` in `config.toml`, see [A2A](#a2a)
 - `AGENT_PLUGIN_PATH` — plugin directory; it outranks `[plugins].path` and is outranked by `--plugin-path`
 - `AGENT_ON_PROMPT_BUDGET_TOKENS` — token budget the plugins' `on_prompt` augmentation may fill (default `4096`); it outranks `on_prompt_budget_tokens` in `config.toml`
 - `AGENT_SESSION_STORE_TYPE` — `sqlite` or `memory`

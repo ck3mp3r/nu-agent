@@ -1008,6 +1008,28 @@ Provider credentials live in the OS keychain, and the startup probe that detects
 
 - `--mesh-key <string>` — mesh isolation key; agents only discover peers with the same key (default: SHA-256 of cwd)
 
+### A2A mesh details
+
+A mesh key isolates one mesh from another: agents discover only peers that use
+the same key. The key resolves in this order, highest first: `--mesh-key`,
+`AGENT_MESH_KEY`, then a value derived from the working directory — the SHA-256
+of the cwd, first 7 hex characters.
+
+A peer client must spell the message role exactly `ROLE_USER` or `ROLE_AGENT`.
+Any other spelling, lowercase `user` for example, fails deserialization: the
+server answers HTTP 400 with `INVALID_ARGUMENT` and `Invalid request: malformed
+'message'`. A message must also carry a non-empty `parts` list.
+
+A peer task that reaches a terminal state shows up as one user row in the
+transcript: `[A2A] Task {id-8chars} by {peer label}: {STATE}.` The id is the
+first 8 characters of the task id, the peer label is the local label of the peer
+the task went to, and the state is uppercase with no `TASK_STATE_` prefix, such
+as `COMPLETED`, `FAILED`, or `CANCELED`. The full task record — history and
+artifacts — stays in the model's context, not in the row.
+
+An `agent a2a` session registers six peer tools for the model: `agent_list`,
+`agent_getCard`, `tasks_send`, `tasks_get`, `tasks_cancel`, and `tasks_list`.
+
 ## MCP Authentication Commands
 
 Manage OAuth credentials for MCP servers. These commands operate on the credential store (not config.toml).
