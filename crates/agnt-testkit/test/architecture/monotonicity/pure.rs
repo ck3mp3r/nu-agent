@@ -4,7 +4,7 @@
 //! [`crate::architecture::ledger_growth`], and [`super::driver`] applies them to
 //! the real ledgers.
 
-use crate::architecture::{Ledger, LedgerProbe, ledger_growth, ledger_key};
+use crate::architecture::{Ledger, LedgerProbe, SANCTIONED_GROWTH, ledger_growth, ledger_key};
 
 use super::super::support::Result;
 
@@ -31,6 +31,32 @@ const ELSEWHERE: &str =
 /// [`ROW`] in another source file: the same item and the same claim, a new path.
 const RELOCATED: &str =
     "ARCH-6 agnt-runtime/src/b.rs:21: `Alpha` has no consumer outside `agnt-runtime`";
+
+/// The `agnt-a2a` ledger file.
+const A2A_LEDGER: &str = "crates/agnt-testkit/test/architecture/baselines_arch6/agnt_a2a.rs";
+
+/// A row the `agnt-a2a` ledger holds at the branch point and in the tree.
+const A2A_KEPT: &str =
+    "ARCH-6 agnt-a2a/src/card.rs:9: `SecurityScheme` has no consumer outside `agnt-a2a`";
+
+/// The `agnt-a2a` row the record admits, as the ledger writes it.
+const SANCTIONED_A2A_ROW: &str =
+    "ARCH-6 agnt-a2a/src/error.rs:8: `IdentityKind` has no consumer outside `agnt-a2a`";
+
+/// The `agnt-runtime` row the record admits, as the ledger writes it.
+const SANCTIONED_RUNTIME_ROW: &str = "ARCH-6 agnt-runtime/src/orchestrator/external.rs:63: `BindingRefusal` has no consumer outside `agnt-runtime`";
+
+/// [`SANCTIONED_A2A_ROW`] with one character of its detail changed.
+const NEARLY_SANCTIONED_ROW: &str =
+    "ARCH-6 agnt-a2a/src/error.rs:8: `IdentityKind` has no consumer outside `agnt-a2b`";
+
+/// A row the record does not name, in the source file [`SANCTIONED_A2A_ROW`]
+/// names.
+const FRESH_A2A_ROW: &str =
+    "ARCH-6 agnt-a2a/src/error.rs:9: `Fresh` has no consumer outside `agnt-a2a`";
+
+/// The ruling both sanctioned rows cite.
+const RULING: &str = "user-ordered identifier-binding surface, task 7ecec7c2, 2026-12-04";
 
 // endregion: --- Fixtures
 
@@ -66,7 +92,8 @@ fn test_monotonicity_ledger_growth_flags_an_added_row() -> Result<()> {
     let tree = [ledger(&[ROW, ELSEWHERE])];
 
     // -- Exec
-    let grown = ledger_growth(&base, &tree, false);
+    let direction = ledger_growth(&base, &tree, false, &[]);
+    let grown = direction.growth();
 
     // -- Check
     assert_eq!(grown.len(), 1, "{grown:#?}");
@@ -88,7 +115,8 @@ fn test_monotonicity_ledger_growth_passes_on_a_shrink() -> Result<()> {
     let tree = [ledger(&[ROW])];
 
     // -- Exec
-    let grown = ledger_growth(&base, &tree, false);
+    let direction = ledger_growth(&base, &tree, false, &[]);
+    let grown = direction.growth();
 
     // -- Check
     assert!(grown.is_empty(), "a drain is not growth: {grown:#?}");
@@ -104,7 +132,8 @@ fn test_monotonicity_ledger_growth_passes_on_line_drift() -> Result<()> {
     let tree = [ledger(&[DRIFTED, SIBLING])];
 
     // -- Exec
-    let grown = ledger_growth(&base, &tree, false);
+    let direction = ledger_growth(&base, &tree, false, &[]);
+    let grown = direction.growth();
 
     // -- Check
     assert!(grown.is_empty(), "line drift is not growth: {grown:#?}");
@@ -120,7 +149,8 @@ fn test_monotonicity_ledger_growth_passes_when_the_walk_changed() -> Result<()> 
     let tree = [ledger(&[ROW, ELSEWHERE])];
 
     // -- Exec
-    let grown = ledger_growth(&base, &tree, true);
+    let direction = ledger_growth(&base, &tree, true, &[]);
+    let grown = direction.growth();
 
     // -- Check
     assert!(grown.is_empty(), "a re-measure may grow: {grown:#?}");
@@ -136,7 +166,8 @@ fn test_monotonicity_ledger_growth_passes_on_a_new_ledger_file() -> Result<()> {
     let tree = [ledger(&[ROW, ELSEWHERE])];
 
     // -- Exec
-    let grown = ledger_growth(&base, &tree, false);
+    let direction = ledger_growth(&base, &tree, false, &[]);
+    let grown = direction.growth();
 
     // -- Check
     assert!(grown.is_empty(), "a first census is not growth: {grown:#?}");
@@ -152,7 +183,8 @@ fn test_monotonicity_ledger_growth_passes_on_a_same_file_swap() -> Result<()> {
     let tree = [ledger(&[SIBLING])];
 
     // -- Exec
-    let grown = ledger_growth(&base, &tree, false);
+    let direction = ledger_growth(&base, &tree, false, &[]);
+    let grown = direction.growth();
 
     // -- Check
     assert!(grown.is_empty(), "a same-file swap is a rename: {grown:#?}");
@@ -168,7 +200,8 @@ fn test_monotonicity_ledger_growth_passes_on_a_cross_file_move() -> Result<()> {
     let tree = [ledger(&[RELOCATED, SIBLING])];
 
     // -- Exec
-    let grown = ledger_growth(&base, &tree, false);
+    let direction = ledger_growth(&base, &tree, false, &[]);
+    let grown = direction.growth();
 
     // -- Check
     assert!(
@@ -188,7 +221,8 @@ fn test_monotonicity_ledger_growth_flags_a_fresh_row_beside_a_moved_row() -> Res
     let tree = [ledger(&[RELOCATED, ELSEWHERE])];
 
     // -- Exec
-    let grown = ledger_growth(&base, &tree, false);
+    let direction = ledger_growth(&base, &tree, false, &[]);
+    let grown = direction.growth();
 
     // -- Check
     assert_eq!(grown.len(), 1, "{grown:#?}");
@@ -210,7 +244,8 @@ fn test_monotonicity_ledger_growth_flags_a_second_site_of_a_kept_row() -> Result
     let tree = [ledger(&[ROW, RELOCATED])];
 
     // -- Exec
-    let grown = ledger_growth(&base, &tree, false);
+    let direction = ledger_growth(&base, &tree, false, &[]);
+    let grown = direction.growth();
 
     // -- Check
     assert_eq!(grown.len(), 1, "{grown:#?}");
@@ -227,7 +262,8 @@ fn test_monotonicity_ledger_growth_flags_a_row_of_another_detail_in_another_file
     let tree = [ledger(&[ELSEWHERE])];
 
     // -- Exec
-    let grown = ledger_growth(&base, &tree, false);
+    let direction = ledger_growth(&base, &tree, false, &[]);
+    let grown = direction.growth();
 
     // -- Check
     assert_eq!(grown.len(), 1, "{grown:#?}");
@@ -286,6 +322,140 @@ fn test_monotonicity_ledger_skip_reason_covers_an_unusable_checkout() -> Result<
     Ok(())
 }
 
+/// WHEN the record names an added row in its own ledger file, THEN the check
+/// SHALL pass and name the ruling that admitted it.
+#[test]
+fn test_monotonicity_ledger_growth_consumes_the_recorded_sanctions() -> Result<()> {
+    // -- Setup & Fixtures
+    let base = [a2a(&[A2A_KEPT]), ledger(&[ROW])];
+    let tree = [
+        a2a(&[A2A_KEPT, SANCTIONED_A2A_ROW]),
+        ledger(&[ROW, SANCTIONED_RUNTIME_ROW]),
+    ];
+
+    // -- Exec
+    let direction = ledger_growth(&base, &tree, false, SANCTIONED_GROWTH);
+
+    // -- Check
+    assert!(
+        direction.growth().is_empty(),
+        "the record exhausts the growth it names: {:#?}",
+        direction.growth()
+    );
+    assert_eq!(
+        direction.consumed(),
+        [RULING],
+        "the check must name the ruling that admitted the rows"
+    );
+    Ok(())
+}
+
+/// WHEN the tree adds a row the record does not name, THEN the check SHALL fail
+/// and name that row: the record consumes its own keys only.
+#[test]
+fn test_monotonicity_ledger_growth_flags_a_row_the_record_does_not_name() -> Result<()> {
+    // -- Setup & Fixtures
+    let base = [a2a(&[A2A_KEPT])];
+    let tree = [a2a(&[A2A_KEPT, FRESH_A2A_ROW])];
+
+    // -- Exec
+    let direction = ledger_growth(&base, &tree, false, SANCTIONED_GROWTH);
+    let grown = direction.growth();
+
+    // -- Check
+    assert_eq!(grown.len(), 1, "{grown:#?}");
+    assert!(
+        grown[0].rows()[0].contains("Fresh"),
+        "the report must name the unrecorded row: {grown:#?}"
+    );
+    assert!(
+        direction.consumed().is_empty(),
+        "nothing was admitted: {:#?}",
+        direction.consumed()
+    );
+    Ok(())
+}
+
+/// WHEN the tree adds a sanctioned row and an unrecorded row in one ledger,
+/// THEN the check SHALL fail naming only the unrecorded row.
+#[test]
+fn test_monotonicity_ledger_growth_flags_only_the_unrecorded_row() -> Result<()> {
+    // -- Setup & Fixtures
+    let base = [a2a(&[A2A_KEPT])];
+    let tree = [a2a(&[A2A_KEPT, SANCTIONED_A2A_ROW, FRESH_A2A_ROW])];
+
+    // -- Exec
+    let direction = ledger_growth(&base, &tree, false, SANCTIONED_GROWTH);
+    let grown = direction.growth();
+
+    // -- Check
+    assert_eq!(grown.len(), 1, "{grown:#?}");
+    assert_eq!(grown[0].rows().len(), 1, "{grown:#?}");
+    assert!(
+        grown[0].rows()[0].contains("Fresh"),
+        "the report must name the unrecorded row: {grown:#?}"
+    );
+    assert_eq!(
+        direction.consumed(),
+        [RULING],
+        "the sanctioned row was admitted, and the report must say so"
+    );
+    Ok(())
+}
+
+/// WHEN a sanctioned detail changes by one character, THEN the check SHALL fail:
+/// the sanction is content-exact.
+#[test]
+fn test_monotonicity_ledger_growth_treats_a_changed_detail_as_growth() -> Result<()> {
+    // -- Setup & Fixtures
+    let base = [a2a(&[A2A_KEPT])];
+    let tree = [a2a(&[A2A_KEPT, NEARLY_SANCTIONED_ROW])];
+
+    // -- Exec
+    let direction = ledger_growth(&base, &tree, false, SANCTIONED_GROWTH);
+    let grown = direction.growth();
+
+    // -- Check
+    assert_eq!(
+        grown.len(),
+        1,
+        "a changed detail is not the recorded key: {grown:#?}"
+    );
+    assert_eq!(grown[0].rows().len(), 1, "{grown:#?}");
+    assert!(
+        direction.consumed().is_empty(),
+        "a changed detail admits nothing: {:#?}",
+        direction.consumed()
+    );
+    Ok(())
+}
+
+/// WHEN a sanctioned key arrives in another ledger file, THEN the check SHALL
+/// fail: a sanction admits its row in its own ledger and nowhere else.
+#[test]
+fn test_monotonicity_ledger_growth_consumes_a_sanction_only_in_its_own_ledger() -> Result<()> {
+    // -- Setup & Fixtures
+    let base = [ledger(&[ROW])];
+    let tree = [ledger(&[ROW, SANCTIONED_A2A_ROW])];
+
+    // -- Exec
+    let direction = ledger_growth(&base, &tree, false, SANCTIONED_GROWTH);
+    let grown = direction.growth();
+
+    // -- Check
+    assert_eq!(
+        grown.len(),
+        1,
+        "the record names another ledger file: {grown:#?}"
+    );
+    assert!(
+        direction.consumed().is_empty(),
+        "the record admitted a key of another ledger: {:#?}",
+        direction.consumed()
+    );
+    Ok(())
+}
+
 // endregion: --- Drivers
 
 // region:    --- Support
@@ -293,6 +463,11 @@ fn test_monotonicity_ledger_skip_reason_covers_an_unusable_checkout() -> Result<
 /// A ledger of [`LEDGER`] holding `rows`.
 fn ledger(rows: &[&str]) -> Ledger {
     Ledger::new(LEDGER, rows.iter().copied())
+}
+
+/// A ledger of [`A2A_LEDGER`] holding `rows`.
+fn a2a(rows: &[&str]) -> Ledger {
+    Ledger::new(A2A_LEDGER, rows.iter().copied())
 }
 
 // endregion: --- Support

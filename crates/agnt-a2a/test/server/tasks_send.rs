@@ -8,8 +8,9 @@ async fn test_tasks_send_creates_task() -> Result<()> {
         .post(format!("{}/message:send", server.local_url))
         .json(&json!({
             "message": {
-                "role": "user",
-                "parts": [{"type": "text", "text": "hello"}]
+                "role": "ROLE_USER",
+                "parts": [{"type": "text", "text": "hello"}],
+                "messageId": "msg-hello"
             }
         }))
         .send()
@@ -33,7 +34,7 @@ async fn test_send_with_return_immediately_returns_working_task() -> Result<()> 
     let resp = client
         .post(format!("{}/message:send", server.local_url))
         .json(&json!({
-            "message": {"role": "user", "parts": [{"type": "text", "text": "hi"}]},
+            "message": {"role": "ROLE_USER", "parts": [{"type": "text", "text": "hi"}], "messageId": "msg-hi"},
             "configuration": {"returnImmediately": true}
         }))
         .send()
@@ -75,7 +76,7 @@ async fn test_send_without_configuration_blocks_until_terminal() -> Result<()> {
     let resp = client
         .post(format!("{}/message:send", server.local_url))
         .json(&json!({
-            "message": {"role": "user", "parts": [{"type": "text", "text": "block me"}]}
+            "message": {"role": "ROLE_USER", "parts": [{"type": "text", "text": "block me"}], "messageId": "msg-block"}
         }))
         .send()
         .await?;
@@ -99,7 +100,7 @@ async fn test_send_blocking_timeout_returns_non_terminal_task() -> Result<()> {
     let resp = client
         .post(format!("{}/message:send", server.local_url))
         .json(&json!({
-            "message": {"role": "user", "parts": [{"type": "text", "text": "never finishes"}]},
+            "message": {"role": "ROLE_USER", "parts": [{"type": "text", "text": "never finishes"}], "messageId": "msg-never"},
             "configuration": {"returnImmediately": false}
         }))
         .send()
@@ -128,7 +129,7 @@ async fn test_send_with_accepted_output_modes_parses_without_error() -> Result<(
     let resp = client
         .post(format!("{}/message:send", server.local_url))
         .json(&json!({
-            "message": {"role": "user", "parts": [{"type": "text", "text": "hi"}]},
+            "message": {"role": "ROLE_USER", "parts": [{"type": "text", "text": "hi"}], "messageId": "msg-hi"},
             "configuration": {
                 "returnImmediately": true,
                 "acceptedOutputModes": ["text/plain", "application/json"]
@@ -155,7 +156,7 @@ async fn test_send_without_accepted_output_modes_succeeds() -> Result<()> {
     let resp = client
         .post(format!("{}/message:send", server.local_url))
         .json(&json!({
-            "message": {"role": "user", "parts": [{"type": "text", "text": "hi"}]},
+            "message": {"role": "ROLE_USER", "parts": [{"type": "text", "text": "hi"}], "messageId": "msg-hi"},
             "configuration": {"returnImmediately": true}
         }))
         .send()
@@ -179,7 +180,7 @@ async fn test_send_rejects_unsupported_accepted_output_modes() -> Result<()> {
     let resp = client
         .post(format!("{}/message:send", server.local_url))
         .json(&json!({
-            "message": {"role": "user", "parts": [{"type": "text", "text": "hi"}]},
+            "message": {"role": "ROLE_USER", "parts": [{"type": "text", "text": "hi"}], "messageId": "msg-hi"},
             "configuration": {
                 "returnImmediately": true,
                 "acceptedOutputModes": ["application/json"]
@@ -212,7 +213,7 @@ async fn test_send_accepts_card_advertised_output_mode() -> Result<()> {
     let resp = client
         .post(format!("{}/message:send", server.local_url))
         .json(&json!({
-            "message": {"role": "user", "parts": [{"type": "text", "text": "hi"}]},
+            "message": {"role": "ROLE_USER", "parts": [{"type": "text", "text": "hi"}], "messageId": "msg-hi"},
             "configuration": {
                 "returnImmediately": true,
                 "acceptedOutputModes": ["application/json"]
@@ -244,7 +245,7 @@ async fn test_send_rejects_mode_not_advertised_by_card() -> Result<()> {
     let resp = client
         .post(format!("{}/message:send", server.local_url))
         .json(&json!({
-            "message": {"role": "user", "parts": [{"type": "text", "text": "hi"}]},
+            "message": {"role": "ROLE_USER", "parts": [{"type": "text", "text": "hi"}], "messageId": "msg-hi"},
             "configuration": {
                 "returnImmediately": true,
                 "acceptedOutputModes": ["text/plain"]
@@ -275,7 +276,7 @@ async fn test_send_malformed_configuration_returns_400() -> Result<()> {
     let resp = client
         .post(format!("{}/message:send", server.local_url))
         .json(&json!({
-            "message": {"role": "user", "parts": [{"type": "text", "text": "hi"}]},
+            "message": {"role": "ROLE_USER", "parts": [{"type": "text", "text": "hi"}], "messageId": "msg-hi"},
             "configuration": {"returnImmediately": "yes"}
         }))
         .send()

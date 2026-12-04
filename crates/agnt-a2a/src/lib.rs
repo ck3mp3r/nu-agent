@@ -3,6 +3,7 @@ pub mod card;
 pub mod client;
 pub mod discovery;
 pub mod error;
+mod identity;
 pub mod mesh_key;
 pub mod peer;
 pub mod server;

@@ -101,17 +101,28 @@ where
         // One render path: the turn's prompt is the record's own derivation and
         // the model reads the record through the per-turn context, exactly as
         // the interactive loop dispatches it.
-        let record = completion.record();
-        return run_stderr_turn(
-            runtime,
-            stderr_renderer,
-            &cancel_flag,
-            None,
-            None,
-            record.display_line(),
-            completion.payload_json(),
-        )
-        .await;
+        //
+        // A carried record that does not bind to the task the completion names
+        // is refused: no turn runs and no row is drawn from it, so the drain
+        // falls through to the next source.
+        match completion.record() {
+            Ok(record) => {
+                return run_stderr_turn(
+                    runtime,
+                    stderr_renderer,
+                    &cancel_flag,
+                    None,
+                    None,
+                    record.display_line(),
+                    completion.payload_json(),
+                )
+                .await;
+            }
+            Err(refusal) => log::warn!(
+                "refusing A2A completion for task {}: {refusal}",
+                completion.task_id
+            ),
+        }
     }
 
     // Then check for pending external tasks. The bridge already resolved the

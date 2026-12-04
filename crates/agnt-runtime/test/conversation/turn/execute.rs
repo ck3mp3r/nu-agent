@@ -8,6 +8,7 @@
 
 use super::*;
 use crate::bus::CancelEvent;
+use crate::conversation::turn::TurnInput;
 use rig::agent::MultiTurnStreamItem;
 use rig::completion::PromptError;
 use rig::completion::request::Usage;
@@ -286,6 +287,73 @@ async fn test_execute_drive_stream_tracks_no_calls_without_the_projection() -> R
         result.streamed_tool_calls.is_empty(),
         "a turn with no ToolCall item tracks no call; got {:?}",
         result.streamed_tool_calls
+    );
+    Ok(())
+}
+
+/// The text parts of a user message, in order.
+fn text_parts(message: &Message) -> Vec<&str> {
+    let Message::User { content } = message else {
+        return Vec::new();
+    };
+    content
+        .iter()
+        .filter_map(|item| match item {
+            UserContent::Text(text) => Some(text.text.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// WHEN the turn carries per-turn context, THE user message SHALL carry it as
+/// its own text part after the augmentation and prompt parts: the context rides
+/// the turn, never the system block, so the system block's bytes hold from turn
+/// to turn.
+#[test]
+fn test_conversation_turn_execute_context_rides_user_message() -> Result<()> {
+    // -- Setup & Fixtures
+    let input = TurnInput {
+        prompt: "the question".to_string(),
+        preamble: None,
+        augmentation: Some("leading guidance"),
+        context: Some("{\"task\":\"record\"}"),
+        max_turns: None,
+    };
+
+    // -- Exec
+    let message = super::compose_user_message(&input);
+
+    // -- Check
+    assert_eq!(
+        text_parts(&message),
+        vec!["leading guidance", "the question", "{\"task\":\"record\"}"],
+        "the context part follows the augmentation and prompt parts"
+    );
+    Ok(())
+}
+
+/// WHEN the turn carries no context, THE user message SHALL carry no extra
+/// text part: a plain prompt path is byte-identical to before the context had
+/// a place on the turn.
+#[test]
+fn test_conversation_turn_execute_user_message_without_context() -> Result<()> {
+    // -- Setup & Fixtures
+    let input = TurnInput {
+        prompt: "the question".to_string(),
+        preamble: None,
+        augmentation: Some("leading guidance"),
+        context: None,
+        max_turns: None,
+    };
+
+    // -- Exec
+    let message = super::compose_user_message(&input);
+
+    // -- Check
+    assert_eq!(
+        text_parts(&message),
+        vec!["leading guidance", "the question"],
+        "a turn with no context carries the augmentation and prompt parts only"
     );
     Ok(())
 }

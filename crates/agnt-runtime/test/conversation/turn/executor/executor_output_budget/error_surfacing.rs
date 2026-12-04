@@ -36,6 +36,7 @@ async fn output_budget_error_surfaces_user_message() -> Result<()> {
                 prompt: "hello".to_string(),
                 preamble: None,
                 augmentation: None,
+                context: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },

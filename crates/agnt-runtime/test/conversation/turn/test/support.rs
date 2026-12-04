@@ -121,6 +121,7 @@ pub(super) fn make_turn_context<'a>(
         prompt: "Hello".to_string(),
         preamble: None,
         augmentation: None,
+        context: None,
         max_turns: None,
     };
     let tool_infra = executor::ToolInfra {

@@ -7,7 +7,7 @@ async fn test_tasks_send_with_metadata() -> Result<()> {
     let resp = client
         .post(format!("{}/message:send", server.local_url))
         .json(&json!({
-            "message": {"role": "user", "parts": [{"type": "text", "text": "hello"}]},
+            "message": {"role": "ROLE_USER", "parts": [{"type": "text", "text": "hello"}], "messageId": "msg-hello"},
             "metadata": {"source": "test", "priority": 5}
         }))
         .send()
@@ -35,7 +35,7 @@ async fn test_tasks_get_returns_metadata() -> Result<()> {
     let send_resp = client
         .post(format!("{}/message:send", server.local_url))
         .json(&json!({
-            "message": {"role": "user", "parts": [{"type": "text", "text": "hi"}]},
+            "message": {"role": "ROLE_USER", "parts": [{"type": "text", "text": "hi"}], "messageId": "msg-hi"},
             "metadata": {"source": "test", "key": "value"}
         }))
         .send()

@@ -71,7 +71,7 @@ async fn test_orchestrator_loop_completions_row_a_dispatched_completion_publishe
 
     // -- Exec: an idle loop dispatches the arrival on the spot.
     let completion = rich_completion();
-    let expected = completion.record();
+    let expected = completion.record()?;
     let dispatched_as = expected.clone();
     let driver = async {
         completion_tx
@@ -189,7 +189,7 @@ async fn test_orchestrator_loop_completions_row_payload_keeps_absent_fields_abse
 
     // -- Exec
     let completion = external_completion(FIRST_ID);
-    let expected = completion.record();
+    let expected = completion.record()?;
     let driver = async {
         completion_tx
             .send(completion)

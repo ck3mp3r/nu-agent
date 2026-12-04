@@ -130,6 +130,7 @@ async fn compaction_fires_when_conversation_exceeds_window() -> Result<()> {
                 prompt: "hello".to_string(),
                 preamble: None,
                 augmentation: None,
+                context: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },

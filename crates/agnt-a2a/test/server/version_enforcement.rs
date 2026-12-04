@@ -8,7 +8,7 @@ async fn test_tasks_send_unsupported_content_type() -> Result<()> {
         .post(format!("{}/message:send", server.local_url))
         .json(&json!({
             "message": {
-                "role": "user",
+                "role": "ROLE_USER",
                 "parts": [{"type": "unknown_type", "data": "something"}]
             }
         }))
@@ -59,7 +59,7 @@ async fn test_a2a_version_missing_rejected() -> Result<()> {
     let resp = client
         .post(format!("{}/message:send", server.local_url))
         .json(&json!({
-            "message": {"role": "user", "parts": [{"type": "text", "text": "hi"}]}
+            "message": {"role": "ROLE_USER", "parts": [{"type": "text", "text": "hi"}]}
         }))
         .send()
         .await?;
@@ -112,7 +112,7 @@ async fn test_a2a_version_unsupported_value_rejected() -> Result<()> {
     let resp = client
         .post(format!("{}/message:send", server.local_url))
         .json(&json!({
-            "message": {"role": "user", "parts": [{"type": "text", "text": "hi"}]}
+            "message": {"role": "ROLE_USER", "parts": [{"type": "text", "text": "hi"}]}
         }))
         .send()
         .await?;

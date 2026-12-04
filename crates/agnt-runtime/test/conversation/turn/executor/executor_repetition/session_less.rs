@@ -68,6 +68,7 @@ async fn repetition_stop_session_less_steers_via_prompt_and_terminal_on_cap() ->
                     prompt: "hello".to_string(),
                     preamble: None,
                     augmentation: None,
+                    context: None,
                     span: nu_protocol::Span::test_data(),
                     task_id: None,
                 },

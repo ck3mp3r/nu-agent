@@ -7,7 +7,7 @@ async fn test_tasks_get_returns_task() -> Result<()> {
     // Create a task first
     let send_resp = client
         .post(format!("{}/message:send", server.local_url))
-        .json(&json!({"message": {"role": "user", "parts": [{"type": "text", "text": "hi"}]}}))
+        .json(&json!({"message": {"role": "ROLE_USER", "parts": [{"type": "text", "text": "hi"}], "messageId": "msg-hi"}}))
         .send()
         .await?;
     let send_body: serde_json::Value = send_resp.json().await?;
@@ -80,7 +80,7 @@ async fn test_tasks_cancel() -> Result<()> {
     let send_resp = client
         .post(format!("{}/message:send", server.local_url))
         .json(
-            &json!({"message": {"role": "user", "parts": [{"type": "text", "text": "cancel me"}]}}),
+            &json!({"message": {"role": "ROLE_USER", "parts": [{"type": "text", "text": "cancel me"}], "messageId": "msg-cancel"}}),
         )
         .send()
         .await?;
@@ -108,7 +108,7 @@ async fn test_cancel_completed_fails() -> Result<()> {
 
     let send_resp = client
         .post(format!("{}/message:send", server.local_url))
-        .json(&json!({"message": {"role": "user", "parts": [{"type": "text", "text": "done"}]}}))
+        .json(&json!({"message": {"role": "ROLE_USER", "parts": [{"type": "text", "text": "done"}], "messageId": "msg-done"}}))
         .send()
         .await?;
     let send_body: serde_json::Value = send_resp.json().await?;
@@ -147,7 +147,7 @@ async fn test_task_lifecycle_full() -> Result<()> {
     // Create
     let send_resp = client
         .post(format!("{}/message:send", server.local_url))
-        .json(&json!({"message": {"role": "user", "parts": [{"type": "text", "text": "hello"}]}}))
+        .json(&json!({"message": {"role": "ROLE_USER", "parts": [{"type": "text", "text": "hello"}], "messageId": "msg-hello"}}))
         .send()
         .await?;
     let send_body: serde_json::Value = send_resp.json().await?;
@@ -199,7 +199,7 @@ async fn test_concurrent_requests() -> Result<()> {
         let u = url.clone();
         handles.push(tokio::spawn(async move {
             c.post(format!("{u}/message:send"))
-                .json(&json!({"message": {"role": "user", "parts": [{"type": "text", "text": format!("msg-{i}")}]}}))
+                .json(&json!({"message": {"role": "ROLE_USER", "parts": [{"type": "text", "text": format!("msg-{i}")}], "messageId": format!("mid-{i}")}}))
                 .send()
                 .await
                 .map_err(|e| format!("{e:?}"))

@@ -7,7 +7,7 @@ async fn test_get_task_with_history_length_full() -> Result<()> {
     // Create a task via send (adds message to history)
     let send_resp = client
         .post(format!("{}/message:send", server.local_url))
-        .json(&json!({"message": {"role": "user", "parts": [{"type":"text","text":"turn 1"}]}}))
+        .json(&json!({"message": {"role": "ROLE_USER", "parts": [{"type":"text","text":"turn 1"}], "messageId": "msg-turn-1"}}))
         .send()
         .await?;
     let send_body: serde_json::Value = send_resp.json().await?;
@@ -39,7 +39,7 @@ async fn test_get_task_with_history_length_filter() -> Result<()> {
     // Create a task via send (adds first message to history)
     let send_resp = client
         .post(format!("{}/message:send", server.local_url))
-        .json(&json!({"message": {"role": "user", "parts": [{"type":"text","text":"turn 1"}]}}))
+        .json(&json!({"message": {"role": "ROLE_USER", "parts": [{"type":"text","text":"turn 1"}], "messageId": "msg-turn-1"}}))
         .send()
         .await?;
     let send_body: serde_json::Value = send_resp.json().await?;
@@ -108,7 +108,7 @@ async fn test_get_task_with_history_length_zero() -> Result<()> {
     // Create a task
     let send_resp = client
         .post(format!("{}/message:send", server.local_url))
-        .json(&json!({"message": {"role": "user", "parts": [{"type":"text","text":"hello"}]}}))
+        .json(&json!({"message": {"role": "ROLE_USER", "parts": [{"type":"text","text":"hello"}], "messageId": "msg-hello"}}))
         .send()
         .await?;
     let send_body: serde_json::Value = send_resp.json().await?;
@@ -143,7 +143,7 @@ async fn test_get_task_with_history_length_invalid() -> Result<()> {
     // Create a task
     let send_resp = client
         .post(format!("{}/message:send", server.local_url))
-        .json(&json!({"message": {"role": "user", "parts": [{"type":"text","text":"hello"}]}}))
+        .json(&json!({"message": {"role": "ROLE_USER", "parts": [{"type":"text","text":"hello"}], "messageId": "msg-hello"}}))
         .send()
         .await?;
     let send_body: serde_json::Value = send_resp.json().await?;
@@ -210,7 +210,7 @@ async fn test_incoming_task_channel_with_context_and_parent() -> Result<()> {
     let resp = client
         .post(format!("{}/message:send", server.local_url))
         .json(&json!({
-            "message": {"role": "user", "parts": [{"type": "text", "text": "multi-turn"}]},
+            "message": {"role": "ROLE_USER", "parts": [{"type": "text", "text": "multi-turn"}], "messageId": "msg-multi-turn"},
             "contextId": "ctx-999",
             "parentTaskId": "parent-888"
         }))

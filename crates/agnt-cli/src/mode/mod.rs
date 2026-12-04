@@ -215,6 +215,16 @@ impl A2aContext {
                         agent_label: event.agent_name.clone(),
                         task: external_task_record(&event.task),
                     };
+                    // The bridge is a composition boundary: a record that does
+                    // not bind to the task it names is refused here, so neither
+                    // the row nor the turn payload can carry a spliced record.
+                    if let Err(refusal) = completion.binding() {
+                        log::warn!(
+                            "refusing A2A completion for task {}: {refusal}",
+                            completion.task_id
+                        );
+                        continue;
+                    }
                     if tx.send(completion).await.is_err() {
                         break;
                     }

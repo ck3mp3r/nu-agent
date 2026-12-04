@@ -3,6 +3,17 @@ use thiserror::Error;
 
 use crate::types::TaskState;
 
+/// Which identifier of a record failed to bind to the task that carried it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IdentityKind {
+    /// The task id the record declares.
+    Task,
+    /// The context id the record declares.
+    Context,
+    /// The message id the record declares.
+    Message,
+}
+
 /// Unified error type for all A2A operations.
 #[derive(Clone, Debug, PartialEq, Error)]
 pub enum A2aError {
@@ -24,6 +35,15 @@ pub enum A2aError {
 
     #[error("invalid state transition: {from} → {to}")]
     InvalidStateTransition { from: TaskState, to: TaskState },
+
+    #[error(
+        "identifier binding refused: {kind:?} id '{actual}' does not belong to task '{task_id}'"
+    )]
+    IdentityMismatch {
+        kind: IdentityKind,
+        task_id: String,
+        actual: String,
+    },
 
     #[error("serialization error: {0}")]
     SerializationError(String),

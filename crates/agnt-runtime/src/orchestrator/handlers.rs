@@ -365,7 +365,21 @@ pub(crate) async fn dispatch_pending_completions<S, U>(
     // the model or for the row: the model reads the record through the per-turn
     // payload slot, the surface reads the same record, and one derivation paints
     // both.
-    let record = completion.record();
+    //
+    // A carried record that does not bind to the task the completion names is
+    // refused here: an id that names another task, or a message id that names a
+    // task, would make the row and the payload unattributable. Nothing is
+    // published and no turn runs for it.
+    let record = match completion.record() {
+        Ok(record) => record,
+        Err(refusal) => {
+            log::warn!(
+                "refusing A2A completion for task {}: {refusal}",
+                completion.task_id
+            );
+            return;
+        }
+    };
     let _ = ctx.stream.publish(SessionRecord::A2aTask(record.clone()));
     slash
         .handle(record.display_line(), None, completion.payload_json(), ctx)

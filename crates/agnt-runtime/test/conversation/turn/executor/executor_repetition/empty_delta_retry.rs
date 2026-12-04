@@ -59,6 +59,7 @@ async fn repetition_stop_empty_delta_retry_writes_no_placeholder() -> Result<()>
                 prompt: "hello".to_string(),
                 preamble: None,
                 augmentation: None,
+                context: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },

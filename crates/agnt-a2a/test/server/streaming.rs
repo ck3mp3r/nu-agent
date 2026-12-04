@@ -7,7 +7,7 @@ async fn test_send_stream_without_accepted_output_modes_succeeds() -> Result<()>
     let resp = client
         .post(format!("{}/message:stream", server.local_url))
         .json(&json!({
-            "message": {"role": "user", "parts": [{"type": "text", "text": "stream"}]},
+            "message": {"role": "ROLE_USER", "parts": [{"type": "text", "text": "stream"}], "messageId": "msg-1"},
             "configuration": {"returnImmediately": true}
         }))
         .send()
@@ -34,7 +34,7 @@ async fn test_send_stream_accepts_matching_accepted_output_modes() -> Result<()>
     let resp = client
         .post(format!("{}/message:stream", server.local_url))
         .json(&json!({
-            "message": {"role": "user", "parts": [{"type": "text", "text": "stream"}]},
+            "message": {"role": "ROLE_USER", "parts": [{"type": "text", "text": "stream"}], "messageId": "msg-2"},
             "configuration": {
                 "returnImmediately": true,
                 "acceptedOutputModes": ["text/plain"]
@@ -64,7 +64,7 @@ async fn test_send_stream_rejects_unsupported_accepted_output_modes() -> Result<
     let resp = client
         .post(format!("{}/message:stream", server.local_url))
         .json(&json!({
-            "message": {"role": "user", "parts": [{"type": "text", "text": "stream"}]},
+            "message": {"role": "ROLE_USER", "parts": [{"type": "text", "text": "stream"}], "messageId": "msg-3"},
             "configuration": {
                 "returnImmediately": true,
                 "acceptedOutputModes": ["application/json"]
@@ -96,7 +96,7 @@ async fn test_send_stream_accepts_configuration() -> Result<()> {
     let resp = client
         .post(format!("{}/message:stream", server.local_url))
         .json(&json!({
-            "message": {"role": "user", "parts": [{"type": "text", "text": "stream"}]},
+            "message": {"role": "ROLE_USER", "parts": [{"type": "text", "text": "stream"}], "messageId": "msg-4"},
             "configuration": {"returnImmediately": true}
         }))
         .send()
@@ -123,7 +123,7 @@ async fn test_send_stream_malformed_configuration_returns_400() -> Result<()> {
     let resp = client
         .post(format!("{}/message:stream", server.local_url))
         .json(&json!({
-            "message": {"role": "user", "parts": [{"type": "text", "text": "stream"}]},
+            "message": {"role": "ROLE_USER", "parts": [{"type": "text", "text": "stream"}], "messageId": "msg-5"},
             "configuration": {"returnImmediately": "yes"}
         }))
         .send()
@@ -150,7 +150,7 @@ async fn test_send_stream_returns_sse() -> Result<()> {
     let resp = client
         .post(format!("{}/message:stream", server.local_url))
         .json(&json!({
-            "message": {"role": "user", "parts": [{"type": "text", "text": "stream"}]},
+            "message": {"role": "ROLE_USER", "parts": [{"type": "text", "text": "stream"}], "messageId": "msg-6"},
             "contextId": "ctx-abc"
         }))
         .send()

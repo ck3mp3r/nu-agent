@@ -79,7 +79,7 @@ async fn test_task_cancel_channel_emits_task_id() -> Result<()> {
     let send_resp = client
         .post(format!("{}/message:send", server.local_url))
         .json(
-            &json!({"message": {"role": "user", "parts": [{"type": "text", "text": "cancel me"}]}}),
+            &json!({"message": {"role": "ROLE_USER", "parts": [{"type": "text", "text": "cancel me"}], "messageId": "msg-cancel"}}),
         )
         .send()
         .await?;

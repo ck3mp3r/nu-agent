@@ -36,7 +36,7 @@ async fn test_send_missing_parts_returns_400() -> Result<()> {
 
     let resp = client
         .post(format!("{}/message:send", server.local_url))
-        .json(&json!({"message": {"role": "user"}}))
+        .json(&json!({"message": {"role": "ROLE_USER"}}))
         .send()
         .await?;
 
@@ -92,7 +92,7 @@ async fn test_send_stream_missing_parts_returns_400() -> Result<()> {
 
     let resp = client
         .post(format!("{}/message:stream", server.local_url))
-        .json(&json!({"message": {"role": "user"}}))
+        .json(&json!({"message": {"role": "ROLE_USER"}}))
         .send()
         .await?;
 
@@ -133,7 +133,7 @@ async fn test_send_stream_sender_url_populates_peer_cache() -> Result<()> {
     let resp = client
         .post(format!("{}/message:stream", server.local_url))
         .json(&json!({
-            "message": {"role": "user", "parts": [{"type": "text", "text": "hi"}]},
+            "message": {"role": "ROLE_USER", "parts": [{"type": "text", "text": "hi"}], "messageId": "msg-7"},
             "senderUrl": "http://stream-sender.local:4321"
         }))
         .send()
@@ -175,7 +175,7 @@ async fn test_send_stream_forwards_artifact_events() -> Result<()> {
     let resp = client
         .post(format!("{}/message:stream", server.local_url))
         .json(&json!({
-            "message": {"role": "user", "parts": [{"type": "text", "text": "stream"}]},
+            "message": {"role": "ROLE_USER", "parts": [{"type": "text", "text": "stream"}], "messageId": "msg-8"},
             "contextId": "ctx-art"
         }))
         .send()
@@ -293,7 +293,7 @@ async fn test_task_cancel_without_receiver_still_cancels() -> Result<()> {
     let resp = client
         .post(format!("{}/message:send", server.local_url))
         .json(&json!({
-            "message": {"role": "user", "parts": [{"type": "text", "text": "hi"}]},
+            "message": {"role": "ROLE_USER", "parts": [{"type": "text", "text": "hi"}], "messageId": "msg-1"},
             "configuration": {"returnImmediately": true}
         }))
         .send()

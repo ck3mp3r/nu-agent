@@ -7,6 +7,8 @@
 
 // region:    --- Modules
 
+#[path = "completions/refused.rs"]
+mod refused;
 #[path = "completions/row.rs"]
 mod row;
 
@@ -17,6 +19,8 @@ use super::*;
 use crate::conversation::turn::TurnEnd;
 use crate::orchestrator::SourceChannels;
 use crate::orchestrator::external::{ExternalCompletion, ExternalTaskState, NoExternalTaskStore};
+use agnt_kernel::SessionRecord;
+use agnt_kernel::bus::Subscription;
 
 // ---------------------------------------------------------------------------
 // Arrival order and the per-cycle priority
@@ -78,7 +82,7 @@ async fn test_repeated_completion_keeps_one_entry_in_place() -> Result<()> {
     // a second place in the line. The repeat reports a different terminal state,
     // so the entry it leaves is the one the turn runs.
     let repeated = external_completion_in("task-9", ExternalTaskState::Failed);
-    let repeated_line = repeated.record().display_line();
+    let repeated_line = repeated.record()?.display_line();
     rig.send_completion(repeated).await?;
 
     // -- Exec
@@ -278,6 +282,9 @@ struct CompletionRig {
     worker_rx: Option<mpsc::Receiver<WorkerCommand>>,
     worker_result_tx: mpsc::Sender<TurnResult>,
     completion_tx: Option<mpsc::Sender<ExternalCompletion>>,
+    /// The bus stream, subscribed before the loop starts, so every published row
+    /// reaches this hand.
+    stream_rx: Subscription<SessionRecord>,
     handle: tokio::task::JoinHandle<core::result::Result<(), LabeledError>>,
 }
 
@@ -309,6 +316,8 @@ impl CompletionRig {
         let loop_control_rx = bus.control().subscribe();
         // The test's own hand on the same concern, standing in for the router.
         let control = bus.control().clone();
+        // Subscribed before the loop starts, so a published row reaches the test.
+        let stream_rx = bus.stream().subscribe();
 
         // The loop takes its own hand; the test keeps one to answer a request.
         let rig_blocking_tx = blocking_tx.clone();
@@ -366,6 +375,7 @@ impl CompletionRig {
             worker_rx,
             worker_result_tx,
             completion_tx: Some(completion_tx),
+            stream_rx,
             handle,
         }
     }
@@ -432,6 +442,11 @@ impl CompletionRig {
             } => Ok((prompt, task_id)),
             _ => Err(format!("{what}: expected ExecuteTurn").into()),
         }
+    }
+
+    /// Every session record published so far, in publication order.
+    fn records(&mut self) -> Vec<SessionRecord> {
+        std::iter::from_fn(|| self.stream_rx.try_recv().ok()).collect()
     }
 
     /// Assert no turn is dispatched within the quiet budget.

@@ -12,7 +12,7 @@ use std::process::Command;
 
 use syn::{Expr, ExprLit, Item, Lit, Type};
 
-use crate::architecture::{Growth, Ledger, LedgerProbe, ledger_growth};
+use crate::architecture::{Growth, Ledger, LedgerProbe, SANCTIONED_GROWTH, ledger_growth};
 
 use super::super::support::Result;
 
@@ -72,6 +72,12 @@ const MAIN: &str = "main";
 /// Step 2 is required because the walk exemption is all-or-nothing: a branch
 /// that touches the walk exempts every ledger, not only the crates the change
 /// re-measured.
+///
+/// The record's own keys are the fifth exemption: the two rows this branch adds
+/// (`agnt-a2a/src/error.rs`'s `IdentityKind` and
+/// `agnt-runtime/src/orchestrator/external.rs`'s `BindingRefusal`) are admitted
+/// by [`SANCTIONED_GROWTH`], so a red run now needs a row the record does not
+/// name, in addition to step 2.
 #[test]
 fn test_monotonicity_ledger_growth_absent_on_the_branch() -> Result<()> {
     // -- Setup & Fixtures
@@ -91,7 +97,7 @@ fn test_monotonicity_ledger_growth_absent_on_the_branch() -> Result<()> {
     };
     let base = base_ledgers(&paths, &base_rev, |spec| git(root, &["show", spec]))?;
     let walk_changed = touches_the_walk(root, &base_rev);
-    let grown = ledger_growth(&base, &tree, walk_changed);
+    let direction = ledger_growth(&base, &tree, walk_changed, SANCTIONED_GROWTH);
 
     // -- Check
     let recorded: usize = tree.iter().map(|ledger| ledger.rows().len()).sum();
@@ -107,7 +113,11 @@ fn test_monotonicity_ledger_growth_absent_on_the_branch() -> Result<()> {
         println!("the branch changes the walk: the direction check is exempt for this branch");
         return Ok(());
     }
-    assert!(grown.is_empty(), "{}", report(&grown, &base_rev));
+    assert!(
+        direction.growth().is_empty(),
+        "{}",
+        report(direction.growth(), &base_rev, direction.consumed())
+    );
     Ok(())
 }
 
@@ -322,8 +332,10 @@ fn git(root: &Path, args: &[&str]) -> Option<String> {
     Some(String::from_utf8_lossy(&output.stdout).trim().to_string())
 }
 
-/// The failure message for `grown`.
-fn report(grown: &[Growth], base_rev: &str) -> String {
+/// The failure message for `grown`, naming the ruling of each record entry that
+/// admitted a row: a reader must see what the record took, so a sanctioned row
+/// is never silently absent from the list.
+fn report(grown: &[Growth], base_rev: &str, consumed: &[&'static str]) -> String {
     let listed: Vec<String> = grown.iter().map(ToString::to_string).collect();
     let exemptions = [
         format!(
@@ -335,14 +347,47 @@ fn report(grown: &[Growth], base_rev: &str) -> String {
          move"
             .to_string(),
     ];
+    let mut lines = exemptions.to_vec();
+    for ruling in consumed {
+        lines.push(format!("- a recorded sanction admitted the row: {ruling}"));
+    }
     format!(
         "the ledger grew against {base_rev}: a baseline only ever shrinks, and a row the branch \
          point did not record is surface or a defect that arrived unrecorded.\n{}\n\
          A growth passes only when it is exempt:\n{}\n\
          Drain the row, or state why the row is not growth.",
         listed.join("\n"),
-        exemptions.join("\n"),
+        lines.join("\n"),
     )
 }
 
 // endregion: --- Support
+
+// region:    --- Tests
+
+/// WHEN the record admitted a row and the comparison still fails, THEN the
+/// failure SHALL name the ruling that admitted it: the report never hides a
+/// sanctioned row.
+#[test]
+fn test_monotonicity_report_names_the_consumed_ruling() -> Result<()> {
+    // -- Setup & Fixtures
+    let ledger = format!("{REPO_PREFIX}{BASELINE_DIR}/agnt_a2a.rs");
+    let kept = "ARCH-6 agnt-a2a/src/card.rs:9: `SecurityScheme` has no consumer outside `agnt-a2a`";
+    let fresh = "ARCH-6 agnt-a2a/src/error.rs:9: `Fresh` has no consumer outside `agnt-a2a`";
+    let base = [Ledger::new(ledger.as_str(), [kept])];
+    let tree = [Ledger::new(ledger.as_str(), [kept, fresh])];
+    let direction = ledger_growth(&base, &tree, false, &[]);
+    let consumed = ["a recorded ruling"];
+
+    // -- Exec
+    let text = report(direction.growth(), "abc1234", &consumed);
+
+    // -- Check
+    assert!(
+        text.contains("a recorded ruling"),
+        "the report must name the ruling of the row the record took: {text}"
+    );
+    Ok(())
+}
+
+// endregion: --- Tests

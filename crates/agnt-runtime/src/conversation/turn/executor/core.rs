@@ -68,6 +68,13 @@ pub struct ExecuteInput {
     /// leading text part of the turn's user message, so the system block's bytes
     /// hold from turn to turn and the provider's prefix cache survives.
     pub augmentation: Option<String>,
+    /// The turn's per-turn context, `None` when the dispatch handed the turn
+    /// none.
+    ///
+    /// Like the augmentation it rides the turn, never the system block: the
+    /// executor appends it as the user message's last text part, after the
+    /// prompt part.
+    pub context: Option<String>,
     pub span: Span,
     /// The external task that queued this prompt, or `None` for a user submit.
     ///
@@ -77,16 +84,17 @@ pub struct ExecuteInput {
 }
 
 /// The turn's prompt as the retry loop carries it: the text to send, the system
-/// preamble the request runs under, and the text the session's prompt filters
-/// composed for the turn.
+/// preamble the request runs under, the text the session's prompt filters
+/// composed for the turn, and the turn's per-turn context.
 ///
-/// The loop rebuilds each attempt's request from these three, so they travel as
+/// The loop rebuilds each attempt's request from these four, so they travel as
 /// one value rather than as loose parameters.
 #[derive(Clone)]
 pub(super) struct TurnPrompt {
     pub prompt: String,
     pub preamble: Option<String>,
     pub augmentation: Option<String>,
+    pub context: Option<String>,
 }
 
 /// Data captured during a completed turn, used by `build_response` to construct
@@ -269,6 +277,7 @@ where
             prompt: input.prompt,
             preamble: input.preamble,
             augmentation: input.augmentation,
+            context: input.context,
         };
         let span = input.span;
         let task_id = input.task_id;

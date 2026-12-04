@@ -55,6 +55,7 @@ async fn on_outcome_stores_total_tokens() -> Result<()> {
                 prompt: "hello".to_string(),
                 preamble: None,
                 augmentation: None,
+                context: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },

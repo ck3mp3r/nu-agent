@@ -36,6 +36,7 @@ async fn completed_turn_no_explicit_store_append_needed() -> Result<()> {
                 prompt: "hello".to_string(),
                 preamble: None,
                 augmentation: None,
+                context: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },

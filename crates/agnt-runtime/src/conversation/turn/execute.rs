@@ -23,7 +23,7 @@ use agnt_kernel::NoticeKind;
 use agnt_kernel::bus::NarrationEvent;
 use rig::tool::DynamicTool;
 
-use super::context::TurnContext;
+use super::context::{TurnContext, TurnInput};
 use super::error;
 use super::error::TurnError;
 use super::executor;
@@ -268,16 +268,9 @@ where
     // delta on the prompt the turn actually sent.
     let dispatched_prompt = hook.dispatched_prompt();
 
-    // Build the prompt message. The turn's augmentation, when the session's
-    // prompt filters composed one, is its own text part ahead of the prompt
-    // part: context precedes the question, the message count and history shape
-    // stay what they were, and the system block never carries it.
-    let mut content = Vec::with_capacity(2);
-    if let Some(augmentation) = ctx.input.augmentation {
-        content.push(UserContent::Text(Text::new(augmentation)));
-    }
-    content.push(UserContent::Text(Text::new(ctx.input.prompt)));
-    let user_message = Message::User { content };
+    // Build the prompt message: the turn-scoped parts ride the message, so the
+    // system block carries the session's fixed material only.
+    let user_message = compose_user_message(&ctx.input);
 
     // Clone preamble for the 'static future
     let preamble_owned = ctx.input.preamble.map(|s| s.to_string());
@@ -890,6 +883,24 @@ fn unstarted() -> Box<error::TurnContext> {
         prompt_anchor: None,
         tool_records: vec![],
     })
+}
+
+/// The turn's user message: the augmentation's text part leads when the
+/// session's prompt filters composed one, the prompt part follows, and the
+/// turn's context part sits last.
+///
+/// Both turn-scoped parts ride the message, so the system block's bytes hold
+/// from turn to turn; the prompt stays the message's own question.
+fn compose_user_message(input: &TurnInput<'_>) -> Message {
+    let mut content = Vec::with_capacity(3);
+    if let Some(augmentation) = input.augmentation {
+        content.push(UserContent::Text(Text::new(augmentation)));
+    }
+    content.push(UserContent::Text(Text::new(input.prompt.clone())));
+    if let Some(context) = input.context {
+        content.push(UserContent::Text(Text::new(context)));
+    }
+    Message::User { content }
 }
 
 /// The turn's last known history, recovered if a writer panicked mid-update.

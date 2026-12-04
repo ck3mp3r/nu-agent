@@ -66,10 +66,16 @@ async fn execute_turn_completes_and_persists_the_session() -> Result<()> {
     Ok(())
 }
 
+/// WHEN a turn carries per-turn context, THE model's user message SHALL carry
+/// it as its own text part after the prompt part, and THE system preamble SHALL
+/// NOT carry it.
 #[tokio::test]
-async fn execute_turn_includes_context_in_the_preamble() -> Result<()> {
+async fn execute_turn_routes_context_into_the_user_message() -> Result<()> {
     // -- Setup & Fixtures
-    let mut fixture = make_runtime(text_model("with context"))?;
+    let marker = "extra context block";
+    let model = text_model("with context");
+    let spy = model.clone();
+    let mut fixture = make_runtime(model)?;
 
     // -- Exec
     let value = expect_completed(
@@ -77,7 +83,7 @@ async fn execute_turn_includes_context_in_the_preamble() -> Result<()> {
             .runtime
             .execute_turn(
                 "hi".to_string(),
-                Some("extra context block".to_string()),
+                Some(marker.to_string()),
                 Span::test_data(),
                 None,
             )
@@ -86,6 +92,27 @@ async fn execute_turn_includes_context_in_the_preamble() -> Result<()> {
 
     // -- Check
     assert_eq!(extract_response_text_from_value(&value), "with context");
+    let requests = spy.requests();
+    let request = requests.first().ok_or("the turn must reach the model")?;
+    let prompt = request
+        .chat_history
+        .last()
+        .ok_or("the request must carry a prompt")?;
+    let crate::types::Message::User { content } = &**prompt else {
+        return Err(format!("the last message is the prompt; got {prompt:?}").into());
+    };
+    let parts: Vec<&str> = content
+        .iter()
+        .filter_map(|item| match item {
+            crate::types::UserContent::Text(text) => Some(text.text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        parts,
+        vec!["hi", marker],
+        "the context part follows the prompt part"
+    );
     Ok(())
 }
 

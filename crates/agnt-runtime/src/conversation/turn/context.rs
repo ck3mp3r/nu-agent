@@ -56,6 +56,13 @@ pub struct TurnInput<'a> {
     /// It becomes the leading text part of the turn's user message, ahead of
     /// the prompt part: the material rides the turn, never the system block.
     pub augmentation: Option<&'a str>,
+    /// The turn's per-turn context: the model-facing data the dispatch handed
+    /// this turn, `None` for every prompt that carries none.
+    ///
+    /// It becomes the last text part of the turn's user message, after the
+    /// prompt part: the material rides the turn, never the system block, so the
+    /// system block's bytes hold from turn to turn.
+    pub context: Option<&'a str>,
     pub max_turns: Option<u32>,
 }
 

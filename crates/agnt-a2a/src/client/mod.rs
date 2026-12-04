@@ -4,6 +4,7 @@ mod http_client;
 #[cfg(test)]
 #[path = "../../test/client/mock_support.rs"]
 mod mock;
+mod subscription;
 
 pub use a2a_client::*;
 pub use functions::*;

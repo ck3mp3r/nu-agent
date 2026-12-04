@@ -29,7 +29,7 @@ async fn send_with_extensions(
     extensions: Option<&str>,
 ) -> Result<reqwest::Response> {
     let mut req = client.post(format!("{url}/message:send")).json(&json!({
-        "message": {"role": "user", "parts": [{"type": "text", "text": "hi"}]}
+        "message": {"role": "ROLE_USER", "parts": [{"type": "text", "text": "hi"}], "messageId": "msg-1"}
     }));
     if let Some(value) = extensions {
         req = req.header("A2A-Extensions", value);

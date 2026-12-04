@@ -15,7 +15,8 @@
 //! crate list, not a ledger: it records no rows of its own, so it is never read
 //! as one.
 //!
-//! Four exemptions, and no fifth; the driver states all four in its failure:
+//! Five exemptions, and no sixth; the driver states the four structural ones in
+//! its failure and names the ruling of the fifth when the record admitted a row:
 //!
 //! - The ledger file is absent at the branch point. A new crate's first census
 //!   has no base to grow from, and a renamed file's rows reappear under a path
@@ -32,6 +33,13 @@
 //!   its item and its claim and only the path before the colon changes. A key
 //!   whose detail a given-up key of the same ledger already carried is that row
 //!   relocated, not growth.
+//! - A recorded sanction admits the row, by exact key. [`SANCTIONED_GROWTH`]
+//!   names the ledger file and the full [`ledger_key`] of a row a ruling places
+//!   in it, and it admits nothing else: a key one character away from the
+//!   recorded one, and the recorded key in another ledger file, are both growth.
+//!   Editing the record is editing the walk, which the exemption above already
+//!   exempts, so the review side's normalized ledger diff stays the human check
+//!   on the sanction.
 //!
 //! Accepted limits, bound for bound:
 //!
@@ -85,6 +93,28 @@ pub struct LedgerProbe {
     pub main: bool,
 }
 
+/// One ruling that admits a row into one ledger: the ledger file, the full
+/// [`ledger_key`] of each row it admits, and the ruling that admits them.
+///
+/// The record is content-exact. It consumes the key it names and nothing else,
+/// so an added row one character away from a recorded key, or a recorded key in
+/// another ledger file, is still growth. The fields are private and there is no
+/// constructor: a sanction is written in [`SANCTIONED_GROWTH`] or not at all.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SanctionedGrowth {
+    file: &'static str,
+    keys: &'static [&'static str],
+    ruling: &'static str,
+}
+
+/// The direction verdict: the growth no exemption consumed, and the rulings
+/// whose recorded keys the comparison admitted.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Direction {
+    growth: Vec<Growth>,
+    consumed: Vec<&'static str>,
+}
+
 // endregion: --- Types
 
 // region:    --- Display
@@ -101,21 +131,52 @@ impl fmt::Display for Growth {
 
 // endregion: --- Display
 
+// region:    --- Record
+
+/// The growth a ruling admits, one entry per ledger file.
+///
+/// Each entry names the ledger file, the full [`ledger_key`] of every row the
+/// ruling places in that file, and the ruling. The keys are content-exact, so
+/// the record consumes what it names and reports everything else.
+pub const SANCTIONED_GROWTH: &[SanctionedGrowth] = &[
+    SanctionedGrowth {
+        file: "crates/agnt-testkit/test/architecture/baselines_arch6/agnt_a2a.rs",
+        keys: &["ARCH-6 agnt-a2a/src/error.rs: `IdentityKind` has no consumer outside `agnt-a2a`"],
+        ruling: "user-ordered identifier-binding surface, task 7ecec7c2, 2026-12-04",
+    },
+    SanctionedGrowth {
+        file: "crates/agnt-testkit/test/architecture/baselines_arch6/agnt_runtime.rs",
+        keys: &[
+            "ARCH-6 agnt-runtime/src/orchestrator/external.rs: `BindingRefusal` has no consumer outside `agnt-runtime`",
+        ],
+        ruling: "user-ordered identifier-binding surface, task 7ecec7c2, 2026-12-04",
+    },
+];
+
+// endregion: --- Record
+
 // region:    --- Functions
 
 /// WHEN a ledger key is in the working tree and not at the branch point, THEN
 /// the ledger SHALL be reported as grown, unless the walk changed, the ledger
-/// file is absent at the branch point, the same source file gave up a key, or a
-/// key of the same detail left another source file.
-pub fn ledger_growth(base: &[Ledger], tree: &[Ledger], walk_changed: bool) -> Vec<Growth> {
+/// file is absent at the branch point, the same source file gave up a key, a key
+/// of the same detail left another source file, or `sanctioned` records the key
+/// for that ledger file.
+pub fn ledger_growth(
+    base: &[Ledger],
+    tree: &[Ledger],
+    walk_changed: bool,
+    sanctioned: &[SanctionedGrowth],
+) -> Direction {
     if walk_changed {
-        return Vec::new();
+        return Direction::default();
     }
     let base: BTreeMap<&str, BTreeSet<String>> = base
         .iter()
         .map(|ledger| (ledger.file(), keys(&ledger.rows)))
         .collect();
     let mut growth = Vec::new();
+    let mut consumed = BTreeSet::new();
     for ledger in tree {
         let Some(recorded) = base.get(ledger.file()) else {
             continue;
@@ -124,12 +185,18 @@ pub fn ledger_growth(base: &[Ledger], tree: &[Ledger], walk_changed: bool) -> Ve
         let removed = recorded.difference(&current);
         let given_up = files(removed.clone());
         let moved = details(removed);
-        let rows: Vec<String> = current
+        let mut rows = Vec::new();
+        for key in current
             .difference(recorded)
             .filter(|key| !given_up.contains(file_of(key)))
             .filter(|key| !moved.contains(detail_of(key)))
-            .cloned()
-            .collect();
+        {
+            if let Some(entry) = sanction(sanctioned, ledger.file(), key) {
+                consumed.insert(entry.ruling);
+            } else {
+                rows.push(key.clone());
+            }
+        }
         if !rows.is_empty() {
             growth.push(Growth {
                 file: ledger.file().to_string(),
@@ -137,7 +204,10 @@ pub fn ledger_growth(base: &[Ledger], tree: &[Ledger], walk_changed: bool) -> Ve
             });
         }
     }
-    growth
+    Direction {
+        growth,
+        consumed: consumed.into_iter().collect(),
+    }
 }
 
 /// WHEN a recorded row carries a line number, THEN its key SHALL be the row
@@ -206,6 +276,22 @@ impl Growth {
 
 // endregion: --- Growth: Accessors
 
+// region:    --- Direction: Accessors
+
+impl Direction {
+    /// The growth no exemption consumed.
+    pub fn growth(&self) -> &[Growth] {
+        &self.growth
+    }
+
+    /// The ruling of each record entry that admitted an added row.
+    pub fn consumed(&self) -> &[&'static str] {
+        &self.consumed
+    }
+}
+
+// endregion: --- Direction: Accessors
+
 // region:    --- LedgerProbe: Accessors
 
 impl LedgerProbe {
@@ -251,6 +337,20 @@ fn files<'a>(keys: impl Iterator<Item = &'a String>) -> BTreeSet<&'a str> {
 /// The details `keys` name.
 fn details<'a>(keys: impl Iterator<Item = &'a String>) -> BTreeSet<&'a str> {
     keys.map(|key| detail_of(key)).collect()
+}
+
+/// The record entry that admits `key` in `file`, when the record holds one.
+///
+/// The entry must name the ledger file and the full key: a key the record holds
+/// is admitted in its own ledger file and nowhere else.
+fn sanction<'a>(
+    sanctioned: &'a [SanctionedGrowth],
+    file: &str,
+    key: &str,
+) -> Option<&'a SanctionedGrowth> {
+    sanctioned
+        .iter()
+        .find(|entry| entry.file == file && entry.keys.contains(&key))
 }
 
 /// The source file a key names: what precedes its first colon.

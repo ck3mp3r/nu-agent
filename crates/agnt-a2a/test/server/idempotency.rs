@@ -8,7 +8,7 @@ async fn test_tasks_send_with_idempotency_key() -> Result<()> {
     let resp1 = client
         .post(format!("{}/message:send", server.local_url))
         .json(&json!({
-            "message": {"role": "user", "parts": [{"type": "text", "text": "hello"}]},
+            "message": {"role": "ROLE_USER", "parts": [{"type": "text", "text": "hello"}], "messageId": "msg-hello"},
             "idempotencyKey": "idem-1"
         }))
         .send()
@@ -24,7 +24,7 @@ async fn test_tasks_send_with_idempotency_key() -> Result<()> {
     let resp2 = client
         .post(format!("{}/message:send", server.local_url))
         .json(&json!({
-            "message": {"role": "user", "parts": [{"type": "text", "text": "hello again"}]},
+            "message": {"role": "ROLE_USER", "parts": [{"type": "text", "text": "hello again"}], "messageId": "msg-hello-again"},
             "idempotencyKey": "idem-1"
         }))
         .send()
@@ -52,7 +52,7 @@ async fn test_tasks_send_with_different_idempotency_keys() -> Result<()> {
     let resp1 = client
         .post(format!("{}/message:send", server.local_url))
         .json(&json!({
-            "message": {"role": "user", "parts": [{"type": "text", "text": "first"}]},
+            "message": {"role": "ROLE_USER", "parts": [{"type": "text", "text": "first"}], "messageId": "msg-first"},
             "idempotencyKey": "key-a"
         }))
         .send()
@@ -66,7 +66,7 @@ async fn test_tasks_send_with_different_idempotency_keys() -> Result<()> {
     let resp2 = client
         .post(format!("{}/message:send", server.local_url))
         .json(&json!({
-            "message": {"role": "user", "parts": [{"type": "text", "text": "second"}]},
+            "message": {"role": "ROLE_USER", "parts": [{"type": "text", "text": "second"}], "messageId": "msg-second"},
             "idempotencyKey": "key-b"
         }))
         .send()

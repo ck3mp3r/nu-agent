@@ -69,7 +69,7 @@ fn json_rpc_request_roundtrip_with_params() -> core::result::Result<(), Box<dyn 
         params: Some(json!({
             "id": "task-1",
             "message": {
-                "role": "user",
+                "role": "ROLE_USER",
                 "parts": [{"type": "text", "text": "hello"}]
             }
         })),

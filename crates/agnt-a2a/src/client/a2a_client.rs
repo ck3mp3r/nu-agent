@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 
+use super::subscription::SubscriptionRecord;
 use crate::*;
 
 // ---------------------------------------------------------------------------
@@ -53,6 +54,12 @@ impl A2aClient {
     ///
     /// Returns the final [`Task`] once a terminal state is reached, or an
     /// error if the stream closes unexpectedly.
+    ///
+    /// The returned task is assembled from the stream, so every event the
+    /// stream sends is bound to the subscribed `task_id` first: an event naming
+    /// another task or another context, and a status message whose id names
+    /// something other than a message, are refused with
+    /// [`A2aError::IdentityMismatch`] naming both ids.
     ///
     /// This method does NOT set a request-level timeout because the SSE
     /// connection can legitimately remain open for the lifetime of the remote
@@ -114,9 +121,7 @@ impl A2aClient {
         // with `str::from_utf8` silently dropped any chunk that ended mid-char.
         let mut raw_buf: Vec<u8> = Vec::new();
         let mut current_data = String::new();
-        let mut artifacts: Vec<Artifact> = Vec::new();
-        let mut final_task_id: Option<String> = None;
-        let mut context_id: Option<String> = None;
+        let mut record = SubscriptionRecord::new(task_id);
 
         loop {
             let chunk = response
@@ -144,81 +149,19 @@ impl A2aClient {
                             }
                         }
 
-                        // Parse the StreamResponse
+                        // Parse the StreamResponse and fold it into the
+                        // subscription's record. An event that names another
+                        // task, another context, or an id the record already
+                        // binds is refused here: the returned task is assembled
+                        // from this stream, so a foreign record would splice
+                        // into it and nothing downstream could tell.
                         if !current_data.is_empty()
                             && let Ok(data) = serde_json::from_str::<Value>(&current_data)
                         {
-                            // Initial task event: {"task":{...}}
-                            if let Some(task_val) = data.get("task") {
-                                if let Ok(t) = serde_json::from_value::<Task>(task_val.clone()) {
-                                    final_task_id = Some(t.id.clone());
-                                    context_id = t.context_id.clone();
-                                    artifacts = t.artifacts.clone();
-
-                                    // If terminal state, return immediately
-                                    if matches!(
-                                        t.status.state,
-                                        TaskState::Completed
-                                            | TaskState::Failed
-                                            | TaskState::Canceled
-                                            | TaskState::Rejected
-                                    ) {
-                                        return Ok(t);
-                                    }
-                                }
-                            }
-                            // Status update:
-                            // {"statusUpdate":{"taskId":...,"status":{...}}}
-                            else if let Some(update) = data.get("statusUpdate") {
-                                let tid = update
-                                    .get("taskId")
-                                    .and_then(|v| v.as_str())
-                                    .map(|s| s.to_string());
-                                if let Some(t) = tid {
-                                    final_task_id = Some(t);
-                                }
-                                if let Some(ctx) = update.get("contextId")
-                                    && let Some(c) = ctx.as_str()
-                                {
-                                    context_id = Some(c.to_string());
-                                }
-                                if let Some(s) = update.get("status")
-                                    && let Ok(ts) = serde_json::from_value::<TaskStatus>(s.clone())
-                                {
-                                    let is_terminal = matches!(
-                                        ts.state,
-                                        TaskState::Completed
-                                            | TaskState::Failed
-                                            | TaskState::Canceled
-                                            | TaskState::Rejected
-                                    );
-
-                                    if is_terminal {
-                                        let tid = final_task_id
-                                            .clone()
-                                            .unwrap_or_else(|| task_id.to_string());
-                                        return Ok(Task {
-                                            id: tid,
-                                            context_id: context_id.clone(),
-                                            parent_task_id: None,
-                                            status: ts,
-                                            history: None,
-                                            artifacts: std::mem::take(&mut artifacts),
-                                            created_at: None,
-                                            metadata: None,
-                                        });
-                                    }
-                                }
-                            }
-                            // Artifact update:
-                            // {"artifactUpdate":{"taskId":...,"artifact":{...}}}
-                            else if let Some(update) = data.get("artifactUpdate")
-                                && let Some(artifact_val) = update.get("artifact")
-                                && let Ok(a) =
-                                    serde_json::from_value::<Artifact>(artifact_val.clone())
-                                && !artifacts.iter().any(|ea| ea.artifact_id == a.artifact_id)
-                            {
-                                artifacts.push(a);
+                            match record.absorb(&data) {
+                                Ok(Some(task)) => return Ok(task),
+                                Ok(None) => {}
+                                Err(refusal) => return Err(refusal),
                             }
                         }
 

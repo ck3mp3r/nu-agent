@@ -8,7 +8,7 @@ async fn test_subscribe_stream_receives_events() -> Result<()> {
     let resp = client
         .post(format!("{}/message:send", server.local_url))
         .json(&json!({
-            "message": {"role": "user", "parts": [{"type":"text","text":"hi"}]},
+            "message": {"role": "ROLE_USER", "parts": [{"type":"text","text":"hi"}], "messageId": "msg-hi"},
             "contextId": "ctx-abc"
         }))
         .send()
@@ -93,7 +93,7 @@ async fn test_subscribe_stream_artifact_update_carries_context_id() -> Result<()
     let resp = client
         .post(format!("{}/message:send", server.local_url))
         .json(&json!({
-            "message": {"role": "user", "parts": [{"type":"text","text":"hi"}]},
+            "message": {"role": "ROLE_USER", "parts": [{"type":"text","text":"hi"}], "messageId": "msg-hi"},
             "contextId": "ctx-abc"
         }))
         .send()
@@ -196,7 +196,7 @@ async fn test_subscribe_terminal_task_returns_400() -> Result<()> {
     // Create a task, then cancel it so it reaches a terminal state
     let resp = client
         .post(format!("{}/message:send", server.local_url))
-        .json(&json!({"message": {"role": "user", "parts": [{"type":"text","text":"hi"}]}}))
+        .json(&json!({"message": {"role": "ROLE_USER", "parts": [{"type":"text","text":"hi"}], "messageId": "msg-hi"}}))
         .send()
         .await?;
     let body: serde_json::Value = resp.json().await?;
@@ -242,7 +242,7 @@ async fn test_push_notification_payload_is_stream_response_format() -> Result<()
     let resp = client
         .post(format!("{}/message:send", server.local_url))
         .json(&json!({
-            "message": {"role": "user", "parts": [{"type":"text","text":"hi"}]},
+            "message": {"role": "ROLE_USER", "parts": [{"type":"text","text":"hi"}], "messageId": "msg-hi"},
             "contextId": "ctx-push"
         }))
         .send()
@@ -298,7 +298,7 @@ async fn test_push_config_crud_endpoints() -> Result<()> {
     // Create a task first
     let resp = client
         .post(format!("{}/message:send", server.local_url))
-        .json(&json!({"message": {"role": "user", "parts": [{"type":"text","text":"hi"}]}}))
+        .json(&json!({"message": {"role": "ROLE_USER", "parts": [{"type":"text","text":"hi"}], "messageId": "msg-hi"}}))
         .send()
         .await?;
     let body: serde_json::Value = resp.json().await?;
@@ -386,7 +386,7 @@ async fn test_push_config_not_found() -> Result<()> {
     // Create a task
     let resp = client
         .post(format!("{}/message:send", server.local_url))
-        .json(&json!({"message": {"role": "user", "parts": [{"type":"text","text":"hi"}]}}))
+        .json(&json!({"message": {"role": "ROLE_USER", "parts": [{"type":"text","text":"hi"}], "messageId": "msg-hi"}}))
         .send()
         .await?;
     let body: serde_json::Value = resp.json().await?;
@@ -426,7 +426,7 @@ async fn test_push_config_missing_url() -> Result<()> {
     // Create a task
     let resp = client
         .post(format!("{}/message:send", server.local_url))
-        .json(&json!({"message": {"role": "user", "parts": [{"type":"text","text":"hi"}]}}))
+        .json(&json!({"message": {"role": "ROLE_USER", "parts": [{"type":"text","text":"hi"}], "messageId": "msg-hi"}}))
         .send()
         .await?;
     let body: serde_json::Value = resp.json().await?;

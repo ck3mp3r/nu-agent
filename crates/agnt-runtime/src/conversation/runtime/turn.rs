@@ -61,13 +61,14 @@ where
             .as_ref()
             .map(|augmentation| augmentation.text().to_string());
 
-        // Build system preamble from cached components
+        // Build system preamble from cached components. The parts are the
+        // session's fixed material only: the turn's own context rides the user
+        // message, so these bytes hold from turn to turn.
         let cwd_str = self.cwd.to_str().map(|s| format!("Working directory: {s}"));
         let preamble = build_system_preamble(
             cwd_str.as_deref(),
             self.provider.provider_config().preamble.as_deref(),
             self.persona.agent_persona_body(),
-            context.as_deref(),
             self.persona.cached_agents_chain(),
             self.persona.cached_available_skills(),
         );
@@ -173,6 +174,7 @@ where
                             prompt,
                             preamble,
                             augmentation,
+                            context,
                             span,
                             task_id,
                         },
@@ -194,6 +196,7 @@ where
                             prompt,
                             preamble,
                             augmentation,
+                            context,
                             span,
                             task_id,
                         },

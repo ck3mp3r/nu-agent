@@ -9,8 +9,9 @@ use chrono::{DateTime, Utc};
 use serde_json::json;
 
 use crate::orchestrator::external::{
-    ExternalArtifact, ExternalDataContent, ExternalFileContent, ExternalMessage, ExternalPart,
-    ExternalRole, ExternalTaskRecord, ExternalTaskState, ExternalTaskStatus,
+    BindingRefusal, ExternalArtifact, ExternalCompletion, ExternalDataContent, ExternalFileContent,
+    ExternalMessage, ExternalPart, ExternalRole, ExternalTaskRecord, ExternalTaskState,
+    ExternalTaskStatus,
 };
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
@@ -286,7 +287,109 @@ fn test_external_task_record_round_trips() -> Result<()> {
     Ok(())
 }
 
+// ---------------------------------------------------------------------------
+// Identifier binding
+// ---------------------------------------------------------------------------
+
+/// WHEN the carried record names another task than the completion does, THEN
+/// the composition boundary SHALL refuse it: no record and no payload is
+/// produced from a spliced snapshot.
+#[test]
+fn test_external_completion_refuses_a_record_naming_another_task() -> Result<()> {
+    // -- Setup & Fixtures
+    let completion = completion_with("task-a", "task-b", None)?;
+
+    // -- Exec & Check
+    assert_eq!(
+        completion.binding(),
+        Err(BindingRefusal::TaskId),
+        "a record naming another task does not bind"
+    );
+    assert!(
+        completion.record().is_err(),
+        "a spliced snapshot produces no record"
+    );
+    assert!(
+        completion.payload_json().is_none(),
+        "a spliced snapshot produces no turn payload"
+    );
+    Ok(())
+}
+
+/// WHEN a message id on the carried record names the task itself, THEN the
+/// boundary SHALL refuse it: an id belongs to one record, and the observed
+/// splice put a task id where a message id belongs.
+#[test]
+fn test_external_completion_refuses_a_message_id_naming_the_task() -> Result<()> {
+    // -- Setup & Fixtures
+    let completion = completion_with("task-a", "task-a", Some("task-a"))?;
+
+    // -- Exec & Check
+    assert_eq!(
+        completion.binding(),
+        Err(BindingRefusal::MessageId),
+        "a status message id naming the task does not bind"
+    );
+    assert!(completion.record().is_err());
+    assert!(completion.payload_json().is_none());
+    Ok(())
+}
+
+/// WHILE every identifier binds, THE composition boundary SHALL produce the
+/// record and the payload exactly as it did before.
+#[test]
+fn test_external_completion_produces_record_and_payload_when_bound() -> Result<()> {
+    // -- Setup & Fixtures
+    let completion = ExternalCompletion {
+        task_id: "task-42".to_string(),
+        agent_label: "peer-agent".to_string(),
+        task: full_record()?,
+    };
+
+    // -- Exec
+    let record = completion.record()?;
+    let payload = completion
+        .payload_json()
+        .ok_or("a bound record serializes")?;
+
+    // -- Check
+    assert_eq!(completion.binding(), Ok(()));
+    assert_eq!(record.task.id, "task-42", "the record travels whole");
+    assert_eq!(record.agent_label, "peer-agent");
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&payload)?,
+        serde_json::to_value(&record)?,
+        "the payload is the row's own record, serialized once"
+    );
+    Ok(())
+}
+
 // region:    --- Test Support
+
+/// A terminal completion naming `task_id` whose carried record names
+/// `record_id`, with its status message named `message_id` when one is given.
+fn completion_with(
+    task_id: &str,
+    record_id: &str,
+    message_id: Option<&str>,
+) -> Result<ExternalCompletion> {
+    let mut task = full_record()?;
+    task.id = record_id.to_string();
+    task.status.message = message_id.map(|message_id| ExternalMessage {
+        role: ExternalRole::Agent,
+        parts: vec![ExternalPart::Text {
+            text: "done".to_string(),
+        }],
+        message_id: message_id.to_string(),
+        extensions: None,
+        metadata: None,
+    });
+    Ok(ExternalCompletion {
+        task_id: task_id.to_string(),
+        agent_label: "peer".to_string(),
+        task,
+    })
+}
 
 /// The instant the wire renders as `2023-11-14T22:13:20.000Z`.
 fn instant() -> Result<DateTime<Utc>> {

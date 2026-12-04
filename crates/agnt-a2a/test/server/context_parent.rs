@@ -7,7 +7,7 @@ async fn test_tasks_send_with_context_id() -> Result<()> {
     let resp = client
         .post(format!("{}/message:send", server.local_url))
         .json(&json!({
-            "message": {"role": "user", "parts": [{"type": "text", "text": "hello"}]},
+            "message": {"role": "ROLE_USER", "parts": [{"type": "text", "text": "hello"}], "messageId": "msg-hello"},
             "contextId": "ctx-123"
         }))
         .send()
@@ -30,7 +30,7 @@ async fn test_tasks_send_without_context_id_mints_uuid() -> Result<()> {
     let resp = client
         .post(format!("{}/message:send", server.local_url))
         .json(&json!({
-            "message": {"role": "user", "parts": [{"type": "text", "text": "hello"}]}
+            "message": {"role": "ROLE_USER", "parts": [{"type": "text", "text": "hello"}], "messageId": "msg-hello"}
         }))
         .send()
         .await?;
@@ -59,7 +59,7 @@ async fn test_send_stream_without_context_id_mints_uuid() -> Result<()> {
     let resp = client
         .post(format!("{}/message:stream", server.local_url))
         .json(&json!({
-            "message": {"role": "user", "parts": [{"type": "text", "text": "stream"}]}
+            "message": {"role": "ROLE_USER", "parts": [{"type": "text", "text": "stream"}], "messageId": "msg-9"}
         }))
         .send()
         .await?;
@@ -114,7 +114,7 @@ async fn test_tasks_send_with_parent_task_id() -> Result<()> {
     let resp = client
         .post(format!("{}/message:send", server.local_url))
         .json(&json!({
-            "message": {"role": "user", "parts": [{"type": "text", "text": "hello"}]},
+            "message": {"role": "ROLE_USER", "parts": [{"type": "text", "text": "hello"}], "messageId": "msg-hello"},
             "parentTaskId": "parent-456"
         }))
         .send()
@@ -137,7 +137,7 @@ async fn test_tasks_send_with_context_and_parent() -> Result<()> {
     let resp = client
         .post(format!("{}/message:send", server.local_url))
         .json(&json!({
-            "message": {"role": "user", "parts": [{"type": "text", "text": "hello"}]},
+            "message": {"role": "ROLE_USER", "parts": [{"type": "text", "text": "hello"}], "messageId": "msg-hello"},
             "contextId": "ctx-123",
             "parentTaskId": "parent-456"
         }))

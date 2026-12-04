@@ -55,6 +55,7 @@ async fn prompt_wrapped_empty_output_length_reaches_feedback_retry() -> Result<(
                 prompt: "hello".to_string(),
                 preamble: None,
                 augmentation: None,
+                context: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },

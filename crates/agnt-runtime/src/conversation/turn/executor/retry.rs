@@ -54,6 +54,7 @@ where
             prompt,
             preamble,
             augmentation,
+            context,
         } = prompt;
         let mut attempt = 0u8;
         // Per-turn feedback budget for model-correctable provider failures,
@@ -113,6 +114,7 @@ where
                     },
                     preamble: preamble.as_deref(),
                     augmentation: augmentation.as_deref(),
+                    context: context.as_deref(),
                     max_turns: self.config.max_tool_turns,
                 },
                 super::core::ToolInfra {

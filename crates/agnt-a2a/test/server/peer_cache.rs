@@ -19,8 +19,9 @@ async fn test_sender_url_populates_peer_cache() -> Result<()> {
         .post(format!("{}/message:send", server.local_url))
         .json(&json!({
             "message": {
-                "role": "user",
-                "parts": [{"type": "text", "text": "hello"}]
+                "role": "ROLE_USER",
+                "parts": [{"type": "text", "text": "hello"}],
+                "messageId": "msg-1"
             },
             "senderUrl": "http://sender.local:12345"
         }))
@@ -58,8 +59,9 @@ async fn test_sender_url_empty_does_not_populate_cache() -> Result<()> {
         .post(format!("{}/message:send", server.local_url))
         .json(&json!({
             "message": {
-                "role": "user",
-                "parts": [{"type": "text", "text": "hello"}]
+                "role": "ROLE_USER",
+                "parts": [{"type": "text", "text": "hello"}],
+                "messageId": "msg-2"
             }
         }))
         .send()

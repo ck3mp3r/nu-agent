@@ -458,7 +458,10 @@ pub(super) fn external_task_record(task_id: &str, state: ExternalTaskState) -> E
 
 /// The line a completion's turn carries: the record's own derivation.
 pub(super) fn completion_line(task_id: &str) -> String {
-    external_completion(task_id).record().display_line()
+    match external_completion(task_id).record() {
+        Ok(record) => record.display_line(),
+        Err(refusal) => format!("a bound completion produces a record: {refusal}"),
+    }
 }
 
 /// Poll the store until it records a rejection of `task_id`, or fail after 5

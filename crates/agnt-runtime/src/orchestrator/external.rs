@@ -55,6 +55,31 @@ pub struct ExternalCompletion {
     pub task: ExternalTaskRecord,
 }
 
+/// Why a completion's carried record does not bind to the task it claims.
+///
+/// A refusal is typed, never inferred from a rendered string: the dispatch reads
+/// the variant to decide, and the log reads the same variant to say why.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BindingRefusal {
+    /// The carried record names a task other than the one the completion names.
+    TaskId,
+    /// A message id on the carried record names the task, the context, or the
+    /// parent task. An identifier belongs to one record, so a message id that
+    /// names a task is not a message id at all.
+    MessageId,
+}
+
+impl core::fmt::Display for BindingRefusal {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::TaskId => f.write_str("the carried record names another task"),
+            Self::MessageId => f.write_str("a message id names a task instead of a message"),
+        }
+    }
+}
+
+impl std::error::Error for BindingRefusal {}
+
 /// The rejection seam for external tasks.
 ///
 /// A task whose caller transitioned it to a running state must reach a terminal
@@ -80,6 +105,34 @@ pub trait ExternalTaskStore {
 // region:    --- Implementations
 
 impl ExternalCompletion {
+    /// Whether the carried record binds to the task this completion names.
+    ///
+    /// A completion and its record reach the loop from a transport that may
+    /// have spliced them: a record can be published under an id it does not
+    /// carry, and a status message can name a task instead of a message.
+    /// Nothing downstream can tell such a snapshot from a real one, so the
+    /// binding is checked here, at the one boundary that composes both the row
+    /// and the turn payload.
+    ///
+    /// The check reads typed fields only: no rendered text is parsed, and no
+    /// distinction is inferred from a message string.
+    pub fn binding(&self) -> core::result::Result<(), BindingRefusal> {
+        if self.task.id != self.task_id {
+            return Err(BindingRefusal::TaskId);
+        }
+        let Some(message) = &self.task.status.message else {
+            return Ok(());
+        };
+        let message_id = message.message_id.as_str();
+        let names_a_task = message_id == self.task.id
+            || self.task.context_id.as_deref() == Some(message_id)
+            || self.task.parent_task_id.as_deref() == Some(message_id);
+        if names_a_task {
+            return Err(BindingRefusal::MessageId);
+        }
+        Ok(())
+    }
+
     /// The completion as the kernel's record: the terminal task the peer
     /// reported and the label of the peer it was sent to.
     ///
@@ -87,11 +140,16 @@ impl ExternalCompletion {
     /// what the row carries and what the model reads, so both readers work from
     /// the same value. The interactive dispatch and the stderr flow are its
     /// callers.
-    pub fn record(&self) -> A2aTaskRecord {
-        A2aTaskRecord {
+    ///
+    /// A carried record that does not bind to the task the completion names is
+    /// refused here: a spliced snapshot produces no record, so neither the row
+    /// nor the turn can carry it.
+    pub fn record(&self) -> core::result::Result<A2aTaskRecord, BindingRefusal> {
+        self.binding()?;
+        Ok(A2aTaskRecord {
             task: self.task.clone(),
             agent_label: self.agent_label.clone(),
-        }
+        })
     }
 
     /// The carried record as one JSON block, derived on use.
@@ -101,11 +159,12 @@ impl ExternalCompletion {
     /// Nothing stores it: it is serialized once per dispatch, straight from the
     /// carried record, and it is the same record the row publishes.
     ///
-    /// `None` only if the derived serializers of these data-only records fail,
-    /// which they cannot: every key is a `String` and every value is already a
-    /// JSON value. The dispatch boundary and the stderr turn are its callers.
+    /// `None` when the carried record does not bind to this completion, or if
+    /// the derived serializers of these data-only records fail, which they
+    /// cannot: every key is a `String` and every value is already a JSON value.
+    /// The dispatch boundary and the stderr turn are its callers.
     pub fn payload_json(&self) -> Option<String> {
-        serde_json::to_string(&self.record()).ok()
+        serde_json::to_string(&self.record().ok()?).ok()
     }
 }
 

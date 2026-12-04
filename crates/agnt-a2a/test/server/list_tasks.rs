@@ -7,7 +7,7 @@ async fn test_list_tasks_endpoint() -> Result<()> {
     // Create a task first via send
     client
         .post(format!("{}/message:send", server.local_url))
-        .json(&json!({"message": {"role": "user", "parts": [{"type":"text","text":"hi"}]}}))
+        .json(&json!({"message": {"role": "ROLE_USER", "parts": [{"type":"text","text":"hi"}], "messageId": "msg-1"}}))
         .send()
         .await?;
 
@@ -33,7 +33,7 @@ async fn test_list_tasks_endpoint_with_filter() -> Result<()> {
     // Create a task — it starts in Submitted, then transitions to Working
     let send_resp = client
         .post(format!("{}/message:send", server.local_url))
-        .json(&json!({"message": {"role": "user", "parts": [{"type":"text","text":"hi"}]}}))
+        .json(&json!({"message": {"role": "ROLE_USER", "parts": [{"type":"text","text":"hi"}], "messageId": "msg-1"}}))
         .send()
         .await?;
     let send_body: serde_json::Value = send_resp.json().await?;
@@ -52,7 +52,7 @@ async fn test_list_tasks_endpoint_with_filter() -> Result<()> {
     client
         .post(format!("{}/message:send", server.local_url))
         .json(
-            &json!({"message": {"role": "user", "parts": [{"type":"text","text":"hello again"}]}}),
+            &json!({"message": {"role": "ROLE_USER", "parts": [{"type":"text","text":"hello again"}], "messageId": "msg-2"}}),
         )
         .send()
         .await?;

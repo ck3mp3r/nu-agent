@@ -7,6 +7,10 @@ use crate::*;
 #[path = "../../test/tools/send_context.rs"]
 mod send_context_test;
 
+#[cfg(test)]
+#[path = "../../test/tools/send_completion.rs"]
+mod send_completion_test;
+
 pub(crate) const SEND_CONTEXT_RULE: &str = "contextId must be copied exactly and completely from a prior send result — never truncate or alter it; omit the parameter for a fresh session, and do not reuse an id across fresh sends";
 
 /// The `contextId` a send puts on the wire, or a refusal.
@@ -21,6 +25,29 @@ pub(crate) fn resolve_send_context(param: Option<&str>) -> Result<Option<String>
         Some(id) if id.trim().is_empty() => Err(SEND_CONTEXT_RULE.to_string()),
         Some(id) => Ok(Some(id.to_string())),
         None => Ok(None),
+    }
+}
+
+/// The completion event for `task`, or `None` when it binds to no task this
+/// watcher subscribed to.
+///
+/// The watcher owns the id it subscribed to, so a record naming any other task
+/// is refused here, before it can leave this boundary: nothing downstream can
+/// tell a spliced record from a real one once it has reached the loop.
+fn completion_event(
+    task: Task,
+    agent_name: &str,
+    subscribed_task_id: &str,
+) -> Option<A2aCompletionEvent> {
+    match crate::identity::accept_task_binding(subscribed_task_id, &task.id) {
+        Ok(()) => Some(A2aCompletionEvent {
+            task,
+            agent_name: agent_name.to_string(),
+        }),
+        Err(refusal) => {
+            log::warn!("dropping A2A completion for task {subscribed_task_id}: {refusal}");
+            None
+        }
     }
 }
 
@@ -82,11 +109,9 @@ pub(crate) async fn handle(ctx: A2aToolContext, params: Value) -> ToolResult {
             loop {
                 match client.subscribe_task(&url, &task_id).await {
                     Ok(final_task) => {
-                        let event = A2aCompletionEvent {
-                            task: final_task,
-                            agent_name: agent_name.clone(),
-                        };
-                        if let Err(e) = completion_tx.send(event).await {
+                        if let Some(event) = completion_event(final_task, &agent_name, &task_id)
+                            && let Err(e) = completion_tx.send(event).await
+                        {
                             log::warn!("failed to send A2A completion event: {e}");
                         }
                         break;
@@ -95,11 +120,9 @@ pub(crate) async fn handle(ctx: A2aToolContext, params: Value) -> ToolResult {
                         // Check if the task completed between subscribe failures
                         match get_task(&client, &url, &task_id).await {
                             Ok(task) if task.status.state.is_terminal() => {
-                                let event = A2aCompletionEvent {
-                                    task,
-                                    agent_name: agent_name.clone(),
-                                };
-                                let _ = completion_tx.send(event).await;
+                                if let Some(event) = completion_event(task, &agent_name, &task_id) {
+                                    let _ = completion_tx.send(event).await;
+                                }
                                 break;
                             }
                             Ok(_) => {

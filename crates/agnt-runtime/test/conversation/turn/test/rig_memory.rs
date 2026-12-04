@@ -29,6 +29,7 @@ fn context<'a>(
             prompt: "Hello".to_string(),
             preamble: None,
             augmentation: None,
+            context: None,
             max_turns: None,
         },
         tool_infra(
@@ -299,6 +300,7 @@ async fn cancelled_turn_appends_its_delta_to_the_rig_log() -> Result<()> {
                 prompt: "Hello".to_string(),
                 preamble: None,
                 augmentation: None,
+                context: None,
                 span: nu_protocol::Span::test_data(),
                 task_id: None,
             },

@@ -3,7 +3,7 @@ use serde_json::Value;
 use url::Url;
 
 use crate::{
-    IncomingTask, Message, Peer, Role, SendMessageConfiguration, Task, TaskEvent, TaskState,
+    IncomingTask, Message, Peer, SendMessageConfiguration, Task, TaskEvent, TaskState,
     resolve_context_id,
 };
 
@@ -225,20 +225,28 @@ pub async fn handle_tasks_send(
         }
     };
 
-    // Deserialize the message for the event channel, logging on failure
-    let parsed_message: Message = serde_json::from_value(
-        body.get("message").cloned().unwrap_or_default(),
-    )
-    .unwrap_or_else(|e| {
-        log::warn!("failed to deserialize incoming task message: {e}");
-        Message {
-            role: Role::User,
-            parts: vec![],
-            message_id: uuid::Uuid::new_v4().to_string(),
-            extensions: None,
-            metadata: None,
-        }
-    });
+    // Deserialize the message for the event channel. A body the crate's own
+    // `Message` type cannot read is refused: a synthesized stand-in would reach
+    // the task history and the loop with no attribution, so the request fails
+    // and nothing is written.
+    let parsed_message =
+        match serde_json::from_value::<Message>(body.get("message").cloned().unwrap_or_default()) {
+            Ok(message) => message,
+            Err(e) => {
+                log::warn!(
+                    "refusing incoming task {}: message does not deserialize: {e}",
+                    task.id
+                );
+                let err = a2a_error_with_meta(
+                    400,
+                    "BAD_REQUEST",
+                    "INVALID_ARGUMENT",
+                    &format!("Invalid request: malformed 'message': {e}"),
+                    serde_json::json!({"taskId": task.id}),
+                );
+                return (StatusCode::BAD_REQUEST, a2a_json_response(err));
+            }
+        };
 
     // Store the message in the task's history for multi-turn support
     if let Err(e) = state
@@ -270,3 +278,9 @@ pub async fn handle_tasks_send(
     let result = serde_json::to_value(&task).unwrap_or_default();
     (StatusCode::OK, a2a_json_response(a2a_ok(result)))
 }
+
+// region:    --- Tests
+#[cfg(test)]
+#[path = "../../../test/server/send_ingress.rs"]
+mod send_ingress_test;
+// endregion: --- Tests

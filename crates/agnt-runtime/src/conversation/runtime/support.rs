@@ -12,20 +12,22 @@ use crate::conversation::managers::SessionManager;
 
 /// Build system preamble from components.
 /// Joins non-empty parts with separators. Returns None if all empty.
+///
+/// The parts are the session's fixed material only. A turn's per-turn context
+/// rides the turn's user message, so the bytes this function composes hold from
+/// turn to turn and the provider's prefix cache survives.
 pub(super) fn build_system_preamble(
     cwd: Option<&str>,
     config_preamble: Option<&str>,
     agent_persona: Option<&str>,
-    context: Option<&str>,
     agents_chain: Option<&str>,
     available_skills: Option<&str>,
 ) -> Option<String> {
     log::trace!(
-        "build_system_preamble: cwd={}, config_preamble={}, agent_persona={}, context={}, agents_chain={}, available_skills={}",
+        "build_system_preamble: cwd={}, config_preamble={}, agent_persona={}, agents_chain={}, available_skills={}",
         cwd.is_some(),
         config_preamble.is_some(),
         agent_persona.is_some(),
-        context.is_some(),
         agents_chain.is_some(),
         available_skills.is_some()
     );
@@ -34,7 +36,6 @@ pub(super) fn build_system_preamble(
         cwd,
         config_preamble,
         agent_persona,
-        context,
         agents_chain,
         available_skills,
     ]
