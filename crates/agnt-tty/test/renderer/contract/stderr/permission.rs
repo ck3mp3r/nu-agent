@@ -19,6 +19,7 @@ fn permission_request_cancelled_renders_line_and_quiet_suppresses()
                 verbosity: Verbosity::Normal,
             },
             false,
+            mocha_theme(),
         );
         draw(&mut renderer, record.clone());
         renderer.flush();
@@ -32,6 +33,7 @@ fn permission_request_cancelled_renders_line_and_quiet_suppresses()
                 verbosity: Verbosity::Quiet,
             },
             false,
+            mocha_theme(),
         );
         draw(&mut renderer, record.clone());
         renderer.flush();

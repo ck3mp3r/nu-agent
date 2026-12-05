@@ -1,6 +1,7 @@
 //! The stderr renderer's `permission_auto_resolved` line.
 
 use super::super::super::StderrUiRenderer;
+use super::mocha_theme;
 use crate::renderer::{RenderInput, UiRenderer};
 use agnt_kernel::{AutoResolution, PermissionRecord, SessionRecord};
 
@@ -37,6 +38,7 @@ fn permission_auto_resolved_renders_line_and_quiet_suppresses()
                 verbosity: Verbosity::Normal,
             },
             false,
+            mocha_theme(),
         );
         renderer.draw(RenderInput::Record(&allow));
         renderer.draw(RenderInput::Record(&deny));
@@ -51,6 +53,7 @@ fn permission_auto_resolved_renders_line_and_quiet_suppresses()
                 verbosity: Verbosity::Quiet,
             },
             false,
+            mocha_theme(),
         );
         renderer.draw(RenderInput::Record(&allow));
         renderer.draw(RenderInput::Record(&deny));

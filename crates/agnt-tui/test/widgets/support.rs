@@ -12,6 +12,7 @@ use agnt_runtime::protocol::events::{PermissionRecord, RequestId, ToolCall, Tool
 use agnt_runtime::session::tool_status::ToolStatus;
 
 use crate::state::AppState;
+use crate::test_support::rgb;
 use crate::widgets::RatatuiBackend;
 
 pub(super) type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
@@ -26,21 +27,21 @@ const EDIT_ARGUMENTS: &str = r#"{"path":"a.rs"}"#;
 /// A theme with distinct colors, so every assertion names one surface.
 pub(super) fn test_theme() -> Theme {
     Theme {
-        base: Color::rgb(1, 1, 1),
-        text: Color::rgb(2, 2, 2),
-        muted: Color::rgb(3, 3, 3),
-        idle: Color::rgb(9, 9, 9),
-        accent: Color::rgb(4, 4, 4),
-        user_accent: Color::rgb(11, 11, 11),
-        running: Color::rgb(12, 12, 12),
-        success: Color::rgb(7, 7, 7),
-        error: Color::rgb(8, 8, 8),
-        user_surface: Color::rgb(10, 10, 10),
-        code_surface: Color::rgb(20, 20, 20),
-        notice: Color::rgb(5, 5, 5),
-        banner: Color::rgb(6, 6, 6),
-        diff_add_bg: Color::rgb(30, 30, 30),
-        diff_remove_bg: Color::rgb(31, 31, 31),
+        base: rgb(1, 1, 1),
+        text: rgb(2, 2, 2),
+        muted: rgb(3, 3, 3),
+        idle: rgb(9, 9, 9),
+        accent: rgb(4, 4, 4),
+        user_accent: rgb(11, 11, 11),
+        running: rgb(12, 12, 12),
+        success: rgb(7, 7, 7),
+        error: rgb(8, 8, 8),
+        user_surface: rgb(10, 10, 10),
+        code_surface: rgb(20, 20, 20),
+        notice: rgb(5, 5, 5),
+        banner: rgb(6, 6, 6),
+        diff_add_bg: rgb(30, 30, 30),
+        diff_remove_bg: rgb(31, 31, 31),
         ..Theme::default()
     }
 }

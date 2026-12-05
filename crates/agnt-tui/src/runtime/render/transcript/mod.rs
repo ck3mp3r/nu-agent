@@ -215,7 +215,7 @@ pub(crate) fn paint_transcript_rows(
     let (first, last) = store.visible_window(window.first_row, window.height);
     let plan = store.frame_plan(first, last, window.width);
     let entries = store.entries();
-    let paint_theme = Theme::from(window.theme);
+    let paint_theme = Theme::from(&window.theme.palette);
     let now_millis = window.now_millis;
     // A width or theme that moved since the last frame drops every parked
     // canvas, before this frame reads one.

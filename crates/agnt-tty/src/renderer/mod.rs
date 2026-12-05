@@ -19,8 +19,8 @@ use agnt_kernel::{
     CompactionRecord, CompactionSource, InferenceRecord, NoticeKind, PermissionRecord,
     SessionRecord, ToolRecord, ToolStatus,
 };
-use agnt_render::tool_view::ToolView;
 use agnt_render::transcript::ir::{Display, StyleHint, annotate_diff_hint};
+use agnt_render::{Theme, tool_view::ToolView};
 use std::io::Write;
 use std::time::{Duration, Instant};
 
@@ -106,6 +106,7 @@ pub struct StderrUiRenderer<W: Write> {
     /// runner's turn fold counts them.
     tools_this_turn: usize,
     markdown_buffer: StreamingMarkdownBuffer,
+    theme: Theme,
     use_color: bool,
 }
 
@@ -146,7 +147,7 @@ impl TickGate for SystemTickGate {
 }
 
 impl<W: Write> StderrUiRenderer<W> {
-    pub fn new(writer: W, policy: UiPolicy, stderr_is_tty: bool) -> Self {
+    pub fn new(writer: W, policy: UiPolicy, stderr_is_tty: bool, theme: Theme) -> Self {
         let spinner_enabled = stderr_is_tty && policy.allows_spinner();
         Self {
             writer,
@@ -159,6 +160,7 @@ impl<W: Write> StderrUiRenderer<W> {
             streaming_printed_len: 0,
             tools_this_turn: 0,
             markdown_buffer: StreamingMarkdownBuffer::default(),
+            theme,
             use_color: stderr_is_tty,
         }
     }
@@ -182,7 +184,8 @@ impl<W: Write> StderrUiRenderer<W> {
         }
         for section in &display.sections {
             for line in section.content.lines() {
-                let styled = style_text(line, &annotate_diff_hint(line), self.use_color);
+                let styled =
+                    style_text(line, &annotate_diff_hint(line), &self.theme, self.use_color);
                 self.write_line(&styled);
             }
             if let Some(stats) = &section.stats {
@@ -201,7 +204,7 @@ impl<W: Write> StderrUiRenderer<W> {
                 }
                 if !parts.is_empty() {
                     let line = parts.join(", ");
-                    let styled = style_text(&line, &StyleHint::Muted, self.use_color);
+                    let styled = style_text(&line, &StyleHint::Muted, &self.theme, self.use_color);
                     self.write_line(&styled);
                 }
             }
@@ -337,6 +340,7 @@ impl<W: Write> StderrUiRenderer<W> {
                             compaction_source_text(*source)
                         ),
                         &StyleHint::Muted,
+                        &self.theme,
                         self.use_color,
                     ))
                 }
@@ -414,6 +418,7 @@ impl<W: Write> StderrUiRenderer<W> {
                     compaction_source_text(*source)
                 ),
                 &StyleHint::Muted,
+                &self.theme,
                 self.use_color,
             )),
             CompactionRecord::Completed { source, summary } => {
@@ -428,7 +433,12 @@ impl<W: Write> StderrUiRenderer<W> {
                     ),
                     None => format!("compaction: preview={preview}"),
                 };
-                Some(style_text(&line, &StyleHint::Success, self.use_color))
+                Some(style_text(
+                    &line,
+                    &StyleHint::Success,
+                    &self.theme,
+                    self.use_color,
+                ))
             }
             CompactionRecord::Failed { source, message } => Some(style_text(
                 &format!(
@@ -436,6 +446,7 @@ impl<W: Write> StderrUiRenderer<W> {
                     compaction_source_text(*source)
                 ),
                 &StyleHint::Error,
+                &self.theme,
                 self.use_color,
             )),
             CompactionRecord::Uncompacted { source } => Some(style_text(
@@ -444,6 +455,7 @@ impl<W: Write> StderrUiRenderer<W> {
                     compaction_source_text(*source)
                 ),
                 &StyleHint::Muted,
+                &self.theme,
                 self.use_color,
             )),
         }
@@ -541,7 +553,7 @@ impl<W: Write> UiRenderer for StderrUiRenderer<W> {
                         "  {total_tokens} tokens ({} in + {} out)",
                         usage.input_tokens, usage.output_tokens
                     );
-                    let styled = style_text(&line, &StyleHint::Muted, self.use_color);
+                    let styled = style_text(&line, &StyleHint::Muted, &self.theme, self.use_color);
                     self.write_line(&styled);
                 }
                 self.streaming_started = false;

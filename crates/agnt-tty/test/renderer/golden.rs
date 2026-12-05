@@ -9,7 +9,7 @@
 
 use agnt_render::transcript::entry::TranscriptEntry;
 use agnt_render::transcript::ir::{MessageRole, NoticeKind};
-use agnt_render::{Gallery, PlainBackend, RenderBackend, RowRect, Theme};
+use agnt_render::{Gallery, PlainBackend, RenderBackend, RowRect, Theme, ThemeName};
 
 use crate::renderer::backend::TtyBackend;
 
@@ -163,9 +163,10 @@ fn test_golden_ansi_gate_strips_to_the_color_off_rows() -> Result<()> {
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
 fn tty_rows(entry: &TranscriptEntry, width: usize, use_color: bool) -> Vec<String> {
+    let theme = Theme::from(&ThemeName::CatppuccinMocha.resolve());
     let mut backend = TtyBackend::new(use_color);
     let rows = backend.measure(entry, width);
-    backend.render(entry, RowRect::new(0, width, rows), &Theme::default());
+    backend.render(entry, RowRect::new(0, width, rows), &theme);
     backend.output().to_vec()
 }
 

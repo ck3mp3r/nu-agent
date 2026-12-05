@@ -3,8 +3,8 @@
 
 use agnt_runtime::protocol::contracts::SharedUiAction;
 
-use crate::rendering::theme::ThemeName;
 use crate::state::picker::{ActivePicker, PickerOption, PickerPayload};
+use agnt_render::ThemeName;
 
 use super::AppState;
 use super::types::InfoPanel;
@@ -59,6 +59,17 @@ impl AppState {
                             ThemeName::CatppuccinLatte => "Catppuccin Latte".to_string(),
                             ThemeName::CatppuccinFrappe => "Catppuccin Frappe".to_string(),
                             ThemeName::CatppuccinMacchiato => "Catppuccin Macchiato".to_string(),
+                            ThemeName::Nord => "Nord".to_string(),
+                            ThemeName::GruvboxDark => "Gruvbox Dark".to_string(),
+                            ThemeName::GruvboxLight => "Gruvbox Light".to_string(),
+                            ThemeName::SolarizedDark => "Solarized Dark".to_string(),
+                            ThemeName::SolarizedLight => "Solarized Light".to_string(),
+                            ThemeName::TokyoNight => "Tokyo Night".to_string(),
+                            ThemeName::TokyoNightStorm => "Tokyo Night Storm".to_string(),
+                            ThemeName::TokyoNightDay => "Tokyo Night Day".to_string(),
+                            ThemeName::Dracula => "Dracula".to_string(),
+                            ThemeName::OneDark => "One Dark".to_string(),
+                            ThemeName::OneLight => "One Light".to_string(),
                         };
                         PickerOption {
                             id: format!("{name:?}"),

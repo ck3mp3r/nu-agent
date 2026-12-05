@@ -8,6 +8,7 @@ integration = []
 
 [dependencies]
 agnt-kernel = { workspace = true }
+catppuccin = "2"
 log = { workspace = true }
 pulldown-cmark = { workspace = true }
 serde_json = { workspace = true }

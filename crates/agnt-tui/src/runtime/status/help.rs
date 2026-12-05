@@ -24,7 +24,7 @@ fn content_line_to_ratatui_line(line: ContentLine, theme: &TuiTheme) -> Line<'st
     // The help panel is role-free prose: subtle_meta is the text style for
     // Normal/Emphasis hints here. Hints resolve through the same vocabulary the
     // transcript widgets paint with.
-    let neutral = agnt_render::Theme::from(theme);
+    let neutral = agnt_render::Theme::from(&theme.palette);
     Line::from(
         line.spans
             .into_iter()

@@ -221,8 +221,7 @@ pub struct A2aArgs {
 /// The ACP server renders no TUI, so it does not accept these flags.
 #[derive(Debug, Args)]
 pub struct UiArgs {
-    /// TUI theme: catppuccin-mocha, catppuccin-latte, catppuccin-frappe, catppuccin-macchiato.
-    #[arg(long)]
+    #[arg(long, help = crate::dispatch::valid_theme_values())]
     pub theme: Option<String>,
 }
 

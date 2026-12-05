@@ -27,7 +27,7 @@ pub use gallery::{
 };
 pub use plain::PlainBackend;
 pub use planner::{EntryFamily, FramePlan, LayoutPlanner, PlannedEntry};
-pub use theme::{Color, Markdown, Theme};
+pub use theme::{Color, Markdown, Palette, Theme, ThemeName};
 
 // endregion: --- Modules
 

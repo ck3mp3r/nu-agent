@@ -15,6 +15,7 @@ fn test_renderer_streaming_output_reset_paints_the_retry_from_clean()
             verbosity: Verbosity::Normal,
         },
         false,
+        mocha_theme(),
     );
     narrate(
         &mut renderer,
@@ -88,6 +89,7 @@ fn test_renderer_streaming_blank_reason_stop_keeps_the_cursor()
             verbosity: Verbosity::Normal,
         },
         false,
+        mocha_theme(),
     );
     narrate(
         &mut renderer,

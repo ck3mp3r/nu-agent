@@ -147,7 +147,7 @@ fn test_render_row_cache_begin_frame_invalidates_on_a_theme_change() -> Result<(
 
     // -- Exec
     let other = Theme {
-        text: agnt_render::Color::rgb(1, 2, 3),
+        text: crate::test_support::rgb(1, 2, 3),
         ..Theme::default()
     };
     cache.begin_frame(40, other);

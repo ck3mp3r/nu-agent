@@ -124,7 +124,7 @@ fn hydration_reconstructs_tool_entries_and_display() -> Result<()> {
         &mut backend,
         entry,
         agnt_render::RowRect::new(0, width, rows),
-        &agnt_render::Theme::from(&TuiTheme::default()),
+        &agnt_render::Theme::from(&TuiTheme::default().palette),
     );
 
     // -- Check: every rendered row carries the user rail at list-local 0.

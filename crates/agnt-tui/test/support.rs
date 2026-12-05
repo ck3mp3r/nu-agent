@@ -348,6 +348,17 @@ pub(crate) fn markdown_fixture(name: &str) -> String {
     })
 }
 
+/// A canonical palette color as the terminal color that paints it.
+pub(crate) fn terminal_color(color: agnt_render::Color) -> ratatui::style::Color {
+    ratatui::style::Color::Rgb(color.r, color.g, color.b)
+}
+
+/// A canonical color for a test fixture: the theme's own constructor is private
+/// to its crate, and the fields are the public data.
+pub(crate) fn rgb(r: u8, g: u8, b: u8) -> agnt_render::Color {
+    agnt_render::Color { r, g, b }
+}
+
 pub(crate) fn open_command_palette_for_test(state: &mut AppState) {
     state.info_panel = None;
     let entry = state.picker.open(ActivePicker::CommandPalette);

@@ -4,11 +4,12 @@
 use std::time::Instant;
 
 use super::RuntimeCoordinator;
-use crate::rendering::theme::{ThemeName, TuiTheme};
+use crate::rendering::theme::TuiTheme;
 use crate::runtime::backend::FrameSync;
 use crate::runtime::frame_timing::FrameKind;
 use crate::runtime::render::frame::current_time_millis;
 use crate::state::{PickerPayload, PickerRenderKind};
+use agnt_render::ThemeName;
 
 impl RuntimeCoordinator {
     /// Raise a full frame: the state changed, so every region is composed
@@ -82,7 +83,7 @@ impl RuntimeCoordinator {
     /// a picker that closes without commit fall back to it.
     fn frame_theme(&self) -> TuiTheme {
         match self.highlighted_theme_name() {
-            Some(name) => name.resolve(),
+            Some(name) => TuiTheme::from_palette(&name.resolve()),
             None => self.state.theme.clone(),
         }
     }

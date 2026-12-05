@@ -1,6 +1,71 @@
 use super::*;
 
 use crate::state::{PickerOption, PickerPayload};
+use agnt_render::ThemeName;
+use agnt_runtime::protocol::contracts::SharedUiAction;
+
+/// Every theme row carries its variant's canonical display label: the dispatch
+/// fills the options from the production name match, and the table below pins
+/// each of the fifteen arms.
+#[tokio::test]
+async fn theme_picker_dispatch_shows_every_variant_label() -> Result<()> {
+    // -- Setup & Fixtures: the fifteen labels the production match renders.
+    let expected = [
+        (ThemeName::CatppuccinMocha, "Catppuccin Mocha"),
+        (ThemeName::CatppuccinLatte, "Catppuccin Latte"),
+        (ThemeName::CatppuccinFrappe, "Catppuccin Frappe"),
+        (ThemeName::CatppuccinMacchiato, "Catppuccin Macchiato"),
+        (ThemeName::Nord, "Nord"),
+        (ThemeName::GruvboxDark, "Gruvbox Dark"),
+        (ThemeName::GruvboxLight, "Gruvbox Light"),
+        (ThemeName::SolarizedDark, "Solarized Dark"),
+        (ThemeName::SolarizedLight, "Solarized Light"),
+        (ThemeName::TokyoNight, "Tokyo Night"),
+        (ThemeName::TokyoNightStorm, "Tokyo Night Storm"),
+        (ThemeName::TokyoNightDay, "Tokyo Night Day"),
+        (ThemeName::Dracula, "Dracula"),
+        (ThemeName::OneDark, "One Dark"),
+        (ThemeName::OneLight, "One Light"),
+    ];
+    let mut driver = RenderLoopDriver::new(56, 20);
+
+    // -- Exec & Check: the popup caps at twelve rows (eight option rows), so the
+    // active theme walks every variant and the dispatch scrolls its row into
+    // view; the label itself always comes from the production name match.
+    for name in ThemeName::all() {
+        let label = expected
+            .iter()
+            .find_map(|(variant, label)| (*variant == name).then_some(*label))
+            .ok_or(format!("missing table row for {name:?}"))?;
+        driver.coordinator_mut().set_theme(name);
+        assert!(
+            driver
+                .coordinator_mut()
+                .state
+                .execute_shared_ui_action(SharedUiAction::Themes),
+            "the theme action must open the picker for {name:?}"
+        );
+        driver.advance_with_frame(&[]).await?;
+
+        let popup = super::render::frame::modal_rect_for_panel(
+            driver.state().scroll.transcript_area,
+            super::render::frame::ModalPanelKind::Themes,
+        );
+        let popup_text = driver.buffer_text_in_rect(popup);
+        let row = popup_text
+            .lines()
+            .find(|line| line.contains('❯'))
+            .ok_or(format!("should render the highlighted {name:?} row"))?;
+        let shown = row
+            .trim_start_matches(['│', ' ', '❯'])
+            .trim_end_matches(['│', ' ']);
+        assert_eq!(
+            shown, label,
+            "the highlighted {name:?} row must carry its canonical label; popup:\n{popup_text}"
+        );
+    }
+    Ok(())
+}
 
 /// A theme display name wider than the Theme column renders ellipsized inside
 /// the popup at the minimum popup width.

@@ -37,6 +37,7 @@ pub async fn run_stderr_mode<R>(
     context: Option<String>,
     ui_policy: UiPolicy,
     stderr_is_tty: bool,
+    theme_name: agnt_render::ThemeName,
     a2a: A2aContext,
 ) -> Result<Value>
 where
@@ -53,7 +54,15 @@ where
     let agent_lifecycle = AgentLifecycle::start(agent_tx, "stderr", session, observers).await;
 
     let result = run_with_agent_lifecycle(agent_lifecycle, "completed", || {
-        run_stderr_mode_inner(runtime, prompt, context, ui_policy, stderr_is_tty, a2a)
+        run_stderr_mode_inner(
+            runtime,
+            prompt,
+            context,
+            ui_policy,
+            stderr_is_tty,
+            theme_name,
+            a2a,
+        )
     })
     .await;
 
@@ -71,6 +80,7 @@ async fn run_stderr_mode_inner<R>(
     context: Option<String>,
     ui_policy: UiPolicy,
     stderr_is_tty: bool,
+    theme_name: agnt_render::ThemeName,
     mut a2a: A2aContext,
 ) -> Result<Value>
 where
@@ -80,8 +90,11 @@ where
 
     // Build the stderr renderer. In stderr mode core emits domain events on the
     // bus; this function subscribes to the bus channels and forwards each event
-    // to the renderer while the turn runs.
-    let stderr_renderer = StderrUiFactory::new(std::io::stderr(), stderr_is_tty).create(ui_policy);
+    // to the renderer while the turn runs. The theme resolves once, here: the
+    // TTY surface paints what it is handed and never reads the theme name.
+    let theme = agnt_render::Theme::from(&theme_name.resolve());
+    let stderr_renderer =
+        StderrUiFactory::new(std::io::stderr(), stderr_is_tty, theme).create(ui_policy);
 
     // Move the raw A2A channels onto the runtime vocabulary. The call is
     // idempotent, so a context already bridged by the dispatch layer is left

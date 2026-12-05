@@ -3,11 +3,11 @@
 use std::path::Path;
 use std::time::Duration;
 
+use agnt_render::ThemeName;
 use agnt_runtime::config::StoreType;
 use agnt_runtime::config::{self, Config, PluginConfig};
 use agnt_runtime::utils::process_env;
 use agnt_tty::policy::{UiPolicy, Verbosity};
-use agnt_tui::rendering::theme::ThemeName;
 
 use crate::AgentArgs;
 use crate::error::{Error, Result};
@@ -126,6 +126,15 @@ pub fn resolve_ui_policy_from_clap(args: &AgentArgs) -> UiPolicy {
 
 // region:    --- Theme
 
+/// Every valid `--theme` value, in picker order, joined with `, `.
+pub(crate) fn valid_theme_values() -> String {
+    ThemeName::all()
+        .iter()
+        .map(|name| name.kebab_name())
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 /// Resolve the effective TUI theme name with precedence:
 /// 1. `--theme` CLI flag (validated; unknown value = error)
 /// 2. `theme` in config.toml (unknown value = ignored with a log warning)
@@ -139,7 +148,8 @@ pub fn resolve_theme_from_clap(
     if let Some(flag) = theme {
         return ThemeName::from_name(flag).ok_or_else(|| {
             Error::Custom(format!(
-                "Unknown theme: '{flag}'. Valid values: catppuccin-mocha, catppuccin-latte, catppuccin-frappe, catppuccin-macchiato"
+                "Unknown theme: '{flag}'. Valid values: {}",
+                valid_theme_values()
             ))
         });
     }
@@ -271,7 +281,35 @@ fn parse_duration(input: &str) -> std::result::Result<Duration, String> {
 // region:    --- Tests
 
 #[cfg(test)]
-#[path = "../../test/dispatch/config.rs"]
-mod config_test;
+#[path = "../../test/dispatch/config/cli_flags.rs"]
+mod config_cli_flags_test;
+
+#[cfg(test)]
+#[path = "../../test/dispatch/config/config_errors.rs"]
+mod config_errors_test;
+
+#[cfg(test)]
+#[path = "../../test/dispatch/config/resolve.rs"]
+mod config_resolve_test;
+
+#[cfg(test)]
+#[path = "../../test/dispatch/config/store_type.rs"]
+mod config_store_type_test;
+
+#[cfg(test)]
+#[path = "../../test/dispatch/config/support.rs"]
+mod config_support_test;
+
+#[cfg(test)]
+#[path = "../../test/dispatch/config/theme.rs"]
+mod config_theme_test;
+
+#[cfg(test)]
+#[path = "../../test/dispatch/config/tool_timeout.rs"]
+mod config_tool_timeout_test;
+
+#[cfg(test)]
+#[path = "../../test/dispatch/config/ui_policy.rs"]
+mod config_ui_policy_test;
 
 // endregion: --- Tests

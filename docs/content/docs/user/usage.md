@@ -402,7 +402,7 @@ Nu command rendering:
 - A tool call row starts with the tool name, and what follows depends on the call. A builtin with a shaped line keeps it — `edit` names its path, `read` its window, `glob` its pattern, `grep` its query, `http` its URL, `nu` its command — and the `nu` call line carries the applied timeout as `⏱ {timeout}s` (120s when the call omits `timeout_seconds`); the command itself renders only in the entry's display body below it. A tool with no shaped line of its own — a plugin or an MCP tool — shows its arguments as the muted, truncated summary, unless the entry carries content: a permission card or the completion body takes that place, and the row is then the tool name alone (`write_diagram`), because the content below already says what the arguments would have. The name carries the tool lane's emphasis style; the summary carries the muted style.
 - A tool call is one transcript entry for its whole life. The entry holds a gate preview and a completion result, and the body renders whichever is present, `result.or(preview)`. A body carrying code or diff content paints on the code surface with one blank padding row above and below, inside the entry's own rect: the command or the diff is never a companion block, and the call row never carries a background or a margin row.
 - When the agent calls the `nu` tool, the command renders as a syntax-highlighted block (language `nu`) under the tool row. While the call waits at the permission gate the body is the preview, built from the tool-call arguments alone — nothing executes before you approve. The preview arrives before the decision; at completion the result takes over the same slot, and the preview persists when the completion carries no display.
-- The edit tool's diff display renders in the same code surface. Each diff body line carries a muted line-number gutter (old and new columns) followed by the syntax-highlighted code body, on a line-level tint: added lines get a dim green background, removed lines a dim red one, and context lines stay untinted. Hunk headers (`@@`), file headers (`---`/`+++`), and the no-newline marker render as plain meta rows.
+- The edit tool's diff display renders in the same code surface. Each diff body line carries a muted line-number gutter (old and new columns) followed by the syntax-highlighted code body, on a line-level tint: added lines take the theme's dimmed diff-add tint, removed lines the dimmed diff-remove tint, and context lines stay untinted. Hunk headers (`@@`), file headers (`---`/`+++`), and the no-newline marker render as plain meta rows.
 - Consecutive tool entries carry no separator row: a tool entry is flush, so the displays' own padding rows supply the spacing. A tool entry next to assistant prose keeps one separator row, in either order. A padding row on the frame's first or last row is clipped, so the frame opens and closes on content rows.
 - Other tools keep their existing previews (edit shows a diff, nu shows the command, a plugin tool that declares `preview` shows its card) or none.
 
@@ -1153,19 +1153,19 @@ concrete RGB values come from the active theme (`--theme`, default
 
 | Element | Style |
 |---------|-------|
-| Heading level 1-6 | bold, one color per level: red, peach, yellow, green, sapphire, lavender |
-| Table header cells | bold blue (the generic heading style) |
+| Heading level 1-6 | bold, one tone per level — the theme's heading slots (generic + levels 1-6) |
+| Table header cells | bold, the generic heading tone |
 | Table data cells | default text color |
-| Bold / italic / bold italic | red, with the matching bold/italic modifier |
-| Block quote text and `│` prefix | pink |
-| Link label | lavender |
-| Link URL suffix | blue, italic, underline |
-| Inline code | green, no dim |
-| List markers (`•`, `1.`) | teal |
-| Code keyword / type / function | mauve / yellow / blue |
-| Code variable / constant | text / peach |
-| Code string / number / operator | green / peach / sky |
-| Code punctuation / comment | overlay2 / overlay2 italic |
+| Bold / italic / bold italic | the emphasis tone, with the matching bold/italic modifier |
+| Block quote text and `│` prefix | the quote tone |
+| Link label | the link tone |
+| Link URL suffix | the link_url tone, italic, underline |
+| Inline code | the inline_code tone, no dim |
+| List markers (`•`, `1.`) | the list_marker tone |
+| Code keyword / type / function | the code_keyword / code_type / code_function tones |
+| Code variable / constant | the code_variable / code_constant tones |
+| Code string / number / operator | the code_string / code_number / code_operator tones |
+| Code punctuation / comment | the code_punctuation / code_comment tones, the comment italic |
 
 - Supported markdown constructs (for example headings, emphasis, lists,
   blockquotes, and code fences) are rendered with deterministic formatting.

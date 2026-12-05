@@ -194,7 +194,7 @@ async fn model_picker_paints_section_header_without_a_background_band() -> Resul
     );
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();
-    let palette = crate::rendering::theme::CatppuccinPalette::mocha();
+    let palette = agnt_render::ThemeName::CatppuccinMocha.resolve();
     let theme = crate::rendering::theme::TuiTheme::default();
     let inner_x = popup.x + 1..=popup.x + popup.width - 2;
 
@@ -219,7 +219,7 @@ async fn model_picker_paints_section_header_without_a_background_band() -> Resul
         let name_style = driver.cell_style_at(name_x, y);
         assert_eq!(
             name_style.fg,
-            Some(palette.subtext0),
+            Some(crate::test_support::terminal_color(palette.subtle)),
             "{name} header text must render in subtext0\n{popup_text}"
         );
         assert!(

@@ -62,11 +62,11 @@ impl TtyBackend {
 // region:    --- RenderBackend
 
 impl RenderBackend for TtyBackend {
-    fn render(&mut self, entry: &TranscriptEntry, rect: RowRect, _theme: &Theme) {
+    fn render(&mut self, entry: &TranscriptEntry, rect: RowRect, theme: &Theme) {
         if self.lines.len() < rect.row {
             self.lines.resize(rect.row, String::new());
         }
-        let content = self.entry_rows(entry, rect.width);
+        let content = self.entry_rows(entry, rect.width, theme);
         let lead = rect.content_offset.min(rect.rows);
         let mut rows = vec![String::new(); lead];
         rows.extend(content.into_iter().take(rect.rows.saturating_sub(lead)));
@@ -75,7 +75,7 @@ impl RenderBackend for TtyBackend {
     }
 
     fn measure(&self, entry: &TranscriptEntry, width: usize) -> usize {
-        self.entry_rows(entry, width).len()
+        content_row_count(entry, width)
     }
 }
 
@@ -89,12 +89,12 @@ impl TtyBackend {
     /// indicator; a wrapped continuation row carries its content alone. The
     /// entry's padding rows are the rect's: `render` emits them as blank rows
     /// above and below these, so both backends carry the same blanks.
-    fn entry_rows(&self, entry: &TranscriptEntry, width: usize) -> Vec<String> {
+    fn entry_rows(&self, entry: &TranscriptEntry, width: usize, theme: &Theme) -> Vec<String> {
         let width = width.max(1);
         let head = self.head(entry);
         let mut rows = Vec::new();
         for (line_index, line) in content_lines(entry, width).iter().enumerate() {
-            for (row_index, row) in styled_rows(line, width, self.use_color)
+            for (row_index, row) in styled_rows(line, width, self.use_color, theme)
                 .into_iter()
                 .enumerate()
             {
@@ -181,11 +181,21 @@ fn text_lines(text: &str) -> Vec<ContentLine> {
         .collect()
 }
 
+/// The number of rows `entry` occupies at `width`. The count is the wrapping's:
+/// styling never adds or drops a row, so a measuring backend needs no theme.
+fn content_row_count(entry: &TranscriptEntry, width: usize) -> usize {
+    let width = width.max(1);
+    content_lines(entry, width)
+        .iter()
+        .map(|line| wrap_line(&rendered_line_to_plain_text(line), width).len())
+        .sum()
+}
+
 /// One content line's decorated rows at `width`: the span text wrapped with the
 /// plain backend's options, then every row's span slice styled per hint. The
 /// wrapper's rows are contiguous substrings of the span text, so a forward scan
 /// locates each row's byte range and the spans are sliced at it.
-fn styled_rows(line: &ContentLine, width: usize, use_color: bool) -> Vec<String> {
+fn styled_rows(line: &ContentLine, width: usize, use_color: bool, theme: &Theme) -> Vec<String> {
     let text = rendered_line_to_plain_text(line);
     let rows = wrap_line(&text, width);
     if line.spans.len() <= 1 {
@@ -195,7 +205,7 @@ fn styled_rows(line: &ContentLine, width: usize, use_color: bool) -> Vec<String>
             .map_or(StyleHint::Normal, |span| span.hint.clone());
         return rows
             .into_iter()
-            .map(|row| style_text(&row, &hint, use_color))
+            .map(|row| style_text(&row, &hint, theme, use_color))
             .collect();
     }
 
@@ -207,13 +217,19 @@ fn styled_rows(line: &ContentLine, width: usize, use_color: bool) -> Vec<String>
             };
             let end = start + row.len();
             cursor = end;
-            styled_slice(&line.spans, start, end, use_color)
+            styled_slice(&line.spans, start, end, use_color, theme)
         })
         .collect()
 }
 
 /// The styled text covering byte range `[start, end)` of the joined span text.
-fn styled_slice(spans: &[Span], start: usize, end: usize, use_color: bool) -> String {
+fn styled_slice(
+    spans: &[Span],
+    start: usize,
+    end: usize,
+    use_color: bool,
+    theme: &Theme,
+) -> String {
     let mut styled = String::new();
     let mut offset = 0usize;
     for span in spans {
@@ -228,6 +244,7 @@ fn styled_slice(spans: &[Span], start: usize, end: usize, use_color: bool) -> St
         styled.push_str(&style_text(
             &span.text[from - span_start..to - span_start],
             &span.hint,
+            theme,
             use_color,
         ));
     }

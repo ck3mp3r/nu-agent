@@ -13,6 +13,7 @@ fn compaction_completed_uses_success_color() -> core::result::Result<(), Box<dyn
             verbosity: Verbosity::Normal,
         },
         true,
+        mocha_theme(),
     );
     draw(
         &mut renderer,
@@ -23,7 +24,7 @@ fn compaction_completed_uses_success_color() -> core::result::Result<(), Box<dyn
     );
     renderer.flush();
     let stderr_out = String::from_utf8(stderr_bytes)?;
-    assert!(stderr_out.contains("\u{1b}[32m"));
+    assert!(stderr_out.contains("\u{1b}[38;2;166;227;161m"));
     Ok(())
 }
 
@@ -37,6 +38,7 @@ fn uncompacted_renders_the_undone_status() -> core::result::Result<(), Box<dyn s
             verbosity: Verbosity::Normal,
         },
         false,
+        mocha_theme(),
     );
     draw(
         &mut renderer,
@@ -63,6 +65,7 @@ fn no_color_renders_compaction_plain() -> core::result::Result<(), Box<dyn std::
             verbosity: Verbosity::Normal,
         },
         false,
+        mocha_theme(),
     );
     draw(
         &mut renderer,
@@ -89,6 +92,7 @@ fn compaction_completed_without_source_drops_the_source_token()
             verbosity: Verbosity::Normal,
         },
         false,
+        mocha_theme(),
     );
 
     // -- Exec

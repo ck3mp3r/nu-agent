@@ -1,11 +1,12 @@
+use agnt_render::ThemeName;
 use ratatui::style::{Color, Modifier};
 
 use super::theme_support_test::{
-    MOCHA_BLUE, MOCHA_GREEN, MOCHA_LAVENDER, MOCHA_MAUVE, MOCHA_OVERLAY0, MOCHA_OVERLAY1,
-    MOCHA_OVERLAY2, MOCHA_PEACH, MOCHA_RED, MOCHA_SAPPHIRE, MOCHA_SKY, MOCHA_SUBTEXT0, MOCHA_TEXT,
-    MOCHA_YELLOW,
+    CatppuccinPalette, MOCHA_BLUE, MOCHA_GREEN, MOCHA_LAVENDER, MOCHA_MAUVE, MOCHA_OVERLAY0,
+    MOCHA_OVERLAY1, MOCHA_OVERLAY2, MOCHA_PEACH, MOCHA_RED, MOCHA_SAPPHIRE, MOCHA_SKY,
+    MOCHA_SUBTEXT0, MOCHA_TEXT, MOCHA_YELLOW,
 };
-use crate::rendering::theme::{CatppuccinPalette, ThemeName, TuiTheme};
+use crate::rendering::theme::TuiTheme;
 
 #[test]
 fn mocha_palette_matches_official_values() {
@@ -240,7 +241,7 @@ fn role_notice_uses_subtext0_for_all_flavors() {
 
 #[test]
 fn frappe_resolves_to_frappe_palette() {
-    let theme = ThemeName::CatppuccinFrappe.resolve();
+    let theme = TuiTheme::from_palette(&ThemeName::CatppuccinFrappe.resolve());
 
     assert_eq!(theme.syntax_keyword.fg, Some(Color::Rgb(202, 158, 230)));
     assert_eq!(theme.syntax_string.fg, Some(Color::Rgb(166, 209, 137)));
@@ -248,7 +249,7 @@ fn frappe_resolves_to_frappe_palette() {
 
 #[test]
 fn macchiato_resolves_to_macchiato_palette() {
-    let theme = ThemeName::CatppuccinMacchiato.resolve();
+    let theme = TuiTheme::from_palette(&ThemeName::CatppuccinMacchiato.resolve());
 
     assert_eq!(theme.syntax_keyword.fg, Some(Color::Rgb(198, 160, 246)));
     assert_eq!(theme.status_failed.fg, Some(Color::Rgb(237, 135, 150)));

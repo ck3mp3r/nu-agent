@@ -11,6 +11,7 @@ fn stderr_renderer_writes_only_to_stderr_sink()
             verbosity: Verbosity::Normal,
         },
         false,
+        mocha_theme(),
     );
 
     draw(
@@ -50,6 +51,7 @@ fn quiet_mode_suppresses_non_essential_progress_and_warnings()
             verbosity: Verbosity::Quiet,
         },
         true,
+        mocha_theme(),
     );
 
     draw(
@@ -89,6 +91,7 @@ fn verbose_mode_shows_warnings() -> core::result::Result<(), Box<dyn std::error:
             verbosity: Verbosity::VeryVerbose,
         },
         true,
+        mocha_theme(),
     );
 
     narrate(
@@ -116,6 +119,7 @@ fn default_busy_flow_uses_spinner_without_redundant_persistent_busy_lines()
             verbosity: Verbosity::Normal,
         },
         true,
+        mocha_theme(),
     );
 
     draw(
@@ -157,6 +161,7 @@ fn turn_error_visible_at_default_verbosity_and_stops_spinner()
             verbosity: Verbosity::Normal,
         },
         true,
+        mocha_theme(),
     );
 
     // Start spinner

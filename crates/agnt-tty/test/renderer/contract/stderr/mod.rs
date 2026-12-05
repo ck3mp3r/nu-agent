@@ -6,7 +6,7 @@
 //! line, and `permission.rs` the permission cancellation line.
 
 use super::super::StderrUiRenderer;
-use super::{draw, narrate, tool_call};
+use super::{draw, mocha_theme, narrate, tool_call};
 use crate::renderer::UiRenderer;
 use agnt_kernel::bus::NarrationEvent;
 use agnt_kernel::{

@@ -6,13 +6,14 @@ use std::time::{Duration, Instant};
 use crate::interaction::cancel::CancelController;
 use crate::rendering::{
     layout::{INPUT_MIN_HEIGHT, MAIN_SIDE_MARGIN},
-    theme::{ThemeName, TuiTheme},
+    theme::TuiTheme,
 };
 use crate::runtime::frame_timing::{ArmTiming, FrameKind, FrameTiming, StreamArmTiming};
 use crate::runtime::render::RowCache;
 use crate::runtime::render::clock_cells::PaintedFrame;
 use crate::runtime::status::RepoBranchTracker;
 use crate::state::AppState;
+use agnt_render::ThemeName;
 use agnt_runtime::protocol::contracts::UiMessageSnapshot;
 
 use clipboard::write_clipboard_text;
@@ -102,7 +103,7 @@ impl RuntimeCoordinator {
 
     pub fn new(columns: u16, _rows: u16, side_pane_visible: Option<bool>) -> Self {
         let theme_name = ThemeName::default();
-        let theme = theme_name.resolve();
+        let theme = TuiTheme::from_palette(&theme_name.resolve());
         let (event_tx, _event_rx) = tokio::sync::mpsc::channel::<
             agnt_runtime::orchestrator::events::OrchestratorEvent,
         >(256);
@@ -168,7 +169,7 @@ impl RuntimeCoordinator {
     /// measurement is theme-blind (see task 4e532fb9's invariant docs).
     pub fn set_theme(&mut self, name: ThemeName) {
         self.theme_name = name;
-        self.theme = name.resolve();
+        self.theme = TuiTheme::from_palette(&name.resolve());
         self.state.theme = self.theme.clone();
         self.state.theme_name = name;
         self.mark_render_needed();

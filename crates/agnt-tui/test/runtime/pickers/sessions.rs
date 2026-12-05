@@ -198,7 +198,7 @@ async fn test_session_picker_day_header_is_fg_only_on_the_when_column() -> Resul
     let options = (0..3)
         .map(|i| session_option(&format!("id{i}"), title, now, i + 1))
         .collect::<Vec<_>>();
-    let palette = crate::rendering::theme::CatppuccinPalette::mocha();
+    let palette = agnt_render::ThemeName::CatppuccinMocha.resolve();
     let theme = TuiTheme::default();
     let mut driver = RenderLoopDriver::new(58, 24);
     driver
@@ -263,7 +263,7 @@ async fn test_session_picker_day_header_is_fg_only_on_the_when_column() -> Resul
     let header_style = driver.cell_style_at(header_x, y);
     assert_eq!(
         header_style.fg,
-        Some(palette.subtext0),
+        Some(crate::test_support::terminal_color(palette.subtle)),
         "the day header text must render in subtext0\n{popup_text}"
     );
     assert!(

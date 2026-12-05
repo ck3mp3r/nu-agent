@@ -13,6 +13,7 @@ fn warning_requires_very_verbose() -> core::result::Result<(), Box<dyn std::erro
             verbosity: Verbosity::Verbose,
         },
         false,
+        mocha_theme(),
     );
 
     narrate(
@@ -36,6 +37,7 @@ fn warning_requires_very_verbose() -> core::result::Result<(), Box<dyn std::erro
             verbosity: Verbosity::VeryVerbose,
         },
         false,
+        mocha_theme(),
     );
 
     narrate(
@@ -63,6 +65,7 @@ fn very_verbose_shows_both_warnings_and_streaming()
             verbosity: Verbosity::VeryVerbose,
         },
         false,
+        mocha_theme(),
     );
 
     draw(
@@ -108,6 +111,7 @@ fn trace_mode_shows_streaming() -> core::result::Result<(), Box<dyn std::error::
             verbosity: Verbosity::Trace,
         },
         false,
+        mocha_theme(),
     );
 
     draw(

@@ -20,7 +20,7 @@ fn fg_of(style: Style) -> agnt_render::Color {
 /// palette color.
 fn color_of(color: TermColor) -> agnt_render::Color {
     match color {
-        TermColor::Rgb(r, g, b) => agnt_render::Color::rgb(r, g, b),
+        TermColor::Rgb(r, g, b) => crate::test_support::rgb(r, g, b),
         _ => agnt_render::Color::default(),
     }
 }
@@ -35,7 +35,7 @@ fn test_renderer_lane_theme_conversion_maps_every_surface() -> Result<()> {
     let tui = TuiTheme::default();
 
     // -- Exec
-    let theme = Theme::from(&tui);
+    let theme = Theme::from(&tui.palette);
 
     // -- Check
     assert_eq!(
@@ -111,8 +111,8 @@ fn test_renderer_lane_theme_conversion_keeps_palettes_distinct() -> Result<()> {
     let latte = TuiTheme::catppuccin_latte();
 
     // -- Exec
-    let mocha = Theme::from(&mocha);
-    let latte = Theme::from(&latte);
+    let mocha = Theme::from(&mocha.palette);
+    let latte = Theme::from(&latte.palette);
 
     // -- Check
     assert_ne!(mocha, latte, "the two palettes must stay distinct");

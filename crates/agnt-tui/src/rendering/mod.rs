@@ -25,6 +25,34 @@ mod theme_support_test;
 mod theme_palette_test;
 
 #[cfg(test)]
+#[path = "../../test/rendering/theme/golden/catppuccin.rs"]
+mod theme_golden_catppuccin_test;
+
+#[cfg(test)]
+#[path = "../../test/rendering/theme/golden/nord.rs"]
+mod theme_golden_nord_test;
+
+#[cfg(test)]
+#[path = "../../test/rendering/theme/golden/gruvbox.rs"]
+mod theme_golden_gruvbox_test;
+
+#[cfg(test)]
+#[path = "../../test/rendering/theme/golden/solarized.rs"]
+mod theme_golden_solarized_test;
+
+#[cfg(test)]
+#[path = "../../test/rendering/theme/golden/tokyonight.rs"]
+mod theme_golden_tokyonight_test;
+
+#[cfg(test)]
+#[path = "../../test/rendering/theme/golden/dracula.rs"]
+mod theme_golden_dracula_test;
+
+#[cfg(test)]
+#[path = "../../test/rendering/theme/golden/one_dark.rs"]
+mod theme_golden_one_dark_test;
+
+#[cfg(test)]
 #[path = "../../test/rendering/theme/theme_name.rs"]
 mod theme_name_test;
 

@@ -5,10 +5,11 @@
 
 use super::*;
 
-use crate::rendering::theme::{ThemeName, TuiTheme};
+use crate::rendering::theme::TuiTheme;
 use crate::runtime::render::row_cache::RowCache;
 use crate::runtime::render::transcript::{PaintWindow, paint_transcript_rows};
 use crate::state::TranscriptStore;
+use agnt_render::ThemeName;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
@@ -235,7 +236,7 @@ fn test_transcript_paint_row_cache_invalidates_every_entry_on_a_theme_change() -
     let hits_before = cache.hits();
 
     // -- Exec: the user switches theme, and the next frame paints.
-    theme = ThemeName::CatppuccinLatte.resolve();
+    theme = TuiTheme::from_palette(&ThemeName::CatppuccinLatte.resolve());
     let switched = paint_window(&store, &mut cache, &theme, WIDTH, 0);
 
     // -- Check: the cache invalidated, nothing hit, and the frame is the

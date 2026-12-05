@@ -12,6 +12,7 @@ fn spinner_is_disabled_on_non_tty_or_quiet_and_enabled_on_interactive_tty()
                 verbosity: Verbosity::Normal,
             },
             false,
+            mocha_theme(),
         );
         draw(
             &mut renderer_non_tty,
@@ -35,6 +36,7 @@ fn spinner_is_disabled_on_non_tty_or_quiet_and_enabled_on_interactive_tty()
                 verbosity: Verbosity::Quiet,
             },
             true,
+            mocha_theme(),
         );
         draw(
             &mut renderer_quiet,
@@ -55,6 +57,7 @@ fn spinner_is_disabled_on_non_tty_or_quiet_and_enabled_on_interactive_tty()
                 verbosity: Verbosity::Normal,
             },
             true,
+            mocha_theme(),
         );
         draw(
             &mut renderer_tty,
@@ -80,6 +83,7 @@ fn spinner_pauses_for_persistent_lines_and_stops_on_completion()
                 verbosity: Verbosity::Normal,
             },
             true,
+            mocha_theme(),
         );
 
         draw(
@@ -123,6 +127,7 @@ fn spinner_omits_arrow_when_call_line_summary_is_empty()
                 verbosity: Verbosity::Normal,
             },
             true,
+            mocha_theme(),
         );
 
         draw(
@@ -169,6 +174,7 @@ fn spinner_tick_advances_frame_on_tty_only() -> core::result::Result<(), Box<dyn
                 verbosity: Verbosity::Normal,
             },
             true,
+            mocha_theme(),
         );
         draw(
             &mut renderer,
@@ -189,6 +195,7 @@ fn spinner_tick_advances_frame_on_tty_only() -> core::result::Result<(), Box<dyn
                 verbosity: Verbosity::Normal,
             },
             true,
+            mocha_theme(),
         );
         draw(
             &mut renderer,
@@ -214,6 +221,7 @@ fn spinner_tick_advances_frame_on_tty_only() -> core::result::Result<(), Box<dyn
                 verbosity: Verbosity::Normal,
             },
             false,
+            mocha_theme(),
         );
         draw(
             &mut non_tty_renderer,

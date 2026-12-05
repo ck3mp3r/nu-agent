@@ -13,6 +13,7 @@ use agnt_render::transcript::renderer::ItemStatus;
 use agnt_render::{Color, RenderBackend, RowRect, Theme};
 use agnt_runtime::protocol::events::ToolCall;
 
+use crate::test_support::rgb;
 use crate::widgets::RatatuiBackend;
 
 pub(crate) type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
@@ -28,23 +29,23 @@ pub(crate) const HEIGHT: u16 = 24;
 /// of the contract.
 pub(crate) fn test_theme() -> Theme {
     Theme {
-        base: Color::rgb(1, 1, 1),
-        text: Color::rgb(2, 2, 2),
-        muted: Color::rgb(3, 3, 3),
-        idle: Color::rgb(9, 9, 9),
-        accent: Color::rgb(4, 4, 4),
-        user_accent: Color::rgb(11, 11, 11),
-        running: Color::rgb(12, 12, 12),
-        success: Color::rgb(7, 7, 7),
-        error: Color::rgb(8, 8, 8),
-        user_surface: Color::rgb(10, 10, 10),
-        code_surface: Color::rgb(20, 20, 20),
-        notice: Color::rgb(5, 5, 5),
-        banner: Color::rgb(6, 6, 6),
-        diff_add_bg: Color::rgb(30, 30, 30),
-        diff_remove_bg: Color::rgb(31, 31, 31),
+        base: rgb(1, 1, 1),
+        text: rgb(2, 2, 2),
+        muted: rgb(3, 3, 3),
+        idle: rgb(9, 9, 9),
+        accent: rgb(4, 4, 4),
+        user_accent: rgb(11, 11, 11),
+        running: rgb(12, 12, 12),
+        success: rgb(7, 7, 7),
+        error: rgb(8, 8, 8),
+        user_surface: rgb(10, 10, 10),
+        code_surface: rgb(20, 20, 20),
+        notice: rgb(5, 5, 5),
+        banner: rgb(6, 6, 6),
+        diff_add_bg: rgb(30, 30, 30),
+        diff_remove_bg: rgb(31, 31, 31),
         markdown: agnt_render::Markdown {
-            code_keyword: Color::rgb(40, 40, 40),
+            code_keyword: rgb(40, 40, 40),
             ..agnt_render::Markdown::default()
         },
     }
@@ -54,21 +55,21 @@ pub(crate) fn test_theme() -> Theme {
 /// be confused with the default one.
 pub(crate) fn alt_theme() -> Theme {
     Theme {
-        base: Color::rgb(101, 101, 101),
-        text: Color::rgb(102, 102, 102),
-        muted: Color::rgb(103, 103, 103),
-        idle: Color::rgb(109, 109, 109),
-        accent: Color::rgb(104, 104, 104),
-        user_accent: Color::rgb(111, 111, 111),
-        running: Color::rgb(112, 112, 112),
-        success: Color::rgb(107, 107, 107),
-        error: Color::rgb(108, 108, 108),
-        user_surface: Color::rgb(110, 110, 110),
-        code_surface: Color::rgb(120, 120, 120),
-        notice: Color::rgb(105, 105, 105),
-        banner: Color::rgb(106, 106, 106),
-        diff_add_bg: Color::rgb(130, 130, 130),
-        diff_remove_bg: Color::rgb(131, 131, 131),
+        base: rgb(101, 101, 101),
+        text: rgb(102, 102, 102),
+        muted: rgb(103, 103, 103),
+        idle: rgb(109, 109, 109),
+        accent: rgb(104, 104, 104),
+        user_accent: rgb(111, 111, 111),
+        running: rgb(112, 112, 112),
+        success: rgb(107, 107, 107),
+        error: rgb(108, 108, 108),
+        user_surface: rgb(110, 110, 110),
+        code_surface: rgb(120, 120, 120),
+        notice: rgb(105, 105, 105),
+        banner: rgb(106, 106, 106),
+        diff_add_bg: rgb(130, 130, 130),
+        diff_remove_bg: rgb(131, 131, 131),
         ..Theme::default()
     }
 }

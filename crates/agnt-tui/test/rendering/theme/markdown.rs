@@ -1,6 +1,7 @@
 use ratatui::style::Modifier;
 
-use crate::rendering::theme::{CatppuccinPalette, TuiTheme};
+use super::theme_support_test::CatppuccinPalette;
+use crate::rendering::theme::TuiTheme;
 use crate::widgets::text::hint_style;
 use agnt_render::Theme;
 use agnt_render::transcript::ir::StyleHint;
@@ -8,7 +9,7 @@ use agnt_render::transcript::ir::StyleHint;
 /// The style one hint paints with under the TUI theme: the widgets' single
 /// vocabulary, resolved through the backend-neutral theme.
 fn style_of(hint: &StyleHint, theme: &TuiTheme) -> ratatui::style::Style {
-    hint_style(hint, theme.row_assistant, &Theme::from(theme))
+    hint_style(hint, theme.row_assistant, &Theme::from(&theme.palette))
 }
 
 // ========== markdown element styles (task 6b8be032) ==========

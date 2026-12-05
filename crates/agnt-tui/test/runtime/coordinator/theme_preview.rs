@@ -31,19 +31,31 @@ fn test_runtime_coordinator_theme_picker_previews_the_highlighted_theme() -> Res
     let mut coordinator = RuntimeCoordinator::new(COLUMNS, ROWS, None);
     let mut terminal = Terminal::new(TestBackend::new(COLUMNS, ROWS))?;
     paint(&mut coordinator, &mut terminal)?;
-    let painted_before = backgrounds(terminal.backend().buffer(), active.base);
+    let painted_before = backgrounds(
+        terminal.backend().buffer(),
+        crate::test_support::terminal_color(active.bg),
+    );
 
     // -- Exec: open the picker on the active row, then step the highlight down.
     open_theme_picker(&mut coordinator)?;
     paint(&mut coordinator, &mut terminal)?;
     let highlighted_on_open = highlighted_theme(&coordinator);
-    let painted_on_open = backgrounds(terminal.backend().buffer(), active.base);
+    let painted_on_open = backgrounds(
+        terminal.backend().buffer(),
+        crate::test_support::terminal_color(active.bg),
+    );
     press(&mut coordinator, TerminalKey::Down);
     let candidate = highlighted_theme(&coordinator).ok_or("a row must stay highlighted")?;
     let candidate_theme = candidate.resolve();
     paint(&mut coordinator, &mut terminal)?;
-    let painted_on_candidate = backgrounds(terminal.backend().buffer(), candidate_theme.base);
-    let active_after_move = backgrounds(terminal.backend().buffer(), active.base);
+    let painted_on_candidate = backgrounds(
+        terminal.backend().buffer(),
+        crate::test_support::terminal_color(candidate_theme.bg),
+    );
+    let active_after_move = backgrounds(
+        terminal.backend().buffer(),
+        crate::test_support::terminal_color(active.bg),
+    );
 
     // -- Check: the first preview equals the running theme, the step follows the
     // highlight, and neither the active theme nor the persist queue moved.
@@ -66,7 +78,8 @@ fn test_runtime_coordinator_theme_picker_previews_the_highlighted_theme() -> Res
         "the preview must paint nothing of the active theme's base"
     );
     assert_eq!(
-        coordinator.state.theme.base, active.base,
+        coordinator.state.theme.base,
+        crate::test_support::terminal_color(active.bg),
         "the preview must not write the active theme"
     );
     assert_eq!(
@@ -94,8 +107,10 @@ fn test_runtime_coordinator_theme_picker_cancel_restores_the_active_theme() -> R
     press(&mut coordinator, TerminalKey::Down);
     let previewed = highlighted_theme(&coordinator).ok_or("a row must stay highlighted")?;
     paint(&mut coordinator, &mut terminal)?;
-    let painted_while_previewing =
-        backgrounds(terminal.backend().buffer(), previewed.resolve().base);
+    let painted_while_previewing = backgrounds(
+        terminal.backend().buffer(),
+        crate::test_support::terminal_color(previewed.resolve().bg),
+    );
 
     // -- Exec: Esc closes the picker, then the next frame paints.
     press(&mut coordinator, TerminalKey::Esc);
@@ -112,11 +127,17 @@ fn test_runtime_coordinator_theme_picker_cancel_restores_the_active_theme() -> R
         "the fixture must paint the previewed theme's base"
     );
     assert!(
-        backgrounds(terminal.backend().buffer(), active.base) > 0,
+        backgrounds(
+            terminal.backend().buffer(),
+            crate::test_support::terminal_color(active.bg)
+        ) > 0,
         "the restored frame must paint the active theme's base"
     );
     assert_eq!(
-        backgrounds(terminal.backend().buffer(), previewed.resolve().base),
+        backgrounds(
+            terminal.backend().buffer(),
+            crate::test_support::terminal_color(previewed.resolve().bg)
+        ),
         0,
         "a cancelled preview must leave no cell of the previewed theme's base"
     );
@@ -154,7 +175,7 @@ fn test_runtime_coordinator_theme_picker_commit_activates_the_highlighted_theme(
     );
     assert_eq!(
         coordinator.state.theme.base,
-        picked.resolve().base,
+        crate::test_support::terminal_color(picked.resolve().bg),
         "the active theme must resolve the committed name"
     );
     assert_eq!(
@@ -163,13 +184,16 @@ fn test_runtime_coordinator_theme_picker_commit_activates_the_highlighted_theme(
         "the commit must queue the picked row's name for persistence"
     );
     assert!(
-        backgrounds(terminal.backend().buffer(), picked.resolve().base) > 0,
+        backgrounds(
+            terminal.backend().buffer(),
+            crate::test_support::terminal_color(picked.resolve().bg)
+        ) > 0,
         "the committed frame must paint the committed theme's base"
     );
     assert_eq!(
         backgrounds(
             terminal.backend().buffer(),
-            ThemeName::default().resolve().base
+            crate::test_support::terminal_color(ThemeName::default().resolve().bg)
         ),
         0,
         "the committed frame must paint nothing of the previous theme's base"

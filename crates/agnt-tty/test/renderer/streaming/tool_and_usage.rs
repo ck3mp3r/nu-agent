@@ -14,6 +14,7 @@ fn tool_display_renders_diff_with_stats() -> core::result::Result<(), Box<dyn st
             verbosity: Verbosity::Normal,
         },
         false,
+        mocha_theme(),
     );
     // The result the `edit` handler returns: the diff it made and its
     // counters. The renderer derives every row from it.
@@ -53,6 +54,7 @@ fn llm_end_prints_token_usage() -> core::result::Result<(), Box<dyn std::error::
             verbosity: Verbosity::Normal,
         },
         false,
+        mocha_theme(),
     );
     draw(
         &mut renderer,

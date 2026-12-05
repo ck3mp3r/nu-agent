@@ -101,7 +101,7 @@ pub(crate) struct A2aExternalTaskGate(Arc<InMemoryTaskStore>);
 /// argument-count limit.
 pub struct TuiModeOptions {
     pub a2a: A2aContext,
-    pub theme_name: agnt_tui::rendering::theme::ThemeName,
+    pub theme_name: agnt_render::ThemeName,
 }
 
 // endregion: --- Types

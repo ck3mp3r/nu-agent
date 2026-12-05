@@ -11,6 +11,7 @@ fn default_tool_lifecycle_is_single_completion_line_with_result_block()
             verbosity: Verbosity::Normal,
         },
         true,
+        mocha_theme(),
     );
 
     draw(
@@ -66,6 +67,7 @@ fn default_tool_lifecycle_prints_non_empty_payloads()
                 verbosity: Verbosity::Normal,
             },
             true,
+            mocha_theme(),
         );
 
         draw(

@@ -176,8 +176,8 @@ where
             // Normalize to the canonical kebab-case form so the preference file
             // always stores `{"theme": "catppuccin-<flavor>"}` regardless of
             // the upstream spelling (the picker emits Debug-format names).
-            let Some(kebab) = agnt_tui::rendering::theme::ThemeName::from_name(&name)
-                .map(|n| n.kebab_name().to_string())
+            let Some(kebab) =
+                agnt_render::ThemeName::from_name(&name).map(|n| n.kebab_name().to_string())
             else {
                 continue;
             };

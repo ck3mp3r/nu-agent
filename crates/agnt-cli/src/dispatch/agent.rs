@@ -315,12 +315,15 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
         }
         CliMode::Stderr => {
             let stderr_is_tty = std::io::stderr().is_terminal();
+            let theme_name =
+                resolve_theme_from_clap(ui.theme.as_deref(), &plugin_config, &theme_path)?;
             run_stderr_mode(
                 &mut runtime,
                 prompt,
                 None,
                 ui_policy,
                 stderr_is_tty,
+                theme_name,
                 A2aContext::default(),
             )
             .await

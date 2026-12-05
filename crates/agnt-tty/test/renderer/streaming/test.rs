@@ -31,6 +31,7 @@ use agnt_kernel::{
 
 use super::StderrUiRenderer;
 use crate::policy::{UiPolicy, Verbosity};
+use agnt_render::{Theme, ThemeName};
 
 pub(super) type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -44,6 +45,12 @@ pub(super) fn draw<R: UiRenderer>(renderer: &mut R, record: SessionRecord) {
 /// Draw one narration datum through `renderer`.
 pub(super) fn narrate<R: UiRenderer>(renderer: &mut R, event: NarrationEvent) {
     renderer.draw(RenderInput::Narration(&event));
+}
+
+/// The theme a renderer paints with here: the resolved default the CLI passes,
+/// Catppuccin Mocha.
+pub(super) fn mocha_theme() -> Theme {
+    Theme::from(&ThemeName::CatppuccinMocha.resolve())
 }
 
 /// A writer the test keeps a handle on, so the printed bytes can be read

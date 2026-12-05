@@ -1,47 +1,66 @@
-use agnt_render::transcript::ir::StyleHint;
+use agnt_render::{Color, Theme, transcript::ir::StyleHint};
 
-/// Map a `StyleHint` to ANSI escape codes, or return the input unchanged when
-/// `use_color` is false (no ANSI output).
-pub fn style_text(text: &str, hint: &StyleHint, use_color: bool) -> String {
+/// Map a `StyleHint` to the truecolor SGR escape its theme slot names, or
+/// return the input unchanged when `use_color` is false (no ANSI output).
+pub fn style_text(text: &str, hint: &StyleHint, theme: &Theme, use_color: bool) -> String {
     if !use_color {
         return text.to_string();
     }
+    // Foreground and attributes only: the terminal paints the background, so no
+    // theme background slot reaches this surface.
+    let markdown = &theme.markdown;
     match hint {
-        StyleHint::DiffAdd | StyleHint::Success => format!("\x1b[32m{text}\x1b[0m"),
-        StyleHint::DiffRemove | StyleHint::Error => format!("\x1b[31m{text}\x1b[0m"),
+        StyleHint::DiffAdd | StyleHint::Success => sgr(text, "", theme.success),
+        StyleHint::DiffRemove | StyleHint::Error => sgr(text, "", theme.error),
+        // No palette slot carries a hunk color: the marker keeps its bold only.
         StyleHint::DiffHunk => format!("\x1b[1m{text}\x1b[0m"),
-        StyleHint::MdBold => format!("\x1b[1;31m{text}\x1b[0m"),
-        StyleHint::Meta | StyleHint::Muted => format!("\x1b[2m{text}\x1b[0m"),
-        StyleHint::MdItalic => format!("\x1b[3;31m{text}\x1b[0m"),
-        StyleHint::MdBoldItalic => format!("\x1b[1;3;31m{text}\x1b[0m"),
-        StyleHint::MdInlineCode => format!("\x1b[32m{text}\x1b[0m"),
-        StyleHint::MdCodeKeyword => format!("\x1b[35m{text}\x1b[0m"),
-        StyleHint::MdCodeType => format!("\x1b[33m{text}\x1b[0m"),
-        StyleHint::MdCodeFunction => format!("\x1b[34m{text}\x1b[0m"),
-        StyleHint::MdCodeVariable => format!("\x1b[39m{text}\x1b[0m"),
-        StyleHint::MdCodeConstant => format!("\x1b[33m{text}\x1b[0m"),
-        StyleHint::MdCodeString => format!("\x1b[32m{text}\x1b[0m"),
-        StyleHint::MdCodeNumber => format!("\x1b[33m{text}\x1b[0m"),
-        StyleHint::MdCodeOperator => format!("\x1b[36m{text}\x1b[0m"),
-        StyleHint::MdCodePunctuation => format!("\x1b[90m{text}\x1b[0m"),
-        StyleHint::MdCodeComment => format!("\x1b[3;90m{text}\x1b[0m"),
-        StyleHint::MdHeading(1) => format!("\x1b[1;31m{text}\x1b[0m"),
-        StyleHint::MdHeading(2) | StyleHint::MdHeading(3) => {
-            format!("\x1b[1;33m{text}\x1b[0m")
+        StyleHint::MdBold => sgr(text, "1", markdown.emphasis),
+        StyleHint::MdItalic => sgr(text, "3", markdown.emphasis),
+        StyleHint::MdBoldItalic => sgr(text, "1;3", markdown.emphasis),
+        StyleHint::Meta | StyleHint::Muted => sgr(text, "2", theme.muted),
+        StyleHint::MdInlineCode => sgr(text, "", markdown.inline_code),
+        StyleHint::MdCodeKeyword => sgr(text, "", markdown.code_keyword),
+        StyleHint::MdCodeType => sgr(text, "", markdown.code_type),
+        StyleHint::MdCodeFunction => sgr(text, "", markdown.code_function),
+        StyleHint::MdCodeVariable => sgr(text, "", markdown.code_variable),
+        StyleHint::MdCodeConstant => sgr(text, "", markdown.code_constant),
+        StyleHint::MdCodeString => sgr(text, "", markdown.code_string),
+        StyleHint::MdCodeNumber => sgr(text, "", markdown.code_number),
+        StyleHint::MdCodeOperator => sgr(text, "", markdown.code_operator),
+        StyleHint::MdCodePunctuation => sgr(text, "", markdown.code_punctuation),
+        StyleHint::MdCodeComment => sgr(text, "3", markdown.code_comment),
+        StyleHint::MdHeading(level) => {
+            // Index 0 is the generic heading slot; 1..=6 are the levels.
+            let index = if (1..=6).contains(level) {
+                usize::from(*level)
+            } else {
+                0
+            };
+            sgr(text, "1", markdown.heading[index])
         }
-        StyleHint::MdHeading(4) => format!("\x1b[1;32m{text}\x1b[0m"),
-        StyleHint::MdHeading(5) => format!("\x1b[1;36m{text}\x1b[0m"),
-        StyleHint::MdHeading(6) => format!("\x1b[1;95m{text}\x1b[0m"),
-        StyleHint::MdHeading(_) => format!("\x1b[1;34m{text}\x1b[0m"),
-        StyleHint::MdLink => format!("\x1b[95m{text}\x1b[0m"),
-        StyleHint::MdLinkUrl => format!("\x1b[3;4;34m{text}\x1b[0m"),
-        StyleHint::MdQuote => format!("\x1b[35m{text}\x1b[0m"),
-        StyleHint::MdListMarker => format!("\x1b[36m{text}\x1b[0m"),
+        StyleHint::MdLink => sgr(text, "", markdown.link),
+        StyleHint::MdLinkUrl => sgr(text, "3;4", markdown.link_url),
+        StyleHint::MdQuote => sgr(text, "", markdown.quote),
+        StyleHint::MdListMarker => sgr(text, "", markdown.list_marker),
         StyleHint::Normal | StyleHint::Emphasis | StyleHint::Cancelled | StyleHint::MdCodePlain => {
             text.to_string()
         }
     }
 }
+
+// region:    --- Support
+
+/// The escape wrapping `text`: the `attrs` codes in order, then the `color`
+/// foreground run, closed by a reset.
+fn sgr(text: &str, attrs: &str, color: Color) -> String {
+    let separator = if attrs.is_empty() { "" } else { ";" };
+    format!(
+        "\x1b[{attrs}{separator}38;2;{};{};{}m{text}\x1b[0m",
+        color.r, color.g, color.b
+    )
+}
+
+// endregion: --- Support
 
 #[cfg(test)]
 #[path = "../test/ansi.rs"]

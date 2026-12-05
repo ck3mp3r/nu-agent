@@ -46,12 +46,12 @@ async fn model_picker_dims_rows_the_session_does_not_fit() -> Result<()> {
     );
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();
-    let palette = crate::rendering::theme::CatppuccinPalette::mocha();
+    let palette = agnt_render::ThemeName::CatppuccinMocha.resolve();
 
     let small = identity_cell(&driver, &lines, popup, "ollama/small")?;
     assert_eq!(
         small.fg,
-        Some(palette.overlay1),
+        Some(crate::test_support::terminal_color(palette.muted)),
         "an over-context row must render in overlay1\n{popup_text}"
     );
     assert!(

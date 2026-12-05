@@ -74,7 +74,7 @@ impl TuiInteractiveUi {
 
     /// Set the active theme by name on the coordinator before the render loop
     /// starts. Mirrors the `SwitchRequest::Theme` arm.
-    pub fn set_theme(&mut self, name: crate::rendering::theme::ThemeName) {
+    pub fn set_theme(&mut self, name: agnt_render::ThemeName) {
         self.renderer.coordinator.set_theme(name);
     }
 

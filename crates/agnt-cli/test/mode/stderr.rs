@@ -277,6 +277,7 @@ async fn test_mode_run_stderr_mode_peer_turn_carries_the_task_id() -> Result<()>
             verbosity: Verbosity::Quiet,
         },
         false,
+        agnt_render::ThemeName::default(),
         a2a,
     )
     .await
@@ -375,6 +376,7 @@ async fn test_mode_run_stderr_mode_task_cancel_publishes_one_requested_signal() 
             verbosity: Verbosity::Quiet,
         },
         false,
+        agnt_render::ThemeName::default(),
         a2a,
     );
     let driver = async {
@@ -452,6 +454,7 @@ async fn test_mode_run_stderr_mode_foreign_task_cancel_publishes_nothing() -> Re
             verbosity: Verbosity::Quiet,
         },
         false,
+        agnt_render::ThemeName::default(),
         a2a,
     );
     let driver = async {

@@ -371,7 +371,11 @@ fn paint_stack_entry(
     };
     let mut backend = RatatuiBackend::new(canvas.area.width, height);
     backend.set_now_millis(now_millis);
-    backend.render(entry, RowRect::new(0, width, rows), &Theme::from(theme));
+    backend.render(
+        entry,
+        RowRect::new(0, width, rows),
+        &Theme::from(&theme.palette),
+    );
     let rect = Rect {
         x: 0,
         y: top,

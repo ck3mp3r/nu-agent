@@ -30,6 +30,7 @@ fn permission_requested_derives_tool_and_source_from_the_call()
                 verbosity: Verbosity::Normal,
             },
             false,
+            mocha_theme(),
         );
         draw(&mut renderer, record);
         renderer.flush();

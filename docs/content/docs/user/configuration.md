@@ -155,7 +155,7 @@ The block has exactly three keys: `data_home`, `cache_home`, `state_home`. Rules
 
 ### Theme
 
-The `theme` key sets the default TUI theme. Valid values are the four built-in Catppuccin flavors:
+The `theme` key sets the default TUI theme. Valid values are the built-in themes:
 
 ```toml
 theme = "catppuccin-frappe"
@@ -167,6 +167,17 @@ Valid values:
 - `catppuccin-latte`
 - `catppuccin-frappe`
 - `catppuccin-macchiato`
+- `nord`
+- `gruvbox-dark`
+- `gruvbox-light`
+- `solarized-dark`
+- `solarized-light`
+- `tokyo-night`
+- `tokyo-night-storm`
+- `tokyo-night-day`
+- `dracula`
+- `one-dark`
+- `one-light`
 
 An unknown `theme` value is ignored with a log warning, and the next level in the order below applies. The theme can also be set per-launch with the `--theme` CLI flag, which overrides the config value; an unknown `--theme` value is an error. Selecting a theme in the TUI picker persists the choice to `$XDG_DATA_HOME/nu-agent/theme.json` (mode 0600), which is used on the next launch unless overridden by config or the CLI flag.
 

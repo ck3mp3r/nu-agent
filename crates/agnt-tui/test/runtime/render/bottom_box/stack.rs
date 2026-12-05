@@ -78,7 +78,7 @@ async fn test_bottom_box_queued_stack_paints_user_rows_gap_and_footer_status() -
             "the padding rows bracketing the text must carry the rail at the stack's first column\n{buffer}"
         );
     }
-    let body = Theme::from(&theme).text;
+    let body = Theme::from(&theme.palette).text;
     assert_eq!(
         driver.cell_style_at(5, first).fg,
         Some(ratatui::style::Color::Rgb(body.r, body.g, body.b)),

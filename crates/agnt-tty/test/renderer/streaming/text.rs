@@ -14,7 +14,12 @@ fn renderer_with_policy(
     verbosity: Verbosity,
     stderr_is_tty: bool,
 ) -> StderrUiRenderer<SharedSink> {
-    StderrUiRenderer::new(sink.clone(), UiPolicy { quiet, verbosity }, stderr_is_tty)
+    StderrUiRenderer::new(
+        sink.clone(),
+        UiPolicy { quiet, verbosity },
+        stderr_is_tty,
+        mocha_theme(),
+    )
 }
 
 fn turn_completed_record() -> SessionRecord {

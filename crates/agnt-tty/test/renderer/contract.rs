@@ -14,6 +14,7 @@ use agnt_kernel::{
     InferenceId, InferenceRecord, NoticeKind, PermissionRecord, SessionRecord, ToolCall,
     ToolOutcome, ToolRecord, ToolStatus, TurnRecord, Usage,
 };
+use agnt_render::{Theme, ThemeName};
 
 use crate::policy::UiPolicy;
 
@@ -113,6 +114,12 @@ fn draw<R: UiRenderer>(renderer: &mut R, record: SessionRecord) {
 /// Draw one narration datum through `renderer`.
 fn narrate<R: UiRenderer>(renderer: &mut R, event: NarrationEvent) {
     renderer.draw(RenderInput::Narration(&event));
+}
+
+/// The theme a renderer paints with here: the resolved default the CLI passes,
+/// Catppuccin Mocha.
+fn mocha_theme() -> Theme {
+    Theme::from(&ThemeName::CatppuccinMocha.resolve())
 }
 
 fn run_mock_flow<R: UiRenderer>(renderer: &mut R) {

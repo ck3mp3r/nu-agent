@@ -45,7 +45,8 @@ use super::transcript_store::TranscriptStore;
 use super::turn::TurnState;
 use crate::interaction::cancel::CancelController;
 use crate::interaction::input::{TerminalEvent, map_terminal_event};
-use crate::rendering::theme::{ThemeName, TuiTheme};
+use crate::rendering::theme::TuiTheme;
+use agnt_render::ThemeName;
 
 #[derive(Debug)]
 pub struct AppState {
@@ -218,7 +219,7 @@ impl AppState {
                 }
                 SwitchRequest::Theme(name) => {
                     if let Some(theme_name) = ThemeName::from_name(&name) {
-                        self.theme = theme_name.resolve();
+                        self.theme = TuiTheme::from_palette(&theme_name.resolve());
                         self.theme_name = theme_name;
                         self.pending_theme_persist.push_back(name);
                     }

@@ -18,4 +18,6 @@ pub use utility::{
     run_session_command,
 };
 
+pub(crate) use config::valid_theme_values;
+
 // endregion: --- Modules
