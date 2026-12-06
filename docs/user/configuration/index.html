@@ -563,7 +563,7 @@ including the config file's app directory: <code>.env</code> and <code>agents/</
 it.</li>
 </ul>
 <h3 id="theme">Theme</h3>
-<p>The <code>theme</code> key sets the default TUI theme. Valid values are the four built-in Catppuccin flavors:</p>
+<p>The <code>theme</code> key sets the default TUI theme. Valid values are the built-in themes:</p>
 <pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="toml"><span class="giallo-l"><span>theme</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;catppuccin-frappe&quot;</span></span></code></pre>
 <p>Valid values:</p>
 <ul>
@@ -571,6 +571,17 @@ it.</li>
 <li><code>catppuccin-latte</code></li>
 <li><code>catppuccin-frappe</code></li>
 <li><code>catppuccin-macchiato</code></li>
+<li><code>nord</code></li>
+<li><code>gruvbox-dark</code></li>
+<li><code>gruvbox-light</code></li>
+<li><code>solarized-dark</code></li>
+<li><code>solarized-light</code></li>
+<li><code>tokyo-night</code></li>
+<li><code>tokyo-night-storm</code></li>
+<li><code>tokyo-night-day</code></li>
+<li><code>dracula</code></li>
+<li><code>one-dark</code></li>
+<li><code>one-light</code></li>
 </ul>
 <p>An unknown <code>theme</code> value is ignored with a log warning, and the next level in the order below applies. The theme can also be set per-launch with the <code>--theme</code> CLI flag, which overrides the config value; an unknown <code>--theme</code> value is an error. Selecting a theme in the TUI picker persists the choice to <code>$XDG_DATA_HOME/nu-agent/theme.json</code> (mode 0600), which is used on the next launch unless overridden by config or the CLI flag.</p>
 <p>Resolution order (highest first):</p>

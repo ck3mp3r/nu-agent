@@ -392,7 +392,7 @@ command returns one record:</p>
 <tr><td><code>name</code></td><td>string</td><td>The plugin's name, as its handler failures report it.</td></tr>
 <tr><td><code>version</code></td><td>string</td><td>The plugin's own version. The host carries it and does not read it.</td></tr>
 <tr><td><code>capabilities</code></td><td>list of capability names</td><td>The seams this plugin feeds. Each name occurs once.</td></tr>
-<tr><td><code>tools</code></td><td>list of tool records</td><td>Each tool has <code>name</code>, <code>description</code>, and a JSON Schema <code>parameters</code> record.</td></tr>
+<tr><td><code>tools</code></td><td>list of tool records</td><td>Each tool has <code>name</code>, <code>description</code>, a JSON Schema <code>parameters</code> record, an optional <code>preview</code> command name, and the optional <code>redraw</code> flag that re-renders that preview on a resize or a theme change.</td></tr>
 <tr><td><code>commands</code></td><td>list of command records</td><td>Each command has <code>name</code>, <code>description</code>, <code>instruction</code>, and a <code>tools</code> list. A plugin that declares no command omits the key.</td></tr>
 </tbody></table>
 <p>The host parses the script once, at load time, and keeps the converted manifest.
@@ -401,8 +401,9 @@ No seam reads the script again.</p>
 <code>use</code> statement resolves against the plugin's directory and not the session's
 working directory: <code>use helpers.nu *</code> finds the <code>helpers.nu</code> that sits beside the
 <code>mod.nu</code>.</p>
-<p><code>MANIFEST_COMMAND</code> in <code>crates/agnt-runtime/src/plugin/declaration.rs</code> names the
-command. The same file holds the parse that converts the record and checks it.</p>
+<p><code>MANIFEST_COMMAND</code> in <code>crates/agnt-runtime/src/plugin/declaration/mod.rs</code> names the
+command. <code>crates/agnt-runtime/src/plugin/declaration/convert.rs</code> converts the
+record, and <code>crates/agnt-runtime/src/plugin/declaration/check.rs</code> checks it.</p>
 <h3 id="capability-names">Capability names</h3>
 <p>The capability name is the wire name of a <code>PluginCapability</code> variant
 (<code>crates/agnt-kernel/src/plugin.rs</code>). A name that matches no variant fails the
@@ -509,6 +510,81 @@ builtin tool. <code>PluginHost::register_tools</code>
 (<code>crates/agnt-runtime/src/plugin/loader/plugin.rs</code>) builds the dynamic tool;
 <code>positional_arguments</code> (<code>crates/agnt-runtime/src/plugin/engine/session.rs</code>) binds
 the arguments.</p>
+<h4 id="the-pre-gate-preview">The pre-gate preview</h4>
+<p>A tool may name a second command in its manifest entry:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #9399B2;">{</span></span>
+<span class="giallo-l"><span>    name</span><span style="color: #CBA6F7;">:</span><span style="color: #A6E3A1;"> &quot;render_mermaid&quot;</span></span>
+<span class="giallo-l"><span>    description</span><span style="color: #CBA6F7;">:</span><span style="color: #A6E3A1;"> &quot;Render the mermaid diagram source into a character-cell card. Flowchart family: `graph` or `flowchart` with direction LR, RL, TB or BT (`TD` reads as TB; no direction is top to bottom), with `subgraph` containers closed by `end` — bare or `[&lt;title&gt;]`-titled, nested to any depth, `direction` keywords inside honored — and edges among members, outside nodes and container ids. State family: `stateDiagram-v2`, top to bottom, `[*]` drawn as the start and final pseudo-states, with labeled transitions, including composite states. Sequence family: `sequenceDiagram` or `sequence` with participants and `A-&gt;B: text` messages over `-&gt;`, `--&gt;`, `-&gt;&gt;`, `--&gt;&gt;`; activation suffixes, notes, and alt or loop frames reject the block. Pie family: `pie` or `pie title &lt;text&gt;` with `&lt;label&gt;: &lt;number&gt;` rows; `showData` is not accepted. Any other source, or any unsupported line inside an accepted family, fails the call with `cannot render:` and the block&#39;s first statement.&quot;</span></span>
+<span class="giallo-l"><span>    preview</span><span style="color: #CBA6F7;">:</span><span style="color: #A6E3A1;"> &quot;render_mermaid_preview&quot;</span></span>
+<span class="giallo-l"><span>    redraw</span><span style="color: #CBA6F7;">:</span><span style="color: #F38BA8;"> true</span></span>
+<span class="giallo-l"><span>    parameters</span><span style="color: #CBA6F7;">:</span><span style="color: #9399B2;"> {</span><span> type</span><span style="color: #CBA6F7;">:</span><span style="color: #A6E3A1;"> &quot;object&quot;</span><span style="color: #9399B2;"> }</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">}</span></span></code></pre>
+<p>Edges in and out of subgraph containers anchor at the container wall and never
+cross it, so these cards deviate from mermaid's own picture, which draws such
+edges through the border to the member.</p>
+<p>The <code>preview</code> value names a command in the same script. The host calls it with the
+tool's own arguments before the permission gate settles the call, and its answer
+is the card the surface shows above the call: text the script already rendered for
+a terminal, drawn one row per line. The preview command renders and does not write,
+and it runs under the same interrupt class as the tool call it describes, so a
+cancelled turn stops it at its next check.</p>
+<p>The card is computed whether or not the policy asks. When the policy asks, the card
+rides the permission request the surface prompts on. When the policy resolves the
+call without asking — an allow rule, or a remembered grant — the card rides the
+auto-resolved record instead, so the decision the user reads carries the preview it
+would have prompted with.</p>
+<p>A <code>preview</code> name that is not a command the script defines fails the load. A preview
+command that fails or runs past <code>exec_timeout</code> is logged and skipped, and the gate
+runs without a card. A tool that declares no <code>preview</code> has no card.</p>
+<p>A preview that depends on the terminal it is drawn into opts into being drawn
+again: <code>redraw: true</code> in the same manifest entry, beside <code>preview</code>. While such a
+call waits at the gate, a resize or a theme change re-runs its <code>preview</code> command
+under the session's new width and palette, and the refreshed card replaces the one
+on the call. The refresh is live-only — nothing is written — and a call that has
+settled keeps its card: only a call still waiting is re-rendered. A tool that
+declares <code>redraw</code> without a <code>preview</code> declares nothing to re-run, so the flag stays
+inert.</p>
+<p>Declaring <code>preview</code> also shortens the tool's row: a call that carries a card, or the
+completion body that replaced it, renders the tool's name alone, and the content
+below carries what the arguments would have said.</p>
+<p>A reloaded session draws its cards again. The store keeps the permission facts and
+never the rendered card, so replay re-derives it from the arguments the store kept:
+the host runs the tool's <code>preview</code> command again, under the same deadline and the
+same interrupt class, and the answer becomes the card the row shows. A <code>nu</code> call's
+card comes from the command its stored arguments name, extracted without an engine.
+A builtin that plans content against the file system, <code>edit</code>, draws no card on
+replay — the stored result already carries the diff — and neither does a call whose
+plugin this session did not load: the facts still load, and the row keeps the result
+the store holds.</p>
+<p>A card's cells are counted in graphemes, one to a cell, under the Narrow width
+assumption — every glyph is one cell wide whatever its East-Asian-Ambiguous width.
+A terminal configured for wide ambiguous cells draws the glyphs these cards are
+built from, <code>▶ ◀ ▮ ● ◉ …</code>, two cells wide, so a row that fits here can fold there.
+Each row also settles its own parts, so a family's card need not grow evenly with
+the width: a pie row's percent is shown at width 21, absent at 22, and shown again
+at 23, because every row takes the widest form its own cells afford.</p>
+<h4 id="the-result-record">The result record</h4>
+<p>A tool's answer is its result. A command that answers a record with a <code>display</code>
+field also draws a body under the call:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">def</span><span style="color: #F9E2AF;font-style: italic;"> render_mermaid</span><span style="color: #EBA0AC;font-style: italic;"> [content: </span><span style="color: #F9E2AF;font-style: italic;">string</span><span style="color: #EBA0AC;font-style: italic;">]</span><span style="color: #9399B2;"> {</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">    {</span><span> result</span><span style="color: #CBA6F7;">:</span><span style="color: #A6E3A1;"> &quot;rendered&quot;</span><span style="color: #9399B2;"> }</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">}</span></span></code></pre>
+<p>A tool that cannot answer fails the call instead: <code>error make { msg: … }</code> in the
+tool's body raises, and the message it names is the failure the model reads. The
+call settles as a failure through the error record, and the turn continues. The
+TUI keeps the failure glyph (✕) and the row's card, and draws no failure body.
+The record's kind and sentence still reach three readers: the model's error face,
+the TTY's <code>--very-verbose</code> completion row (<code>kind=… message=…</code>), and the ACP
+client's call content. The mermaid tool fails an undrawable source this way,
+naming the block's first statement.</p>
+<p><code>display</code> is a host-known contract field: a tool may carry it for surface-side
+enrichment, and no bundled plugin answers it today.</p>
+<p><code>display</code> is preformatted terminal text, drawn one row per line and not
+highlighted. <code>result</code> is the line the model reads. The whole <code>{ result, display }</code>
+record is the tool's result text — the host stringifies it — so the model reads
+<code>display</code> too.</p>
+<p>A result whose <code>display</code> is absent, <code>null</code>, or not a string draws no body: the call
+is silent on the surface and its result is the model's alone to read.</p>
 <h3 id="2-the-on-prompt-filter">2. The <code>on_prompt</code> filter</h3>
 <p>A plugin that declares <code>on_prompt</code> adds a turn-scoped section to the prompt of
 every turn. The composed text rides the turn: it is a text section of the
@@ -609,7 +685,7 @@ registered in the session either. Either collision skips the plugin, and a skip
 registers none of that plugin's commands.</p>
 <p>A name that is empty, or that already carries the <code>/</code>, fails the load. So does a
 name the same manifest lists twice.</p>
-<p>The parse (<code>crates/agnt-runtime/src/plugin/declaration.rs</code>) rejects the unusable
+<p>The parse (<code>crates/agnt-runtime/src/plugin/declaration/mod.rs</code>) rejects the unusable
 names, and <code>PluginHost::register_commands</code>
 (<code>crates/agnt-runtime/src/plugin/loader/plugin.rs</code>) holds the two collision
 checks.</p>
@@ -635,10 +711,15 @@ raw <code>[permissions]</code> table.</p>
 <tr><td><code>a2a-enabled</code></td><td>bool</td></tr>
 <tr><td><code>session-store</code></td><td><code>sqlite</code> or <code>memory</code></td></tr>
 <tr><td><code>highlight-languages</code></td><td>the configured list, or null</td></tr>
+<tr><td><code>terminal-width</code></td><td>the terminal's column width, as the surface last reported it</td></tr>
+<tr><td><code>palette</code></td><td>the resolved palette: a record of slot name → <code>[r, g, b]</code>, with <code>markdown</code> a nested record of the same shape and <code>diff_context</code> null when the theme has none</td></tr>
 </tbody></table>
 <p>With no argument the command returns the whole record. An unknown field name is an
 error that lists the readable fields. <code>AgentConfigDecl</code>
 (<code>crates/agnt-runtime/src/plugin/host/config.rs</code>) implements it.</p>
+<p>The last two fields are the session's display context rather than its
+configuration: they change while the session runs, and the surface publishes them
+as the terminal resizes and the theme changes.</p>
 <h3 id="exec"><code>exec</code></h3>
 <pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #CBA6F7;">exec</span><span style="color: #A6E3A1;"> &quot;git status --short&quot;</span></span>
 <span class="giallo-l"><span style="color: #CBA6F7;">exec</span><span style="color: #A6E3A1;"> &quot;npm test&quot;</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">timeout</span><span style="color: #FAB387;"> 300</span></span></code></pre>
@@ -712,7 +793,7 @@ its state root by that rule: the root the env names, then <code>nu-agent</code>,
 <tr><td>A capability name matches no variant, or repeats</td><td>The plugin is skipped.</td></tr>
 <tr><td>A declared capability or tool names no command the script defines</td><td>The plugin is skipped.</td></tr>
 <tr><td>A declared tool name is empty</td><td>The plugin is skipped.</td></tr>
-<tr><td>A tool call fails</td><td>The tool result carries the error; the turn continues.</td></tr>
+<tr><td>A tool call fails</td><td>The result is the failure record the call raised: the model reads its message, and the turn continues.</td></tr>
 <tr><td>An <code>on_prompt</code> handler fails</td><td>The handler is logged and skipped; the turn continues.</td></tr>
 <tr><td>A lifecycle handler fails, or runs past <code>exec_timeout</code></td><td>The handler is logged and the next one runs; the turn and the session continue.</td></tr>
 </tbody></table>
