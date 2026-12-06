@@ -276,6 +276,7 @@ export def flow_group_of [state: bool, dir: string, group: record, inner: bool, 
                 id: ($child | get id)
                 title: (if ($child | get title) == "" { $child | get id } else { $child | get title })
                 dir: $child_dir
+                state: $state
                 nodes: ($sub | get nodes)
                 edges: ($sub | get edges)
                 clusters: ($sub | get clusters)

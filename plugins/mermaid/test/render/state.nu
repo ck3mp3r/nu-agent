@@ -9,10 +9,31 @@
 # final pseudo-states, drawn as the filled and haloed circles.
 def test_state_start_and_final [] {
     let source = "stateDiagram-v2\n  [*] --> s1\n  s1 --> s2\n  s2 --> [*]"
-    let expected = "┌───┐\n│ ● │\n└─┴─┘\n  │\n  ▼\n┌────┐\n│ s1 │\n└─┴──┘\n  │\n  ▼\n┌────┐\n│ s2 │\n└─┴──┘\n  │\n  ▼\n┌───┐\n│ ◉ │\n└───┘"
+    let expected = "┌───┐\n│ ● │\n└───┘\n  │\n  ▼\n┌────┐\n│ s1 │\n└────┘\n  │\n  ▼\n┌────┐\n│ s2 │\n└────┘\n  │\n  ▼\n┌───┐\n│ ◉ │\n└───┘"
     let card = (render $source 80)
     assert equal $card $expected
     assert_card_fits $card 80
+}
+
+# A transition leaves its box by the chain convention: the box's bottom border
+# stays whole, the vertical starts one row below it at the box's own center
+# column, and the arrowhead stands in the row under the vertical. No glyph joins
+# the vertical to a border joint, so no state card ever draws a `┴`. The label
+# rides the head's row beside the arrowhead, and the unlabeled twin draws the same
+# card without the text, at every width the card fits.
+def test_state_connector_draws_the_chain_convention [] {
+    let source = "stateDiagram-v2\n    Running --> Next: finish"
+    let expected = "┌─────────┐\n│ Running │\n└─────────┘\n     │\n     ▼ finish\n┌──────┐\n│ Next │\n└──────┘"
+    let card = (render $source 80)
+    assert equal $card $expected
+    assert_card_fits $card 80
+    let twin = (render "stateDiagram-v2\n    Running --> Next" 80)
+    assert equal $twin ($card | str replace --all " finish" "")
+    assert not ($twin | str contains "┴")
+    assert not ($card | str contains "┴")
+    for width in [40 60] {
+        assert equal (render $source $width) $card
+    }
 }
 
 # A transition label follows the colon its statement carries, spaced or not, and
@@ -21,7 +42,7 @@ def test_state_start_and_final [] {
 # edge is read, so the label never stands between the endpoint and its marker.
 def test_state_transition_labels [] {
     let source = "stateDiagram-v2\n  [*] --> s1:start\n  s1 --> s2 : next\n  s2 --> [*]: done"
-    let expected = "┌───┐\n│ ● │\n└─┴─┘\n  │\n  ▼ start\n┌────┐\n│ s1 │\n└─┴──┘\n  │\n  ▼ next\n┌────┐\n│ s2 │\n└─┴──┘\n  │\n  ▼ done\n┌───┐\n│ ◉ │\n└───┘"
+    let expected = "┌───┐\n│ ● │\n└───┘\n  │\n  ▼ start\n┌────┐\n│ s1 │\n└────┘\n  │\n  ▼ next\n┌────┐\n│ s2 │\n└────┘\n  │\n  ▼ done\n┌───┐\n│ ◉ │\n└───┘"
     let card = (render $source 80)
     assert equal $card $expected
     assert_card_fits $card 80
@@ -32,7 +53,7 @@ def test_state_transition_labels [] {
 # so a long label never reaches the head of the next box.
 def test_state_transition_label_truncation [] {
     let source = "stateDiagram-v2\n  [*] --> s1\n  s1 --> s2: averylongtransitionname\n  s1 --> s3"
-    let expected = "┌───┐\n│ ● │\n└─┴─┘\n  │\n  ▼\n┌────┐\n│ s1 │\n└─┴──┘\n  ├───────┐\n  ▼ aver… ▼\n┌────┐  ┌────┐\n│ s2 │  │ s3 │\n└────┘  └────┘"
+    let expected = "┌───┐\n│ ● │\n└───┘\n  │\n  ▼\n┌────┐\n│ s1 │\n└────┘\n  ├───────┐\n  ▼ aver… ▼\n┌────┐  ┌────┐\n│ s2 │  │ s3 │\n└────┘  └────┘"
     let card = (render $source 80)
     assert equal $card $expected
     assert_card_fits $card 80
@@ -43,7 +64,7 @@ def test_state_transition_label_truncation [] {
 # dash either side of the label, and the rail's descent never crosses it.
 def test_state_transition_rail_label [] {
     let source = "stateDiagram-v2\n  [*] --> s1\n  s1 --> s2\n  s2 --> [*]: done\n  s2 --> x1\n  s2 --> y1\n  x1 --> x2\n  y1 --> y2\n  x2 --> [*]\n  y2 --> [*]"
-    let expected = "┌───┐\n│ ● │\n└─┴─┘\n  │\n  ▼\n┌────┐\n│ s1 │\n└─┴──┘\n  │\n  ▼\n┌────┐\n│ s2 │────done─┐\n└─┴──┘         │\n  ├───────┐    │\n  ▼       ▼    │\n┌────┐  ┌────┐ │\n│ x1 │  │ y1 │ │\n└─┴──┘  └─┴──┘ │\n  │       │    │\n  ▼       ▼    │\n┌────┐  ┌────┐ │\n│ x2 │  │ y2 │ │\n└─┴──┘  └─┴──┘ │\n  ├───────┘    │\n  ▼            │\n┌───┐          │\n│ ◉ │◀─────────┘\n└───┘"
+    let expected = "┌───┐\n│ ● │\n└───┘\n  │\n  ▼\n┌────┐\n│ s1 │\n└────┘\n  │\n  ▼\n┌────┐\n│ s2 │────done─┐\n└────┘         │\n  ├───────┐    │\n  ▼       ▼    │\n┌────┐  ┌────┐ │\n│ x1 │  │ y1 │ │\n└────┘  └────┘ │\n  │       │    │\n  ▼       ▼    │\n┌────┐  ┌────┐ │\n│ x2 │  │ y2 │ │\n└────┘  └────┘ │\n  ├───────┘    │\n  ▼            │\n┌───┐          │\n│ ◉ │◀─────────┘\n└───┘"
     let card = (render $source 80)
     assert equal $card $expected
     assert_card_fits $card 80
@@ -61,7 +82,7 @@ def test_state_transition_label_forms_stay_unsupported [] {
     assert equal (render "stateDiagram-v2\n  s1 -- t --> s2: done" 80) $dashed
     let chained = "mermaid: unrendered — source follows\nstateDiagram-v2\n  s1 --> s2 --> s3: go"
     assert equal (render "stateDiagram-v2\n  s1 --> s2 --> s3: go" 80) $chained
-    let expected = "┌──────┐\n│ x: y │\n└──┴───┘\n  ┌┘\n  ▼\n┌───┐\n│ B │\n└───┘"
+    let expected = "┌──────┐\n│ x: y │\n└──────┘\n   │\n   ▼\n┌───┐\n│ B │\n└───┘"
     let card = (render "stateDiagram-v2\n  A[x: y] --> B" 80)
     assert equal $card $expected
     assert_card_fits $card 80
@@ -73,7 +94,7 @@ def test_state_transition_label_forms_stay_unsupported [] {
 # and the arrowhead back into the source keeps the cell past its border.
 def test_state_transition_turned_rail_label [] {
     let source = "stateDiagram-v2\n  [*] --> A\n  [*] --> C\n  A --> A: xyz"
-    let expected = "┌───┐\n│ ● │\n└─┴─┘\n  ├──────┐\n  ▼      ▼\n┌───┐  ┌───┐\n│ A │◀┐│ C │─┐\n└───┘ │└───┘ │\n      └──xyz─┘"
+    let expected = "┌───┐\n│ ● │\n└───┘\n  ├──────┐\n  ▼      ▼\n┌───┐  ┌───┐\n│ A │◀┐│ C │─┐\n└───┘ │└───┘ │\n      └──xyz─┘"
     let card = (render $source 80)
     assert equal $card $expected
     assert_card_fits $card 80
@@ -87,7 +108,7 @@ def test_state_transition_turned_rail_label [] {
 # the descent below it stays joined to the run.
 def test_state_transition_self_rail_label_keeps_the_head [] {
     let source = "stateDiagram-v2\n  A --> A: abcd\n  A --> Bravo"
-    let expected = "┌───┐\n│ A │◀ab…─┤\n└─┴─┘     │\n  └─┐\n    ▼\n┌───────┐\n│ Bravo │\n└───────┘"
+    let expected = "┌───┐\n│ A │◀ab…─┤\n└───┘     │\n  │\n  ▼\n┌───────┐\n│ Bravo │\n└───────┘"
     let card = (render $source 80)
     assert equal $card $expected
     assert_card_fits $card 80
@@ -107,7 +128,7 @@ def test_graph_pseudo_state_falls_back [] {
 # outside is never the one a member declares.
 def test_state_composite_renders [] {
     let source = "stateDiagram-v2\n  [*] --> C\n  state C {\n    [*] --> A\n    A --> [*]\n  }\n  C --> B"
-    let expected = "┌───┐\n│ ● │\n└─┴─┘\n  └─┐\n    ▼\n┌─ C ───┐\n│ ┌───┐ │\n│ │ ● │ │\n│ └─┴─┘ │\n│   │   │\n│   ▼   │\n│ ┌───┐ │\n│ │ A │ │\n│ └─┴─┘ │\n│   │   │\n│   ▼   │\n│ ┌───┐ │\n│ │ ◉ │ │\n│ └───┘ │\n└───┴───┘\n  ┌─┘\n  ▼\n┌───┐\n│ B │\n└───┘"
+    let expected = "┌───┐\n│ ● │\n└───┘\n  │\n  ▼\n┌─ C ───┐\n│ ┌───┐ │\n│ │ ● │ │\n│ └───┘ │\n│   │   │\n│   ▼   │\n│ ┌───┐ │\n│ │ A │ │\n│ └───┘ │\n│   │   │\n│   ▼   │\n│ ┌───┐ │\n│ │ ◉ │ │\n│ └───┘ │\n└───────┘\n    │\n    ▼\n┌───┐\n│ B │\n└───┘"
     let card = (render $source 80)
     assert equal $card $expected
     assert_card_fits $card 80
@@ -119,7 +140,7 @@ def test_state_composite_renders [] {
 # owns the member, so the outer mention is a boundary edge.
 def test_state_composite_membership [] {
     let source = "stateDiagram-v2\n  state C {\n    A\n    B\n    A --> B: fire\n  }\n  X --> A\n  C --> Y"
-    let expected = "┌───┐\n│ X │\n└─┴─┘\n  └──┐\n     ▼\n┌─ C ──────┐\n│ ┌───┐    │\n│ │ A │    │\n│ └─┴─┘    │\n│   │      │\n│   ▼ fire │\n│ ┌───┐    │\n│ │ B │    │\n│ └───┘    │\n└────┴─────┘\n  ┌──┘\n  ▼\n┌───┐\n│ Y │\n└───┘"
+    let expected = "┌───┐\n│ X │\n└───┘\n  │\n  ▼\n┌─ C ──────┐\n│ ┌───┐    │\n│ │ A │    │\n│ └───┘    │\n│   │      │\n│   ▼ fire │\n│ ┌───┐    │\n│ │ B │    │\n│ └───┘    │\n└──────────┘\n    │\n    ▼\n┌───┐\n│ Y │\n└───┘"
     let card = (render $source 80)
     assert equal $card $expected
     assert_card_fits $card 80
@@ -130,7 +151,7 @@ def test_state_composite_membership [] {
 # still fits. The same block at width 48 keeps its labels whole and fits too.
 def test_state_composite_nested [] {
     let source = "stateDiagram-v2\n  state C {\n    [*] --> A\n    state D {\n      AVeryLongStateName --> Z\n    }\n  }"
-    let expected = "┌─ C ────────────────┐\n│ ┌───┐  ┌─ D ─────┐ │\n│ │ ● │  │ ┌─────┐ │ │\n│ └─┴─┘  │ │ AV… │ │ │\n│   │    │ └──┴──┘ │ │\n│   │    │   ┌┘    │ │\n│   │    │   ▼     │ │\n│   │    │ ┌───┐   │ │\n│   │    │ │ Z │   │ │\n│   │    │ └───┘   │ │\n│   │    └─────────┘ │\n│   │                │\n│   ▼                │\n│ ┌───┐              │\n│ │ A │              │\n│ └───┘              │\n└────────────────────┘"
+    let expected = "┌─ C ────────────────┐\n│ ┌───┐  ┌─ D ─────┐ │\n│ │ ● │  │ ┌─────┐ │ │\n│ └───┘  │ │ AV… │ │ │\n│   │    │ └─────┘ │ │\n│   │    │    │    │ │\n│   │    │    ▼    │ │\n│   │    │ ┌───┐   │ │\n│   │    │ │ Z │   │ │\n│   │    │ └───┘   │ │\n│   │    └─────────┘ │\n│   │                │\n│   ▼                │\n│ ┌───┐              │\n│ │ A │              │\n│ └───┘              │\n└────────────────────┘"
     let narrow = (render $source 24)
     assert equal $narrow $expected
     assert_card_fits $narrow 24

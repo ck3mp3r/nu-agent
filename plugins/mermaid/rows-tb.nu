@@ -42,6 +42,14 @@ def flow_repeat [ch: string, count: int] {
     (0..<($size) | each { $ch } | str join)
 }
 
+# The column a state card's connector leaves its box at. The chain convention drops
+# the vertical from the box's own center; a column that falls past the target's top
+# wall comes back onto the wall, so the head always stands over the wall it points
+# at.
+def flow_chain_drop [source: int, left: int, span: int] {
+    [([$left $source] | math max) ($left + $span - 1)] | math min
+}
+
 # One container's box: a titled top wall, the card its members drew between the
 # walls with a cell of padding, and a bottom wall.
 def flow_container_box [grid: list, left: int, top: int, span: int, title: string, card: list, full: int] {
@@ -126,6 +134,25 @@ export def flow_rows_tb [graph: record, flip: bool] {
         if $from == null or $to == null { continue }
         if $to != ($from + 1) { $rails = $rails + 1 }
     }
+    # The state family draws its connector by the chain convention: the box's
+    # bottom border stays whole, and the vertical drops from the box's own center
+    # with the head in the row under it. A connector that shares its source or its
+    # target with another keeps the standing run, so a fan still joins on the row
+    # between the bands.
+    let chain = ($graph | get -o state | default false)
+    mut out_of = {}
+    mut into_of = {}
+    for edge in $edges {
+        let up = ($layer | get -o ($edge | get from))
+        let down = ($layer | get -o ($edge | get to))
+        if $up == null or $down == null { continue }
+        if $down != ($up + 1) { continue }
+        let name = ($edge | get from)
+        let end = ($edge | get to)
+        $out_of = ($out_of | upsert $name (($out_of | get -o $name | default 0) + 1))
+        $into_of = ($into_of | upsert $end (($into_of | get -o $end | default 0) + 1))
+    }
+
     # A transition label stands beside its arrowhead, so the card is as wide as the
     # widest label placed there needs. Every other row keeps the width its boxes
     # give it: a row the label does not reach loses its tail to the trim.
@@ -133,12 +160,25 @@ export def flow_rows_tb [graph: record, flip: bool] {
     for edge in $edges {
         let label = ($edge | get label)
         if $label == "" { continue }
-        let from = ($layer | get -o ($edge | get from))
-        let to = ($layer | get -o ($edge | get to))
-        if $from == null or $to == null { continue }
-        if $to != ($from + 1) { continue }
-        let into = (flow_center ($left_of | get ($edge | get to)) ($widths | get ($edge | get to)))
-        let need = ($into + 2 + ($label | str length -g))
+        let name = ($edge | get from)
+        let end = ($edge | get to)
+        let up = ($layer | get -o $name)
+        let down = ($layer | get -o $end)
+        if $up == null or $down == null { continue }
+        if $down != ($up + 1) { continue }
+        let source = (flow_center ($left_of | get $name) ($widths | get $name))
+        let target = (flow_center ($left_of | get $end) ($widths | get $end))
+        let alone = (
+            (($out_of | get -o $name | default 0) == 1) and ($into_of | get -o $end | default 0) == 1
+        )
+        let tip = (
+            if $chain and $alone {
+                flow_chain_drop $source ($left_of | get $end) ($widths | get $end)
+            } else {
+                $target
+            }
+        )
+        let need = ($tip + 2 + ($label | str length -g))
         if $need > $labelled { $labelled = $need }
     }
     let edge_width = (if $rails > 0 { $across + ($rails * 2) } else { $across })
@@ -209,29 +249,41 @@ export def flow_rows_tb [graph: record, flip: bool] {
             if ($layer | get -o $to) != ($index + 1) { continue }
             let from = (flow_center ($left_of | get $name) ($widths | get $name))
             let into = (flow_center ($left_of | get $to) ($widths | get $to))
-            let below = ($bottom_of | get $name)
-            $grid = (grid_put $grid $from $below "┴")
-            for row in ($below + 1)..<($elbow) {
-                $grid = (grid_put $grid $from $row "│")
-            }
-            $arms = (flow_arms_set $arms $from "u")
-            $arms = (flow_arms_set $arms $into "d")
-            if $from != $into {
-                if $into > $from {
-                    $arms = (flow_arms_set $arms $from "r")
-                    $arms = (flow_arms_set $arms $into "l")
+            let alone = (
+                (($out_of | get -o $name | default 0) == 1) and ($into_of | get -o $to | default 0) == 1
+            )
+            let straight = ($chain and $alone)
+            let drop = (
+                if $straight {
+                    flow_chain_drop $from ($left_of | get $to) ($widths | get $to)
                 } else {
-                    $arms = (flow_arms_set $arms $from "l")
-                    $arms = (flow_arms_set $arms $into "r")
+                    $from
                 }
-                let lo = ([$from $into] | math min)
-                let hi = ([$from $into] | math max)
+            )
+            let tip = (if $straight { $drop } else { $into })
+            let below = ($bottom_of | get $name)
+            if not $chain { $grid = (grid_put $grid $from $below "┴") }
+            for row in ($below + 1)..<($elbow) {
+                $grid = (grid_put $grid $drop $row "│")
+            }
+            $arms = (flow_arms_set $arms $drop "u")
+            $arms = (flow_arms_set $arms $tip "d")
+            if $drop != $tip {
+                if $tip > $drop {
+                    $arms = (flow_arms_set $arms $drop "r")
+                    $arms = (flow_arms_set $arms $tip "l")
+                } else {
+                    $arms = (flow_arms_set $arms $drop "l")
+                    $arms = (flow_arms_set $arms $tip "r")
+                }
+                let lo = ([$drop $tip] | math min)
+                let hi = ([$drop $tip] | math max)
                 for at in ($lo + 1)..<($hi) {
                     $arms = (flow_arms_set $arms $at "l")
                     $arms = (flow_arms_set $arms $at "r")
                 }
             }
-            $arrows = ($arrows | append {at: $into, label: ($edge | get label)})
+            $arrows = ($arrows | append {at: $tip, label: ($edge | get label)})
         }
         for at in 0..<($full) {
             let glyph = (flow_join ($arms | get $at))

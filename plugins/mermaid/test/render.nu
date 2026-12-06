@@ -71,6 +71,7 @@ def main [] {
     test_flowchart_lr_split_chain
     test_flowchart_comment_above_header_falls_back
     test_state_start_and_final
+    test_state_connector_draws_the_chain_convention
     test_state_transition_labels
     test_state_transition_label_truncation
     test_state_transition_rail_label
@@ -134,7 +135,7 @@ def main [] {
     test_pie_every_width_fits
     test_pie_without_rows_falls_back
     test_unlisted_header_falls_back
-    print "ok: 111 cases"
+    print "ok: 112 cases"
 }
 
 # A card never draws past the column it is given.
