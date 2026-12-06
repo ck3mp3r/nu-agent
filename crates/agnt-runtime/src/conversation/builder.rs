@@ -26,8 +26,8 @@ pub fn builtin_tool_definitions() -> Result<Vec<ToolDefinition>, EmptyToolName> 
                 "type": "object",
                 "properties": {
                     "path": { "type": "string", "description": "File path, relative to the working directory." },
-                    "offset": { "type": "integer", "minimum": 0 },
-                    "limit": { "type": "integer", "minimum": 0 }
+                    "offset": { "type": "integer", "minimum": 0, "description": "Zero-based line index of the first line to return. Optional; without limit, returns the lines from this index through the end of the file." },
+                    "limit": { "type": "integer", "minimum": 0, "description": "Maximum number of lines to return. Optional; without offset, returns the first n lines. Both combine as a window of at most limit lines starting at offset." }
                 },
                 "required": ["path"]
             }),

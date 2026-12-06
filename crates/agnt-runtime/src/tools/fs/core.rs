@@ -131,7 +131,9 @@ pub fn read_file(path: &Path, request: ReadRequest) -> io::Result<ReadResponse> 
             .take(limit)
             .copied()
             .collect::<String>(),
-        _ => full_content,
+        (Some(offset), None) => lines.iter().skip(offset).copied().collect::<String>(),
+        (None, Some(limit)) => lines.iter().take(limit).copied().collect::<String>(),
+        (None, None) => full_content,
     };
 
     Ok(ReadResponse {

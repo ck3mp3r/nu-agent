@@ -49,6 +49,30 @@ fn read_file_table() -> Result<()> {
             expected_content: "",
             expected_total_lines: 2,
         },
+        Case {
+            name: "offset only windows from the offset to the end",
+            content: "a\nb\nc\nd\n",
+            offset: Some(1),
+            limit: None,
+            expected_content: "b\nc\nd\n",
+            expected_total_lines: 4,
+        },
+        Case {
+            name: "limit only returns the first lines",
+            content: "a\nb\nc\nd\n",
+            offset: None,
+            limit: Some(2),
+            expected_content: "a\nb\n",
+            expected_total_lines: 4,
+        },
+        Case {
+            name: "single-line file with offset zero and no limit",
+            content: "only\n",
+            offset: Some(0),
+            limit: None,
+            expected_content: "only\n",
+            expected_total_lines: 1,
+        },
     ];
 
     // -- Exec & Check
@@ -78,9 +102,10 @@ fn read_file_table() -> Result<()> {
         );
         assert_eq!(response.offset, case.offset, "case '{}': offset", case.name);
         assert_eq!(response.limit, case.limit, "case '{}': limit", case.name);
-        assert!(
-            !response.version.is_empty(),
-            "case '{}': version must be non-empty",
+        assert_eq!(
+            response.version,
+            version_token(case.content),
+            "case '{}': version must be the full-content hash",
             case.name
         );
     }

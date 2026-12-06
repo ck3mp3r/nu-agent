@@ -1,4 +1,4 @@
-use super::{MAX_TOOL_OUTPUT_BYTES, truncate_tool_output};
+use super::{MAX_TOOL_OUTPUT_BYTES, SPILL_CHUNK_BYTES, truncate_tool_output};
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -103,9 +103,15 @@ fn long_output_temp_file_contains_full_content() -> Result<()> {
         let file_path = &after[..end];
 
         let file_content = std::fs::read_to_string(file_path)?;
+        let mut reconstructed = String::new();
+        for line in file_content.lines() {
+            let chunk = serde_json::from_str::<String>(line)
+                .map_err(|_| "each spill line must parse as a JSON string")?;
+            reconstructed.push_str(&chunk);
+        }
         assert_eq!(
-            file_content, original,
-            "temp file must contain the full original content"
+            reconstructed, original,
+            "parsed spill lines joined in order must reconstruct the full original content"
         );
 
         // Clean up
@@ -171,3 +177,143 @@ fn truncation_respects_utf8_char_boundary() -> Result<()> {
 
     Ok(())
 }
+
+#[test]
+fn truncate_tool_output_spill_file_reconstructs_original() -> Result<()> {
+    // -- Setup & Fixtures
+    // Content mixing newlines, multi-byte characters, and control characters,
+    // so chunk boundaries must respect UTF-8 and JSON escaping must round-trip.
+    let mut original = String::new();
+    for i in 0..500 {
+        original.push_str(&format!("line {i}: value € {i}\n"));
+        if i % 50 == 0 {
+            original.push('\u{1}');
+        }
+    }
+    let max_bytes = 200;
+
+    // -- Exec
+    let result = truncate_tool_output(original.clone(), max_bytes);
+    let Some(file_path) = extract_spill_path(&result) else {
+        // Write-failure environment: only the fallback wording is observable.
+        assert!(
+            result.contains("Full output could not be saved."),
+            "expected a spill path or the fallback message"
+        );
+        return Ok(());
+    };
+
+    // -- Check
+    let body = std::fs::read_to_string(file_path)?;
+    let mut reconstructed = String::new();
+    let mut line_count = 0;
+    for line in body.lines() {
+        let chunk = serde_json::from_str::<String>(line)
+            .map_err(|_| "each spill line must parse as a JSON string")?;
+        reconstructed.push_str(&chunk);
+        line_count += 1;
+    }
+    assert!(
+        line_count >= 2,
+        "spill file must hold multiple chunk lines, got {line_count}"
+    );
+    assert_eq!(
+        reconstructed, original,
+        "parsed chunks joined in order must equal the original output"
+    );
+
+    std::fs::remove_file(file_path).ok();
+    Ok(())
+}
+
+#[test]
+fn truncate_tool_output_spill_lines_respect_chunk_cap() -> Result<()> {
+    // -- Setup & Fixtures
+    // Worst case for JSON encoding: control characters expand to six bytes
+    // each (\u00XX), so a naive byte-slice chunker would overflow the cap.
+    let mut original = String::new();
+    while original.len() < 5_000 {
+        original.push('\u{1}');
+        original.push('€');
+        original.push('\n');
+    }
+
+    // -- Exec
+    let result = truncate_tool_output(original.clone(), 100);
+    let Some(file_path) = extract_spill_path(&result) else {
+        assert!(
+            result.contains("Full output could not be saved."),
+            "expected a spill path or the fallback message"
+        );
+        return Ok(());
+    };
+
+    // -- Check
+    let body = std::fs::read_to_string(file_path)?;
+    let mut reconstructed = String::new();
+    for (idx, line) in body.lines().enumerate() {
+        assert!(
+            line.len() <= SPILL_CHUNK_BYTES,
+            "spill line {idx} is {} bytes, over the {SPILL_CHUNK_BYTES}-byte cap",
+            line.len()
+        );
+        let chunk = serde_json::from_str::<String>(line)
+            .map_err(|_| "each spill line must parse as a JSON string")?;
+        reconstructed.push_str(&chunk);
+    }
+    assert_eq!(
+        reconstructed, original,
+        "chunk boundaries must fall on UTF-8 character boundaries"
+    );
+
+    std::fs::remove_file(file_path).ok();
+    Ok(())
+}
+
+#[test]
+fn truncate_tool_output_success_message_describes_jsonl_layout() -> Result<()> {
+    // -- Setup & Fixtures
+    let original = "x".repeat(5_000);
+
+    // -- Exec
+    let result = truncate_tool_output(original.clone(), 100);
+
+    // -- Check
+    assert!(
+        result.contains(&format!(
+            "\n[output truncated: {} bytes total, showing first 100 bytes. ",
+            original.len()
+        )),
+        "message must keep the truncation prefix"
+    );
+    assert!(
+        result.contains("Use the `read` tool"),
+        "recovery instruction must stay reachable"
+    );
+    assert!(
+        result.contains("one JSON-encoded string per line"),
+        "message must name the file layout"
+    );
+    assert!(
+        result.contains("JSON-parse each line and join the parsed strings in order"),
+        "message must describe the reconstruction method"
+    );
+
+    if let Some(file_path) = extract_spill_path(&result) {
+        std::fs::remove_file(file_path).ok();
+    }
+    Ok(())
+}
+
+// region:    --- Test Support
+
+/// Extract the spill-file path from a truncation message, if one was written.
+fn extract_spill_path(result: &str) -> Option<&str> {
+    let marker = "Full output saved to: ";
+    let start = result.find(marker)? + marker.len();
+    let after = &result[start..];
+    let end = after.find(". Use the")?;
+    Some(&after[..end])
+}
+
+// endregion: --- Test Support
