@@ -1,7 +1,7 @@
 use serde_json::Value as JsonValue;
 use std::path::Path;
 
-use super::{ToolErrorKind, ToolHandlerError, builtin_tool::BuiltinTool};
+use super::{ErrorRecord, ToolErrorKind, builtin_tool::BuiltinTool};
 use agnt_kernel::bus::CancelTx;
 
 #[derive(Debug, serde::Deserialize)]
@@ -26,13 +26,13 @@ impl BuiltinTool for GrepTool {
         args: &JsonValue,
         cwd: &Path,
         _cancel: &CancelTx,
-    ) -> Result<JsonValue, ToolHandlerError> {
-        let args: GrepArgs =
-            serde_json::from_value(args.clone()).map_err(|e| ToolHandlerError {
-                kind: ToolErrorKind::InvalidArgs,
-                message: format!("Invalid grep arguments: {e}"),
-                details: None,
-            })?;
+    ) -> Result<JsonValue, ErrorRecord> {
+        let args: GrepArgs = serde_json::from_value(args.clone()).map_err(|e| {
+            ErrorRecord::new(
+                ToolErrorKind::InvalidArgs,
+                format!("Invalid grep arguments: {e}"),
+            )
+        })?;
         let search_path = if let Some(p) = args.path {
             super::resolve_fs_path_for_cwd(&p, cwd)
         } else {
@@ -54,17 +54,18 @@ fn dispatch_grep(
     glob_filter: Option<&str>,
     case_insensitive: bool,
     max_results: usize,
-) -> Result<serde_json::Value, ToolHandlerError> {
+) -> Result<serde_json::Value, ErrorRecord> {
     use ignore::WalkBuilder;
     use regex::RegexBuilder;
 
     let regex = RegexBuilder::new(pattern)
         .case_insensitive(case_insensitive)
         .build()
-        .map_err(|e| ToolHandlerError {
-            kind: ToolErrorKind::InvalidArgs,
-            message: format!("Invalid regex pattern: {e}"),
-            details: None,
+        .map_err(|e| {
+            ErrorRecord::new(
+                ToolErrorKind::InvalidArgs,
+                format!("Invalid regex pattern: {e}"),
+            )
         })?;
 
     let mut walk = WalkBuilder::new(search_path);
@@ -72,15 +73,17 @@ fn dispatch_grep(
 
     if let Some(glob) = glob_filter {
         let mut ob = ignore::overrides::OverrideBuilder::new(search_path);
-        ob.add(glob).map_err(|e| ToolHandlerError {
-            kind: ToolErrorKind::InvalidArgs,
-            message: format!("Invalid glob filter: {e}"),
-            details: None,
+        ob.add(glob).map_err(|e| {
+            ErrorRecord::new(
+                ToolErrorKind::InvalidArgs,
+                format!("Invalid glob filter: {e}"),
+            )
         })?;
-        let overrides = ob.build().map_err(|e| ToolHandlerError {
-            kind: ToolErrorKind::Other,
-            message: format!("Failed to build glob filter: {e}"),
-            details: None,
+        let overrides = ob.build().map_err(|e| {
+            ErrorRecord::new(
+                ToolErrorKind::Other,
+                format!("Failed to build glob filter: {e}"),
+            )
         })?;
         walk.overrides(overrides);
     }

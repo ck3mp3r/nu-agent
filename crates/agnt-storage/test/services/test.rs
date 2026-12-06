@@ -177,6 +177,7 @@ fn call_fact(turn_seq: i64, call: &str, status: ToolCallStatus) -> CallFact {
         call: call.to_owned(),
         turn_seq,
         status,
+        error_kind: None,
         settled_millis: 1_790_974_803_999,
     }
 }

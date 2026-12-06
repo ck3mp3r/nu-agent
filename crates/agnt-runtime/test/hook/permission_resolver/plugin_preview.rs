@@ -9,6 +9,7 @@
 use std::path::{Path, PathBuf};
 
 use super::*;
+use crate::tools::handler::ToolSource;
 
 // region:    --- Fixtures
 
@@ -385,6 +386,111 @@ async fn test_hook_permission_resolver_auto_resolved_carries_the_plugin_preview(
         preview.contains("a --> b"),
         "the auto-resolved card must be the plugin's own rendering, got: {preview:?}"
     );
+    Ok(())
+}
+
+/// WHEN a plugin preview command outruns its draw deadline, THE gate SHALL publish
+/// the record a call that draws no card publishes — no card, still prompting and
+/// settling — whatever source the call comes from.
+#[tokio::test]
+async fn test_hook_permission_resolver_preview_draw_timeout_matches_a_no_card_call() -> Result<()> {
+    // -- Setup & Fixtures: the plugin whose preview outlives the deadline, and one
+    // MCP tool, so all three no-card sources can be gated.
+    let temp = tempfile::tempdir()?;
+    let plugins = written_plugin(temp.path(), SLOW_PREVIEW)?;
+    let config = PluginConfig {
+        plugins: PluginsConfig {
+            exec_timeout: Some(30),
+            ..PluginsConfig::default()
+        },
+        ..PluginConfig::default()
+    };
+    let host = loaded_host_on(Bus::default(), temp.path(), &plugins, config).await?;
+    let registry = McpToolRegistry::from_tools([McpToolDefinition {
+        server: "srv".to_string(),
+        name: "mcp__srv__ping".to_string(),
+        raw_name: "ping".to_string(),
+        description: None,
+        parameters: None,
+    }])
+    .map_err(|error| format!("should build the MCP registry: {error}"))?;
+    registry.set_server_enabled("srv", true)?;
+    let (resolver, bus) = make_interactive_with_mcp_registry(
+        ask_global_with_read_allowed_config(),
+        Arc::new(registry),
+    );
+    let resolver = resolver.with_plugin_previews(host.previews());
+    let mut permission_rx = bus.dispositions().subscribe();
+    let resolver_for_task = resolver.clone();
+
+    // -- Exec: one task gates the three calls in turn; each is decided as it asks.
+    let arms = [("explode", "{}"), ("nu", "{}"), ("mcp__srv__ping", "{}")];
+    let resolve_task = tokio::spawn({
+        let bus = bus.clone();
+        async move {
+            let (dispositions, facts, cancel) = (bus.dispositions(), bus.facts(), bus.cancel());
+            let mut decisions = Vec::new();
+            for (tool, arguments) in arms {
+                let decision = resolver_for_task
+                    .resolve(tool, arguments, None, dispositions, facts, cancel)
+                    .await;
+                decisions.push((tool, decision));
+            }
+            decisions
+        }
+    });
+
+    let mut records = Vec::new();
+    while records.len() < arms.len() {
+        let Ok(record) = permission_rx.recv().await else {
+            return Err("every no-card call must still prompt".into());
+        };
+        let PermissionRecord::Requested { request_id, .. } = &record else {
+            // The settle records ride this lane too; only an ask carries a card.
+            continue;
+        };
+        let allow = ProtocolPermissionDecision::AllowOnce;
+        submit_decision(&resolver, request_id.as_str(), allow);
+        records.push(record);
+    }
+    let decisions = resolve_task.await?;
+
+    // -- Check: one card rule holds for all three, and each control names its arm.
+    for record in &records {
+        let PermissionRecord::Requested {
+            shows_preview,
+            preview,
+            call,
+            ..
+        } = record
+        else {
+            return Err(format!("every record must be Requested: {record:?}").into());
+        };
+        assert!(
+            !shows_preview && preview.is_none(),
+            "a timed-out preview publishes the record a no-card call publishes: {record:?}"
+        );
+        match call.name.0.as_str() {
+            "nu" => assert_eq!(
+                call.source,
+                ToolSource::Builtin,
+                "the builtin control carries the arm its name classifies to"
+            ),
+            "mcp__srv__ping" => assert_eq!(
+                call.source,
+                ToolSource::Mcp,
+                "the MCP control carries the arm its name classifies to"
+            ),
+            _ => {}
+        }
+    }
+    for (tool, decision) in &decisions {
+        assert_eq!(
+            decision,
+            &PermissionDecision::Allow,
+            "`{tool}` must still be allowed"
+        );
+    }
     Ok(())
 }
 

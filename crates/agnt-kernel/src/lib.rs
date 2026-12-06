@@ -25,10 +25,10 @@ pub use plugin::{
 pub use vocabulary::ToolName;
 
 pub use records::{
-    AutoResolution, CompactionRecord, CompactionSource, InferenceId, InferenceRecord, NoticeKind,
-    NoticeRecord, PermissionDecision, PermissionRecord, PromptRecord, PromptStamps, RequestId,
-    SessionId, SessionLifecycle, SessionRecord, StopCause, SummaryStage, ToolCall, ToolCallId,
-    ToolErrorKind, ToolOutcome, ToolRecord, ToolSource, ToolStatus, TurnRecord, Usage,
+    AutoResolution, CompactionRecord, CompactionSource, ErrorRecord, InferenceId, InferenceRecord,
+    NoticeKind, NoticeRecord, PermissionDecision, PermissionRecord, PromptRecord, PromptStamps,
+    RequestId, SessionId, SessionLifecycle, SessionRecord, StopCause, SummaryStage, ToolCall,
+    ToolCallId, ToolErrorKind, ToolOutcome, ToolRecord, ToolSource, ToolStatus, TurnRecord, Usage,
 };
 
 // endregion: --- Modules
@@ -46,6 +46,10 @@ mod builtin_test;
 #[cfg(test)]
 #[path = "../test/plugin.rs"]
 mod plugin_test;
+
+#[cfg(test)]
+#[path = "../test/plugin/tool.rs"]
+mod plugin_tool_test;
 
 #[cfg(test)]
 #[path = "../test/bus/test.rs"]

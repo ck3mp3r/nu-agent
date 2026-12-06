@@ -148,19 +148,22 @@ async fn test_narration_tool_call_narrates_the_started_completed_pair() -> Resul
     }
     // The fixture's safe-default policy denies this call, so the pair brackets a
     // call that never ran: the disposition is the enum, never the denial text.
-    if outcome.status != agnt_kernel::ToolStatus::Cancelled {
+    if outcome.status() != agnt_kernel::ToolStatus::Cancelled {
         return Err(format!("a denied call settles as Cancelled, got {outcome:?}").into());
     }
     // The reason rig answered the model with is the row's result text, so the
     // drawer renders it as the body without joining the gate card.
-    if !outcome.text.starts_with("Permission denied") {
+    if !outcome.text().starts_with("Permission denied") {
         return Err(format!(
             "the completion must carry the denial reason as its result text, got {outcome:?}"
         )
         .into());
     }
-    if outcome.message.is_some() {
-        return Err(format!("a skipped call carries no message, got {outcome:?}").into());
+    if outcome
+        .error()
+        .is_some_and(|error| !error.message.is_empty())
+    {
+        return Err(format!("a skipped call carries no sentence, got {outcome:?}").into());
     }
     Ok(())
 }
@@ -244,10 +247,10 @@ async fn test_narration_not_run_dispatch_narrates_the_pair() -> Result<()> {
             format!("both records must name the same call, got {call:?} and {settled:?}").into(),
         );
     }
-    if outcome.status != agnt_kernel::ToolStatus::Cancelled {
+    if outcome.status() != agnt_kernel::ToolStatus::Cancelled {
         return Err(format!("a call that never ran settles as Cancelled, got {outcome:?}").into());
     }
-    if outcome.kind != Some(agnt_kernel::ToolErrorKind::Cancelled) {
+    if outcome.error().map(|error| error.kind) != Some(agnt_kernel::ToolErrorKind::Cancelled) {
         return Err(format!("the completion classifies itself, got {outcome:?}").into());
     }
     Ok(())

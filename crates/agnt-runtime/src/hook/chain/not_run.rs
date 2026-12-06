@@ -9,11 +9,9 @@
 
 use agnt_kernel::bus::Stream;
 use agnt_kernel::{
-    SessionRecord, ToolCall as StreamToolCall, ToolErrorKind as StreamToolErrorKind,
+    ErrorRecord, SessionRecord, ToolCall as StreamToolCall, ToolErrorKind as StreamToolErrorKind,
     ToolOutcome as StreamToolOutcome, ToolRecord,
 };
-
-use crate::session::tool_status::ToolStatus;
 
 /// The completion message for a call the turn stopped before it ran.
 ///
@@ -93,11 +91,13 @@ pub async fn emit_not_run_dispatch(stream: &Stream, call: NotRunCall<'_>, outcom
     };
     let _ = stream.publish(SessionRecord::Tool(ToolRecord::Completed {
         call: StreamToolCall::new(tool_name, source, arguments),
-        outcome: StreamToolOutcome {
-            status: ToolStatus::Cancelled,
+        outcome: StreamToolOutcome::Cancelled {
             text: String::new(),
-            message: Some(message.to_string()),
-            kind: Some(StreamToolErrorKind::Cancelled),
+            error: ErrorRecord {
+                kind: StreamToolErrorKind::Cancelled,
+                message: message.to_string(),
+                details: None,
+            },
         },
     }));
 }

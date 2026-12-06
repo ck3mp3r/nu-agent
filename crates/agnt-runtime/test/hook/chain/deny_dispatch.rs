@@ -84,12 +84,12 @@ fn denial_settlement(events: &[SessionRecord]) -> Result<Settled> {
     };
     Ok((
         call.name.0.clone(),
-        outcome.status,
-        outcome.text.clone(),
-        outcome.message.clone(),
+        outcome.status(),
+        outcome.text().to_string(),
+        outcome.error().map(|error| error.message.clone()),
         outcome
-            .kind
-            .map(|kind| tool_error_kind_text(kind).to_string()),
+            .error()
+            .map(|error| tool_error_kind_text(error.kind).to_string()),
     ))
 }
 
@@ -107,6 +107,7 @@ fn tool_error_kind_text(kind: agnt_kernel::ToolErrorKind) -> &'static str {
         Kind::Provider => "provider",
         Kind::Network => "network",
         Kind::Other => "other",
+        Kind::ToolResultError => "tool_result_error",
         Kind::Denied => "denied",
     }
 }
@@ -168,10 +169,10 @@ async fn on_dispatch_deny_arm_settles_the_call_once() -> Result<()> {
             "add".to_string(),
             ToolStatus::Cancelled,
             DENY_REASON.to_string(),
-            None,
-            None,
+            Some(String::new()),
+            Some("cancelled".to_string()),
         ),
-        "the skipped outcome carries the reason as the result text, and nothing else"
+        "the skipped outcome carries the reason as the result text, an empty sentence, and the cancelled classification"
     );
     Ok(())
 }

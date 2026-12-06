@@ -55,12 +55,13 @@ async fn reload_stamps_the_recorded_submit_instant_and_identities() -> Result<()
 
     // -- Exec
     let store = rig.open(session_id).await?;
-    let (entries, statuses, turns, completions) =
+    let (entries, statuses, error_kinds, turns, completions) =
         crate::session::resolver::read_entries(&rig, &store, session_id).await?;
     let snapshots = crate::session::resolver::hydrate_transcript_messages(
         &entries,
         std::path::Path::new("/tmp"),
         &statuses,
+        &error_kinds,
         &turns,
         &completions,
         &std::collections::HashMap::new(),
@@ -104,12 +105,13 @@ async fn reload_of_a_fact_less_store_carries_nothing() -> Result<()> {
 
     // -- Exec
     let store = rig.open(session_id).await?;
-    let (entries, statuses, turns, completions) =
+    let (entries, statuses, error_kinds, turns, completions) =
         crate::session::resolver::read_entries(&rig, &store, session_id).await?;
     let snapshots = crate::session::resolver::hydrate_transcript_messages(
         &entries,
         std::path::Path::new("/tmp"),
         &statuses,
+        &error_kinds,
         &turns,
         &completions,
         &std::collections::HashMap::new(),
@@ -150,12 +152,13 @@ async fn reload_of_a_zero_stamp_carries_nothing() -> Result<()> {
 
     // -- Exec
     let store = rig.open(session_id).await?;
-    let (entries, statuses, turns, completions) =
+    let (entries, statuses, error_kinds, turns, completions) =
         crate::session::resolver::read_entries(&rig, &store, session_id).await?;
     let snapshots = crate::session::resolver::hydrate_transcript_messages(
         &entries,
         std::path::Path::new("/tmp"),
         &statuses,
+        &error_kinds,
         &turns,
         &completions,
         &std::collections::HashMap::new(),
@@ -199,12 +202,13 @@ async fn reloaded_user(
         })
         .await?;
     let store = rig.open(session_id).await?;
-    let (entries, statuses, turns, completions) =
+    let (entries, statuses, error_kinds, turns, completions) =
         crate::session::resolver::read_entries(&rig, &store, session_id).await?;
     let snapshots = crate::session::resolver::hydrate_transcript_messages(
         &entries,
         std::path::Path::new("/tmp"),
         &statuses,
+        &error_kinds,
         &turns,
         &completions,
         &std::collections::HashMap::new(),

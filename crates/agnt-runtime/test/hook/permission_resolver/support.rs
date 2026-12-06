@@ -22,6 +22,7 @@ pub(super) use crate::tools::authz::{
 };
 pub(super) use crate::tools::closure::ClosureRegistry;
 pub(super) use crate::tools::handler::McpToolRegistry;
+pub(super) use crate::tools::mcp::client::McpToolDefinition;
 pub(super) use crate::types::ToolServer;
 pub(super) use agnt_kernel::PermissionRecord;
 
@@ -39,6 +40,27 @@ pub(super) fn make_interactive(
 ) -> (InteractivePermissionResolver, Bus) {
     let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
     make_interactive_with_cwd(permissions, cwd)
+}
+
+/// Build a resolver pair for interactive tests with an explicit MCP registry: the
+/// arms a tool's name classifies to, so a call whose source the gate must name can
+/// be gated.
+pub(super) fn make_interactive_with_mcp_registry(
+    permissions: PermissionsConfig,
+    registry: Arc<McpToolRegistry>,
+) -> (InteractivePermissionResolver, Bus) {
+    let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+    let bus = Bus::default();
+    let pending = Arc::new(StdMutex::new(HashMap::new()));
+    let resolver = InteractivePermissionResolver::new(
+        Arc::clone(&pending),
+        Arc::new(permissions),
+        Arc::new(StdMutex::new(SessionGrantCache::default())),
+        Arc::new(ClosureRegistry::default()),
+        registry,
+        cwd,
+    );
+    (resolver, bus)
 }
 
 /// Build a resolver pair for interactive tests with an explicit cwd.

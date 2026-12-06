@@ -4,9 +4,13 @@
 //! Two delivery classes, two channels, one handler list:
 //!
 //! - Seventeen session-class events ride the session's own bus. Turn, session,
-//!   switch and compaction records are on the ordered lifecycle spine; tool and
-//!   permission records are on the session stream. The observer folds both, so
-//!   the order a plugin reads is the order the session published.
+//!   switch and compaction records are on the ordered lifecycle spine, and tool
+//!   records are on the session stream. The observer folds both, so the order a
+//!   plugin reads is the order the session published. A gate record is not on
+//!   the stream: its six beats ride the strict dispositions lane, and the stream
+//!   carries gate records only as the history a resumed or switched session
+//!   replays. Those are folded to nothing — the beat belongs to a gate that is
+//!   open now, and a replayed ask names none.
 //! - Two agent-class events ride the process-wide agent channel. The process
 //!   starts and stops once while sessions come and go, so those records are not
 //!   on a session bus at all.

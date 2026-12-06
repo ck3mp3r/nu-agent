@@ -347,9 +347,10 @@ fn observed(rx: &mut crate::bus::Subscription<SessionRecord>) -> Vec<Observed> {
                 observed.push(Observed {
                     name: call.name.0.clone(),
                     started: false,
-                    status: Some(outcome.status),
-                    text: (outcome.status == ToolStatus::Cancelled).then(|| outcome.text.clone()),
-                    message: outcome.message.clone(),
+                    status: Some(outcome.status()),
+                    text: (outcome.status() == ToolStatus::Cancelled)
+                        .then(|| outcome.text().to_string()),
+                    message: outcome.error().map(|error| error.message.clone()),
                 })
             }
             _ => (),

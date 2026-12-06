@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use serde_json::Value as JsonValue;
 
-use super::{ToolHandlerError, builtin_tool::BuiltinTool};
+use super::{ErrorRecord, ToolErrorKind, builtin_tool::BuiltinTool};
 use agnt_kernel::bus::CancelTx;
 
 const DEFAULT_MAX_LENGTH: usize = 12000;
@@ -58,26 +58,33 @@ pub fn process_body(
 /// Build a minimal HTTP client suitable for single-page fetches.
 ///
 /// Connect timeout: 10 s. Read timeout: 30 s (resets on each received chunk).
-fn build_fetch_client() -> Result<reqwest::Client, ToolHandlerError> {
+fn build_fetch_client() -> Result<reqwest::Client, ErrorRecord> {
     reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(10))
         .read_timeout(Duration::from_secs(30))
         .build()
-        .map_err(|e| ToolHandlerError::runtime(format!("Failed to build HTTP client: {e}")))
+        .map_err(|e| {
+            ErrorRecord::new(
+                ToolErrorKind::Other,
+                format!("Failed to build HTTP client: {e}"),
+            )
+        })
 }
 
 /// Validate that `url` is non-empty and starts with `http://` or `https://`.
-fn validate_url(url: &str) -> Result<(), ToolHandlerError> {
+fn validate_url(url: &str) -> Result<(), ErrorRecord> {
     if url.is_empty() {
-        return Err(ToolHandlerError::validation(
+        return Err(ErrorRecord::new(
+            ToolErrorKind::InvalidArgs,
             "Invalid http arguments: url must not be empty",
         ));
     }
 
     if !url.starts_with("http://") && !url.starts_with("https://") {
-        return Err(ToolHandlerError::validation(format!(
-            "Invalid http arguments: url must start with http:// or https://, got '{url}'"
-        )));
+        return Err(ErrorRecord::new(
+            ToolErrorKind::InvalidArgs,
+            format!("Invalid http arguments: url must start with http:// or https://, got '{url}'"),
+        ));
     }
 
     Ok(())
@@ -94,9 +101,13 @@ impl BuiltinTool for HttpTool {
         arguments: &JsonValue,
         _cwd: &Path,
         _cancel: &CancelTx,
-    ) -> Result<JsonValue, ToolHandlerError> {
-        let args: HttpArgs = serde_json::from_value(arguments.clone())
-            .map_err(|e| ToolHandlerError::validation(format!("Invalid http arguments: {e}")))?;
+    ) -> Result<JsonValue, ErrorRecord> {
+        let args: HttpArgs = serde_json::from_value(arguments.clone()).map_err(|e| {
+            ErrorRecord::new(
+                ToolErrorKind::InvalidArgs,
+                format!("Invalid http arguments: {e}"),
+            )
+        })?;
 
         validate_url(&args.url)?;
 
@@ -105,11 +116,9 @@ impl BuiltinTool for HttpTool {
 
         let client = build_fetch_client()?;
 
-        let response = client
-            .get(&args.url)
-            .send()
-            .await
-            .map_err(|e| ToolHandlerError::runtime(format!("HTTP request failed: {e}")))?;
+        let response = client.get(&args.url).send().await.map_err(|e| {
+            ErrorRecord::new(ToolErrorKind::Other, format!("HTTP request failed: {e}"))
+        })?;
 
         let status = response.status().as_u16();
         let content_type = response
@@ -120,10 +129,12 @@ impl BuiltinTool for HttpTool {
             .to_string();
         let final_url = response.url().to_string();
 
-        let body = response
-            .text()
-            .await
-            .map_err(|e| ToolHandlerError::runtime(format!("Failed to read response body: {e}")))?;
+        let body = response.text().await.map_err(|e| {
+            ErrorRecord::new(
+                ToolErrorKind::Other,
+                format!("Failed to read response body: {e}"),
+            )
+        })?;
 
         let (content, truncated) = process_body(body, &content_type, &effective_mode, max_length);
         let length = content.len();

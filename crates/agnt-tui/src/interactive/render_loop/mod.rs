@@ -374,6 +374,17 @@ pub(crate) async fn run_render_loop<
                 if coordinator.poll_clipboard_outcome().await {
                     coordinator.mark_render_needed();
                 }
+                // A debounced resize or a theme commit asks for the tracked
+                // cards here, on the tick: the re-render runs the plugin's own
+                // preview command under the display context the surface just
+                // published, and each answer lands on the card it names.
+                if let Some(calls) = coordinator.take_due_preview_refresh(Instant::now()) {
+                    let refresher = coordinator.preview_refresher();
+                    let refreshed = refresher.refresh(&calls).await;
+                    if coordinator.apply_preview_refreshes(refreshed) {
+                        coordinator.mark_render_needed();
+                    }
+                }
                 // The tick is also the idle retry for every effect a busy
                 // consumer left pending: it delivers what is already queued and
                 // pulls nothing new, so an idle tick never drains a source.

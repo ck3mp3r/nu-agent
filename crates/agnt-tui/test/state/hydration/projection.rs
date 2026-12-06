@@ -79,7 +79,8 @@ fn test_state_hydration_projection_maps_tool_row_to_its_records() {
     };
     assert_eq!(first_start.id(), first_end.id(), "the pair names one call");
     assert_eq!(
-        outcome.text, result,
+        outcome.text(),
+        result,
         "the completion carries the persisted result text"
     );
     let Some(SessionRecord::Tool(ToolRecord::Started { call: second_start })) = log.get(2) else {
@@ -89,7 +90,7 @@ fn test_state_hydration_projection_maps_tool_row_to_its_records() {
         panic!("expected the second completion");
     };
     assert_eq!(second_start.name.0, "read_file");
-    assert_eq!(outcome.text, "b", "the second row's own result");
+    assert_eq!(outcome.text(), "b", "the second row's own result");
     assert_eq!(log.len(), 5, "two pairs, and the turn boundary");
 }
 
@@ -130,7 +131,8 @@ fn test_state_hydration_projection_routes_every_tool_row_to_a_completed_outcome(
             "{label}: the completion names the call"
         );
         assert_eq!(
-            outcome.status, status,
+            outcome.status(),
+            status,
             "{label}: the outcome carries the status the row records"
         );
     }

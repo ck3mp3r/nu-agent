@@ -194,6 +194,14 @@ impl RuntimeAccess for PeerTurnRuntime {
         None
     }
 
+    fn display_context(&self) -> agnt_runtime::plugin::DisplayContext {
+        agnt_runtime::plugin::DisplayContext::default()
+    }
+
+    fn preview_refresher(&self) -> agnt_runtime::plugin::PreviewRefresher {
+        agnt_runtime::plugin::PreviewRefresher::default()
+    }
+
     fn spawn<F>(&self, future: F) -> tokio::task::JoinHandle<F::Output>
     where
         F: std::future::Future + Send + 'static,

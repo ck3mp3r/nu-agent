@@ -277,6 +277,7 @@ where
             &entries,
             &self.cwd,
             &facts.status_map(),
+            &facts.error_kind_map(),
             &facts.turns,
             &facts.completion_records(),
             &facts.gates,
@@ -310,11 +311,13 @@ where
         // rehydrated session that ends in its compaction says so at once.
         self.publish_compaction_availability().await;
 
-        let (statuses, turns) = (facts.status_map(), &facts.turns);
+        let (statuses, error_kinds, turns) =
+            (facts.status_map(), facts.error_kind_map(), &facts.turns);
         let snapshots = crate::session::resolver::hydrate_transcript_messages(
             &entries,
             &self.cwd,
             &statuses,
+            &error_kinds,
             turns,
             &facts.completion_records(),
             &facts.gates,

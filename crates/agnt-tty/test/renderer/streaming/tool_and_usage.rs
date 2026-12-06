@@ -2,8 +2,6 @@
 
 use super::*;
 
-use agnt_runtime::session::tool_status::ToolStatus;
-
 #[test]
 fn tool_display_renders_diff_with_stats() -> core::result::Result<(), Box<dyn std::error::Error>> {
     let mut stderr_bytes = Vec::<u8>::new();
@@ -30,11 +28,8 @@ fn tool_display_renders_diff_with_stats() -> core::result::Result<(), Box<dyn st
                 agnt_runtime::tools::handler::ToolSource::Unknown,
                 r#"{"path":"test.rs"}"#,
             ),
-            outcome: ToolOutcome {
-                status: ToolStatus::Success,
+            outcome: ToolOutcome::Success {
                 text: result.to_string(),
-                message: None,
-                kind: None,
             },
         }),
     );

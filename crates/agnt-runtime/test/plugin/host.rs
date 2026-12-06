@@ -19,7 +19,7 @@ use crate::config::{PluginConfig, PluginsConfig};
 use crate::plugin::engine::{EngineError, EvalClass};
 use crate::plugin::host::LogSink;
 use crate::plugin::on_prompt::PromptBudget;
-use crate::plugin::{EmbeddedEngine, HostServices, PluginHost};
+use crate::plugin::{DisplayContext, EmbeddedEngine, HostServices, PluginHost};
 use crate::tools::authz::{
     AskApprovalHook, AskChoice, AskContext, PermissionDecision, PermissionsConfig,
     SessionGrantCache,
@@ -109,7 +109,11 @@ async fn test_plugin_host_agent_config_reads_a_resolved_setting() -> Result<()> 
         a2a_enabled: Some(true),
         ..PluginConfig::default()
     };
-    let engine = EmbeddedEngine::new(temp.path(), Signals::empty(), HostServices::new(config))?;
+    let engine = EmbeddedEngine::new(
+        temp.path(),
+        Signals::empty(),
+        HostServices::new(config, DisplayContext::default()),
+    )?;
 
     // -- Exec
     let all = engine.eval_script("agent-config").await?;

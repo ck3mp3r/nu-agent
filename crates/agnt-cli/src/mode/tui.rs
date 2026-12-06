@@ -161,8 +161,13 @@ where
 
     let (columns, rows) = crossterm::terminal::size().unwrap_or((120, 30));
 
-    let runtime_renderer = TuiRuntimeRenderer::new_live(columns, rows)
-        .map_err(|err| Error::Custom(format!("Failed to initialize TUI renderer: {err}")))?;
+    let runtime_renderer = TuiRuntimeRenderer::new_live(
+        columns,
+        rows,
+        runtime.display_context(),
+        runtime.preview_refresher(),
+    )
+    .map_err(|err| Error::Custom(format!("Failed to initialize TUI renderer: {err}")))?;
 
     let mut tui_ui = TuiInteractiveUi::new(runtime_renderer);
     tui_ui.set_theme(options.theme_name);

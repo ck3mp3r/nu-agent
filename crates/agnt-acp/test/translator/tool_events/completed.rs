@@ -3,9 +3,8 @@
 use agent_client_protocol::schema::v1::{
     ContentBlock, SessionUpdate, ToolCallContent, ToolCallStatus,
 };
-use agnt_kernel::{SessionRecord, ToolCall, ToolOutcome, ToolRecord};
+use agnt_kernel::{ErrorRecord, SessionRecord, ToolCall, ToolErrorKind, ToolOutcome, ToolRecord};
 use agnt_render::transcript::ir::ToolName;
-use agnt_runtime::session::tool_status::ToolStatus;
 
 use super::support::*;
 use crate::translator::TranslateInput;
@@ -61,11 +60,13 @@ fn test_translator_tool_completed_message_becomes_content_when_no_display() -> R
             agnt_runtime::tools::handler::ToolSource::Builtin,
             "{}",
         ),
-        outcome: ToolOutcome {
-            status: ToolStatus::Cancelled,
+        outcome: ToolOutcome::Cancelled {
             text: String::new(),
-            message: Some("Permission denied by user".to_string()),
-            kind: None,
+            error: ErrorRecord {
+                kind: ToolErrorKind::PermissionDenied,
+                message: "Permission denied by user".to_string(),
+                details: None,
+            },
         },
     });
 
@@ -91,6 +92,48 @@ fn test_translator_tool_completed_message_becomes_content_when_no_display() -> R
 }
 
 #[test]
+fn test_translator_tool_completed_failed_message_becomes_content_when_no_display() -> Result<()> {
+    // -- Setup & Fixtures: a failed call whose tool draws no body, carrying the
+    // sentence its error record states.
+    let event = SessionRecord::Tool(ToolRecord::Completed {
+        call: ToolCall::new(
+            ToolName("read".to_string()),
+            agnt_runtime::tools::handler::ToolSource::Builtin,
+            "{}",
+        ),
+        outcome: ToolOutcome::Failed {
+            text: String::new(),
+            error: ErrorRecord {
+                kind: ToolErrorKind::Other,
+                message: "the plugin did not evaluate: boom".to_string(),
+                details: None,
+            },
+        },
+    });
+
+    // -- Exec
+    let update = translator()
+        .translate(TranslateInput::Record(&event))
+        .ok_or("tool completed must translate")?;
+
+    // -- Check: the failed status travels, and the sentence rides a content block.
+    let SessionUpdate::ToolCallUpdate(update) = update else {
+        return Err(format!("expected tool_call_update, got: {update:?}").into());
+    };
+    assert_eq!(update.fields.status, Some(ToolCallStatus::Failed));
+    let content = update.fields.content.ok_or("message must become content")?;
+    assert_eq!(content.len(), 1);
+    let ToolCallContent::Content(block) = &content[0] else {
+        return Err(format!("expected content block, got: {:?}", content[0]).into());
+    };
+    let ContentBlock::Text(text) = &block.content else {
+        return Err(format!("expected text block, got: {:?}", block.content).into());
+    };
+    assert_eq!(text.text, "the plugin did not evaluate: boom");
+    Ok(())
+}
+
+#[test]
 fn test_translator_tool_completed_diff_display_becomes_diff_content() -> Result<()> {
     // -- Setup & Fixtures
     let diff =
@@ -101,14 +144,11 @@ fn test_translator_tool_completed_diff_display_becomes_diff_content() -> Result<
             agnt_runtime::tools::handler::ToolSource::Builtin,
             "{}",
         ),
-        outcome: ToolOutcome {
-            status: ToolStatus::Success,
+        outcome: ToolOutcome::Success {
             text: format!(
                 "{{\"path\":\"src/file.txt\",\"diff\":\"{}\"}}",
                 diff.replace('\n', "\\n")
             ),
-            message: None,
-            kind: None,
         },
     });
 
@@ -142,14 +182,11 @@ fn test_translator_tool_completed_diff_without_old_side_has_no_old_text() -> Res
             agnt_runtime::tools::handler::ToolSource::Builtin,
             "{}",
         ),
-        outcome: ToolOutcome {
-            status: ToolStatus::Success,
+        outcome: ToolOutcome::Success {
             text: format!(
                 "{{\"path\":\"src/new.txt\",\"diff\":\"{}\"}}",
                 diff.replace('\n', "\\n")
             ),
-            message: None,
-            kind: None,
         },
     });
 

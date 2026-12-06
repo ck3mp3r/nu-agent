@@ -6,14 +6,16 @@ use std::time::{Duration, Instant};
 use crate::interaction::cancel::CancelController;
 use crate::rendering::{
     layout::{INPUT_MIN_HEIGHT, MAIN_SIDE_MARGIN},
-    theme::TuiTheme,
+    theme::{TuiTheme, palette_value},
 };
 use crate::runtime::frame_timing::{ArmTiming, FrameKind, FrameTiming, StreamArmTiming};
 use crate::runtime::render::RowCache;
 use crate::runtime::render::clock_cells::PaintedFrame;
 use crate::runtime::status::RepoBranchTracker;
 use crate::state::AppState;
-use agnt_render::ThemeName;
+use crate::state::code_block::content_wrap_width;
+use agnt_render::{LaneKind, ThemeName};
+use agnt_runtime::plugin::{DisplayContext, PreviewRefresher};
 use agnt_runtime::protocol::contracts::UiMessageSnapshot;
 
 use clipboard::write_clipboard_text;
@@ -27,6 +29,7 @@ mod instrument;
 mod key_paths;
 mod lifecycle;
 mod paint;
+mod preview;
 mod projections;
 mod reducers;
 mod render;
@@ -92,6 +95,15 @@ pub struct RuntimeCoordinator {
     /// The copy the loop owes the pasteboard, running on the blocking pool. A
     /// pasteboard call is blocking OS IPC and must never run on the loop task.
     clipboard_copy: Option<tokio::task::JoinHandle<Result<(), String>>>,
+    /// The session's display context: the width and palette a plugin's render
+    /// reads. The surface is the only writer, on resize and on theme commit.
+    pub(crate) display: DisplayContext,
+    /// The session's preview refresh entry: the cards whose plugin tool opts
+    /// into `redraw`, re-rendered by the plugin's own preview command.
+    preview_refresher: PreviewRefresher,
+    /// When an armed preview refresh is due, or `None` when none is armed. A
+    /// resize pushes it out; a theme commit arms it for now.
+    preview_refresh_due: Option<Instant>,
 }
 
 impl RuntimeCoordinator {
@@ -102,6 +114,25 @@ impl RuntimeCoordinator {
     const QUIT_DELIVERY_GIVE_UP: Duration = Duration::from_secs(2);
 
     pub fn new(columns: u16, _rows: u16, side_pane_visible: Option<bool>) -> Self {
+        Self::from_display(
+            columns,
+            _rows,
+            side_pane_visible,
+            DisplayContext::default(),
+            PreviewRefresher::default(),
+        )
+    }
+
+    /// The coordinator over the session's display context and preview refresh
+    /// entry, which it holds and keeps current: the spawn width is published at
+    /// construction, and every resize and theme commit after it.
+    pub(crate) fn from_display(
+        columns: u16,
+        _rows: u16,
+        side_pane_visible: Option<bool>,
+        display: DisplayContext,
+        preview_refresher: PreviewRefresher,
+    ) -> Self {
         let theme_name = ThemeName::default();
         let theme = TuiTheme::from_palette(&theme_name.resolve());
         let (event_tx, _event_rx) = tokio::sync::mpsc::channel::<
@@ -134,10 +165,35 @@ impl RuntimeCoordinator {
             textarea: Self::new_textarea(Vec::new()),
             clipboard_writer: write_clipboard_text,
             clipboard_copy: None,
+            display,
+            preview_refresher,
+            preview_refresh_due: None,
         };
         coordinator.state.theme = theme;
+        // The context starts at the width the frame paints tool bodies at, so a
+        // plugin that renders before the first resize already knows its width.
+        coordinator.publish_width(columns);
         coordinator.sync_transcript_viewport_lines_with_layout();
         coordinator
+    }
+
+    /// Publish the width a plugin's render is drawn at: the tool-entry body
+    /// budget the transcript paints at in the frame a `columns`-wide terminal
+    /// shows, not the terminal's columns.
+    ///
+    /// The transcript wraps an entry's body at that budget, so a card a plugin
+    /// renders at the published width fills the pane instead of wrapping into
+    /// extra visual rows.
+    fn publish_width(&self, columns: u16) {
+        let list_columns =
+            paint::transcript_list_columns(columns, self.side_pane_visible.unwrap_or(false));
+        let body_columns = content_wrap_width(
+            usize::from(list_columns),
+            false,
+            LaneKind::Tool.prefix_width(),
+        );
+        self.display
+            .set_width(u16::try_from(body_columns).unwrap_or(u16::MAX));
     }
 
     /// Build an input textarea with word-or-glyph soft wrap enabled.
@@ -163,16 +219,40 @@ impl RuntimeCoordinator {
 
     /// Set the active theme by name, mirroring the `SwitchRequest::Theme` arm
     /// in `AppState::take_pending_events`: update the name, resolve the theme,
-    /// sync `state.theme`.
+    /// sync `state.theme`, and publish the resolved palette to the session's
+    /// display context.
     ///
     /// no height-index invalidation on theme switch — safe only while
     /// measurement is theme-blind (see task 4e532fb9's invariant docs).
     pub fn set_theme(&mut self, name: ThemeName) {
         self.theme_name = name;
-        self.theme = TuiTheme::from_palette(&name.resolve());
+        let palette = name.resolve();
+        self.theme = TuiTheme::from_palette(&palette);
         self.state.theme = self.theme.clone();
         self.state.theme_name = name;
+        self.display.set_palette(palette_value(&palette));
+        // A theme commit changes every card a plugin renders, and nothing is
+        // settling, so the re-render is armed for now.
+        self.arm_preview_refresh(Instant::now());
         self.mark_render_needed();
+    }
+
+    /// Publish the palette of the theme the fold just committed.
+    ///
+    /// `AppState` owns the picker's commit: it writes the active name and the
+    /// theme the frame paints with, so the surface reads the committed name here
+    /// and publishes its palette through the one writer, [`Self::set_theme`]. A
+    /// flush that moved no theme costs one comparison.
+    pub(crate) fn publish_committed_theme(&mut self) {
+        if self.theme_name != self.state.theme_name {
+            self.set_theme(self.state.theme_name);
+        }
+    }
+
+    /// The session's preview refresh entry: the cards whose plugin tool opts into
+    /// `redraw`.
+    pub(crate) fn preview_refresher(&self) -> PreviewRefresher {
+        self.preview_refresher.clone()
     }
 
     pub(super) fn sync_transcript_viewport_lines_with_layout(&mut self) {
@@ -194,5 +274,13 @@ mod coordinator_test;
 #[cfg(test)]
 #[path = "../../../test/runtime/coordinator/theme_preview.rs"]
 mod theme_preview_test;
+
+#[cfg(test)]
+#[path = "../../../test/runtime/coordinator/display_context.rs"]
+mod display_context_test;
+
+#[cfg(test)]
+#[path = "../../../test/runtime/coordinator/preview_refresh.rs"]
+mod preview_refresh_test;
 
 // endregion: --- Tests

@@ -35,12 +35,13 @@ async fn seed(
 /// The projected record log of `session_id`, read back as a reload reads it.
 async fn reload(rig: &RigStoreConfig, session_id: &str) -> Result<Vec<SessionRecord>> {
     let store = rig.open(session_id).await?;
-    let (entries, statuses, turns, completions) =
+    let (entries, statuses, error_kinds, turns, completions) =
         crate::session::resolver::read_entries(rig, &store, session_id).await?;
     let snapshots = crate::session::resolver::hydrate_transcript_messages(
         &entries,
         std::path::Path::new("/tmp"),
         &statuses,
+        &error_kinds,
         &turns,
         &completions,
         &std::collections::HashMap::new(),

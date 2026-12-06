@@ -18,7 +18,7 @@ use agnt_runtime::conversation::runtime_build::{
     RuntimeBuildParams, apply_persona_config, apply_persona_model, build_preamble_cache,
     build_runtime,
 };
-use agnt_runtime::plugin::{EmbeddedEngine, HostServices};
+use agnt_runtime::plugin::{DisplayContext, EmbeddedEngine, HostServices};
 use agnt_runtime::session::resolver::{
     DefaultSessionResolver, SessionResolutionInput, SessionResolver,
 };
@@ -277,12 +277,14 @@ pub async fn run_a2a(args: &AgentArgs, a2a: &A2aArgs) -> Result<()> {
     let bus = agnt_runtime::bus::Bus::default();
 
     // The session's own Nushell: plugin scripts run in it, in-process. The CLI
-    // owns the engine, so nothing here reaches `nu_plugin_agent`.
+    // owns the engine, so nothing here reaches `nu_plugin_agent`. Its display
+    // context stays empty: the plugin engines the runtime's host builds carry the
+    // session's own, which the surface keeps current.
     let engine: Arc<dyn ClosureEvaluator> = Arc::new(
         EmbeddedEngine::new(
             cwd.clone(),
             Signals::empty(),
-            HostServices::new(plugin_config.clone()),
+            HostServices::new(plugin_config.clone(), DisplayContext::default()),
         )
         .map_err(|e| Error::Custom(format!("Failed to build the plugin engine: {e}")))?,
     );

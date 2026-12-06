@@ -159,3 +159,36 @@ async fn test_services_settle_replaces_the_rows_by_key() -> Result<()> {
     assert_eq!(fixture.tool_calls().read(SESSION).await?, vec![success]);
     Ok(())
 }
+
+/// The failure classification rides the call row inside the settle's own unit:
+/// the row the unit writes carries the wire name the settle handed it.
+#[tokio::test]
+async fn test_services_settle_lands_the_error_kind_with_the_call() -> Result<()> {
+    // -- Setup & Fixtures: one call that failed, one that produced a result.
+    let fixture = Fixture::new()?;
+    let turn = fixture.turn_facts(0);
+    let mut failed = call_fact(0, "call-failed", ToolCallStatus::Failed);
+    failed.error_kind = Some("timeout".to_owned());
+    let ok = call_fact(0, "call-ok", ToolCallStatus::Success);
+
+    // -- Exec
+    fixture
+        .settle()
+        .record(SettleRecord {
+            turn,
+            keys: Vec::new(),
+            calls: vec![failed.clone(), ok.clone()],
+            gates: Vec::new(),
+            a2a_task: None,
+        })
+        .await?;
+
+    // -- Check
+    let read = fixture.tool_calls().read(SESSION).await?;
+    assert_eq!(
+        read,
+        vec![failed, ok],
+        "each call row carries its own classification: {read:?}"
+    );
+    Ok(())
+}

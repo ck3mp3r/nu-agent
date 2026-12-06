@@ -60,11 +60,11 @@ impl ToolState {
         call: &ToolCall,
         outcome: &ToolOutcome,
     ) -> bool {
-        let block_index = self.finish_tool_call(store, call.id(), Some(outcome.status));
+        let block_index = self.finish_tool_call(store, call.id(), Some(outcome.status()));
 
         // The drawer derives the completion body from the call and its result
         // data; nothing about the display travels on the event.
-        if let Some(display) = call.result_body(Some(&outcome.text))
+        if let Some(display) = call.result_body(Some(outcome.text()))
             && let Some(block_index) = block_index
         {
             store.set_tool_result_at(block_index, display);
@@ -164,6 +164,66 @@ impl ToolState {
         self.set_tool_preview(store, call.id(), &display)
     }
 
+    /// Attach the card a refresh re-rendered for a call the surface has settled.
+    ///
+    /// A settled call keeps the row it was drawn on and the preview field that row
+    /// holds: the result data is frozen, the view a wider terminal or a new palette
+    /// decides is not. The fold goes through the same block-index seam the pending
+    /// path uses, so the row keeps its identity and no entry is pushed. Returns
+    /// whether a card was set; a content the drawer derives no card from leaves the
+    /// last card in place.
+    pub(crate) fn set_settled_preview(
+        &mut self,
+        store: &mut TranscriptStore,
+        call: &ToolCall,
+        preview: Option<&str>,
+    ) -> bool {
+        let Some(display) = call.preview_body(preview) else {
+            return false;
+        };
+        self.set_tool_preview(store, call.id(), &display)
+    }
+
+    /// The calls the surface tracks, open and settled, each with the name and
+    /// arguments its own entry holds.
+    ///
+    /// A card follows the terminal it is drawn into for the call's whole life, so a
+    /// refresh names a settled call exactly as an open one: the entry keeps the
+    /// arguments the card is derived from after the call finishes.
+    pub(crate) fn tracked_calls(&self, store: &TranscriptStore) -> Vec<ToolCall> {
+        self.tracked_rows(store)
+            .map(|(_, call)| call.clone())
+            .collect()
+    }
+
+    /// The calls the surface still has open, each with the name and arguments its
+    /// card is derived from.
+    ///
+    /// A card a pending call holds is the gate's, and an answer lands on it through
+    /// the gate's own path; a settled call is named by [`Self::tracked_calls`] and
+    /// folds through [`Self::set_settled_preview`].
+    pub(crate) fn open_calls(&self, store: &TranscriptStore) -> Vec<ToolCall> {
+        self.tracked_rows(store)
+            .filter(|(line, _)| line.status == ToolCallStatus::InProgress)
+            .map(|(_, call)| call.clone())
+            .collect()
+    }
+
+    /// The tracked rows whose entry the transcript still holds, each with the call
+    /// that entry carries. An evicted entry takes its row with it.
+    fn tracked_rows<'a>(
+        &'a self,
+        store: &'a TranscriptStore,
+    ) -> impl Iterator<Item = (&'a ToolCallLine, &'a ToolCall)> + 'a {
+        self.calls.iter().filter_map(move |line| {
+            let index = line.block_index?;
+            match store.entries.get(index)? {
+                TranscriptEntry::Tool(entry) => Some((line, &entry.call)),
+                _ => None,
+            }
+        })
+    }
+
     /// The call the transcript tracks under `key`, when one is open.
     ///
     /// A record that names a call by id alone still owes it a card; the call's
@@ -180,8 +240,13 @@ impl ToolState {
         }
     }
 
-    /// The transcript entry an open call occupies. A settled call is final, so
-    /// it takes no card.
+    /// The transcript entry an open call occupies: the row a card set through the
+    /// gate's own path lands on.
+    ///
+    /// The filter is the pending fold target, never a claim about cards: a card
+    /// follows the terminal for the call's whole life, so a settled call keeps its
+    /// row and folds a re-rendered preview through the block-index seam
+    /// ([`Self::set_settled_preview`], [`Self::set_tool_preview`]).
     fn open_call_index(&self, key: &ToolCallId) -> Option<usize> {
         self.calls
             .iter()

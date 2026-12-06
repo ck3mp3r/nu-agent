@@ -68,14 +68,14 @@ fn test_protocol_projection_tool_row_carries_its_result_into_the_outcome() -> Re
     // -- Check: the stored result rides the outcome as the one content face,
     // the text the model received.
     let edit = outcomes.first().ok_or("should have the edit outcome")?;
-    assert_eq!(edit.text, edit_result);
-    assert_eq!(edit.status, ToolStatus::Success);
+    assert_eq!(edit.text(), edit_result);
+    assert_eq!(edit.status(), ToolStatus::Success);
 
     // -- Check: a result-less call keeps today's empty outcome and its stored
     // verdict.
     let nu = outcomes.get(1).ok_or("should have the nu outcome")?;
-    assert_eq!(nu.text, "", "no result, no text");
-    assert_eq!(nu.status, ToolStatus::Failed, "the stored verdict");
+    assert_eq!(nu.text(), "", "no result, no text");
+    assert_eq!(nu.status(), ToolStatus::Failed, "the stored verdict");
 
     // -- Check: the boundary evidence — one at-rest marker per replayed turn.
     let boundaries = records

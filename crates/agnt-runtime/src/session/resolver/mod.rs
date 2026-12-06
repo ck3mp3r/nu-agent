@@ -13,6 +13,8 @@ mod record;
 mod resolve;
 
 #[cfg(test)]
+pub(crate) use hydration::CallFacts;
+#[cfg(test)]
 pub(crate) use hydration::hydrate_single_message;
 pub use hydration::{StoredEntry, hydrate_transcript_messages};
 pub(crate) use record::read_entries;

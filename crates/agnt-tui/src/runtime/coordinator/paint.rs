@@ -170,7 +170,10 @@ impl RuntimeCoordinator {
         let horizontal = if has_side {
             Layout::default()
                 .direction(Direction::Horizontal)
-                .constraints([Constraint::Percentage(70), Constraint::Percentage(30)])
+                .constraints([
+                    Constraint::Percentage(SIDE_PANE_MAIN_PERCENT),
+                    Constraint::Percentage(100 - SIDE_PANE_MAIN_PERCENT),
+                ])
                 .split(area)
         } else {
             Layout::default()
@@ -180,7 +183,11 @@ impl RuntimeCoordinator {
         };
 
         let main = horizontal[0];
-        let side_margin = if main.width >= 8 { MAIN_SIDE_MARGIN } else { 0 };
+        let side_margin = if main.width >= MAIN_SIDE_MARGIN_FLOOR {
+            MAIN_SIDE_MARGIN
+        } else {
+            0
+        };
         let content_main = main.inner(Margin {
             vertical: 0,
             horizontal: side_margin,
@@ -239,7 +246,7 @@ impl RuntimeCoordinator {
         let transcript_content_area = vertical[1];
         self.state.scroll.transcript_area = transcript_content_area;
         let transcript_list_area = Rect {
-            width: transcript_content_area.width.saturating_sub(2),
+            width: transcript_list_columns(area.width, has_side),
             ..transcript_content_area
         };
 
@@ -304,6 +311,47 @@ impl RuntimeCoordinator {
         }
     }
 }
+
+// region:    --- Frame Geometry
+
+/// The main pane's share of the frame width when the side pane is visible.
+const SIDE_PANE_MAIN_PERCENT: u16 = 70;
+
+/// The narrowest main pane that keeps its side margin; a narrower pane folds the
+/// margin so its content keeps the cells.
+const MAIN_SIDE_MARGIN_FLOOR: u16 = 8;
+
+/// The columns the transcript's entry list occupies on a `columns`-wide
+/// terminal, with the side pane visible when `has_side`.
+///
+/// The frame splits 70/30 when the side pane is visible and takes the whole
+/// width otherwise, insets the main pane by [`MAIN_SIDE_MARGIN`] on both edges
+/// when it is wide enough for the margin, and insets the transcript list by one
+/// column an edge. The paint path sizes the list with it, and the width the
+/// surface publishes to a plugin is derived from the same number, so a card a
+/// plugin renders at the published width cannot fold inside the pane.
+pub(super) fn transcript_list_columns(columns: u16, has_side: bool) -> u16 {
+    let main = if has_side {
+        Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([
+                Constraint::Percentage(SIDE_PANE_MAIN_PERCENT),
+                Constraint::Percentage(100 - SIDE_PANE_MAIN_PERCENT),
+            ])
+            .split(Rect::new(0, 0, columns, 1))[0]
+            .width
+    } else {
+        columns
+    };
+    let side_margin = if main >= MAIN_SIDE_MARGIN_FLOOR {
+        MAIN_SIDE_MARGIN
+    } else {
+        0
+    };
+    main.saturating_sub(2 * side_margin + 2)
+}
+
+// endregion: --- Frame Geometry
 
 /// Map a frame-control write failure to the render path's error string.
 fn frame_sync_error(err: std::io::Error) -> String {

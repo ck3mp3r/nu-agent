@@ -6,13 +6,12 @@ use rig::wasm_compat::WasmCompatSend;
 
 use agnt_kernel::bus::{FactRecord, NarrationEvent};
 use agnt_kernel::{
-    InferenceRecord, SessionRecord, ToolCall as StreamToolCall, ToolOutcome as StreamToolOutcome,
-    ToolRecord, Usage as StreamUsage,
+    InferenceRecord, SessionRecord, ToolCall as StreamToolCall, ToolRecord, Usage as StreamUsage,
 };
 
 use crate::hook::permission_resolver::{AsyncPermissionResolver, resolve_tool_source};
 use crate::llm::{PricedOutcome, computed_cost};
-use crate::session::tool_status::{error_kind_of, status_of_result};
+use crate::session::tool_status::{settled_outcome, status_of_result};
 use crate::types::ToolName;
 
 use super::HookChain;
@@ -117,12 +116,7 @@ impl<P: AsyncPermissionResolver> HookChain<P> {
                     .stream()
                     .publish(SessionRecord::Tool(ToolRecord::Completed {
                         call: StreamToolCall::new(tool_name.to_string(), source, args.to_string()),
-                        outcome: StreamToolOutcome {
-                            status,
-                            text: result_text.clone(),
-                            message: None,
-                            kind: result.error().map(|e| error_kind_of(e.kind())),
-                        },
+                        outcome: settled_outcome(result, result_text.clone()),
                     }));
 
                 // 6. Circuit breaker — track transport failures per server

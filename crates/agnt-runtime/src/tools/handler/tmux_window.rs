@@ -2,7 +2,7 @@ use serde_json::Value as JsonValue;
 use std::path::Path;
 
 use super::tmux_common::{parse_args, require_force, resolve_dir, run_tmux};
-use super::{ToolHandlerError, builtin_tool::BuiltinTool};
+use super::{ErrorRecord, ToolErrorKind, builtin_tool::BuiltinTool};
 use agnt_kernel::bus::CancelTx;
 
 #[derive(Debug, serde::Deserialize)]
@@ -38,7 +38,7 @@ impl BuiltinTool for TmuxWindowTool {
         arguments: &JsonValue,
         cwd: &Path,
         _cancel: &CancelTx,
-    ) -> Result<JsonValue, ToolHandlerError> {
+    ) -> Result<JsonValue, ErrorRecord> {
         let args: WindowArgs = parse_args(arguments)?;
 
         match args.action.as_str() {
@@ -67,10 +67,10 @@ impl BuiltinTool for TmuxWindowTool {
                 let output = run_tmux(&refs).await?;
                 let (window_id, window_index) =
                     parse_window_create_output(&output).ok_or_else(|| {
-                        ToolHandlerError::runtime(format!(
-                            "Unexpected tmux new-window output: {}",
-                            output.trim()
-                        ))
+                        ErrorRecord::new(
+                            ToolErrorKind::Other,
+                            format!("Unexpected tmux new-window output: {}", output.trim()),
+                        )
                     })?;
                 let mut response = serde_json::json!({
                     "session": args.session,
@@ -85,15 +85,19 @@ impl BuiltinTool for TmuxWindowTool {
             "kill" => {
                 require_force(args.force)?;
                 let window = args.window.as_deref().ok_or_else(|| {
-                    ToolHandlerError::validation("tmux_window kill requires 'window'")
+                    ErrorRecord::new(
+                        ToolErrorKind::InvalidArgs,
+                        "tmux_window kill requires 'window'",
+                    )
                 })?;
                 let target = format!("{}:{window}", args.session);
                 run_tmux(&["kill-window", "-t", &target]).await?;
                 Ok(serde_json::json!({ "killed": target }))
             }
-            other => Err(ToolHandlerError::validation(format!(
-                "Unknown tmux_window action '{other}'"
-            ))),
+            other => Err(ErrorRecord::new(
+                ToolErrorKind::InvalidArgs,
+                format!("Unknown tmux_window action '{other}'"),
+            )),
         }
     }
 }

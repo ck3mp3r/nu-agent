@@ -3,7 +3,7 @@ use std::path::Path;
 use serde_json::Value as JsonValue;
 
 use super::{
-    ToolErrorKind, ToolHandlerError,
+    ErrorRecord, ToolErrorKind,
     builtin_tool::{BuiltinTool, Previewable},
 };
 use crate::tools::fs::core::apply_search_replace_edit;
@@ -59,41 +59,38 @@ impl EditToolMode {
 
 fn parse_edit_match_mode(
     value: Option<&str>,
-) -> Result<crate::tools::fs::core::EditMatchMode, ToolHandlerError> {
+) -> Result<crate::tools::fs::core::EditMatchMode, ErrorRecord> {
     match value.unwrap_or("literal") {
         "literal" => Ok(crate::tools::fs::core::EditMatchMode::Literal),
         "regex" => Ok(crate::tools::fs::core::EditMatchMode::Regex),
-        other => Err(ToolHandlerError {
-            kind: ToolErrorKind::InvalidArgs,
-            message: format!("Invalid edit.match_mode '{other}': expected 'literal' or 'regex'"),
-            details: None,
-        }),
+        other => Err(ErrorRecord::new(
+            ToolErrorKind::InvalidArgs,
+            format!("Invalid edit.match_mode '{other}': expected 'literal' or 'regex'"),
+        )),
     }
 }
 
 fn parse_edit_occurrence(
     value: Option<&str>,
-) -> Result<crate::tools::fs::core::EditOccurrence, ToolHandlerError> {
+) -> Result<crate::tools::fs::core::EditOccurrence, ErrorRecord> {
     match value.unwrap_or("first") {
         "first" => Ok(crate::tools::fs::core::EditOccurrence::First),
         "all" => Ok(crate::tools::fs::core::EditOccurrence::All),
-        other => Err(ToolHandlerError {
-            kind: ToolErrorKind::InvalidArgs,
-            message: format!("Invalid edit.occurrence '{other}': expected 'first' or 'all'"),
-            details: None,
-        }),
+        other => Err(ErrorRecord::new(
+            ToolErrorKind::InvalidArgs,
+            format!("Invalid edit.occurrence '{other}': expected 'first' or 'all'"),
+        )),
     }
 }
 
-pub fn parse_edit_mode(value: Option<&str>) -> Result<EditToolMode, ToolHandlerError> {
+pub fn parse_edit_mode(value: Option<&str>) -> Result<EditToolMode, ErrorRecord> {
     match value.unwrap_or("apply") {
         "preview" => Ok(EditToolMode::Preview),
         "apply" => Ok(EditToolMode::Apply),
-        other => Err(ToolHandlerError {
-            kind: ToolErrorKind::InvalidArgs,
-            message: format!("Invalid edit.mode '{other}': expected 'preview' or 'apply'"),
-            details: None,
-        }),
+        other => Err(ErrorRecord::new(
+            ToolErrorKind::InvalidArgs,
+            format!("Invalid edit.mode '{other}': expected 'preview' or 'apply'"),
+        )),
     }
 }
 
@@ -129,7 +126,7 @@ pub(super) fn edit_preview_diff(path: &str, plan: &crate::tools::fs::core::EditP
 
 pub(super) fn resolve_edit_operation(
     args: &EditArgs,
-) -> Result<ResolvedEditOperation, ToolHandlerError> {
+) -> Result<ResolvedEditOperation, ErrorRecord> {
     let operation = &args.operation;
     let op_type = operation
         .operation_type
@@ -138,26 +135,21 @@ pub(super) fn resolve_edit_operation(
 
     match op_type {
         "create" => {
-            let content = operation.content.clone().ok_or(ToolHandlerError {
-                kind: ToolErrorKind::InvalidArgs,
-                message:
-                    "Invalid edit arguments: missing field `operation.content` for create operation"
-                        .to_string(),
-                details: None,
-            })?;
+            let content = operation.content.clone().ok_or(ErrorRecord::new(
+                ToolErrorKind::InvalidArgs,
+                "Invalid edit arguments: missing field `operation.content` for create operation",
+            ))?;
             Ok(ResolvedEditOperation::Create { content })
         }
         "search_replace" => {
-            let search = operation.search.clone().ok_or(ToolHandlerError {
-                kind: ToolErrorKind::InvalidArgs,
-                message: "Invalid edit arguments: missing field `operation.search` for search_replace operation".to_string(),
-                details: None,
-            })?;
-            let replacement = operation.replacement.clone().ok_or(ToolHandlerError {
-                kind: ToolErrorKind::InvalidArgs,
-                message: "Invalid edit arguments: missing field `operation.replacement` for search_replace operation".to_string(),
-                details: None,
-            })?;
+            let search = operation.search.clone().ok_or(ErrorRecord::new(
+                ToolErrorKind::InvalidArgs,
+                "Invalid edit arguments: missing field `operation.search` for search_replace operation",
+            ))?;
+            let replacement = operation.replacement.clone().ok_or(ErrorRecord::new(
+                ToolErrorKind::InvalidArgs,
+                "Invalid edit arguments: missing field `operation.replacement` for search_replace operation",
+            ))?;
             let match_mode = parse_edit_match_mode(operation.match_mode.as_deref())?;
             let occurrence = parse_edit_occurrence(operation.occurrence.as_deref())?;
             Ok(ResolvedEditOperation::SearchReplace(
@@ -169,17 +161,14 @@ pub(super) fn resolve_edit_operation(
                 },
             ))
         }
-        other => Err(ToolHandlerError {
-            kind: ToolErrorKind::InvalidArgs,
-            message: format!(
-                "Invalid edit.operation.type '{other}': expected 'search_replace' or 'create'"
-            ),
-            details: None,
-        }),
+        other => Err(ErrorRecord::new(
+            ToolErrorKind::InvalidArgs,
+            format!("Invalid edit.operation.type '{other}': expected 'search_replace' or 'create'"),
+        )),
     }
 }
 
-fn map_edit_contract_error(error: &ToolHandlerError) -> &'static str {
+fn map_edit_contract_error(error: &ErrorRecord) -> &'static str {
     if let Some(class) = error
         .details
         .as_ref()
@@ -319,7 +308,7 @@ fn noop_or_conflict_error(
     path: &str,
     mode: EditToolMode,
     plan: crate::tools::fs::core::EditPlan,
-) -> ToolHandlerError {
+) -> ErrorRecord {
     let message = if plan.conflict {
         format!(
             "edit conflict: '{path}' was modified since it was read (expected version '{}', current '{}')",
@@ -331,11 +320,8 @@ fn noop_or_conflict_error(
         format!("edit no change: replacement is identical to the search string in '{path}'")
     };
 
-    ToolHandlerError {
-        kind: ToolErrorKind::InvalidArgs,
-        message,
-        details: Some(build_edit_contract_response(path, mode, plan, false, None)),
-    }
+    ErrorRecord::new(ToolErrorKind::InvalidArgs, message)
+        .with_details(build_edit_contract_response(path, mode, plan, false, None))
 }
 
 /// Build the handler error for a create plan whose target file already exists.
@@ -343,22 +329,20 @@ fn create_conflict_error(
     path: &str,
     mode: EditToolMode,
     plan: crate::tools::fs::core::EditPlan,
-) -> ToolHandlerError {
-    ToolHandlerError {
-        kind: ToolErrorKind::InvalidArgs,
-        message: format!("edit conflict: file already exists: '{path}'"),
-        details: Some(build_edit_contract_response(path, mode, plan, false, None)),
-    }
+) -> ErrorRecord {
+    ErrorRecord::new(
+        ToolErrorKind::InvalidArgs,
+        format!("edit conflict: file already exists: '{path}'"),
+    )
+    .with_details(build_edit_contract_response(path, mode, plan, false, None))
 }
 
-pub(crate) fn map_mutate_error(error: crate::tools::fs::core::MutateError) -> ToolHandlerError {
+pub(crate) fn map_mutate_error(error: crate::tools::fs::core::MutateError) -> ErrorRecord {
     use crate::tools::fs::core::MutateError;
 
     match error {
-        MutateError::Io(io_error) => ToolHandlerError {
-            kind: ToolErrorKind::Other,
-            message: io_error.to_string(),
-            details: Some(serde_json::json!({
+        MutateError::Io(io_error) => ErrorRecord::new(ToolErrorKind::Other, io_error.to_string())
+            .with_details(serde_json::json!({
                 "io_kind": format!("{:?}", io_error.kind()),
                 "diagnostic_class": if io_error.kind() == std::io::ErrorKind::PermissionDenied {
                     "permission"
@@ -366,21 +350,15 @@ pub(crate) fn map_mutate_error(error: crate::tools::fs::core::MutateError) -> To
                     "internal"
                 }
             })),
-        },
-        MutateError::Conflict(_) => ToolHandlerError {
-            kind: ToolErrorKind::InvalidArgs,
-            message: error.to_string(),
-            details: Some(serde_json::json!({
+        MutateError::Conflict(_) => ErrorRecord::new(ToolErrorKind::InvalidArgs, error.to_string())
+            .with_details(serde_json::json!({
                 "diagnostic_class": "stale"
             })),
-        },
-        other => ToolHandlerError {
-            kind: ToolErrorKind::InvalidArgs,
-            message: other.to_string(),
-            details: Some(serde_json::json!({
+        other => ErrorRecord::new(ToolErrorKind::InvalidArgs, other.to_string()).with_details(
+            serde_json::json!({
                 "diagnostic_class": "validation"
-            })),
-        },
+            }),
+        ),
     }
 }
 
@@ -393,13 +371,13 @@ impl BuiltinTool for EditTool {
         args: &JsonValue,
         cwd: &Path,
         _cancel: &CancelTx,
-    ) -> Result<JsonValue, ToolHandlerError> {
-        let edit_args: EditArgs =
-            serde_json::from_value(args.clone()).map_err(|e| ToolHandlerError {
-                kind: ToolErrorKind::InvalidArgs,
-                message: format!("Invalid edit arguments: {e}"),
-                details: None,
-            })?;
+    ) -> Result<JsonValue, ErrorRecord> {
+        let edit_args: EditArgs = serde_json::from_value(args.clone()).map_err(|e| {
+            ErrorRecord::new(
+                ToolErrorKind::InvalidArgs,
+                format!("Invalid edit arguments: {e}"),
+            )
+        })?;
 
         let resolved_path = super::resolve_fs_path_for_cwd(&edit_args.path, cwd);
         let mode = match parse_edit_mode(edit_args.mode.as_deref()) {

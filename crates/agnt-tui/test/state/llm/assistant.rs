@@ -1,7 +1,5 @@
 use super::*;
 
-use agnt_runtime::session::tool_status::ToolStatus;
-
 /// An assistant message is appended to the transcript before the turn
 /// completes; turn completion then unlocks input.
 #[test]
@@ -237,11 +235,8 @@ fn assistant_diff_echo_renders_when_the_nearest_tool_shows_no_diff() -> Result<(
         &mut state,
         tool_completed(
             nu_call(),
-            agnt_runtime::protocol::events::ToolOutcome {
-                status: ToolStatus::Success,
+            agnt_runtime::protocol::events::ToolOutcome::Success {
                 text: r#"{"command":"ls"}"#.to_string(),
-                message: None,
-                kind: None,
             },
         ),
     );
@@ -381,12 +376,9 @@ fn completed_edit_with_diff(state: &mut AppState) {
         state,
         tool_completed(
             edit_call(),
-            agnt_runtime::protocol::events::ToolOutcome {
-                status: ToolStatus::Success,
+            agnt_runtime::protocol::events::ToolOutcome::Success {
                 text: r#"{"path":"sample.txt","diff":"--- a/sample.txt\n+++ b/sample.txt\n@@ -1 +1 @@\n-old\n+new\n"}"#
                     .to_string(),
-                message: None,
-                kind: None,
             },
         ),
     );

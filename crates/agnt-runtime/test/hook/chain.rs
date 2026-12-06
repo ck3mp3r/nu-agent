@@ -60,7 +60,7 @@ use crate::session::CachedMemory;
 use crate::session::tool_status::ToolStatus;
 use crate::types::{Message, ToolName};
 use agnt_kernel::CompactionSource;
-use agnt_kernel::{PermissionRecord, SessionRecord, ToolOutcome, ToolRecord};
+use agnt_kernel::{ErrorRecord, PermissionRecord, SessionRecord, ToolOutcome, ToolRecord};
 use futures::StreamExt;
 use rig::test_utils::{MockCompletionModel, MockStreamEvent};
 use tempfile::TempDir;

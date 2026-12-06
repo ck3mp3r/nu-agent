@@ -5,6 +5,7 @@ use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use agnt_kernel::ErrorRecord;
 use agnt_kernel::plugin::{PluginCapability, PluginCommand, PluginCommandSummary, PluginTool};
 use nu_protocol::Signals;
 use rig::tool::{DynamicTool, ToolExecutionError, ToolOutput};
@@ -12,10 +13,11 @@ use rig::tool::{DynamicTool, ToolExecutionError, ToolOutput};
 use crate::bus::{CancelEvent, FactRecord};
 use crate::config::defaults;
 use crate::protocol::slash::SLASH_COMMAND_ORDER;
+use crate::tools::handler::execution_error_for_kind;
 use crate::types::ToolName;
 
 use super::super::discovery::MOD_SCRIPT;
-use super::super::engine::{EmbeddedEngine, EvalClass};
+use super::super::engine::{EmbeddedEngine, EngineError, EvalClass};
 use super::super::events::{LifecycleEvent, ScriptLifecycleHandler};
 use super::super::host::HostServices;
 use super::super::on_prompt::ScriptPromptHandler;
@@ -132,7 +134,7 @@ impl PluginHost {
         EmbeddedEngine::new_gated(
             self.cwd.clone(),
             Signals::new(self.tool_gate.interrupt()),
-            HostServices::new(self.config.clone()),
+            HostServices::new(self.config.clone(), self.display.clone()),
             self.tool_gate.clone(),
         )
     }
@@ -157,24 +159,7 @@ impl PluginHost {
             .collect::<Result<Vec<_>, _>>()?;
 
         for (name, tool) in named {
-            let command = tool.name.clone();
-            let call = engine.clone();
-            let dynamic = DynamicTool::new(
-                name,
-                tool.description.clone(),
-                tool.parameters.clone(),
-                move |arguments| {
-                    let call = call.clone();
-                    let command = command.clone();
-                    Box::pin(async move {
-                        let value = call
-                            .eval_tool(&command, arguments, EvalClass::Tool)
-                            .await
-                            .map_err(|error| ToolExecutionError::other(error.to_string()))?;
-                        Ok(ToolOutput::text(value.to_string()))
-                    })
-                },
-            );
+            let dynamic = dynamic_tool(name, tool, engine);
             self.tool_server_handle.add_dynamic_tool(dynamic);
         }
         Ok(())
@@ -235,6 +220,47 @@ impl PluginHost {
 // endregion: --- PluginHost: Support
 
 // region:    --- Support
+
+/// The dynamic tool one declared `tool` becomes.
+///
+/// The call is the one the closure tools use: it evaluates the plugin's own
+/// command with the model's JSON arguments, and a failure maps through the
+/// engine error's own record, so the classification reaches the kernel channel
+/// instead of arriving as a flat sentence.
+pub(super) fn dynamic_tool(
+    name: ToolName,
+    tool: &PluginTool,
+    engine: &EmbeddedEngine,
+) -> DynamicTool {
+    let command = tool.name.clone();
+    let call = engine.clone();
+    DynamicTool::new(
+        name,
+        tool.description.clone(),
+        tool.parameters.clone(),
+        move |arguments| {
+            let call = call.clone();
+            let command = command.clone();
+            Box::pin(async move {
+                let value = call
+                    .eval_tool(&command, arguments, EvalClass::Tool)
+                    .await
+                    .map_err(|error| execution_error(&error))?;
+                Ok(ToolOutput::text(value.to_string()))
+            })
+        },
+    )
+}
+
+/// The rig error a plugin tool call fails with.
+///
+/// The engine error states the record; the frozen kernel→rig table states the
+/// routing, so this mapping changes no routing: a plugin `NotFound` still rides
+/// rig `Other`, exactly as the table produced it before the record existed.
+pub(super) fn execution_error(error: &EngineError) -> ToolExecutionError {
+    let record = ErrorRecord::from(error);
+    execution_error_for_kind(record.kind, record.message)
+}
 
 /// The name the plugin directory `plugin` gives the plugin.
 ///

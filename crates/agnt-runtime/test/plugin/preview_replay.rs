@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use super::Result;
 use crate::agent_context::AgentContext;
 use crate::bus::Bus;
-use crate::config::PluginConfig;
+use crate::config::{PluginConfig, PluginsConfig};
 use crate::plugin::PluginHost;
 use crate::plugin::PluginPreviews;
 use crate::types::ToolServer;
@@ -37,6 +37,83 @@ async fn loaded_host(workdir: &Path) -> Result<PluginHost> {
 
 /// The arguments the mermaid tool takes, as the store keeps them.
 const DIAGRAM_ARGUMENTS: &str = r#"{"content":"graph TD; a-->b","path":"diagram.md"}"#;
+
+/// A plugin whose `explode` tool declares a preview command that always fails.
+const FAILING_PREVIEW: &str = r#"
+def plugin_manifest [] {
+    {
+        name: "boom"
+        version: "0.1.0"
+        capabilities: []
+        tools: [
+            {
+                name: "explode"
+                description: "Explode a diagram."
+                preview: "explode_preview"
+                parameters: { type: "object" }
+            }
+        ]
+    }
+}
+
+def explode [] { 'boom' }
+
+def explode_preview [] { error make { msg: "the preview broke" } }
+"#;
+
+/// A plugin whose `explode` tool declares a preview command that outlives the
+/// handler deadline.
+const SLOW_PREVIEW: &str = r#"
+def plugin_manifest [] {
+    {
+        name: "boom"
+        version: "0.1.0"
+        capabilities: []
+        tools: [
+            {
+                name: "explode"
+                description: "Explode a diagram."
+                preview: "explode_preview"
+                parameters: { type: "object" }
+            }
+        ]
+    }
+}
+
+def explode [] { 'boom' }
+
+def explode_preview [] { sleep 300ms; 'late' }
+"#;
+
+/// A plugin directory under `workdir` holding `script`, and the directory the
+/// host scans.
+fn written_plugin(workdir: &Path, script: &str) -> Result<PathBuf> {
+    let plugins = workdir.join("plugins");
+    let plugin = plugins.join("boom");
+    std::fs::create_dir_all(&plugin)?;
+    std::fs::write(plugin.join("mod.nu"), script)?;
+    Ok(plugins)
+}
+
+/// A host over `workdir` that has loaded `plugins`, bounded by a 30 ms handler
+/// deadline: a preview that outlives it answers no card, and the replay never
+/// waits the built-in default.
+async fn loaded_host_with_a_deadline(workdir: &Path, plugins: &Path) -> Result<PluginHost> {
+    let mut host = PluginHost::new(
+        workdir.to_path_buf(),
+        ToolServer::new().run(),
+        Bus::default(),
+        PluginConfig {
+            plugins: PluginsConfig {
+                exec_timeout: Some(30),
+                ..PluginsConfig::default()
+            },
+            ..PluginConfig::default()
+        },
+    );
+    host.load(plugins, AgentContext::default()).await;
+    Ok(host)
+}
 
 /// WHEN a replayed call's tool is resident, THE replay content SHALL be the
 /// render re-run over the stored arguments, the same on every run.
@@ -113,6 +190,50 @@ async fn test_plugin_preview_replay_answers_nothing_for_an_unrenderable_tool() -
     assert_eq!(
         other, None,
         "a tool the session did not declare has no render"
+    );
+    Ok(())
+}
+
+/// WHEN a replayed call's resident plugin preview fails, THE replay content SHALL
+/// be absent: the reloaded record keeps its facts and no card.
+#[tokio::test]
+async fn test_plugin_preview_replay_answers_nothing_when_the_preview_fails() -> Result<()> {
+    // -- Setup & Fixtures
+    let temp = tempfile::tempdir()?;
+    let plugins = written_plugin(temp.path(), FAILING_PREVIEW)?;
+    let host = loaded_host_with_a_deadline(temp.path(), &plugins).await?;
+    let previews = host.previews();
+
+    // -- Exec
+    let content = previews.replay_content("explode", "{}").await;
+
+    // -- Check
+    assert_eq!(
+        content, None,
+        "a preview that fails leaves the record its facts and no card"
+    );
+    Ok(())
+}
+
+/// WHEN a replayed call's resident plugin preview outlives the handler deadline,
+/// THE replay content SHALL be absent, and the replay SHALL resolve: no wait past
+/// the deadline.
+#[tokio::test]
+async fn test_plugin_preview_replay_answers_nothing_when_the_preview_deadline_elapses() -> Result<()>
+{
+    // -- Setup & Fixtures: a preview that sleeps far past a 30 ms deadline.
+    let temp = tempfile::tempdir()?;
+    let plugins = written_plugin(temp.path(), SLOW_PREVIEW)?;
+    let host = loaded_host_with_a_deadline(temp.path(), &plugins).await?;
+    let previews = host.previews();
+
+    // -- Exec
+    let content = previews.replay_content("explode", "{}").await;
+
+    // -- Check: the deadline dropped the card, and the call answered.
+    assert_eq!(
+        content, None,
+        "a preview past its deadline leaves the record its facts and no card"
     );
     Ok(())
 }

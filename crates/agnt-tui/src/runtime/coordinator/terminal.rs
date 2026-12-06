@@ -1,6 +1,8 @@
 //! The coordinator's terminal-event path: the Ctrl-C quit guard, the draft pickup,
 //! the resize arm, and the re-wrap the layout owes a written draft.
 
+use std::time::Instant;
+
 use super::RuntimeCoordinator;
 use crate::interaction::dispatch::dispatch_terminal_event;
 use crate::interaction::input::{TerminalEvent, TerminalKey};
@@ -32,6 +34,13 @@ impl RuntimeCoordinator {
 
         if let TerminalEvent::Resize(resize) = event {
             self.state.transcript.invalidate_height_index();
+            // The plugin render reads the terminal this frame paints into, so the
+            // width the frame paints tool bodies at is published before anything
+            // composes.
+            self.publish_width(resize.columns);
+            // A drag reports a resize per step. The cards are asked for once the
+            // burst settles, so the whole drag costs one re-render.
+            self.arm_preview_refresh(Instant::now() + Self::PREVIEW_REFRESH_DEBOUNCE);
             let side_margin = if resize.columns >= 8 {
                 MAIN_SIDE_MARGIN
             } else {

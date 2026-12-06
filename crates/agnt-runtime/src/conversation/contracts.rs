@@ -116,6 +116,22 @@ pub trait RuntimeAccess {
     /// The plugin configuration this runtime started from.
     fn startup_plugin_config(&self) -> Option<&crate::config::PluginConfig>;
 
+    /// The session's display context: the viewport width and the resolved
+    /// palette a plugin's render reads.
+    ///
+    /// A cloned handle shares the session's cells, so the surface that takes it
+    /// here publishes the width its terminal reports and the palette it resolved,
+    /// and every `agent-config` read answers the last publish.
+    fn display_context(&self) -> crate::plugin::DisplayContext;
+
+    /// The session's preview refresh entry: the pending cards whose plugin tool
+    /// opts into `redraw`, re-rendered by the plugin's own preview command.
+    ///
+    /// A surface names the calls it holds; the entry answers only the ones whose
+    /// tool declared `redraw`, so a surface reads no manifest and learns no
+    /// preview type.
+    fn preview_refresher(&self) -> crate::plugin::PreviewRefresher;
+
     /// Spawn a future on the runtime's tokio runtime.
     ///
     /// The member exists so a mode that drives a turn through these seams never

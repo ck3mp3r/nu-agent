@@ -1,7 +1,5 @@
 use super::*;
 
-use crate::session::tool_status::ToolStatus;
-
 // ── ToolDisplayOnlyRuntime ──────────────────────────────────────────────
 
 #[derive(Default)]
@@ -33,12 +31,9 @@ impl CoreRuntime for ToolDisplayOnlyRuntime {
             .stream()
             .publish(SessionRecord::Tool(ToolRecord::Completed {
                 call,
-                outcome: ToolOutcome {
-                    status: ToolStatus::Success,
+                outcome: ToolOutcome::Success {
                     text: r#"{"path":"file.txt","diff":"--- a/file.txt\n+++ b/file.txt\n"}"#
                         .to_string(),
-                    message: None,
-                    kind: None,
                 },
             }));
         let _ = self.bus.lifecycle().publish(LifecycleEvent::TurnCompleted {

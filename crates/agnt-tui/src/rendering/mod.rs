@@ -61,5 +61,9 @@ mod theme_name_test;
 mod theme_diff_test;
 
 #[cfg(test)]
+#[path = "../../test/rendering/theme/record.rs"]
+mod theme_record_test;
+
+#[cfg(test)]
 #[path = "../../test/rendering/theme/markdown.rs"]
 mod theme_markdown_test;

@@ -64,6 +64,10 @@ pub(super) fn flush_pending(
     channels: &RenderLoopChannels<'_>,
 ) -> bool {
     coordinator.state.enqueue_pending_events(cancel_controller);
+    // The fold applies the picker's theme commit to the state; the surface
+    // publishes its palette to the session's display context here, once per
+    // flush, so the plugin side never reads a theme behind the frame.
+    coordinator.publish_committed_theme();
     retry_pending_delivery(coordinator, event_tx, channels)
 }
 

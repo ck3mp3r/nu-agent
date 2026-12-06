@@ -19,10 +19,11 @@ pub(crate) mod on_prompt;
 mod preview;
 
 pub use engine::EmbeddedEngine;
-pub use host::HostServices;
+pub use host::{DisplayContext, HostServices};
 pub use loader::PluginHost;
 pub use observer::{PLUGIN_DRAIN_TIMEOUT, SessionObserver};
 pub(crate) use preview::PluginPreviews;
+pub use preview::{PendingPreview, PreviewRefresher};
 
 // endregion: --- Modules
 
@@ -41,7 +42,15 @@ mod declaration_commands_test;
 mod declaration_preview_test;
 
 #[cfg(test)]
+#[path = "../../test/plugin/declaration/redraw.rs"]
+mod declaration_redraw_test;
+
+#[cfg(test)]
 #[path = "../../test/plugin/docs_contract.rs"]
 mod docs_contract_test;
+
+#[cfg(test)]
+#[path = "../../test/plugin/preview_refresh.rs"]
+mod preview_refresh_test;
 
 // endregion: --- Tests

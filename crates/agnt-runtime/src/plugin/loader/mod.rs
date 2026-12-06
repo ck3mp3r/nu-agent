@@ -51,6 +51,7 @@ use crate::types::ToolServerHandle;
 
 use super::engine::{EmbeddedEngine, ToolGate};
 use super::events::{LifecycleEvent, PluginLifecycle, ScriptLifecycleHandler};
+use super::host::DisplayContext;
 use super::observer::SessionObserver;
 use super::on_prompt::{PluginPromptFilters, ScriptPromptHandler};
 use super::preview::PluginPreviews;
@@ -152,6 +153,13 @@ pub struct PluginHost {
     /// The session-class observer task, when a plugin declared a session-class
     /// capability: the exit order drains it before the agent stop.
     session_observer: Option<SessionObserver>,
+    /// The session's display context: the viewport width and the resolved palette
+    /// every engine the host builds answers `agent-config` from.
+    ///
+    /// The surface clones this handle and keeps it current, so a plugin reading
+    /// `agent-config` renders for the terminal it is drawing into rather than for
+    /// the one the session started on.
+    display: DisplayContext,
 }
 
 /// What one loaded plugin contributes to the session's seams.
@@ -173,5 +181,9 @@ mod loader_test;
 #[cfg(test)]
 #[path = "../../../test/plugin/loader/commands.rs"]
 mod loader_commands_test;
+
+#[cfg(test)]
+#[path = "../../../test/plugin/loader/tool_error.rs"]
+mod loader_tool_error_test;
 
 // endregion: --- Tests

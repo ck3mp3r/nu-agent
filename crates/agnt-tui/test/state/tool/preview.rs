@@ -76,11 +76,8 @@ fn tool_preview_replayed_nu_record_is_content_passed() -> Result<()> {
 fn tool_preview_replayed_stripped_edit_record_matches_the_gateless_fold() -> Result<()> {
     // -- Setup & Fixtures: the same call, once with the stripped record.
     let arguments = r#"{"path":"a.rs"}"#;
-    let outcome = ToolOutcome {
-        status: ToolStatus::Success,
+    let outcome = ToolOutcome::Success {
         text: edit_payload("a.rs", "--- a\n+++ b\n"),
-        message: None,
-        kind: None,
     };
     let mut recorded = AppState::default();
     reduce_ui(&mut recorded, crate::test_support::session_switched());
@@ -178,11 +175,13 @@ fn tool_preview_between_started_and_cancelled_completed_keeps_one_entry() -> Res
         &mut state,
         tool_completed(
             tool_call("nu", arguments),
-            ToolOutcome {
-                status: ToolStatus::Cancelled,
+            ToolOutcome::Cancelled {
                 text: String::new(),
-                message: Some(agnt_runtime::hook::chain::CANCELLED_DISPATCH_MESSAGE.to_string()),
-                kind: Some(ToolErrorKind::Cancelled),
+                error: ErrorRecord {
+                    kind: ToolErrorKind::Cancelled,
+                    message: agnt_runtime::hook::chain::CANCELLED_DISPATCH_MESSAGE.to_string(),
+                    details: None,
+                },
             },
         ),
     );

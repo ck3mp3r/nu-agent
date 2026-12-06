@@ -13,7 +13,6 @@ pub(super) use agnt_render::transcript::renderer::ItemStatus;
 pub(super) use agnt_runtime::protocol::events::{
     InferenceRecord, SessionRecord, ToolCall, ToolName, ToolOutcome, Usage,
 };
-pub(super) use agnt_runtime::session::tool_status::ToolStatus;
 pub(super) use agnt_runtime::tools::handler::ToolSource;
 
 pub(super) type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
@@ -29,11 +28,8 @@ pub(super) fn edit_call() -> ToolCall {
 
 /// The completion an `edit` reports: the diff it made over the path it names.
 pub(super) fn edit_outcome() -> ToolOutcome {
-    ToolOutcome {
-        status: ToolStatus::Success,
+    ToolOutcome::Success {
         text: r#"{"path":"a.rs","diff":"@@ -1 +1 @@\n--- a\n+++ b\n"}"#.to_string(),
-        message: None,
-        kind: None,
     }
 }
 

@@ -1,12 +1,14 @@
+use std::str::FromStr;
+
 use nu_protocol::Span;
 
 use crate::conversation::turn::TurnEnd;
 use crate::orchestrator::events::OrchestratorEvent;
-use crate::session::tool_status::ToolStatus;
+use crate::session::tool_status::{ToolStatus, recorded_outcome};
 use agnt_kernel::{
     A2aTaskRecord, CompactionRecord, InferenceId, InferenceRecord, NoticeKind, NoticeRecord,
-    PermissionRecord, PromptRecord, PromptStamps, SessionRecord, ToolCall, ToolOutcome, ToolRecord,
-    ToolSource, TurnRecord, Usage,
+    PermissionRecord, PromptRecord, PromptStamps, SessionRecord, ToolCall, ToolErrorKind,
+    ToolOutcome, ToolRecord, ToolSource, TurnRecord, Usage,
 };
 
 /// The panels every surface shares — the kernel's own closed set, re-exported
@@ -31,6 +33,13 @@ pub struct UiMessageSnapshot {
     tool_arguments: Option<String>,
     tool_result: Option<String>,
     tool_success: Option<bool>,
+    /// The failure's classification, as the store records it. A row without one
+    /// replays the fallback its status names.
+    tool_error_kind: Option<String>,
+    /// The failure's sentence the replay states: the row's content face, which
+    /// is what the model was shown. The store keeps no sentence of its own, so a
+    /// row that carries none replays none.
+    tool_error_message: Option<String>,
     /// The call's structural status. A row the resolver reads carries the
     /// variant the store wrote; a row built without one carries the verdict its
     /// `tool_success` states.
@@ -80,6 +89,8 @@ impl UiMessageSnapshot {
             tool_arguments: None,
             tool_result: None,
             tool_success: None,
+            tool_error_kind: None,
+            tool_error_message: None,
             tool_status: None,
             stamp_millis: None,
             stamp_model: None,
@@ -134,6 +145,19 @@ impl UiMessageSnapshot {
     /// store carries for it.
     pub fn with_tool_status(mut self, status: ToolStatus) -> Self {
         self.tool_status = Some(status);
+        self
+    }
+
+    /// Mark the snapshot with the failure record the reload rebuilds: the
+    /// classification the store kept, and the sentence the row's content face
+    /// carries.
+    pub(crate) fn with_tool_error(
+        mut self,
+        kind: ToolErrorKind,
+        message: impl Into<String>,
+    ) -> Self {
+        self.tool_error_kind = Some(kind.as_str().to_string());
+        self.tool_error_message = Some(message.into());
         self
     }
 
@@ -381,16 +405,22 @@ fn tool_pair(message: &UiMessageSnapshot) -> Option<(ToolCall, ToolOutcome)> {
     let name = message.tool_name()?;
     let arguments = message.tool_arguments()?;
     let call = ToolCall::new(name, ToolSource::Unknown, arguments);
-    let result = message.tool_result.clone();
-    let outcome = ToolOutcome {
-        // The status the resolver recorded for the row. A snapshot carrying
-        // none names no status; the replay rule makes such a row a failed
-        // completion, the same rule the resolver applies.
-        status: message.tool_status().unwrap_or(ToolStatus::Failed),
-        text: result.unwrap_or_default(),
-        message: None,
-        kind: None,
-    };
+    // The status the resolver recorded for the row. A snapshot carrying none
+    // names no status; the replay rule makes such a row a failed completion, the
+    // same rule the resolver applies.
+    let status = message.tool_status().unwrap_or(ToolStatus::Failed);
+    // A row the store recorded the failure's kind and sentence for replays as
+    // the record it describes; a row without them keeps the defaults.
+    let error_kind = message
+        .tool_error_kind
+        .as_deref()
+        .and_then(|kind| ToolErrorKind::from_str(kind).ok());
+    let outcome = recorded_outcome(
+        status,
+        message.tool_result.clone().unwrap_or_default(),
+        error_kind,
+        message.tool_error_message.clone(),
+    );
     Some((call, outcome))
 }
 

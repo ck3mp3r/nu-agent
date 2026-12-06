@@ -7,8 +7,9 @@ use super::{AutoResolution, PermissionDecision, RequestId, ToolCall, ToolCallId}
 /// The authorization pipeline. A prompted call narrates `Requested` and then
 /// exactly one resolution (`Decided`, `TimedOut`, `Ignored`, or `Cancelled`); a
 /// call a policy resolved without prompting narrates `AutoResolved` and no
-/// `Requested`. Authorization records are the never-evicted class of the
-/// stream: losing one would strand a pause point.
+/// `Requested`. These records publish on the dispositions lane, the never-dropped
+/// publication: losing one would strand a pause point. The session stream carries
+/// them only as the history a resumed or switched session replays.
 ///
 /// Serde is present because the settle persists the card-bearing narration: the
 /// stored text is the record's facts with the rendered `preview` stripped (see

@@ -1,5 +1,6 @@
 use agnt_render::transcript::ir::DiffTint;
 use agnt_render::{Palette, ThemeName};
+use nu_protocol::{Record, Span, Value};
 use ratatui::style::{Color, Modifier, Style};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -197,3 +198,94 @@ pub fn diff_tint_to_bg(tint: &DiffTint, theme: &TuiTheme) -> Option<Color> {
         DiffTint::Context => theme.diff_context_bg,
     }
 }
+
+/// The palette as the record the runtime relays to a plugin: one entry per
+/// semantic slot, each color as its rgb triple.
+///
+/// The surface owns this serialization because it owns the resolution, and the
+/// runtime stores what it is handed without learning a palette type. A plugin
+/// names a slot by the palette's own name and never learns which family filled
+/// it.
+pub fn palette_value(palette: &Palette) -> Value {
+    let span = Span::unknown();
+    let mut record = Record::new();
+    record.push("bg", rgb_value(palette.bg, span));
+    record.push("fg", rgb_value(palette.fg, span));
+    record.push("muted", rgb_value(palette.muted, span));
+    record.push("faint", rgb_value(palette.faint, span));
+    record.push("subtle", rgb_value(palette.subtle, span));
+    record.push("surface", rgb_value(palette.surface, span));
+    record.push("surface_alt", rgb_value(palette.surface_alt, span));
+    record.push("accent", rgb_value(palette.accent, span));
+    record.push("info", rgb_value(palette.info, span));
+    record.push("success", rgb_value(palette.success, span));
+    record.push("warning", rgb_value(palette.warning, span));
+    record.push("error", rgb_value(palette.error, span));
+    record.push("user", rgb_value(palette.user, span));
+    record.push("assistant", rgb_value(palette.assistant, span));
+    record.push("tool", rgb_value(palette.tool, span));
+    record.push("markdown", markdown_value(palette.markdown, span));
+    record.push("diff_add", rgb_value(palette.diff_add, span));
+    record.push("diff_remove", rgb_value(palette.diff_remove, span));
+    record.push(
+        "diff_context",
+        match palette.diff_context {
+            Some(color) => rgb_value(color, span),
+            None => Value::nothing(span),
+        },
+    );
+    Value::record(record, span)
+}
+
+// region:    --- Support
+
+/// One color as the rgb triple a plugin reads.
+fn rgb_value(color: agnt_render::Color, span: Span) -> Value {
+    Value::list(
+        vec![
+            Value::int(i64::from(color.r), span),
+            Value::int(i64::from(color.g), span),
+            Value::int(i64::from(color.b), span),
+        ],
+        span,
+    )
+}
+
+/// The markdown element colors as their own record: one vocabulary, so a plugin
+/// reads a heading color the same way it reads a lane color.
+fn markdown_value(markdown: agnt_render::Markdown, span: Span) -> Value {
+    let mut record = Record::new();
+    record.push(
+        "heading",
+        Value::list(
+            markdown
+                .heading
+                .iter()
+                .map(|color| rgb_value(*color, span))
+                .collect(),
+            span,
+        ),
+    );
+    record.push("link", rgb_value(markdown.link, span));
+    record.push("link_url", rgb_value(markdown.link_url, span));
+    record.push("quote", rgb_value(markdown.quote, span));
+    record.push("list_marker", rgb_value(markdown.list_marker, span));
+    record.push("emphasis", rgb_value(markdown.emphasis, span));
+    record.push("inline_code", rgb_value(markdown.inline_code, span));
+    record.push("code_keyword", rgb_value(markdown.code_keyword, span));
+    record.push("code_type", rgb_value(markdown.code_type, span));
+    record.push("code_function", rgb_value(markdown.code_function, span));
+    record.push("code_variable", rgb_value(markdown.code_variable, span));
+    record.push("code_constant", rgb_value(markdown.code_constant, span));
+    record.push("code_string", rgb_value(markdown.code_string, span));
+    record.push("code_number", rgb_value(markdown.code_number, span));
+    record.push("code_operator", rgb_value(markdown.code_operator, span));
+    record.push(
+        "code_punctuation",
+        rgb_value(markdown.code_punctuation, span),
+    );
+    record.push("code_comment", rgb_value(markdown.code_comment, span));
+    Value::record(record, span)
+}
+
+// endregion: --- Support

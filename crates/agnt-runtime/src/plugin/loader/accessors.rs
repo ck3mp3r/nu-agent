@@ -10,8 +10,9 @@ use agnt_kernel::plugin::PluginCommand;
 use crate::bus::FactRecord;
 use crate::tools::closure::{ClosureEvaluator, NoopEvaluator};
 
+use super::super::host::DisplayContext;
 use super::super::on_prompt::PluginPromptFilters;
-use super::super::preview::PluginPreviews;
+use super::super::preview::{PluginPreviews, PreviewRefresher};
 use super::PluginHost;
 
 // region:    --- PluginHost: Accessors
@@ -57,6 +58,21 @@ impl PluginHost {
     /// own script, and a tool with no entry has no card.
     pub(crate) fn previews(&self) -> PluginPreviews {
         self.previews.clone()
+    }
+
+    /// The session's preview refresh entry: the pending cards a surface may ask
+    /// it to re-render, filtered by each tool's `redraw` opt-in.
+    pub(crate) fn preview_refresher(&self) -> PreviewRefresher {
+        PreviewRefresher::new(self.previews.clone())
+    }
+
+    /// The session's display context: the viewport width and the resolved palette
+    /// every engine the host built answers `agent-config` from.
+    ///
+    /// The surface takes the handle once and keeps it current, so the value a
+    /// plugin reads is the one its session is drawing with.
+    pub(crate) fn display(&self) -> DisplayContext {
+        self.display.clone()
     }
 }
 

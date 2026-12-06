@@ -82,6 +82,14 @@ impl crate::conversation::contracts::RuntimeAccess for AgentConversationRuntime 
         Self::startup_plugin_config(self)
     }
 
+    fn display_context(&self) -> crate::plugin::DisplayContext {
+        self.plugin_host.display()
+    }
+
+    fn preview_refresher(&self) -> crate::plugin::PreviewRefresher {
+        self.plugin_host.preview_refresher()
+    }
+
     fn spawn<F>(&self, future: F) -> tokio::task::JoinHandle<F::Output>
     where
         F: std::future::Future + Send + 'static,

@@ -1,7 +1,12 @@
-# A mermaid plugin: `write_diagram` renders a diagram and writes it to a file,
-# and `write_diagram_preview` renders the same content for the terminal before the
-# host asks permission. The preview writes nothing: it is the card a user reads
-# while deciding, so it only renders.
+# A mermaid plugin: `render_mermaid` renders the diagram source into a
+# character-cell card, and `render_mermaid_preview` draws that card for the
+# terminal before the host asks permission. The call writes nothing.
+
+use core.nu *
+use ladder.nu *
+use parse.nu *
+use pie.nu *
+use sequence.nu *
 
 def plugin_manifest [] {
     {
@@ -10,9 +15,10 @@ def plugin_manifest [] {
         capabilities: []
         tools: [
             {
-                name: "write_diagram"
-                description: "Write a mermaid diagram to a file."
-                preview: "write_diagram_preview"
+                name: "render_mermaid"
+                description: "Render the mermaid diagram source into a character-cell card. Flowchart family: `graph` or `flowchart` with direction LR, RL, TB or BT (`TD` reads as TB; no direction is top to bottom), with `subgraph` containers closed by `end` — bare or `[<title>]`-titled, nested to any depth, `direction` keywords inside honored — and edges among members, outside nodes and container ids. State family: `stateDiagram-v2`, top to bottom, `[*]` drawn as the start and final pseudo-states, with labeled transitions, including composite states. Sequence family: `sequenceDiagram` or `sequence` with participants and `A->B: text` messages over `->`, `-->`, `->>`, `-->>`; activation suffixes, notes, and alt or loop frames reject the block. Pie family: `pie` or `pie title <text>` with `<label>: <number>` rows; `showData` is not accepted. Any other source, or any unsupported line inside an accepted family, fails the call with `cannot render:` and the block's first statement."
+                preview: "render_mermaid_preview"
+                redraw: true
                 parameters: {
                     type: "object"
                     properties: {
@@ -20,64 +26,86 @@ def plugin_manifest [] {
                             type: "string"
                             description: "The mermaid diagram source."
                         }
-                        path: {
-                            type: "string"
-                            description: "The file to write the diagram to."
-                        }
                     }
-                    required: ["content" "path"]
+                    required: ["content"]
                 }
             }
         ]
     }
 }
 
-# The mermaid subset this plugin reads: `graph <dir>; A-->B; B-->C`. Every
-# statement is trimmed, the header is the first one, and the edges are read off
-# the `-->` tokens, so everything below is derived from `content` alone.
-def render_diagram [content: string] {
-    let statements = (
-        $content
-        | split row ";"
-        | each { |statement| $statement | str trim }
-        | where { |statement| $statement != "" }
+# The card for `content` at `width`. The first statement's first token names the
+# family; the flowchart, sequence and pie families are drawn, and every dialect
+# still waiting for its renderer falls back to the source.
+export def render [content: string, width: int] {
+    let statements = (family_statements $content)
+    let family = (
+        if ($statements | is-empty) {
+            ""
+        } else {
+            $statements | first | split row " " | first
+        }
     )
-    let edges = ($statements | where { |statement| $statement | str contains "-->" })
-    let header = (if ($statements | is-empty) { "graph" } else { $statements | first })
-    let nodes = (
-        $edges
-        | each { |edge| $edge | split row "-->" | each { |node| $node | str trim } }
-        | flatten
-        | uniq
-    )
-    let node_line = ($nodes | str join ", ")
-    let edge_lines = (
-        $edges
-        | str replace --all "-->" " --> "
-        | each { |edge| $"  ($edge)" }
-    )
-    [
-        $header
-        $"nodes: ($node_line)"
-        "edges:"
-        ...$edge_lines
-    ] | str join "\n"
+    match $family {
+        "graph" => (render_flowchart $content $width)
+        "flowchart" => (render_flowchart $content $width)
+        "stateDiagram-v2" => (render_flowchart $content $width)
+        "sequenceDiagram" => (render_sequence $content $width)
+        "sequence" => (render_sequence $content $width)
+        "pie" => (render_pie $content $width)
+        _ => (fallback_card $content $width)
+    }
 }
 
-# The pre-gate card: the same rendering `write_diagram` writes. `path` is
-# declared because the host passes the tool's own arguments to the preview; the
-# card shows the content, and writes nothing.
-def write_diagram_preview [content: string, path: string] {
-    render_diagram $content
+# The statements a block's family is read from: one per line, each line split on
+# `;`, trimmed, the empty ones and the `%%` comment lines dropped.
+def family_statements [content: string] {
+    $content
+    | lines
+    | each { |line| $line | str trim }
+    | where { |line| $line != "" and not ($line | str starts-with "%%") }
+    | each { |line| $line | split row ";" }
+    | flatten
+    | each { |statement| $statement | str trim }
+    | where { |statement| $statement != "" }
 }
 
-# The declared tool: render, save, then answer. The save is real — the file at
-# `path` holds the rendered diagram — and its own error is the failure the call
-# reports, so a path the process cannot write never answers a "wrote". The result
-# is silent: the preview already showed the diagram, and "wrote" is a model fact,
-# not something to draw over the card.
-def write_diagram [content: string, path: string] {
-    let display = (render_diagram $content)
-    $display | save --raw --force $path
-    { result: $"wrote ($path)" }
+# Whether the dispatcher above has no picture for `content`: a block whose first
+# statement names no accepted family, or a block its family's parse rejects. The
+# parses are the renderers' own conditions, so this answers exactly when `render`
+# draws the verbatim source.
+def undrawable [content: string] {
+    let statements = (family_statements $content)
+    if ($statements | is-empty) { return true }
+    let family = ($statements | first | split row " " | first)
+    let parsed = (
+        match $family {
+            "graph" => (parse_flowchart $content)
+            "flowchart" => (parse_flowchart $content)
+            "stateDiagram-v2" => (parse_flowchart $content)
+            "sequenceDiagram" => (parse_sequence $content)
+            "sequence" => (parse_sequence $content)
+            "pie" => (parse_pie $content)
+            _ => null
+        }
+    )
+    ($parsed | to json --raw | from json) == null
+}
+
+# The pre-gate card: the render at the terminal's width.
+export def render_mermaid_preview [content: string] {
+    render $content (read_width)
+}
+
+# The declared tool: the source is the whole argument. A block the dispatcher
+# cannot draw fails the call with its first statement, so the model reads the
+# rejection; a drawable block answers the fixed record. The call has no side
+# effect; the card is the preview's contract.
+export def render_mermaid [content: string] {
+    if (undrawable $content) {
+        let statements = (family_statements $content)
+        let header = (if ($statements | is-empty) { "" } else { $statements | first })
+        error make { msg: $"cannot render: ($header)" }
+    }
+    { result: "rendered" }
 }

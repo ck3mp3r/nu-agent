@@ -72,7 +72,7 @@ impl EventTranslator {
                 outcome,
             })) => {
                 let id = self.take_call_id(&call.name.0, &call.arguments);
-                let status = if outcome.status == ToolStatus::Success {
+                let status = if outcome.status() == ToolStatus::Success {
                     ToolCallStatus::Completed
                 } else {
                     ToolCallStatus::Failed
@@ -80,13 +80,15 @@ impl EventTranslator {
                 // The drawer derives the body from the result data; ACP maps that
                 // body onto its own content blocks.
                 let mut content = call
-                    .result_body(Some(&outcome.text))
+                    .result_body(Some(outcome.text()))
                     .map(|display| content_from_display(&display))
                     .unwrap_or_default();
                 if content.is_empty()
-                    && let Some(message) = &outcome.message
+                    && let Some(error) = outcome.error()
                 {
-                    content.push(ToolCallContent::Content(Content::new(message.clone())));
+                    content.push(ToolCallContent::Content(Content::new(
+                        error.message.clone(),
+                    )));
                 }
                 let mut fields = ToolCallUpdateFields::new().status(status);
                 if !content.is_empty() {

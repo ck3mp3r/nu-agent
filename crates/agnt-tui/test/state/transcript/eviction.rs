@@ -1,7 +1,5 @@
 use super::*;
 
-use agnt_runtime::session::tool_status::ToolStatus;
-
 // ---------------------------------------------------------------------------
 // Eviction shifts domain block_index bookkeeping (task 7f67b85b)
 // ---------------------------------------------------------------------------
@@ -30,11 +28,8 @@ fn completed(name: &str, arguments: &str) -> SessionRecord {
             agnt_runtime::tools::handler::ToolSource::Closure,
             arguments,
         ),
-        outcome: ToolOutcome {
-            status: ToolStatus::Success,
+        outcome: ToolOutcome::Success {
             text: "{}".to_string(),
-            message: None,
-            kind: None,
         },
     })
 }

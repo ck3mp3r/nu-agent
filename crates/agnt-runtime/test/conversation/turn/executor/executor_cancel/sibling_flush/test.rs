@@ -62,9 +62,9 @@ fn tool_event_summary(event: &TurnTestObservation) -> Option<ToolEventSummary> {
         }
         Some(SessionRecord::Tool(ToolRecord::Completed { call, outcome })) => Some((
             call.name.0.clone(),
-            Some(outcome.status),
-            outcome.kind,
-            outcome.message.clone(),
+            Some(outcome.status()),
+            outcome.error().map(|error| error.kind),
+            outcome.error().map(|error| error.message.clone()),
         )),
         _ => None,
     }

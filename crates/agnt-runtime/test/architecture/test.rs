@@ -24,8 +24,9 @@ const RECORDS_FILE: &str = "../agnt-kernel/src/records.rs";
 
 /// The record vocabulary, as the crate splits it: the root file plus the topical
 /// submodules that declare payloads of their own.
-const RECORD_FILES: [&str; 3] = [
+const RECORD_FILES: [&str; 4] = [
     RECORDS_FILE,
+    "../agnt-kernel/src/records/outcome.rs",
     "../agnt-kernel/src/records/permission.rs",
     "../agnt-kernel/src/records/compaction.rs",
 ];
@@ -35,14 +36,15 @@ const RECORD_FILES: [&str; 3] = [
 const OUTCOME_PRODUCER: &str = "src/hook/chain/outcome.rs";
 
 /// Every payload type the record stream hands a consumer.
-const RECORD_HEADERS: [&str; 11] = [
+const RECORD_HEADERS: [&str; 12] = [
     "pub struct PromptRecord {",
     "pub struct PromptStamps {",
     "pub enum InferenceRecord {",
     "pub enum TurnRecord {",
     "pub enum ToolRecord {",
     "pub struct ToolCall {",
-    "pub struct ToolOutcome {",
+    "pub enum ToolOutcome {",
+    "pub struct ErrorRecord {",
     "pub enum PermissionRecord {",
     "pub struct NoticeRecord {",
     "pub enum CompactionRecord {",
@@ -106,23 +108,39 @@ fn test_architecture_typed_identity_check_flags_a_bare_string_id() -> Result<()>
     Ok(())
 }
 
-/// THE `ToolOutcome` struct SHALL carry no parsed face beside the result text a
-/// model received: the record holds one content face, never a re-serialization
-/// of it.
+/// THE `ToolOutcome` enum SHALL carry one content face per variant and the
+/// failure record beside it: `text` on every variant, `error` on the two that
+/// produced no result of their own, and never a parsed re-serialization of the
+/// text.
 #[test]
 fn test_architecture_tool_outcome_carries_one_content_face() -> Result<()> {
     // -- Setup & Fixtures
     let source = record_source()?;
-    let body = braced_block(&source, "pub struct ToolOutcome {")?;
+    let body = braced_block(&source, "pub enum ToolOutcome {")?;
 
     // -- Exec
-    let fields = declared_fields(body);
+    let success = declared_fields(braced_block(body, "Success {")?);
+    let failed = declared_fields(braced_block(body, "Failed {")?);
+    let cancelled = declared_fields(braced_block(body, "Cancelled {")?);
 
     // -- Check
-    assert!(
-        !fields.contains(&"payload"),
-        "ToolOutcome carries a parsed face beside `text`: {fields:?}"
+    assert_eq!(success, ["text"], "a success carries its result alone");
+    assert_eq!(
+        failed,
+        ["text", "error"],
+        "a failure carries its result and the failure record"
     );
+    assert_eq!(
+        cancelled,
+        ["text", "error"],
+        "a call that produced no result carries what the model saw and the record"
+    );
+    for fields in [&success, &failed, &cancelled] {
+        assert!(
+            !fields.contains(&"payload"),
+            "ToolOutcome carries a parsed face beside `text`: {fields:?}"
+        );
+    }
     Ok(())
 }
 
@@ -211,6 +229,9 @@ fn is_identity_name(name: &str) -> bool {
 }
 
 /// The field names a record body declares, doc comments and attributes skipped.
+///
+/// A struct field carries `pub`; an enum variant's field does not, so an
+/// optional prefix is stripped and the name is what the declaration names.
 fn declared_fields(body: &str) -> Vec<&str> {
     body.lines()
         .filter_map(|line| {
@@ -219,7 +240,8 @@ fn declared_fields(body: &str) -> Vec<&str> {
                 return None;
             }
             let (declaration, _) = line.split_once(':')?;
-            declaration.trim().strip_prefix("pub ").map(str::trim)
+            let declaration = declaration.trim();
+            Some(declaration.strip_prefix("pub ").unwrap_or(declaration))
         })
         .collect()
 }

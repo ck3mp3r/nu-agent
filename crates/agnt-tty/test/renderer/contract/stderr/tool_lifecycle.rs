@@ -1,5 +1,7 @@
 use super::*;
 
+use agnt_kernel::{ErrorRecord, ToolErrorKind};
+
 #[test]
 fn default_tool_lifecycle_is_single_completion_line_with_result_block()
 -> core::result::Result<(), Box<dyn std::error::Error>> {
@@ -38,11 +40,8 @@ fn default_tool_lifecycle_is_single_completion_line_with_result_block()
                 agnt_runtime::tools::handler::ToolSource::Mcp,
                 "{}",
             ),
-            outcome: ToolOutcome {
-                status: ToolStatus::Success,
+            outcome: ToolOutcome::Success {
                 text: "[]".to_string(),
-                message: None,
-                kind: None,
             },
         }),
     );
@@ -88,11 +87,8 @@ fn default_tool_lifecycle_prints_non_empty_payloads()
                     agnt_runtime::tools::handler::ToolSource::Mcp,
                     "{}",
                 ),
-                outcome: ToolOutcome {
-                    status: ToolStatus::Success,
+                outcome: ToolOutcome::Success {
                     text: payload.to_string(),
-                    message: None,
-                    kind: None,
                 },
             }),
         );
@@ -107,6 +103,76 @@ fn default_tool_lifecycle_prints_non_empty_payloads()
         } else {
             assert!(stderr_out.contains(&format!("\n{payload}")));
         }
+    }
+    Ok(())
+}
+
+/// WHEN a call settles without a result, THE very-verbose completion row SHALL
+/// print the kind and the sentence the error record states, for both the failed
+/// and the cancelled variant.
+#[test]
+fn very_verbose_tool_settle_prints_the_error_kind_and_message()
+-> core::result::Result<(), Box<dyn std::error::Error>> {
+    // -- Setup & Fixtures: the two non-success variants, each with its own kind
+    // and sentence.
+    let cases = [
+        (
+            ToolOutcome::Failed {
+                text: "the plugin did not evaluate: boom".to_string(),
+                error: ErrorRecord {
+                    kind: ToolErrorKind::Other,
+                    message: "the plugin did not evaluate: boom".to_string(),
+                    details: None,
+                },
+            },
+            "kind=other message=the plugin did not evaluate: boom",
+        ),
+        (
+            ToolOutcome::Cancelled {
+                text: String::new(),
+                error: ErrorRecord {
+                    kind: ToolErrorKind::Denied,
+                    message: "Permission denied by policy".to_string(),
+                    details: None,
+                },
+            },
+            "kind=denied message=Permission denied by policy",
+        ),
+    ];
+
+    // -- Exec & Check
+    for (outcome, expected) in cases {
+        let mut stderr_bytes = Vec::<u8>::new();
+        let mut renderer = StderrUiRenderer::new(
+            &mut stderr_bytes,
+            UiPolicy {
+                quiet: false,
+                verbosity: Verbosity::VeryVerbose,
+            },
+            true,
+            mocha_theme(),
+        );
+        let call = ToolCall::new(
+            "render_mermaid",
+            agnt_runtime::tools::handler::ToolSource::Closure,
+            "{}",
+        );
+
+        draw(
+            &mut renderer,
+            SessionRecord::Tool(ToolRecord::Started { call: call.clone() }),
+        );
+        draw(
+            &mut renderer,
+            SessionRecord::Tool(ToolRecord::Completed { call, outcome }),
+        );
+        renderer.flush();
+
+        let stderr_out = String::from_utf8(stderr_bytes)?;
+        assert!(
+            stderr_out.contains(&format!("✗ tool render_mermaid (closure) {expected}")),
+            "got {stderr_out:?}"
+        );
     }
     Ok(())
 }

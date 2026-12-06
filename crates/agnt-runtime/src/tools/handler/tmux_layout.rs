@@ -2,7 +2,7 @@ use serde_json::Value as JsonValue;
 use std::path::Path;
 
 use super::tmux_common::{parse_args, run_tmux};
-use super::{ToolHandlerError, builtin_tool::BuiltinTool};
+use super::{ErrorRecord, ToolErrorKind, builtin_tool::BuiltinTool};
 use agnt_kernel::bus::CancelTx;
 
 #[derive(Debug, serde::Deserialize)]
@@ -22,7 +22,7 @@ impl BuiltinTool for TmuxLayoutTool {
         arguments: &JsonValue,
         _cwd: &Path,
         _cancel: &CancelTx,
-    ) -> Result<JsonValue, ToolHandlerError> {
+    ) -> Result<JsonValue, ErrorRecord> {
         let args: LayoutArgs = parse_args(arguments)?;
 
         match args.action.as_str() {
@@ -35,9 +35,10 @@ impl BuiltinTool for TmuxLayoutTool {
                     "layout": args.layout,
                 }))
             }
-            other => Err(ToolHandlerError::validation(format!(
-                "Unknown tmux_layout action '{other}'"
-            ))),
+            other => Err(ErrorRecord::new(
+                ToolErrorKind::InvalidArgs,
+                format!("Unknown tmux_layout action '{other}'"),
+            )),
         }
     }
 }

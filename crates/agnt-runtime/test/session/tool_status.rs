@@ -4,10 +4,59 @@
 //! structured disposition. The status the turn settles is recorded in the
 //! settle transaction, whose round trip the storage suite covers.
 
-use crate::session::tool_status::{ToolStatus, error_kind_of, status_of_result};
+use crate::session::tool_status::{ToolStatus, error_kind_of, settled_outcome, status_of_result};
 use crate::types::{ToolExecutionError, ToolExecutionResult, ToolOutput};
 
 pub(crate) type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
+
+/// WHEN a rig tool call settles, THE published outcome SHALL carry the rig
+/// error's own sentence as `error.message` and no structured payload — the MCP
+/// ruling covers every rig failure, a builtin handler's included. A call that
+/// produced no result states its classification alone: its reason is the text
+/// the model saw, not a sentence.
+#[test]
+fn test_tool_status_settled_outcome_states_the_failure_sentence() -> Result<()> {
+    // -- Setup & Fixtures
+    let failure = ToolExecutionResult::failed(ToolExecutionError::other(
+        "the MCP server closed the connection",
+    ));
+    let stopped = ToolExecutionResult::failed(ToolExecutionError::cancelled("the turn stopped"));
+
+    // -- Exec & Check
+    let failure_outcome = settled_outcome(&failure, failure.output().render());
+    let record = failure_outcome
+        .error()
+        .ok_or("a failed call must carry its failure record")?;
+    assert_eq!(
+        outcome_kind(&failure_outcome),
+        Some(agnt_kernel::ToolErrorKind::Other)
+    );
+    assert_eq!(record.message, "the MCP server closed the connection");
+    assert_eq!(
+        record.details, None,
+        "a settled rig failure carries no structured payload"
+    );
+
+    let stopped_outcome = settled_outcome(&stopped, stopped.output().render());
+    let stopped_record = stopped_outcome
+        .error()
+        .ok_or("a stopped call must carry its failure record")?;
+    assert_eq!(
+        outcome_kind(&stopped_outcome),
+        Some(agnt_kernel::ToolErrorKind::Cancelled)
+    );
+    assert_eq!(
+        stopped_record.message, "",
+        "a call that produced no result states no sentence of its own"
+    );
+    assert_eq!(stopped_record.details, None);
+    Ok(())
+}
+
+/// The classification the outcome's own failure record states.
+fn outcome_kind(outcome: &agnt_kernel::ToolOutcome) -> Option<agnt_kernel::ToolErrorKind> {
+    outcome.error().map(|record| record.kind)
+}
 
 /// WHEN a call settles, THE status SHALL come from the structured disposition:
 /// a success, a policy skip (the permission denial), a cancelled error kind,

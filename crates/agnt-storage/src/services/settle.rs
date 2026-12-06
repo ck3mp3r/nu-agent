@@ -115,12 +115,13 @@ impl Work for Record {
         }
         for call in &record.calls {
             sqlx::query(
-                "INSERT INTO tool_calls (session_id, call, turn_seq, status, settled_millis)\n                 VALUES (?1, ?2, ?3, ?4, ?5)\n                 ON CONFLICT(session_id, call) DO UPDATE SET\n                     turn_seq = excluded.turn_seq,\n                     status = excluded.status,\n                     settled_millis = excluded.settled_millis",
+                "INSERT INTO tool_calls (session_id, call, turn_seq, status, error_kind, settled_millis)\n                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)\n                 ON CONFLICT(session_id, call) DO UPDATE SET\n                     turn_seq = excluded.turn_seq,\n                     status = excluded.status,\n                     error_kind = excluded.error_kind,\n                     settled_millis = excluded.settled_millis",
             )
             .bind(&call.session_id)
             .bind(&call.call)
             .bind(call.turn_seq)
             .bind(call.status.as_str())
+            .bind(&call.error_kind)
             .bind(call.settled_millis)
             .execute(&mut *tx)
             .await?;

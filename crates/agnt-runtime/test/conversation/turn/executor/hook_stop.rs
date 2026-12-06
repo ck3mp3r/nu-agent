@@ -79,7 +79,11 @@ fn tool_events(events: &[TurnTestObservation], tool_name: &str) -> Vec<ToolEvent
             Some(SessionRecord::Tool(ToolRecord::Completed { call, outcome }))
                 if call.name.0 == tool_name =>
             {
-                Some((Some(outcome.status), outcome.kind, outcome.message.clone()))
+                Some((
+                    Some(outcome.status()),
+                    outcome.error().map(|error| error.kind),
+                    outcome.error().map(|error| error.message.clone()),
+                ))
             }
             _ => None,
         })
@@ -163,7 +167,7 @@ async fn hook_stop_from_dispatch_closes_the_turn_on_the_cancelled_tail() -> Resu
 
     // -- Check: every looping call settles its own pair, in dispatch order.
     // The first four run and settle `Success`; the three steered detections are
-    // settled by rig as `Cancelled` with no message; the stopped detection is
+    // settled by rig as `Cancelled` with no sentence; the stopped detection is
     // settled by the hook's cancelled dispatch, which names its reason.
     let mut expected: Vec<ToolEvent> = Vec::new();
     for _ in 0..DOOM_LOOP_THRESHOLD - 1 {
@@ -172,7 +176,11 @@ async fn hook_stop_from_dispatch_closes_the_turn_on_the_cancelled_tail() -> Resu
     }
     for _ in 0..DOOM_LOOP_BACKOFF_LIMIT + 1 {
         expected.push((None, None, None));
-        expected.push((Some(ToolStatus::Cancelled), None, None));
+        expected.push((
+            Some(ToolStatus::Cancelled),
+            Some(ToolErrorKind::Cancelled),
+            Some(String::new()),
+        ));
     }
     expected.push((None, None, None));
     expected.push((

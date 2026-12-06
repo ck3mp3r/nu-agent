@@ -1,7 +1,7 @@
 use serde_json::Value as JsonValue;
 use std::path::Path;
 
-use super::{ToolHandlerError, builtin_tool::BuiltinTool};
+use super::{ErrorRecord, ToolErrorKind, builtin_tool::BuiltinTool};
 use agnt_kernel::bus::CancelTx;
 
 #[derive(Debug, serde::Deserialize)]
@@ -18,14 +18,21 @@ impl BuiltinTool for SkillTool {
         args: &JsonValue,
         cwd: &Path,
         _cancel: &CancelTx,
-    ) -> Result<JsonValue, ToolHandlerError> {
-        let args: SkillArgs = serde_json::from_value(args.clone())
-            .map_err(|e| ToolHandlerError::validation(format!("Invalid skill arguments: {e}")))?;
+    ) -> Result<JsonValue, ErrorRecord> {
+        let args: SkillArgs = serde_json::from_value(args.clone()).map_err(|e| {
+            ErrorRecord::new(
+                ToolErrorKind::InvalidArgs,
+                format!("Invalid skill arguments: {e}"),
+            )
+        })?;
 
         let resolved =
             crate::protocol::skills::resolve_explicit_skill_request_for_cwd(cwd, &args.name)
                 .map_err(|e| {
-                    ToolHandlerError::validation(format!("skill resolution failed: {e}"))
+                    ErrorRecord::new(
+                        ToolErrorKind::InvalidArgs,
+                        format!("skill resolution failed: {e}"),
+                    )
                 })?;
 
         let payload = match resolved {

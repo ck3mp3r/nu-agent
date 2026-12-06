@@ -1,8 +1,8 @@
 use super::*;
 
-/// M6 is the schema this build migrates a database to.
+/// M7 is the schema this build migrates a database to.
 #[tokio::test]
-async fn test_services_migration_migrates_to_m6() -> Result<()> {
+async fn test_services_migration_migrates_to_m7() -> Result<()> {
     // -- Setup & Fixtures
     let fixture = Fixture::new()?;
 
@@ -10,12 +10,13 @@ async fn test_services_migration_migrates_to_m6() -> Result<()> {
     let version = version(&fixture.storage).await?;
 
     // -- Check
-    assert_eq!(version, 6, "a fresh database migrates to M6");
+    assert_eq!(version, 7, "a fresh database migrates to M7");
     Ok(())
 }
 
 /// M1's tables survive, M2's three tables are added, M3-M4 add the
-/// transcript, M5 adds the completion records, and M6 the call gates.
+/// transcript, M5 adds the completion records, and M6 the call gates. M7 adds a
+/// column to a table M2 made: no table of its own.
 #[tokio::test]
 async fn test_services_migration_holds_the_baseline_and_the_fact_tables() -> Result<()> {
     // -- Setup & Fixtures
@@ -44,7 +45,9 @@ async fn test_services_migration_holds_the_baseline_and_the_fact_tables() -> Res
     Ok(())
 }
 
-/// No M2 column is nullable: an unknown fact is a missing row, never a NULL.
+/// Every M2 column is NOT NULL: an unknown fact is a missing row, never a NULL.
+/// The one exception is the failure classification M7 added, which a call that
+/// succeeded and a row written before the column both leave absent.
 #[tokio::test]
 async fn test_services_migration_no_fact_column_is_nullable() -> Result<()> {
     // -- Setup & Fixtures
@@ -61,9 +64,10 @@ async fn test_services_migration_no_fact_column_is_nullable() -> Result<()> {
     }
 
     // -- Check
-    assert!(
-        nullable.is_empty(),
-        "every fact column is NOT NULL; nullable: {nullable:?}"
+    assert_eq!(
+        nullable,
+        ["tool_calls.error_kind"],
+        "only the failure classification is nullable; nullable: {nullable:?}"
     );
     Ok(())
 }

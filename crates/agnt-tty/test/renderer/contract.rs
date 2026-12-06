@@ -12,7 +12,7 @@ use crate::renderer::{RenderInput, UiRenderer};
 use agnt_kernel::bus::NarrationEvent;
 use agnt_kernel::{
     InferenceId, InferenceRecord, NoticeKind, PermissionRecord, SessionRecord, ToolCall,
-    ToolOutcome, ToolRecord, ToolStatus, TurnRecord, Usage,
+    ToolOutcome, ToolRecord, TurnRecord, Usage,
 };
 use agnt_render::{Theme, ThemeName};
 
@@ -151,11 +151,8 @@ fn run_mock_flow<R: UiRenderer>(renderer: &mut R) {
         renderer,
         SessionRecord::Tool(ToolRecord::Completed {
             call: tool_call("t"),
-            outcome: ToolOutcome {
-                status: ToolStatus::Success,
+            outcome: ToolOutcome::Success {
                 text: "ok".to_string(),
-                message: None,
-                kind: None,
             },
         }),
     );

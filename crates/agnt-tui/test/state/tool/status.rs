@@ -104,12 +104,7 @@ fn tool_row_lifecycle_and_status_bookkeeping() -> Result<()> {
                 "gh__get_pr",
                 agnt_runtime::tools::handler::ToolSource::Mcp,
                 r#"{"number":1}"#,
-                ToolOutcome {
-                    status,
-                    text: "ok".to_string(),
-                    message: None,
-                    kind: None,
-                },
+                outcome_of(status, "ok"),
             ),
         );
         assert_eq!(completed.transcript.len(), 1, "{label}");
@@ -148,11 +143,8 @@ fn tool_row_lifecycle_and_status_bookkeeping() -> Result<()> {
             "k8s__list_pods",
             agnt_runtime::tools::handler::ToolSource::Mcp,
             r#"{"namespace":"prod"}"#,
-            ToolOutcome {
-                status: ToolStatus::Success,
+            ToolOutcome::Success {
                 text: r#"[{"name":"api-0","ns":"prod"}]"#.to_string(),
-                message: None,
-                kind: None,
             },
         ),
     );
@@ -189,11 +181,8 @@ fn tool_row_lifecycle_and_status_bookkeeping() -> Result<()> {
                 name,
                 agnt_runtime::tools::handler::ToolSource::Builtin,
                 "{}",
-                ToolOutcome {
-                    status: ToolStatus::Success,
+                ToolOutcome::Success {
                     text: "ok".to_string(),
-                    message: None,
-                    kind: None,
                 },
             ),
         );
@@ -263,11 +252,13 @@ fn cancelled_completed_renders_glyph_only() -> Result<()> {
                 "read",
                 agnt_runtime::tools::handler::ToolSource::Builtin,
                 r#"{"path":"/tmp/f"}"#,
-                ToolOutcome {
-                    status: ToolStatus::Cancelled,
+                ToolOutcome::Cancelled {
                     text: String::new(),
-                    message: Some(reason.to_string()),
-                    kind: None,
+                    error: ErrorRecord {
+                        kind: ToolErrorKind::Cancelled,
+                        message: reason.to_string(),
+                        details: None,
+                    },
                 },
             ),
         );
@@ -289,11 +280,13 @@ fn cancelled_completed_renders_glyph_only() -> Result<()> {
             "read",
             agnt_runtime::tools::handler::ToolSource::Builtin,
             r#"{"path":"/tmp/f"}"#,
-            ToolOutcome {
-                status: ToolStatus::Failed,
+            ToolOutcome::Failed {
                 text: String::new(),
-                message: Some("boom".to_string()),
-                kind: Some(ToolErrorKind::Other),
+                error: ErrorRecord {
+                    kind: ToolErrorKind::Other,
+                    message: "boom".to_string(),
+                    details: None,
+                },
             },
         ),
     );

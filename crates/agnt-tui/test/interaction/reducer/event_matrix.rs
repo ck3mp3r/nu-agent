@@ -5,7 +5,6 @@ use agnt_runtime::bus::LifecycleEvent;
 use agnt_runtime::protocol::events::{
     NarrationEvent, PermissionRecord, RequestId, SessionRecord, ToolCall, ToolOutcome, Usage,
 };
-use agnt_runtime::session::tool_status::ToolStatus;
 use agnt_runtime::tools::handler::ToolSource;
 
 /// One matrix row's fold input: a stream record, a narration event, or a step
@@ -93,11 +92,8 @@ fn table_driven_ui_event_matrix_covers_all_variants() {
                     agnt_runtime::tools::handler::ToolSource::Mcp,
                     r#"{"namespace":"prod"}"#,
                 ),
-                ToolOutcome {
-                    status: ToolStatus::Success,
+                ToolOutcome::Success {
                     text: "[]".to_string(),
-                    message: None,
-                    kind: None,
                 },
             )),
             pre: busy_with_running_tool_line,

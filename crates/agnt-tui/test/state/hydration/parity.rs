@@ -65,11 +65,8 @@ fn started(name: &str, arguments: &str) -> SessionRecord {
 fn completed(name: &str, arguments: &str, result: &str) -> SessionRecord {
     SessionRecord::Tool(ToolRecord::Completed {
         call: call(name, arguments),
-        outcome: ToolOutcome {
-            status: ToolStatus::Success,
+        outcome: ToolOutcome::Success {
             text: result.to_string(),
-            message: None,
-            kind: None,
         },
     })
 }

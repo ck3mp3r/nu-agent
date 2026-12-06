@@ -145,12 +145,7 @@ fn live_entries(
     );
     coordinator.fold_record(&SessionRecord::Tool(ToolRecord::Completed {
         call: call(),
-        outcome: agnt_runtime::protocol::events::ToolOutcome {
-            status,
-            text: String::new(),
-            message: message.map(str::to_string),
-            kind: None,
-        },
+        outcome: outcome_of_with(status, "", message.map(str::to_string)),
     }));
     Ok(coordinator.state().transcript.entries().to_vec())
 }
@@ -188,6 +183,7 @@ fn rehydrated_entries(
         &rows,
         cwd,
         &statuses,
+        &std::collections::HashMap::new(),
         &[],
         &std::collections::HashMap::new(),
         &std::collections::HashMap::new(),

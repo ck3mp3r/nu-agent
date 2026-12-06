@@ -246,10 +246,11 @@ fn hydrate_store_entries_carry_the_tool_result_text() -> Result<()> {
     assert_eq!(outcomes.len(), 1, "one replayed call, one completion");
     let outcome = outcomes.first().ok_or("should have the outcome")?;
     assert_eq!(
-        outcome.text, "the file's text",
+        outcome.text(),
+        "the file's text",
         "the stored result is the one content face"
     );
-    assert_eq!(outcome.status, ToolStatus::Success, "the stored verdict");
+    assert_eq!(outcome.status(), ToolStatus::Success, "the stored verdict");
     Ok(())
 }
 

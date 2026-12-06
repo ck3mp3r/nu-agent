@@ -1,7 +1,7 @@
 use serde_json::Value as JsonValue;
 use std::path::Path;
 
-use super::{ToolErrorKind, ToolHandlerError, builtin_tool::BuiltinTool};
+use super::{ErrorRecord, ToolErrorKind, builtin_tool::BuiltinTool};
 use agnt_kernel::bus::CancelTx;
 
 #[derive(Debug, serde::Deserialize)]
@@ -20,13 +20,13 @@ impl BuiltinTool for GlobTool {
         args: &JsonValue,
         cwd: &Path,
         _cancel: &CancelTx,
-    ) -> Result<JsonValue, ToolHandlerError> {
-        let args: GlobArgs =
-            serde_json::from_value(args.clone()).map_err(|e| ToolHandlerError {
-                kind: ToolErrorKind::InvalidArgs,
-                message: format!("Invalid glob arguments: {e}"),
-                details: None,
-            })?;
+    ) -> Result<JsonValue, ErrorRecord> {
+        let args: GlobArgs = serde_json::from_value(args.clone()).map_err(|e| {
+            ErrorRecord::new(
+                ToolErrorKind::InvalidArgs,
+                format!("Invalid glob arguments: {e}"),
+            )
+        })?;
         let search_path = if let Some(p) = args.path {
             super::resolve_fs_path_for_cwd(&p, cwd)
         } else {
@@ -39,20 +39,19 @@ impl BuiltinTool for GlobTool {
 fn dispatch_glob(
     pattern: &str,
     search_path: &std::path::Path,
-) -> Result<serde_json::Value, ToolHandlerError> {
+) -> Result<serde_json::Value, ErrorRecord> {
     use ignore::WalkBuilder;
     use ignore::overrides::OverrideBuilder;
 
     let mut ob = OverrideBuilder::new(search_path);
-    ob.add(pattern).map_err(|e| ToolHandlerError {
-        kind: ToolErrorKind::InvalidArgs,
-        message: format!("Invalid glob pattern: {e}"),
-        details: None,
+    ob.add(pattern).map_err(|e| {
+        ErrorRecord::new(
+            ToolErrorKind::InvalidArgs,
+            format!("Invalid glob pattern: {e}"),
+        )
     })?;
-    let overrides = ob.build().map_err(|e| ToolHandlerError {
-        kind: ToolErrorKind::Other,
-        message: format!("Failed to build glob: {e}"),
-        details: None,
+    let overrides = ob.build().map_err(|e| {
+        ErrorRecord::new(ToolErrorKind::Other, format!("Failed to build glob: {e}"))
     })?;
 
     let mut matches: Vec<String> = Vec::new();

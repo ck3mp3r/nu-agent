@@ -5,7 +5,7 @@
 
 pub(super) use crate::protocol::contracts::UiMessageSnapshot;
 pub(super) use crate::session::resolver::StoredEntry;
-pub(super) use crate::session::tool_status::{ToolStatus, ToolStatusMap};
+pub(super) use crate::session::tool_status::{ToolErrorKindMap, ToolStatus, ToolStatusMap};
 pub(super) use crate::types::{
     AssistantContent, AssistantMessage, CallId, Message, Text, ToolCall, ToolFunction, ToolName,
     ToolResult, ToolResultContent, UserContent,
@@ -21,17 +21,22 @@ pub(super) fn convert_rig_messages_to_snapshots(messages: &[Message]) -> Vec<UiM
     let tool_results = std::collections::HashMap::new();
     let tool_success_map = std::collections::HashMap::new();
     let call_statuses = ToolStatusMap::new();
+    let error_kinds = ToolErrorKindMap::new();
     let turns = std::collections::HashMap::new();
     let completions = std::collections::HashMap::new();
     let gates = std::collections::HashMap::new();
+    let calls = super::resolver::CallFacts {
+        results: &tool_results,
+        success: &tool_success_map,
+        statuses: &call_statuses,
+        error_kinds: &error_kinds,
+    };
     messages
         .iter()
         .flat_map(|m| {
             super::resolver::hydrate_single_message(
                 &StoredEntry::from(m.clone()),
-                &tool_results,
-                &tool_success_map,
-                &call_statuses,
+                &calls,
                 &turns,
                 &completions,
                 &gates,
@@ -77,6 +82,7 @@ pub(super) fn hydrate_entries_with_statuses(
         entries,
         cwd,
         statuses,
+        &ToolErrorKindMap::new(),
         &[],
         &std::collections::HashMap::new(),
         &std::collections::HashMap::new(),
@@ -93,6 +99,7 @@ pub(super) fn hydrate_entries_with_gates(
         entries,
         cwd,
         &ToolStatusMap::new(),
+        &ToolErrorKindMap::new(),
         &[],
         &std::collections::HashMap::new(),
         gates,

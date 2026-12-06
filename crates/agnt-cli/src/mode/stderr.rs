@@ -43,6 +43,20 @@ pub async fn run_stderr_mode<R>(
 where
     R: CoreRuntime + RuntimeAccess + SessionPersistence + PluginSession,
 {
+    // The plugin render reads the terminal this session paints into. It is sized
+    // here, where the surface owns rows and columns at spawn, and the theme is the
+    // one this session resolved: stderr mode paints no theme picker, so the
+    // palette is published once and stays.
+    let display = runtime.display_context();
+    display.set_palette(agnt_tui::rendering::theme::palette_value(
+        &theme_name.resolve(),
+    ));
+    display.set_width(if stderr_is_tty {
+        crossterm::terminal::size().map_or(0, |(columns, _)| columns)
+    } else {
+        0
+    });
+
     // Agent events are process-scoped: the channel exists once, and the session's
     // plugins subscribe to it before the start is published.
     let agent_tx = AgentTx::new("agent", 16);

@@ -1,7 +1,8 @@
 use super::*;
+use agnt_kernel::{ErrorRecord, ToolErrorKind};
 
 // ================================================================
-// Handler-error mapping: details → truncated model output
+// Failure-record mapping: the payload rides the model-output face
 // ================================================================
 
 /// A builtin handler that always fails carrying a details payload.
@@ -14,13 +15,11 @@ impl super::super::BuiltinTool for FailingDetailsTool {
         _args: &serde_json::Value,
         _cwd: &Path,
         _cancel: &agnt_kernel::bus::CancelTx,
-    ) -> core::result::Result<serde_json::Value, super::super::super::ToolHandlerError> {
+    ) -> core::result::Result<serde_json::Value, ErrorRecord> {
         Err(
-            super::super::super::ToolHandlerError::runtime("boom").with_details(
-                serde_json::json!({
-                    "stdout": "x".repeat(4000),
-                }),
-            ),
+            ErrorRecord::new(ToolErrorKind::Other, "boom").with_details(serde_json::json!({
+                "stdout": "x".repeat(4000),
+            })),
         )
     }
 }
@@ -35,21 +34,21 @@ impl super::super::BuiltinTool for FailingPlainTool {
         _args: &serde_json::Value,
         _cwd: &Path,
         _cancel: &agnt_kernel::bus::CancelTx,
-    ) -> core::result::Result<serde_json::Value, super::super::super::ToolHandlerError> {
-        Err(super::super::super::ToolHandlerError::runtime("boom"))
+    ) -> core::result::Result<serde_json::Value, ErrorRecord> {
+        Err(ErrorRecord::new(ToolErrorKind::Other, "boom"))
     }
 }
 
-/// A builtin handler error maps to a rig `ToolExecutionError`. A
-/// details-carrying error embeds the truncated details in the message and
-/// attaches them as model output; a details-less error keeps the message only.
+/// A failure record maps to a rig `ToolExecutionError`. Its sentence is the
+/// rig message alone — no concatenation — and a details payload rides the
+/// model-output face, truncated like a success payload; a record without one
+/// attaches no model output.
 #[tokio::test]
 async fn dynamic_tool_error_details_table() -> TestResult<()> {
     // -- Setup & Fixtures
     struct Case {
         name: &'static str,
         tool_name: &'static str,
-        expected_message_prefix: &'static str,
         expects_details: bool,
     }
 
@@ -57,13 +56,11 @@ async fn dynamic_tool_error_details_table() -> TestResult<()> {
         Case {
             name: "details are truncated and attached as model output",
             tool_name: "fail_details",
-            expected_message_prefix: "boom: ",
             expects_details: true,
         },
         Case {
-            name: "no details keeps the message only",
+            name: "no details attaches no model output",
             tool_name: "fail_plain",
-            expected_message_prefix: "boom: no details",
             expects_details: false,
         },
     ];
@@ -90,39 +87,38 @@ async fn dynamic_tool_error_details_table() -> TestResult<()> {
             "case '{}': kind",
             case.name
         );
-        let message = error.message();
-        assert!(
-            message.starts_with(case.expected_message_prefix),
-            "case '{}': message must start with '{}', got: {message}",
-            case.name,
-            case.expected_message_prefix
+        assert_eq!(
+            error.message(),
+            "boom",
+            "case '{}': the sentence stays the message, with no payload appended",
+            case.name
         );
+        // rig makes every explicit constructor's message model-visible, so a
+        // record with no payload presents its sentence alone — no concatenation
+        // marks a failure that carried no details.
+        let feedback = error
+            .model_feedback()
+            .ok_or("a failure record must present its sentence to the model")?;
         if case.expects_details {
             assert!(
-                message.contains("[output truncated:"),
-                "case '{}': details embedded in the message must be truncated, got: {message}",
+                feedback.contains("[output truncated:"),
+                "case '{}': the attached payload must be truncated, got: {feedback}",
                 case.name
             );
             assert!(
-                !message.contains(&"x".repeat(2000)),
-                "case '{}': message must not embed the full untruncated payload",
+                feedback.starts_with("{\"stdout\":\"xxx"),
+                "case '{}': the attached payload must be the serialized details, got: {feedback}",
                 case.name
             );
-            let feedback = error
-                .model_feedback()
-                .ok_or("model output must be attached for details-carrying errors")?;
-            let embedded = message
-                .strip_prefix("boom: ")
-                .ok_or("message must prefix the handler message")?;
-            assert_eq!(
-                feedback, embedded,
-                "case '{}': model output must equal the truncated details embedded in the message",
+            assert!(
+                !feedback.contains(&"x".repeat(2000)),
+                "case '{}': the attached payload must not carry the full untruncated JSON",
                 case.name
             );
         } else {
-            assert!(
-                !message.contains("[output truncated:"),
-                "case '{}': a details-less error must not embed a truncation marker, got: {message}",
+            assert_eq!(
+                feedback, "boom",
+                "case '{}': a details-less record presents its sentence alone",
                 case.name
             );
         }
@@ -131,13 +127,12 @@ async fn dynamic_tool_error_details_table() -> TestResult<()> {
 }
 
 // ================================================================
-// Handler-error kind mapping: ToolErrorKind → rig ToolErrorKind
+// Failure-record kind mapping: ToolErrorKind → rig ToolErrorKind
 // ================================================================
 
-/// Define a builtin handler that always fails with the given
-/// `ToolHandlerError` expression.
+/// Define a builtin handler that always fails with the given kind.
 macro_rules! failing_kind_tool {
-    ($struct_name:ident, $tool_name:literal, $error:expr) => {
+    ($struct_name:ident, $tool_name:literal, $kind:expr) => {
         struct $struct_name;
 
         impl super::super::BuiltinTool for $struct_name {
@@ -147,9 +142,8 @@ macro_rules! failing_kind_tool {
                 _args: &serde_json::Value,
                 _cwd: &Path,
                 _cancel: &agnt_kernel::bus::CancelTx,
-            ) -> core::result::Result<serde_json::Value, super::super::super::ToolHandlerError>
-            {
-                Err($error)
+            ) -> core::result::Result<serde_json::Value, ErrorRecord> {
+                Err(ErrorRecord::new($kind, "boom"))
             }
         }
     };
@@ -158,58 +152,63 @@ macro_rules! failing_kind_tool {
 failing_kind_tool!(
     FailingValidationTool,
     "fail_validation",
-    super::super::super::ToolHandlerError::validation("boom")
+    ToolErrorKind::InvalidArgs
+);
+failing_kind_tool!(FailingTimeoutTool, "fail_timeout", ToolErrorKind::Timeout);
+failing_kind_tool!(
+    FailingCancelledTool,
+    "fail_cancelled",
+    ToolErrorKind::Cancelled
 );
 failing_kind_tool!(
-    FailingTimeoutTool,
-    "fail_timeout",
-    super::super::super::ToolHandlerError {
-        kind: super::super::super::ToolErrorKind::Timeout,
-        message: "boom".to_string(),
-        details: None,
-    }
+    FailingNotFoundTool,
+    "fail_not_found",
+    ToolErrorKind::NotFound
 );
 failing_kind_tool!(
     FailingAuthorizationTool,
     "fail_authorization",
-    super::super::super::ToolHandlerError {
-        kind: super::super::super::ToolErrorKind::PermissionDenied,
-        message: "boom".to_string(),
-        details: None,
-    }
+    ToolErrorKind::PermissionDenied
+);
+failing_kind_tool!(
+    FailingRateLimitedTool,
+    "fail_rate_limited",
+    ToolErrorKind::RateLimited
+);
+failing_kind_tool!(
+    FailingProviderTool,
+    "fail_provider",
+    ToolErrorKind::Provider
 );
 failing_kind_tool!(
     FailingTransportTool,
     "fail_transport",
-    super::super::super::ToolHandlerError {
-        kind: super::super::super::ToolErrorKind::Network,
-        message: "boom".to_string(),
-        details: None,
-    }
+    ToolErrorKind::Network
 );
-failing_kind_tool!(
-    FailingRuntimeTool,
-    "fail_runtime",
-    super::super::super::ToolHandlerError::runtime("boom")
-);
-failing_kind_tool!(
-    FailingUnknownTool,
-    "fail_unknown",
-    super::super::super::ToolHandlerError {
-        kind: super::super::super::ToolErrorKind::Other,
-        message: "boom".to_string(),
-        details: None,
-    }
-);
-failing_kind_tool!(
-    FailingValidationDetailsTool,
-    "fail_validation_details",
-    super::super::super::ToolHandlerError::validation("boom")
-        .with_details(serde_json::json!({ "stdout": "x".repeat(4000) }))
-);
+failing_kind_tool!(FailingUnknownTool, "fail_unknown", ToolErrorKind::Other);
+// `Denied` is the one kind rig carries no constructor for: the frozen table
+// routes it to `Other`, and that routing is pinned here rather than left to
+// drift.
+failing_kind_tool!(FailingDeniedTool, "fail_denied", ToolErrorKind::Denied);
 
-/// Every handler error kind maps to the matching rig error kind, on both the
-/// details-less and the details-carrying path.
+/// A handler whose failure carries a contract payload beside its sentence.
+struct FailingValidationDetailsTool;
+
+impl super::super::BuiltinTool for FailingValidationDetailsTool {
+    const NAME: &'static str = "fail_validation_details";
+
+    async fn execute(
+        _args: &serde_json::Value,
+        _cwd: &Path,
+        _cancel: &agnt_kernel::bus::CancelTx,
+    ) -> core::result::Result<serde_json::Value, ErrorRecord> {
+        Err(ErrorRecord::new(ToolErrorKind::InvalidArgs, "boom")
+            .with_details(serde_json::json!({ "stdout": "x".repeat(4000) })))
+    }
+}
+
+/// Every failure-record kind maps to the matching rig error kind, on both the
+/// details-less and the details-carrying path, and the sentence travels alone.
 #[tokio::test]
 async fn dynamic_tool_error_kind_mapping_table() -> TestResult<()> {
     // -- Setup & Fixtures
@@ -220,14 +219,18 @@ async fn dynamic_tool_error_kind_mapping_table() -> TestResult<()> {
             false,
         ),
         ("fail_timeout", rig::tool::ToolErrorKind::Timeout, false),
+        ("fail_cancelled", rig::tool::ToolErrorKind::Cancelled, false),
+        ("fail_not_found", rig::tool::ToolErrorKind::Other, false),
         (
             "fail_authorization",
             rig::tool::ToolErrorKind::PermissionDenied,
             false,
         ),
+        ("fail_rate_limited", rig::tool::ToolErrorKind::Other, false),
+        ("fail_provider", rig::tool::ToolErrorKind::Other, false),
         ("fail_transport", rig::tool::ToolErrorKind::Network, false),
-        ("fail_runtime", rig::tool::ToolErrorKind::Other, false),
         ("fail_unknown", rig::tool::ToolErrorKind::Other, false),
+        ("fail_denied", rig::tool::ToolErrorKind::Other, false),
         (
             "fail_validation_details",
             rig::tool::ToolErrorKind::InvalidArgs,
@@ -238,10 +241,14 @@ async fn dynamic_tool_error_kind_mapping_table() -> TestResult<()> {
     let mut toolset = rig::tool::ToolSet::default();
     add_failing_tool::<FailingValidationTool>(&mut toolset, "fail_validation")?;
     add_failing_tool::<FailingTimeoutTool>(&mut toolset, "fail_timeout")?;
+    add_failing_tool::<FailingCancelledTool>(&mut toolset, "fail_cancelled")?;
+    add_failing_tool::<FailingNotFoundTool>(&mut toolset, "fail_not_found")?;
     add_failing_tool::<FailingAuthorizationTool>(&mut toolset, "fail_authorization")?;
+    add_failing_tool::<FailingRateLimitedTool>(&mut toolset, "fail_rate_limited")?;
+    add_failing_tool::<FailingProviderTool>(&mut toolset, "fail_provider")?;
     add_failing_tool::<FailingTransportTool>(&mut toolset, "fail_transport")?;
-    add_failing_tool::<FailingRuntimeTool>(&mut toolset, "fail_runtime")?;
     add_failing_tool::<FailingUnknownTool>(&mut toolset, "fail_unknown")?;
+    add_failing_tool::<FailingDeniedTool>(&mut toolset, "fail_denied")?;
     add_failing_tool::<FailingValidationDetailsTool>(&mut toolset, "fail_validation_details")?;
 
     // -- Exec & Check
@@ -255,31 +262,20 @@ async fn dynamic_tool_error_kind_mapping_table() -> TestResult<()> {
         assert_eq!(
             error.kind(),
             expected_kind,
-            "handler error kind for {tool_name} must map to the matching rig kind"
+            "failure-record kind for {tool_name} must map to the matching rig kind"
         );
-        let message = error.message();
-        assert!(
-            message.starts_with("boom"),
-            "message must keep the handler message, got: {message}"
+        assert_eq!(
+            error.message(),
+            "boom",
+            "the sentence must travel alone for {tool_name}"
         );
         if expects_details {
-            assert!(
-                message.starts_with("boom: {"),
-                "details message must embed the truncated JSON, got: {message}"
-            );
-            assert!(
-                message.contains("[output truncated:"),
-                "details embedded in the message must be truncated, got: {message}"
-            );
             let feedback = error
                 .model_feedback()
-                .ok_or("model output must be attached for details-carrying errors")?;
-            let embedded = message
-                .strip_prefix("boom: ")
-                .ok_or("message must prefix the handler message")?;
-            assert_eq!(
-                feedback, embedded,
-                "model output must equal the truncated details embedded in the message"
+                .ok_or("model output must be attached for a details-carrying record")?;
+            assert!(
+                feedback.contains("[output truncated:"),
+                "the attached payload must be truncated for {tool_name}"
             );
         }
     }

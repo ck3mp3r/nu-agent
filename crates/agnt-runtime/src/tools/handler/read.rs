@@ -1,7 +1,7 @@
 use serde_json::Value as JsonValue;
 use std::path::Path;
 
-use super::{ToolHandlerError, builtin_tool::BuiltinTool};
+use super::{ErrorRecord, ToolErrorKind, builtin_tool::BuiltinTool};
 use agnt_kernel::bus::CancelTx;
 
 #[derive(Debug, serde::Deserialize)]
@@ -22,9 +22,13 @@ impl BuiltinTool for ReadTool {
         args: &JsonValue,
         cwd: &Path,
         _cancel: &CancelTx,
-    ) -> Result<JsonValue, ToolHandlerError> {
-        let args: ReadArgs = serde_json::from_value(args.clone())
-            .map_err(|e| ToolHandlerError::validation(format!("Invalid read arguments: {e}")))?;
+    ) -> Result<JsonValue, ErrorRecord> {
+        let args: ReadArgs = serde_json::from_value(args.clone()).map_err(|e| {
+            ErrorRecord::new(
+                ToolErrorKind::InvalidArgs,
+                format!("Invalid read arguments: {e}"),
+            )
+        })?;
 
         let resolved_path = super::resolve_fs_path_for_cwd(&args.path, cwd);
 
@@ -36,7 +40,7 @@ impl BuiltinTool for ReadTool {
                 limit: args.limit,
             },
         )
-        .map_err(|e| ToolHandlerError::runtime(format!("read failed: {e}")))?;
+        .map_err(|e| ErrorRecord::new(ToolErrorKind::Other, format!("read failed: {e}")))?;
 
         Ok(serde_json::json!({
             "path": args.path,

@@ -120,11 +120,13 @@ async fn emit_cancelled_dispatch_publishes_only_the_failed_completed() -> Result
                 crate::tools::handler::ToolSource::Builtin,
                 "{\"path\":\"/tmp/f\"}",
             ),
-            outcome: ToolOutcome {
-                status: ToolStatus::Cancelled,
+            outcome: ToolOutcome::Cancelled {
                 text: String::new(),
-                message: Some("Interrupted: the turn stopped before this call ran".to_string()),
-                kind: Some(agnt_kernel::ToolErrorKind::Cancelled),
+                error: ErrorRecord {
+                    kind: agnt_kernel::ToolErrorKind::Cancelled,
+                    message: "Interrupted: the turn stopped before this call ran".to_string(),
+                    details: None,
+                },
             },
         }),
         "the denied call must publish a cancelled completion carrying the cancelled-dispatch message"
@@ -145,8 +147,8 @@ fn tool_event_summary(event: &SessionRecord) -> Option<(String, Option<bool>, Op
         }
         SessionRecord::Tool(ToolRecord::Completed { call, outcome }) => Some((
             call.name.0.clone(),
-            Some(outcome.status == ToolStatus::Success),
-            outcome.message.clone(),
+            Some(outcome.status() == ToolStatus::Success),
+            outcome.error().map(|error| error.message.clone()),
         )),
         _ => None,
     }

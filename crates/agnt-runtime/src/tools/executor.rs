@@ -1,6 +1,6 @@
 use super::audit::{AuditEntry, AuditLogger, AuditResult};
 use super::closure::ClosureEvaluator;
-use super::handler::{ToolErrorKind, ToolHandlerError};
+use super::handler::{ErrorRecord, ToolErrorKind};
 use chrono::Utc;
 use nu_protocol::shell_error::generic::GenericError;
 use nu_protocol::{ShellError, Span, Spanned, Value, engine::Closure};
@@ -42,9 +42,9 @@ impl ToolExecutor {
     /// # Returns
     ///
     /// * `Ok(Value)` - The result of the closure execution
-    /// * `Err(ToolHandlerError)` with kind `ToolErrorKind::Timeout` - If
+    /// * `Err(ErrorRecord)` with kind `ToolErrorKind::Timeout` - If
     ///   execution exceeds the configured timeout
-    /// * `Err(ToolHandlerError)` with kind `ToolErrorKind::Other` - If the
+    /// * `Err(ErrorRecord)` with kind `ToolErrorKind::Other` - If the
     ///   closure execution fails
     ///
     /// # Example
@@ -67,7 +67,7 @@ impl ToolExecutor {
         closure: &Spanned<Closure>,
         args: Vec<Value>,
         span: Span,
-    ) -> Result<Value, ToolHandlerError> {
+    ) -> Result<Value, ErrorRecord> {
         let start = Instant::now();
         // Best-effort tool name for error messages and audit logging
         let tool_name = format!("{:?}", closure.item);
@@ -113,7 +113,7 @@ impl ToolExecutor {
             // Timeout succeeded, spawn_blocking succeeded, eval_closure failed
             Ok(Ok(Err(e))) => {
                 let audit = AuditResult::Err(format!("Execution error: {e}"));
-                let err = ToolHandlerError {
+                let err = ErrorRecord {
                     kind: ToolErrorKind::Other,
                     message: format!("Tool execution failed: {e}"),
                     details: None,
@@ -127,7 +127,7 @@ impl ToolExecutor {
                 let shell_error: ShellError =
                     GenericError::new("Closure execution panicked", join_error.to_string(), span)
                         .into();
-                let err = ToolHandlerError {
+                let err = ErrorRecord {
                     kind: ToolErrorKind::Other,
                     message: format!("Tool execution failed: {shell_error}"),
                     details: None,
@@ -137,7 +137,7 @@ impl ToolExecutor {
             // Timeout elapsed
             Err(_elapsed) => {
                 let audit = AuditResult::Err(format!("Timeout after {:?}", self.timeout));
-                let err = ToolHandlerError {
+                let err = ErrorRecord {
                     kind: ToolErrorKind::Timeout,
                     message: format!("Tool '{tool_name}' timed out after {:?}", self.timeout),
                     details: None,

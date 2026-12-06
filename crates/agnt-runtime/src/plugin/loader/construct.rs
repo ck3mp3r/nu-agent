@@ -9,6 +9,7 @@ use crate::plugin::engine::ToolGate;
 use crate::types::ToolServerHandle;
 
 use super::super::events::PluginLifecycle;
+use super::super::host::DisplayContext;
 use super::super::on_prompt::PluginPromptFilters;
 use super::super::preview::PluginPreviews;
 use super::PluginHost;
@@ -45,6 +46,7 @@ impl PluginHost {
             commands: BTreeMap::new(),
             previews: PluginPreviews::default(),
             session_observer: None,
+            display: DisplayContext::default(),
         }
     }
 }

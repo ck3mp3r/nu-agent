@@ -25,7 +25,6 @@ use agnt_runtime::protocol::events::{
     InferenceRecord, NarrationEvent, PermissionRecord, RequestId, SessionRecord, ToolCall,
     ToolOutcome,
 };
-use agnt_runtime::session::tool_status::ToolStatus;
 
 pub(super) type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -234,11 +233,8 @@ fn golden_log_tool_with_preview_keeps_one_entry_shape() -> Result<()> {
         permission_requested(&call, Some("--- a\n+++ b\n")),
         record(tool_completed(
             call,
-            ToolOutcome {
-                status: ToolStatus::Success,
+            ToolOutcome::Success {
                 text: "{}".to_string(),
-                message: None,
-                kind: None,
             },
         )),
     ];
@@ -278,11 +274,8 @@ fn golden_log_tool_lifecycle_holds_one_entry_with_preview_and_result() -> Result
         permission_requested(&call, Some("--- a\n+++ b\n")),
         record(tool_completed(
             call,
-            ToolOutcome {
-                status: ToolStatus::Success,
+            ToolOutcome::Success {
                 text: r#"{"path":"README.md","diff":"--- a\n+++ b\n"}"#.to_string(),
-                message: None,
-                kind: None,
             },
         )),
     ];

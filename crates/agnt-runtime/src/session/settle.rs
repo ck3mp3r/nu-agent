@@ -19,9 +19,9 @@ use agnt_storage::{
 use super::MemoryError;
 use super::blocking::on_pool;
 use super::factory::RigStoreConfig;
-use super::tool_status::{ToolStatus, ToolStatusMap};
+use super::tool_status::{ToolErrorKindMap, ToolStatus, ToolStatusMap};
 use crate::hook::TurnToolRecord;
-use agnt_kernel::{A2aTaskRecord, PermissionRecord};
+use agnt_kernel::{A2aTaskRecord, PermissionRecord, ToolErrorKind};
 
 // endregion:    --- Modules
 
@@ -78,6 +78,32 @@ impl SessionFacts {
         self.calls
             .iter()
             .map(|call| (call.call.clone(), tool_status(call.status)))
+            .collect()
+    }
+
+    /// The failure classification each of the session's calls settled with, by
+    /// call id.
+    ///
+    /// A recorded name that no longer names a variant is logged and skipped: the
+    /// replay derives the fallback its status names. A call whose settle stated
+    /// no kind, and a row written before the column existed, answers none.
+    pub(crate) fn error_kind_map(&self) -> ToolErrorKindMap {
+        self.calls
+            .iter()
+            .filter_map(|call| {
+                let stored = call.error_kind.as_deref()?;
+                match stored.parse::<ToolErrorKind>() {
+                    Ok(kind) => Some((call.call.clone(), kind)),
+                    Err(()) => {
+                        log::warn!(
+                            "Skipping the error kind of call '{}': '{stored}' names no \
+                             classification",
+                            call.call
+                        );
+                        None
+                    }
+                }
+            })
             .collect()
     }
 
@@ -183,6 +209,7 @@ impl FactStore {
                 call: record.call_id.to_string(),
                 turn_seq,
                 status: call_status(record.status.unwrap_or(ToolStatus::Cancelled)),
+                error_kind: record.error_kind.clone(),
                 settled_millis,
             })
             .collect();

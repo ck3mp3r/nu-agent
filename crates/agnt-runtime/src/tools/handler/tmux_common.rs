@@ -1,14 +1,18 @@
 use serde_json::Value as JsonValue;
 use std::path::Path;
 
-use super::ToolHandlerError;
+use super::{ErrorRecord, ToolErrorKind};
 
 /// Parse tool arguments into a typed struct, mapping serde errors to validation errors.
 pub(crate) fn parse_args<T: serde::de::DeserializeOwned>(
     arguments: &JsonValue,
-) -> Result<T, ToolHandlerError> {
-    serde_json::from_value(arguments.clone())
-        .map_err(|e| ToolHandlerError::validation(format!("Invalid tmux arguments: {e}")))
+) -> Result<T, ErrorRecord> {
+    serde_json::from_value(arguments.clone()).map_err(|e| {
+        ErrorRecord::new(
+            ToolErrorKind::InvalidArgs,
+            format!("Invalid tmux arguments: {e}"),
+        )
+    })
 }
 
 /// Run a `tmux` command and return its trimmed stdout.
@@ -16,20 +20,23 @@ pub(crate) fn parse_args<T: serde::de::DeserializeOwned>(
 /// The child is awaited on the tokio reactor and routed through the shared
 /// child-priority policy: a tmux client never pins a worker and never outranks
 /// the UI.
-pub(crate) async fn run_tmux(args: &[&str]) -> Result<String, ToolHandlerError> {
+pub(crate) async fn run_tmux(args: &[&str]) -> Result<String, ErrorRecord> {
     let output = crate::child_priority::ChildPriority::probe()
         .command("tmux")
         .args(args)
         .output()
         .await
-        .map_err(|e| ToolHandlerError::runtime(format!("Failed to run tmux: {e}")))?;
+        .map_err(|e| ErrorRecord::new(ToolErrorKind::Other, format!("Failed to run tmux: {e}")))?;
 
     if !output.status.success() {
-        return Err(ToolHandlerError::runtime(format!(
-            "tmux {} failed: {}",
-            args.join(" "),
-            String::from_utf8_lossy(&output.stderr).trim()
-        )));
+        return Err(ErrorRecord::new(
+            ToolErrorKind::Other,
+            format!(
+                "tmux {} failed: {}",
+                args.join(" "),
+                String::from_utf8_lossy(&output.stderr).trim()
+            ),
+        ));
     }
 
     Ok(String::from_utf8_lossy(&output.stdout).to_string())
@@ -48,11 +55,14 @@ pub(crate) fn resolve_dir(directory: Option<&str>, cwd: &Path) -> Option<String>
 }
 
 /// Require `force: true` for destructive operations.
-pub(crate) fn require_force(force: Option<bool>) -> Result<(), ToolHandlerError> {
+pub(crate) fn require_force(force: Option<bool>) -> Result<(), ErrorRecord> {
     if force == Some(true) {
         Ok(())
     } else {
-        Err(ToolHandlerError::validation("kill requires force: true"))
+        Err(ErrorRecord::new(
+            ToolErrorKind::InvalidArgs,
+            "kill requires force: true",
+        ))
     }
 }
 

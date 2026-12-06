@@ -6,7 +6,7 @@ pub const ROWS: &[&str] = &[
     "ARCH-6 agnt-tty/src/formatter.rs:45: `ToolEndView` has no consumer outside `agnt-tty`",
     "ARCH-6 agnt-tty/src/markdown_buffer.rs:10: `StreamingMarkdownBuffer` has no consumer outside `agnt-tty`",
     "ARCH-6 agnt-tty/src/renderer/backend.rs:22: `TtyBackend` has no consumer outside `agnt-tty`",
-    "ARCH-6 agnt-tty/src/renderer/mod.rs:95: `StderrUiRenderer` has no consumer outside `agnt-tty`",
+    "ARCH-6 agnt-tty/src/renderer/mod.rs:96: `StderrUiRenderer` has no consumer outside `agnt-tty`",
     "ARCH-6 agnt-tty/src/spinner.rs:2: `SpinnerState` has no consumer outside `agnt-tty`",
 ];
 

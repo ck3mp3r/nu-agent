@@ -49,7 +49,7 @@ fn test_storage_open_creates_file_and_migrates() -> Result<()> {
     let versions = storage.call_blocking(AppliedVersions)??;
     assert_eq!(
         versions,
-        [1, 2, 3, 4, 5, 6],
+        [1, 2, 3, 4, 5, 6, 7],
         "open SHALL apply every migration of a new database"
     );
     let tables = storage.call_blocking(Tables)??;
@@ -71,7 +71,7 @@ fn test_storage_open_migrates_nothing_at_target_version() -> Result<()> {
 
     // -- Check
     let versions = storage.call_blocking(AppliedVersions)??;
-    assert_eq!(versions, [1, 2, 3, 4, 5, 6]);
+    assert_eq!(versions, [1, 2, 3, 4, 5, 6, 7]);
     let tables = storage.call_blocking(Tables)??;
     assert_eq!(tables, ENGINE_TABLES);
     Ok(())
@@ -86,7 +86,7 @@ async fn test_storage_open_refuses_a_version_the_build_does_not_know() -> Result
     let pool = open_pool(&path).await?;
     sqlx::query(
         "INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time) \
-         VALUES (7, 'a migration of a newer build', TRUE, X'00', 0)",
+         VALUES (8, 'a migration of a newer build', TRUE, X'00', 0)",
     )
     .execute(&pool)
     .await?;
@@ -104,9 +104,9 @@ async fn test_storage_open_refuses_a_version_the_build_does_not_know() -> Result
             format!("expected the framework's missing-version refusal, got {message}").into(),
         );
     };
-    assert_eq!(version, 7, "the refusal SHALL name the unknown version");
+    assert_eq!(version, 8, "the refusal SHALL name the unknown version");
     assert!(
-        message.contains("migration 7 was previously applied"),
+        message.contains("migration 8 was previously applied"),
         "the refusal SHALL carry the framework's text: {message}"
     );
     Ok(())
@@ -224,7 +224,7 @@ async fn test_storage_call_awaits_reply() -> Result<()> {
     let versions = storage.call(AppliedVersions).await??;
 
     // -- Check
-    assert_eq!(versions, [1, 2, 3, 4, 5, 6]);
+    assert_eq!(versions, [1, 2, 3, 4, 5, 6, 7]);
     Ok(())
 }
 

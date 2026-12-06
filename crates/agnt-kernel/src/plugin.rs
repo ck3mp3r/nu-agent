@@ -88,6 +88,12 @@ pub struct PluginTool {
     /// one. A tool that declares no preview draws no card.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preview: Option<String>,
+    /// Whether the tool's preview depends on the viewport width, so the host draws
+    /// it again when the width changes. A tool that declares no `redraw` keeps its
+    /// preview still: declaring a preview says a card is drawn, never that the
+    /// card changes with the width.
+    #[serde(default, skip_serializing_if = "core::ops::Not::not")]
+    pub redraw: bool,
 }
 
 /// One slash command a plugin declares.

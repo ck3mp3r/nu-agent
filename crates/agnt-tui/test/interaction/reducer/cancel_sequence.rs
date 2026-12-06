@@ -10,7 +10,7 @@ use crate::runtime::coordinator::RuntimeCoordinator;
 use crate::state::StatusMessageKind;
 use agnt_render::transcript::renderer::ItemStatus;
 use agnt_runtime::protocol::events::{
-    InferenceRecord, SessionRecord, StopCause, ToolCall, ToolErrorKind, ToolOutcome, ToolStatus,
+    ErrorRecord, InferenceRecord, SessionRecord, StopCause, ToolCall, ToolErrorKind, ToolOutcome,
 };
 use agnt_runtime::tools::handler::ToolSource;
 
@@ -33,11 +33,13 @@ fn stop_records() -> Vec<SessionRecord> {
 fn cancelled_call() -> (ToolCall, ToolOutcome) {
     (
         ToolCall::new("grep", ToolSource::Builtin, "{\"pattern\":\"x\"}"),
-        ToolOutcome {
-            status: ToolStatus::Cancelled,
+        ToolOutcome::Cancelled {
             text: "tool call cancelled".to_string(),
-            message: None,
-            kind: Some(ToolErrorKind::Cancelled),
+            error: ErrorRecord {
+                kind: ToolErrorKind::Cancelled,
+                message: String::new(),
+                details: None,
+            },
         },
     )
 }

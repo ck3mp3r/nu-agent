@@ -104,7 +104,7 @@ pub enum TurnError {
         exhaustion: Option<TurnExhaustion>,
     },
 
-    /// Tool execution infrastructure failure (`ToolHandlerError` / `ToolSetError`).
+    /// Tool execution infrastructure failure (`ErrorRecord` / `ToolSetError`).
     ToolExecutionFailed {
         /// Display message from the underlying error.
         msg: String,

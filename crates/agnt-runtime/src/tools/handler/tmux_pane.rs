@@ -4,7 +4,7 @@ use std::path::Path;
 use super::tmux_common::{
     pane_target, parse_args, parse_panes, parse_panes_find, require_force, resolve_dir, run_tmux,
 };
-use super::{ToolHandlerError, builtin_tool::BuiltinTool};
+use super::{ErrorRecord, ToolErrorKind, builtin_tool::BuiltinTool};
 use agnt_kernel::bus::CancelTx;
 
 #[derive(Debug, serde::Deserialize)]
@@ -42,7 +42,7 @@ impl BuiltinTool for TmuxPaneTool {
         arguments: &JsonValue,
         cwd: &Path,
         _cancel: &CancelTx,
-    ) -> Result<JsonValue, ToolHandlerError> {
+    ) -> Result<JsonValue, ErrorRecord> {
         let args: PaneArgs = parse_args(arguments)?;
 
         match args.action.as_str() {
@@ -73,7 +73,8 @@ impl BuiltinTool for TmuxPaneTool {
                 let name = args.name.as_deref();
                 let context = args.context.as_deref();
                 if name.is_none() && context.is_none() {
-                    return Err(ToolHandlerError::validation(
+                    return Err(ErrorRecord::new(
+                        ToolErrorKind::InvalidArgs,
                         "tmux_pane find requires 'name' or 'context'",
                     ));
                 }
@@ -111,7 +112,10 @@ impl BuiltinTool for TmuxPaneTool {
                 let output =
                     run_tmux(&["display-message", "-t", &target, "-p", "#{pane_pid}"]).await?;
                 let pid = output.trim().parse::<u64>().map_err(|_| {
-                    ToolHandlerError::runtime("failed to parse pane PID from tmux output")
+                    ErrorRecord::new(
+                        ToolErrorKind::Other,
+                        "failed to parse pane PID from tmux output",
+                    )
                 })?;
                 Ok(serde_json::json!({ "pid": pid }))
             }
@@ -134,7 +138,10 @@ impl BuiltinTool for TmuxPaneTool {
             }
             "send" => {
                 let command = args.command.as_deref().ok_or_else(|| {
-                    ToolHandlerError::validation("tmux_pane send requires 'command'")
+                    ErrorRecord::new(
+                        ToolErrorKind::InvalidArgs,
+                        "tmux_pane send requires 'command'",
+                    )
                 })?;
                 let target =
                     pane_target(&args.session, args.window.as_deref(), args.pane.as_deref());
@@ -157,9 +164,12 @@ impl BuiltinTool for TmuxPaneTool {
                     Some("horizontal") => cmd.push("-h".to_string()),
                     Some("vertical") => cmd.push("-v".to_string()),
                     Some(other) => {
-                        return Err(ToolHandlerError::validation(format!(
-                            "Invalid tmux_pane split direction '{other}': expected 'horizontal' or 'vertical'"
-                        )));
+                        return Err(ErrorRecord::new(
+                            ToolErrorKind::InvalidArgs,
+                            format!(
+                                "Invalid tmux_pane split direction '{other}': expected 'horizontal' or 'vertical'"
+                            ),
+                        ));
                     }
                     None => {}
                 }
@@ -186,9 +196,10 @@ impl BuiltinTool for TmuxPaneTool {
                 run_tmux(&["kill-pane", "-t", &target]).await?;
                 Ok(serde_json::json!({ "killed": target }))
             }
-            other => Err(ToolHandlerError::validation(format!(
-                "Unknown tmux_pane action '{other}'"
-            ))),
+            other => Err(ErrorRecord::new(
+                ToolErrorKind::InvalidArgs,
+                format!("Unknown tmux_pane action '{other}'"),
+            )),
         }
     }
 }

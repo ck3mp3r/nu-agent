@@ -34,12 +34,40 @@ pub(crate) struct PluginPreviews {
 }
 
 /// One tool's card producer: the engine that declared the tool, the command that
-/// renders the card, and the deadline the call is bounded by.
+/// renders the card, the deadline the call is bounded by, and whether the card
+/// follows the display context.
 #[derive(Clone)]
 struct PluginPreview {
     engine: EmbeddedEngine,
     command: String,
     timeout: Duration,
+    /// Whether the tool opts into re-rendering on a resize or a theme change.
+    /// Declaring a preview says a card is drawn; this says it changes with the
+    /// width it is drawn into.
+    redraw: bool,
+}
+
+/// One pending call the surface asks the session to re-render: its own call id,
+/// the tool it names, and the arguments the model passed.
+///
+/// The surface owns the pending calls (its transcript does), so it names them;
+/// the session owns the producers and the `redraw` opt-in, so it filters. The
+/// call id is the surface's key, answered back unchanged with the new content.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PendingPreview {
+    call_id: String,
+    tool: String,
+    arguments: String,
+}
+
+/// The surface-facing refresh entry: the pending cards a session can re-render.
+///
+/// A handle of one session's card producers, so a surface reads no manifest and
+/// learns no preview type: it names the calls it holds, and the entry answers
+/// the ones whose tool opted in.
+#[derive(Clone, Default)]
+pub struct PreviewRefresher {
+    previews: PluginPreviews,
 }
 
 // endregion: --- Types
@@ -68,6 +96,7 @@ impl PluginPreviews {
                     engine: engine.clone(),
                     command: command.clone(),
                     timeout,
+                    redraw: tool.redraw,
                 },
             );
         }
@@ -77,9 +106,93 @@ impl PluginPreviews {
 
 // endregion: --- PluginPreviews: Constructors
 
+// region:    --- PendingPreview: Constructors
+
+impl PendingPreview {
+    /// The call `call_id` names, rendered by `tool` from `arguments`.
+    pub fn new(
+        call_id: impl Into<String>,
+        tool: impl Into<String>,
+        arguments: impl Into<String>,
+    ) -> Self {
+        Self {
+            call_id: call_id.into(),
+            tool: tool.into(),
+            arguments: arguments.into(),
+        }
+    }
+}
+
+// endregion: --- PendingPreview: Constructors
+
+// region:    --- PreviewRefresher: Constructors
+
+impl PreviewRefresher {
+    /// The refresh entry over `previews`.
+    pub(crate) fn new(previews: PluginPreviews) -> Self {
+        Self { previews }
+    }
+}
+
+impl core::fmt::Debug for PreviewRefresher {
+    /// The entry's shape, never a producer's: a surface that prints the handle
+    /// learns how many tools it can re-render, not what any of them holds.
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("PreviewRefresher")
+            .field("tools", &self.previews.tools.len())
+            .finish()
+    }
+}
+
+// endregion: --- PreviewRefresher: Constructors
+
+// region:    --- PreviewRefresher: Accessors
+
+impl PreviewRefresher {
+    /// The refreshed card of every `calls` entry whose tool declares `redraw`,
+    /// each as the call id the surface named and the content its plugin answered.
+    ///
+    /// A tool that declares no `redraw`, a builtin, and a tool whose plugin
+    /// declares no `preview` answer nothing: their card is not the plugin's own
+    /// render, so a resize cannot improve it. The re-run reads the session's
+    /// display context, which is why the content follows the width the surface
+    /// just published.
+    pub async fn refresh(&self, calls: &[PendingPreview]) -> Vec<(String, String)> {
+        let mut refreshed = Vec::new();
+        for call in calls {
+            if !self.previews.redraws(&call.tool) {
+                continue;
+            }
+            let Ok(arguments) = serde_json::from_str(&call.arguments) else {
+                continue;
+            };
+            let content = self
+                .previews
+                .ask_context(&call.tool, &arguments)
+                .await
+                .and_then(|context| context.preview);
+            if let Some(content) = content {
+                refreshed.push((call.call_id.clone(), content));
+            }
+        }
+        refreshed
+    }
+}
+
+// endregion: --- PreviewRefresher: Accessors
+
 // region:    --- PluginPreviews: Accessors
 
 impl PluginPreviews {
+    /// Whether `tool`'s card follows the display context.
+    ///
+    /// A tool the map does not hold declares no `preview`, so its card is not the
+    /// plugin's own render and answers no re-render — the same natural path that
+    /// leaves a `redraw` with no `preview` inert.
+    pub(crate) fn redraws(&self, tool: &str) -> bool {
+        self.tools.get(tool).is_some_and(|preview| preview.redraw)
+    }
+
     /// The card `tool` declares for `arguments`, when its plugin declares one.
     ///
     /// The preview command runs under the turn's own interrupt class — the class

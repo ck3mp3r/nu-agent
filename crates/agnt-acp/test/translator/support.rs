@@ -9,8 +9,8 @@ use agent_client_protocol::schema::v1::{
     ToolCallUpdate,
 };
 use agnt_kernel::{
-    PermissionRecord, RequestId, SessionRecord, ToolCall, ToolOutcome, ToolRecord, ToolSource,
-    ToolStatus,
+    ErrorRecord, PermissionRecord, RequestId, SessionRecord, ToolCall, ToolErrorKind, ToolOutcome,
+    ToolRecord, ToolSource,
 };
 use agnt_render::transcript::ir::ToolName as RenderToolName;
 use agnt_runtime::bus::{OneshotRx, OneshotTx};
@@ -43,18 +43,22 @@ pub fn tool_started(name: &str, arguments: &str) -> SessionRecord {
 }
 
 pub fn tool_completed(name: &str, arguments: &str, success: bool) -> SessionRecord {
+    let text = "{}".to_string();
+    let outcome = if success {
+        ToolOutcome::Success { text }
+    } else {
+        ToolOutcome::Failed {
+            text,
+            error: ErrorRecord {
+                kind: ToolErrorKind::Other,
+                message: String::new(),
+                details: None,
+            },
+        }
+    };
     SessionRecord::Tool(ToolRecord::Completed {
         call: call(name, arguments),
-        outcome: ToolOutcome {
-            status: if success {
-                ToolStatus::Success
-            } else {
-                ToolStatus::Failed
-            },
-            text: "{}".to_string(),
-            message: None,
-            kind: None,
-        },
+        outcome,
     })
 }
 

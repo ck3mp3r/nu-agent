@@ -1,7 +1,12 @@
 //! Tool narration contracts: the call window bracket and its dispositions.
 
+use std::str::FromStr;
+
 use crate::bus::Stream;
-use crate::records::{SessionRecord, ToolCall, ToolOutcome, ToolRecord, ToolStatus, TurnRecord};
+use crate::records::{
+    ErrorRecord, SessionRecord, ToolCall, ToolErrorKind, ToolOutcome, ToolRecord, ToolStatus,
+    TurnRecord,
+};
 
 use crate::test_support::Result;
 
@@ -38,11 +43,8 @@ async fn test_records_tool_windows_narrate_started_then_completed_per_call() -> 
     stream
         .publish(SessionRecord::Tool(ToolRecord::Completed {
             call: first.clone(),
-            outcome: ToolOutcome {
-                status: ToolStatus::Success,
+            outcome: ToolOutcome::Success {
                 text: "a.txt".to_string(),
-                message: None,
-                kind: None,
             },
         }))
         .map_err(|e| format!("publish tool completed a: {e:?}"))?;
@@ -54,11 +56,13 @@ async fn test_records_tool_windows_narrate_started_then_completed_per_call() -> 
     stream
         .publish(SessionRecord::Tool(ToolRecord::Completed {
             call: second.clone(),
-            outcome: ToolOutcome {
-                status: ToolStatus::Failed,
+            outcome: ToolOutcome::Failed {
                 text: String::new(),
-                message: Some("no such file".to_string()),
-                kind: Some(crate::records::ToolErrorKind::NotFound),
+                error: ErrorRecord {
+                    kind: ToolErrorKind::NotFound,
+                    message: "no such file".to_string(),
+                    details: None,
+                },
             },
         }))
         .map_err(|e| format!("publish tool completed b: {e:?}"))?;
@@ -78,7 +82,7 @@ async fn test_records_tool_windows_narrate_started_then_completed_per_call() -> 
                 SessionRecord::Tool(ToolRecord::Started { .. }) => tags.push("tool_started"),
                 SessionRecord::Tool(ToolRecord::Completed { call, outcome }) => {
                     tags.push("tool_completed");
-                    completed.push((call.id().clone(), outcome.status));
+                    completed.push((call.id().clone(), outcome.status()));
                 }
                 SessionRecord::Inference(_) => tags.push("inference"),
                 SessionRecord::Turn(TurnRecord::Completed { .. }) => tags.push("turn"),
@@ -140,11 +144,13 @@ async fn test_records_denied_call_settles_cancelled_without_running() -> Result<
     stream
         .publish(SessionRecord::Tool(ToolRecord::Completed {
             call: call.clone(),
-            outcome: ToolOutcome {
-                status: ToolStatus::Cancelled,
+            outcome: ToolOutcome::Cancelled {
                 text: String::new(),
-                message: Some("denied by policy".to_string()),
-                kind: Some(crate::records::ToolErrorKind::Denied),
+                error: ErrorRecord {
+                    kind: ToolErrorKind::Denied,
+                    message: "denied by policy".to_string(),
+                    details: None,
+                },
             },
         }))
         .map_err(|e| format!("publish tool completed: {e:?}"))?;
@@ -164,7 +170,10 @@ async fn test_records_denied_call_settles_cancelled_without_running() -> Result<
                 SessionRecord::Tool(ToolRecord::Started { .. }) => tags.push("tool_started"),
                 SessionRecord::Tool(ToolRecord::Completed { outcome, .. }) => {
                     tags.push("tool_completed");
-                    denied.push((outcome.status, outcome.message.clone()));
+                    denied.push((
+                        outcome.status(),
+                        outcome.error().map(|error| error.message.clone()),
+                    ));
                 }
                 SessionRecord::Inference(_) => tags.push("inference"),
                 SessionRecord::Turn(TurnRecord::Completed { .. }) => tags.push("turn"),
@@ -191,5 +200,37 @@ async fn test_records_denied_call_settles_cancelled_without_running() -> Result<
         vec![(ToolStatus::Cancelled, Some("denied by policy".to_string()))],
         "denial settles as the enumerated disposition; the reason is content"
     );
+    Ok(())
+}
+
+/// THE `ToolErrorKind` wire table SHALL name every classification once: `as_str`
+/// answers the stable name, and `from_str` reads that same name back as the same
+/// kind, so a live record and a replayed one cannot disagree.
+#[test]
+fn test_records_tool_error_kind_wire_names_round_trip() -> Result<()> {
+    // -- Setup & Fixtures
+    let cases = [
+        (ToolErrorKind::InvalidArgs, "invalid_args"),
+        (ToolErrorKind::Timeout, "timeout"),
+        (ToolErrorKind::Cancelled, "cancelled"),
+        (ToolErrorKind::NotFound, "not_found"),
+        (ToolErrorKind::PermissionDenied, "permission_denied"),
+        (ToolErrorKind::RateLimited, "rate_limited"),
+        (ToolErrorKind::Provider, "provider"),
+        (ToolErrorKind::Network, "network"),
+        (ToolErrorKind::Other, "other"),
+        (ToolErrorKind::ToolResultError, "tool_result_error"),
+        (ToolErrorKind::Denied, "denied"),
+    ];
+
+    // -- Exec & Check
+    for (kind, name) in cases {
+        assert_eq!(kind.as_str(), name, "as_str for {kind:?}");
+        assert_eq!(
+            ToolErrorKind::from_str(name),
+            Ok(kind),
+            "from_str must read '{name}' back as {kind:?}"
+        );
+    }
     Ok(())
 }

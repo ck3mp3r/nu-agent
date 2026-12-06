@@ -12,8 +12,8 @@ use agnt_render::transcript::entry::TranscriptEntry;
 use agnt_render::transcript::renderer::ItemStatus;
 use agnt_runtime::bus::LifecycleEvent;
 use agnt_runtime::protocol::events::{
-    InferenceId, InferenceRecord, SessionRecord, StopCause, ToolCall, ToolErrorKind, ToolOutcome,
-    ToolStatus, TurnRecord,
+    ErrorRecord, InferenceId, InferenceRecord, SessionRecord, StopCause, ToolCall, ToolErrorKind,
+    ToolOutcome, TurnRecord,
 };
 use agnt_runtime::tools::handler::ToolSource;
 
@@ -27,11 +27,13 @@ fn test_runtime_coordinator_cancelled_tool_row_leaves_in_progress() -> Result<()
     // -- Setup & Fixtures: one dispatched call, and the cancel that settles it.
     let mut coordinator = RuntimeCoordinator::new(80, 24, None);
     let call = ToolCall::new("grep", ToolSource::Builtin, "{\"pattern\":\"x\"}");
-    let cancelled = ToolOutcome {
-        status: ToolStatus::Cancelled,
+    let cancelled = ToolOutcome::Cancelled {
         text: String::new(),
-        message: None,
-        kind: Some(ToolErrorKind::Cancelled),
+        error: ErrorRecord {
+            kind: ToolErrorKind::Cancelled,
+            message: String::new(),
+            details: None,
+        },
     };
 
     // -- Exec: the completion call opens and dispatches the tool, then the
@@ -98,11 +100,13 @@ fn test_runtime_coordinator_not_run_sibling_pair_settles_the_row_as_cancelled() 
     // -- Setup & Fixtures
     let mut coordinator = RuntimeCoordinator::new(80, 24, None);
     let call = ToolCall::new("edit", ToolSource::Closure, "{\"path\":\"notes.md\"}");
-    let denied = ToolOutcome {
-        status: ToolStatus::Cancelled,
+    let denied = ToolOutcome::Cancelled {
         text: String::new(),
-        message: Some(agnt_runtime::hook::chain::CANCELLED_DISPATCH_MESSAGE.to_string()),
-        kind: Some(ToolErrorKind::Cancelled),
+        error: ErrorRecord {
+            kind: ToolErrorKind::Cancelled,
+            message: agnt_runtime::hook::chain::CANCELLED_DISPATCH_MESSAGE.to_string(),
+            details: None,
+        },
     };
 
     // -- Exec

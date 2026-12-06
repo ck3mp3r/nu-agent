@@ -37,6 +37,10 @@ pub struct CallFact {
     pub turn_seq: i64,
     /// The status it settled with.
     pub status: ToolCallStatus,
+    /// The failure's classification, as the wire name the settle carried. A call
+    /// that succeeded states none, and so does a row written before the column
+    /// existed.
+    pub error_kind: Option<String>,
     /// When it settled, in milliseconds since the Unix epoch.
     pub settled_millis: i64,
 }
@@ -91,7 +95,7 @@ impl ToolCalls {
 // region:    --- Support
 
 /// One `tool_calls` row, as the read selects it.
-type CallRow = (String, String, i64, String, i64);
+type CallRow = (String, String, i64, String, Option<String>, i64);
 
 impl ToolCallStatus {
     /// The value the `status` column's CHECK accepts.
@@ -124,12 +128,13 @@ impl Work for Record {
         let fact = self.0;
         let mut tx = pool.begin().await?;
         sqlx::query(
-            "INSERT INTO tool_calls (session_id, call, turn_seq, status, settled_millis)\n             VALUES (?1, ?2, ?3, ?4, ?5)\n             ON CONFLICT(session_id, call) DO UPDATE SET\n                 turn_seq = excluded.turn_seq,\n                 status = excluded.status,\n                 settled_millis = excluded.settled_millis",
+            "INSERT INTO tool_calls (session_id, call, turn_seq, status, error_kind, settled_millis)\n             VALUES (?1, ?2, ?3, ?4, ?5, ?6)\n             ON CONFLICT(session_id, call) DO UPDATE SET\n                 turn_seq = excluded.turn_seq,\n                 status = excluded.status,\n                 error_kind = excluded.error_kind,\n                 settled_millis = excluded.settled_millis",
         )
         .bind(&fact.session_id)
         .bind(&fact.call)
         .bind(fact.turn_seq)
         .bind(fact.status.as_str())
+        .bind(&fact.error_kind)
         .bind(fact.settled_millis)
         .execute(&mut *tx)
         .await?;
@@ -145,14 +150,14 @@ impl Work for Read {
 
     async fn run(self, pool: SqlitePool) -> Self::Output {
         let rows: Vec<CallRow> = sqlx::query_as::<_, CallRow>(
-            "SELECT session_id, call, turn_seq, status, settled_millis\n             FROM tool_calls WHERE session_id = ?1 ORDER BY call",
+            "SELECT session_id, call, turn_seq, status, error_kind, settled_millis\n             FROM tool_calls WHERE session_id = ?1 ORDER BY call",
         )
         .bind(self.0)
         .fetch_all(&pool)
         .await
         .map_err(StorageError::from)?;
         let mut facts = Vec::with_capacity(rows.len());
-        for (session_id, call, turn_seq, status, settled_millis) in rows {
+        for (session_id, call, turn_seq, status, error_kind, settled_millis) in rows {
             let Some(status) = ToolCallStatus::parse(&status) else {
                 return Err(StorageError::Custom(format!(
                     "the tool call '{call}' stores the unknown status '{status}'"
@@ -163,6 +168,7 @@ impl Work for Read {
                 call,
                 turn_seq,
                 status,
+                error_kind,
                 settled_millis,
             });
         }

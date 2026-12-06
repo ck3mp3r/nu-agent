@@ -10,7 +10,7 @@ use nu_protocol::LabeledError;
 
 use crate::session::RigStoreConfig;
 use crate::session::settle::SessionFacts;
-use crate::session::tool_status::ToolStatusMap;
+use crate::session::tool_status::{ToolErrorKindMap, ToolStatusMap};
 use crate::types::{
     AssistantContent, AssistantMessage, CallId, Message, Text, ToolCall, ToolFunction, ToolName,
     ToolResult, ToolResultContent, UserContent,
@@ -26,11 +26,12 @@ use crate::session::resolver::StoredEntry;
 // region:    --- Types
 
 /// The entries a reload reads, with the facts the hydration joins to them: the
-/// status every settled call recorded, the session's turns, and the A2A
-/// completion record each turn carried.
+/// status and the failure classification every settled call recorded, the
+/// session's turns, and the A2A completion record each turn carried.
 type ReloadEntries = (
     Vec<StoredEntry>,
     ToolStatusMap,
+    ToolErrorKindMap,
     Vec<TurnFacts>,
     HashMap<i64, A2aTaskRecord>,
 );
@@ -79,8 +80,9 @@ pub(crate) async fn read_entries(
     };
     if records.is_empty() {
         let statuses = facts.status_map();
+        let error_kinds = facts.error_kind_map();
         let completions = facts.completion_records();
-        return Ok((entries, statuses, facts.turns, completions));
+        return Ok((entries, statuses, error_kinds, facts.turns, completions));
     }
     entries_from_records(&records, facts)
 }
@@ -101,6 +103,9 @@ fn entries_from_records(
     // The row's recorded status is what the fold wrote; the fact table answers
     // for a call no row carries. A row therefore wins over a fact that was lost.
     let mut statuses = facts.status_map();
+    // The failure classification rides the fact table alone: no row keeps one,
+    // so a call whose fact row was lost replays the fallback its status names.
+    let error_kinds = facts.error_kind_map();
     let mut entries = Vec::with_capacity(records.len());
     for record in records {
         let turn_seq = record.turn_seq();
@@ -193,6 +198,7 @@ fn entries_from_records(
     Ok((
         entries,
         statuses,
+        error_kinds,
         turns_of(records, facts.turns),
         completions,
     ))

@@ -14,6 +14,7 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::types::{CallId, RigToolErrorKind, ToolExecutionResult};
+use agnt_kernel::{ErrorRecord, ToolErrorKind, ToolOutcome};
 
 // endregion: --- Modules
 
@@ -39,6 +40,10 @@ pub struct ToolStatusRecord {
 /// as text, and a rig-issued (local) id reads back without the variant it was
 /// made under.
 pub type ToolStatusMap = HashMap<String, ToolStatus>;
+
+/// Every failure classification a session recorded, by call id as the wire
+/// carries it: the same shape as [`ToolStatusMap`], keyed the same way.
+pub(crate) type ToolErrorKindMap = HashMap<String, ToolErrorKind>;
 
 // endregion: --- Types
 
@@ -85,3 +90,77 @@ pub fn error_kind_of(kind: RigToolErrorKind) -> agnt_kernel::ToolErrorKind {
 }
 
 // endregion: --- Functions
+
+// region:    --- Outcome
+
+/// The outcome one settled tool result publishes.
+///
+/// The variant is the structured disposition, mapped by [`status_of_result`], so
+/// the published record and the persisted status cannot disagree. The failure
+/// record is the result's own structured error; a result that carries none (a
+/// refusal, a policy skip) classifies as the fallback for its disposition.
+///
+/// The producer's sentence attaches to a failure only. A call that produced no
+/// result keeps the reason the model saw in `text` and states the classification
+/// alone — or the not-run constant, which the not-run emitter writes itself.
+pub(crate) fn settled_outcome(result: &ToolExecutionResult, text: String) -> ToolOutcome {
+    let status = status_of_result(result);
+    let error = result.error();
+    let sentence = match status {
+        ToolStatus::Failed => error.map(|error| error.message().to_string()),
+        ToolStatus::Success | ToolStatus::Cancelled => None,
+    };
+    recorded_outcome(
+        status,
+        text,
+        error.map(|error| error_kind_of(error.kind())),
+        sentence,
+    )
+}
+
+/// The outcome a status and its failure facts describe.
+///
+/// One mapping for both ways an outcome is built — the live settle and the
+/// replay of a stored row — so a replayed completion carries the same shape as
+/// the live one. A record with no failure facts keeps today's defaults: a
+/// success carries no failure record, and a non-success classifies as the
+/// fallback for its disposition.
+pub(crate) fn recorded_outcome(
+    status: ToolStatus,
+    text: String,
+    error_kind: Option<ToolErrorKind>,
+    error_message: Option<String>,
+) -> ToolOutcome {
+    let message = error_message.unwrap_or_default();
+    match status {
+        ToolStatus::Success => ToolOutcome::Success { text },
+        ToolStatus::Failed => ToolOutcome::Failed {
+            text,
+            error: error_record(error_kind, message, ToolErrorKind::Other),
+        },
+        ToolStatus::Cancelled => ToolOutcome::Cancelled {
+            text,
+            error: error_record(error_kind, message, ToolErrorKind::Cancelled),
+        },
+    }
+}
+
+// endregion: --- Outcome
+
+// region:    --- Support
+
+/// The failure record the settled result states, classified as `fallback` when
+/// the result stated no kind of its own.
+fn error_record(
+    kind: Option<ToolErrorKind>,
+    message: String,
+    fallback: ToolErrorKind,
+) -> ErrorRecord {
+    ErrorRecord {
+        kind: kind.unwrap_or(fallback),
+        message,
+        details: None,
+    }
+}
+
+// endregion: --- Support

@@ -4,7 +4,6 @@ use crate::interaction::reducer::{RenderInput, reduce};
 use crate::widgets::RatatuiBackend;
 use agnt_render::RenderBackend;
 use agnt_runtime::protocol::events::{SessionRecord, ToolOutcome, ToolRecord};
-use agnt_runtime::session::tool_status::ToolStatus;
 
 /// The pane width every fixture renders at. The list area is two columns
 /// narrower: one margin column on each side.
@@ -143,11 +142,8 @@ fn start_call(coord: &mut RuntimeCoordinator) {
 fn complete_call(coord: &mut RuntimeCoordinator) {
     let record = SessionRecord::Tool(ToolRecord::Completed {
         call: fixture_call(),
-        outcome: ToolOutcome {
-            status: ToolStatus::Success,
+        outcome: ToolOutcome::Success {
             text: format!("{{\"path\":\"a.rs\",\"diff\":\"{ALPHA}\\n{BETA}\"}}"),
-            message: None,
-            kind: None,
         },
     });
     let changed = reduce(&mut coord.state, RenderInput::Record(&record), None);

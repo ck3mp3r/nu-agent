@@ -15,7 +15,6 @@ use agnt_kernel::bus::{
 };
 use agnt_kernel::records::{
     PermissionRecord, PromptStamps, RequestId, ToolCall, ToolOutcome, ToolRecord, ToolSource,
-    ToolStatus,
 };
 use serde_json::json;
 use tokio::sync::Notify;
@@ -135,11 +134,8 @@ async fn test_plugin_observer_turn_records_carry_the_persona_in_flight() -> Resu
     }))?;
     fixture.stream(SessionRecord::Tool(ToolRecord::Completed {
         call,
-        outcome: ToolOutcome {
-            status: ToolStatus::Success,
+        outcome: ToolOutcome::Success {
             text: "a.txt".to_string(),
-            message: None,
-            kind: None,
         },
     }))?;
     fixture.permission(PermissionRecord::TimedOut {

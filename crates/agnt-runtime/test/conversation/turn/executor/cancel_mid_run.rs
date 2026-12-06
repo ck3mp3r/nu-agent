@@ -157,7 +157,11 @@ fn tool_events(events: &[TurnTestObservation], tool_name: &str) -> Vec<ToolEvent
             Some(SessionRecord::Tool(ToolRecord::Completed { call, outcome }))
                 if call.name.0 == tool_name =>
             {
-                Some((Some(outcome.status), outcome.kind, outcome.message.clone()))
+                Some((
+                    Some(outcome.status()),
+                    outcome.error().map(|error| error.kind),
+                    outcome.error().map(|error| error.message.clone()),
+                ))
             }
             _ => None,
         })
@@ -238,7 +242,11 @@ fn record_row(record: &SessionRecord) -> String {
         ),
         SessionRecord::Tool(ToolRecord::Completed { call, outcome }) => format!(
             "tool:completed name={} status={:?} kind={:?} message={:?} text={:?}",
-            call.name.0, outcome.status, outcome.kind, outcome.message, outcome.text
+            call.name.0,
+            outcome.status(),
+            outcome.error().map(|error| error.kind),
+            outcome.error().map(|error| error.message.as_str()),
+            outcome.text()
         ),
         SessionRecord::Inference(InferenceRecord::Stopped { cause, reason }) => {
             format!("inference:stopped cause={cause:?} reason={reason:?}")
@@ -325,10 +333,10 @@ async fn cancel_during_a_yielding_tool_settles_the_call_as_cancelled() -> Result
             (
                 Some(ToolStatus::Cancelled),
                 Some(ToolErrorKind::Cancelled),
-                None
+                Some(String::new())
             ),
         ],
-        "the cancel must settle the running call as cancelled, with no message and no second record"
+        "the cancel must settle the running call as cancelled, with no sentence and no second record"
     );
     assert_cancelled_tail(&events)?;
     Ok(())
@@ -354,7 +362,7 @@ async fn cancel_during_a_yielding_tool_publishes_main_record_sequence() -> Resul
             format!("tool:started name={PENDING_TOOL} source=Unknown arguments=\"{{}}\""),
             format!(
                 "tool:completed name={PENDING_TOOL} status=Cancelled kind=Some(Cancelled) \
-                 message=None text=\"tool call cancelled\""
+                 message=Some(\"\") text=\"tool call cancelled\""
             ),
             format!(
                 "inference:stopped cause=UserCancelled reason={:?}",

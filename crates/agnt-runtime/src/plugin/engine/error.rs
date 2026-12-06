@@ -70,3 +70,71 @@ impl EngineError {
 }
 
 // endregion: --- EngineError: Constructors
+
+// region:    --- Froms
+
+impl From<&EngineError> for agnt_kernel::ErrorRecord {
+    /// The failure record the engine's own error states.
+    ///
+    /// The variant is the classification: a command the script does not define is
+    /// `NotFound`, arguments that do not fit the command are `InvalidArgs`, an
+    /// expired handler is `Timeout`, a pool that never answered is `Provider`, and
+    /// every other failure is `Other`. One variant splits further: an `Eval`
+    /// failure the script raised itself with `error make` is `ToolResultError`,
+    /// carrying the script's own sentence unwrapped; any other `Eval` failure is
+    /// the engine's own and stays `Other` with the wrapper sentence. Otherwise the
+    /// message is the variant's own `Display` sentence, and no structured payload
+    /// rides beside it.
+    fn from(error: &EngineError) -> Self {
+        use agnt_kernel::ToolErrorKind;
+
+        if let EngineError::Eval(carried) = error
+            && let Some(message) = script_raised(carried)
+        {
+            return Self {
+                kind: ToolErrorKind::ToolResultError,
+                message: message.to_string(),
+                details: None,
+            };
+        }
+        let kind = match error {
+            EngineError::MissingCommand(_) => ToolErrorKind::NotFound,
+            EngineError::Arguments { .. } => ToolErrorKind::InvalidArgs,
+            EngineError::Deadline(_) => ToolErrorKind::Timeout,
+            EngineError::Pool(_) => ToolErrorKind::Provider,
+            EngineError::Read { .. }
+            | EngineError::Surface(_)
+            | EngineError::Eval(_)
+            | EngineError::Compile(_) => ToolErrorKind::Other,
+        };
+        Self {
+            kind,
+            message: error.to_string(),
+            details: None,
+        }
+    }
+}
+
+// endregion: --- Froms
+
+// region:    --- Support
+
+/// The sentence a script raised with `error make`, when `carried` is one.
+///
+/// `error make` builds a labeled error: the record's `code` field is absent unless
+/// the script names one, and an absent code becomes no code at all. The engine's
+/// own labeled failures carry theirs (a type mismatch, a command's own failure),
+/// so a labeled error under no code — or under the code the command documents as
+/// its default — is the script reporting a failure of its own. The inner `msg` is
+/// the plugin's own sentence; the wrapper the host writes never reaches it.
+fn script_raised(carried: &ShellError) -> Option<&str> {
+    let ShellError::LabeledError(labeled) = carried else {
+        return None;
+    };
+    match labeled.code.as_deref() {
+        None | Some("nu::shell::error") => Some(labeled.msg.as_str()),
+        Some(_) => None,
+    }
+}
+
+// endregion: --- Support

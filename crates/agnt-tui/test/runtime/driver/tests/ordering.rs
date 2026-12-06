@@ -8,7 +8,7 @@ use super::*;
 
 use agnt_runtime::protocol::events::{
     CompactionRecord, CompactionSource, InferenceId, InferenceRecord, StopCause, SummaryStage,
-    ToolCall, ToolOutcome, ToolRecord, ToolStatus, Usage,
+    ToolCall, ToolOutcome, ToolRecord, Usage,
 };
 
 /// WHEN the final text chunk and the turn's stop record are pending at one
@@ -297,11 +297,8 @@ async fn next_calls_chunk_pending_behind_a_tool_boundary_keeps_both_blocks() -> 
                 }))),
                 DriveEvent::Record(Box::new(SessionRecord::Tool(ToolRecord::Completed {
                     call: tool_call(&answer),
-                    outcome: ToolOutcome {
-                        status: ToolStatus::Success,
+                    outcome: ToolOutcome::Success {
                         text: "ok".to_string(),
-                        message: None,
-                        kind: None,
                     },
                 }))),
                 DriveEvent::TextRecord(Box::new(streamed_chunk(next, "next answer"))),

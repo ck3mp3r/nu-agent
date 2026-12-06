@@ -66,7 +66,10 @@ fn tool_events(events: &[TurnTestObservation], tool_name: &str) -> Vec<ToolEvent
             Some(SessionRecord::Tool(ToolRecord::Completed { call, outcome }))
                 if call.name.0 == tool_name =>
             {
-                Some((Some(outcome.status), outcome.kind))
+                Some((
+                    Some(outcome.status()),
+                    outcome.error().map(|error| error.kind),
+                ))
             }
             _ => None,
         })

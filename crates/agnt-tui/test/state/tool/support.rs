@@ -18,8 +18,8 @@ pub(super) use agnt_render::transcript::ir::{
 pub(super) use agnt_render::transcript::renderer::ItemStatus;
 pub(super) use agnt_runtime::protocol::contracts::UiMessageSnapshot;
 pub(super) use agnt_runtime::protocol::events::{
-    PermissionRecord, RequestId, SessionRecord, ToolCall, ToolCallId, ToolErrorKind, ToolOutcome,
-    ToolRecord,
+    ErrorRecord, PermissionRecord, RequestId, SessionRecord, ToolCall, ToolCallId, ToolErrorKind,
+    ToolOutcome, ToolRecord,
 };
 pub(super) use agnt_runtime::session::tool_status::ToolStatus;
 
@@ -168,11 +168,33 @@ pub(super) fn tool_call(name: &str, arguments: &str) -> ToolCall {
 /// the disposition it settled at. Nothing here is drawn — a surface derives
 /// the completion body from the call and this text.
 pub(super) fn outcome_of(status: ToolStatus, result: &str) -> ToolOutcome {
-    ToolOutcome {
-        status,
-        text: result.to_string(),
-        message: None,
-        kind: None,
+    outcome_of_with(status, result, None)
+}
+
+/// The same outcome, carrying the sentence the producer stated beside the
+/// failure it classified.
+pub(super) fn outcome_of_with(
+    status: ToolStatus,
+    result: &str,
+    message: Option<String>,
+) -> ToolOutcome {
+    let text = result.to_string();
+    let message = message.unwrap_or_default();
+    let error = |kind: ToolErrorKind| ErrorRecord {
+        kind,
+        message: message.clone(),
+        details: None,
+    };
+    match status {
+        ToolStatus::Success => ToolOutcome::Success { text },
+        ToolStatus::Failed => ToolOutcome::Failed {
+            text,
+            error: error(ToolErrorKind::Other),
+        },
+        ToolStatus::Cancelled => ToolOutcome::Cancelled {
+            text,
+            error: error(ToolErrorKind::Cancelled),
+        },
     }
 }
 

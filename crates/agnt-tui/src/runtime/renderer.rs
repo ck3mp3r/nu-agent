@@ -1,5 +1,6 @@
 use super::*;
 
+use agnt_runtime::plugin::{DisplayContext, PreviewRefresher};
 use agnt_runtime::protocol::skills::DiscoverableSkill as ProtocolDiscoverableSkill;
 use agnt_runtime::tools::mcp::runtime::McpServerLifecycle;
 
@@ -21,10 +22,21 @@ impl TuiRuntimeRenderer {
         }
     }
 
-    pub fn new_live(columns: u16, rows: u16) -> Result<Self, String> {
+    pub fn new_live(
+        columns: u16,
+        rows: u16,
+        display: DisplayContext,
+        preview_refresher: PreviewRefresher,
+    ) -> Result<Self, String> {
         Ok(Self {
             live_terminal: Some(LiveTerminalUi::new()?),
-            ..Self::new(columns, rows)
+            coordinator: RuntimeCoordinator::from_display(
+                columns,
+                rows,
+                None,
+                display,
+                preview_refresher,
+            ),
         })
     }
 

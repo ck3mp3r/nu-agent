@@ -2,7 +2,6 @@ use super::*;
 
 use agnt_render::transcript::ir::ToolName;
 use agnt_runtime::protocol::events::{RequestId, ToolCall, ToolOutcome};
-use agnt_runtime::session::tool_status::ToolStatus;
 
 #[test]
 fn submit_and_lock_table() {
@@ -219,11 +218,8 @@ fn completion_finalize_table() {
                 agnt_runtime::tools::handler::ToolSource::Mcp,
                 "{}",
             ),
-            ToolOutcome {
-                status: ToolStatus::Success,
+            ToolOutcome::Success {
                 text: "[]".to_string(),
-                message: None,
-                kind: None,
             },
         ),
         inference_completed(4, 8, Some(12), None, false),

@@ -61,6 +61,7 @@ fn tool_error_text(kind: agnt_kernel::ToolErrorKind) -> &'static str {
         agnt_kernel::ToolErrorKind::Provider => "provider",
         agnt_kernel::ToolErrorKind::Network => "network",
         agnt_kernel::ToolErrorKind::Other => "other",
+        agnt_kernel::ToolErrorKind::ToolResultError => "tool_result_error",
         agnt_kernel::ToolErrorKind::Denied => "denied",
     }
 }
@@ -285,10 +286,10 @@ impl<W: Write> StderrUiRenderer<W> {
                             name: &call.name.0,
                             source: call.source.label(),
                             arguments: &call.arguments,
-                            success: outcome.status == ToolStatus::Success,
-                            result: &outcome.text,
-                            error_kind: outcome.kind.map(tool_error_text),
-                            message: outcome.message.as_deref(),
+                            success: outcome.status() == ToolStatus::Success,
+                            result: outcome.text(),
+                            error_kind: outcome.error().map(|error| tool_error_text(error.kind)),
+                            message: outcome.error().map(|error| error.message.as_str()),
                         }
                         .format(),
                     )
@@ -534,7 +535,7 @@ impl<W: Write> UiRenderer for StderrUiRenderer<W> {
             RenderInput::Record(SessionRecord::Tool(ToolRecord::Completed { call, outcome }))
                 if !self.policy.quiet =>
             {
-                if let Some(display) = call.result_body(Some(&outcome.text)) {
+                if let Some(display) = call.result_body(Some(outcome.text())) {
                     self.render_tool_display(&display);
                 }
             }

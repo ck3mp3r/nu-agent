@@ -136,10 +136,6 @@ pub(crate) fn stream_event(
             turn.add_usage(usage);
             None
         }
-        SessionRecord::Permission(record) => {
-            context.payload = permission_payload(record);
-            Some(permission_event(record))
-        }
         _ => None,
     }
 }
@@ -184,9 +180,9 @@ fn tool_completed_payload(call: &ToolCall, outcome: &ToolOutcome) -> Value {
         "name": call.name.0,
         "source": tool_source_name(call.source),
         "arguments": call.arguments,
-        "success": outcome.status == ToolStatus::Success,
-        "error_kind": outcome.kind.map(tool_error_kind_name),
-        "message": outcome.message,
+        "success": outcome.status() == ToolStatus::Success,
+        "error_kind": outcome.error().map(|error| tool_error_kind_name(error.kind)),
+        "message": outcome.error().map(|error| &error.message),
     })
 }
 
@@ -311,6 +307,7 @@ fn tool_error_kind_name(kind: ToolErrorKind) -> &'static str {
         ToolErrorKind::Provider => "provider",
         ToolErrorKind::Network => "network",
         ToolErrorKind::Other => "other",
+        ToolErrorKind::ToolResultError => "tool_result_error",
         ToolErrorKind::Denied => "denied",
     }
 }

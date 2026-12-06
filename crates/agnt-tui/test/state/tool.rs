@@ -11,6 +11,9 @@ mod display;
 #[path = "tool/edit_display.rs"]
 mod edit_display;
 
+#[path = "tool/failure.rs"]
+mod failure;
+
 #[path = "tool/hydration.rs"]
 mod hydration;
 

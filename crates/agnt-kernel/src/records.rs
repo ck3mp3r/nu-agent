@@ -13,10 +13,12 @@ use crate::vocabulary::ToolName;
 // region:    --- Modules
 
 mod compaction;
+mod outcome;
 mod permission;
 mod persist;
 
 pub use compaction::{CompactionRecord, CompactionSource, SummaryStage};
+pub use outcome::{ErrorRecord, ToolOutcome};
 pub use permission::PermissionRecord;
 
 // endregion: --- Modules
@@ -170,7 +172,7 @@ pub enum TurnRecord {
 /// they dispatch, are decided against, and settle as [`ToolStatus::Cancelled`]
 /// without running. The started record is published before the permission
 /// decision is requested, so the pair brackets the whole call lifecycle.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum ToolRecord {
     /// The call was dispatched.
     Started { call: ToolCall },
@@ -290,9 +292,10 @@ pub enum ToolStatus {
 ///
 /// The variants mirror the labels surfaces already render, one per stable name,
 /// so a record carries what the UI shows and a surface never parses a message to
-/// learn it. [`Cancelled`](ToolErrorKind::Cancelled) is every call that produced
-/// no result at all (a turn stop, a wall clock, a gate refusal of the run); [`Denied`](ToolErrorKind::Denied)
-/// is a gate refusing this call specifically.
+/// learn it. `Cancelled` is every call that produced no result at all (a turn
+/// stop, a wall clock, a gate refusal of the run); `Denied` is a gate refusing
+/// this call specifically. The wire-name table the records carry is
+/// [`ToolErrorKind::as_str`], beside the outcome that names this classification.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ToolErrorKind {
     /// The call's arguments could not be decoded or validated.
@@ -313,26 +316,10 @@ pub enum ToolErrorKind {
     Network,
     /// Any other failure.
     Other,
+    /// The tool ran and itself reported a failure.
+    ToolResultError,
     /// The permission gate refused this call.
     Denied,
-}
-
-/// One settled call: its disposition, its data, and why it has no result.
-///
-/// The record carries one content face: `text` is the result as the model
-/// received it, and every surface derives its display from it. What that content
-/// is — plain prose, or the JSON a typed tool returns — is the tool kind's
-/// answer, which the drawer reads on use; nothing here decides it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ToolOutcome {
-    pub status: ToolStatus,
-    /// The result as the model received it: the one content face a drawer
-    /// derives its display from.
-    pub text: String,
-    /// The handler's or gate's own message (a denial reason, a failure detail).
-    pub message: Option<String>,
-    /// Why the call has no result. `None` for a call that produced one.
-    pub kind: Option<ToolErrorKind>,
 }
 
 /// Identity of one permission request.

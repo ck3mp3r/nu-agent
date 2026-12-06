@@ -10,7 +10,7 @@ use rig::conversation::{Author, EntryRef};
 
 use crate::protocol::contracts::UiMessageSnapshot;
 use crate::session::resolver::record::result_text;
-use crate::session::tool_status::{ToolStatus, ToolStatusMap};
+use crate::session::tool_status::{ToolErrorKindMap, ToolStatus, ToolStatusMap};
 use crate::types::{AssistantContent, CallId, Message, UserContent};
 use agnt_kernel::{A2aTaskRecord, PermissionRecord};
 use agnt_storage::TurnFacts;
@@ -18,6 +18,23 @@ use agnt_storage::TurnFacts;
 // endregion: --- Modules
 
 // region:    --- Types
+
+/// The facts every settled call of a session carries, keyed by call: what the
+/// store recorded about it, joined for the hydration.
+///
+/// They travel as one value because they are one question — what this call did —
+/// and a call the store recorded nothing for answers nothing from each of them.
+#[derive(Debug)]
+pub(crate) struct CallFacts<'a> {
+    /// The result text each call produced, by call.
+    pub(crate) results: &'a HashMap<CallId, String>,
+    /// The success verdict each call's stored result carried, by call.
+    pub(crate) success: &'a HashMap<CallId, bool>,
+    /// The structural status each call settled with, by call.
+    pub(crate) statuses: &'a ToolStatusMap,
+    /// The failure classification each call settled with, by call.
+    pub(crate) error_kinds: &'a ToolErrorKindMap,
+}
 
 /// One persisted conversation entry as hydration reads it: the message, and
 /// who wrote it when the store records an author.
@@ -84,6 +101,8 @@ impl From<EntryRef<'_>> for StoredEntry {
 ///   from the call and the result the store recorded.
 /// * `statuses` - The structural status of every call the session's store
 ///   carries, by call
+/// * `error_kinds` - The failure classification every call the session's store
+///   recorded settled with, by call
 /// * `gates` - The gate narration the store kept, by call. A snapshot carries
 ///   it as facts; the card's content is the replay boundary's to derive.
 ///
@@ -93,6 +112,7 @@ pub fn hydrate_transcript_messages(
     entries: &[StoredEntry],
     _cwd: &Path,
     statuses: &ToolStatusMap,
+    error_kinds: &ToolErrorKindMap,
     turns: &[TurnFacts],
     completions: &HashMap<i64, A2aTaskRecord>,
     gates: &HashMap<String, PermissionRecord>,
@@ -164,19 +184,15 @@ pub fn hydrate_transcript_messages(
     // data; the surface derives the display, exactly as it does for a live turn.
     let turns_by_seq: HashMap<i64, &TurnFacts> =
         turns.iter().map(|turn| (turn.turn_seq, turn)).collect();
+    let calls = CallFacts {
+        results: &tool_results,
+        success: &tool_success_map,
+        statuses: &call_statuses,
+        error_kinds,
+    };
     entries
         .iter()
-        .flat_map(|entry| {
-            hydrate_single_message(
-                entry,
-                &tool_results,
-                &tool_success_map,
-                &call_statuses,
-                &turns_by_seq,
-                completions,
-                gates,
-            )
-        })
+        .flat_map(|entry| hydrate_single_message(entry, &calls, &turns_by_seq, completions, gates))
         .collect()
 }
 
@@ -192,9 +208,7 @@ pub fn hydrate_transcript_messages(
 /// - `Message::System { content }` → a system snapshot
 pub(crate) fn hydrate_single_message(
     entry: &StoredEntry,
-    tool_results: &HashMap<CallId, String>,
-    tool_success_map: &HashMap<CallId, bool>,
-    call_statuses: &ToolStatusMap,
+    calls: &CallFacts<'_>,
     turns: &HashMap<i64, &TurnFacts>,
     completions: &HashMap<i64, A2aTaskRecord>,
     gates: &HashMap<String, PermissionRecord>,
@@ -251,18 +265,28 @@ pub(crate) fn hydrate_single_message(
 
                         // A call with no result at all carries no recorded
                         // status; the replay rule makes it a failed completion.
-                        let status = call_statuses
+                        let status = calls
+                            .statuses
                             .get(&tool_call.id.to_string())
                             .copied()
                             .unwrap_or(ToolStatus::Failed);
+                        let result = calls.results.get(&tool_call.id).cloned();
                         let mut snapshot = UiMessageSnapshot::new("tool", String::new())
                             .with_tool_name(tool_call.function.name.to_string())
                             .with_tool_details(
                                 Some(args_json),
-                                tool_results.get(&tool_call.id).cloned(),
-                                tool_success_map.get(&tool_call.id).copied(),
+                                result.clone(),
+                                calls.success.get(&tool_call.id).copied(),
                             )
                             .with_tool_status(status);
+                        // The failure record the store kept: the classification
+                        // it recorded, and the sentence the row's content face
+                        // carries. A row that recorded no kind — a success, or
+                        // one written before the column existed — keeps the
+                        // defaults its status names.
+                        if let Some(kind) = calls.error_kinds.get(&tool_call.id.to_string()) {
+                            snapshot = snapshot.with_tool_error(*kind, result.unwrap_or_default());
+                        }
                         // The gate narration the store kept for this call, as
                         // facts: the card's content is the replay boundary's to
                         // derive, so a snapshot the resolver builds carries the

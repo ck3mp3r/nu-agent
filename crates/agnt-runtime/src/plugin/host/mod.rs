@@ -29,6 +29,7 @@
 // region:    --- Modules
 
 mod config;
+mod display;
 mod exec;
 mod log;
 
@@ -45,17 +46,22 @@ use self::exec::ExecDecl;
 use self::log::LogDecl;
 pub(crate) use self::log::{HostLog, LogSink};
 
+pub use self::display::DisplayContext;
+
 // endregion: --- Modules
 
 // region:    --- Types
 
-/// What the host bridges answer with: the resolved configuration, read-only.
+/// What the host bridges answer with: the resolved configuration, read-only, and
+/// the display context the surface keeps current.
 ///
 /// The engine captures one of these per session and hands it to every host
-/// Decl. It is cheap to clone, so the session's Decls share one config.
+/// Decl. It is cheap to clone, so the session's Decls share one config and one
+/// display context.
 #[derive(Clone, Default)]
 pub struct HostServices {
     config: Arc<PluginConfig>,
+    display: DisplayContext,
 }
 
 // endregion: --- Types
@@ -63,10 +69,12 @@ pub struct HostServices {
 // region:    --- HostServices
 
 impl HostServices {
-    /// Host services over `config`, the resolved plugin configuration.
-    pub fn new(config: PluginConfig) -> Self {
+    /// Host services over `config`, the resolved plugin configuration, and
+    /// `display`, the context the surface keeps current.
+    pub fn new(config: PluginConfig, display: DisplayContext) -> Self {
         Self {
             config: Arc::new(config),
+            display,
         }
     }
 
@@ -79,6 +87,7 @@ impl HostServices {
         working_set.add_decl(Box::new(LogDecl::new(sink)));
         working_set.add_decl(Box::new(AgentConfigDecl {
             config: Arc::clone(&self.config),
+            display: self.display.clone(),
         }));
         working_set.add_decl(Box::new(ExecDecl));
     }
@@ -103,6 +112,10 @@ fn failure(span: Span, message: String) -> Box<ShellError> {
 #[cfg(test)]
 #[path = "../../../test/plugin/host.rs"]
 mod host_test;
+
+#[cfg(test)]
+#[path = "../../../test/plugin/host/display.rs"]
+mod host_display_test;
 
 #[cfg(all(test, feature = "integration"))]
 #[path = "../../../test/plugin/host/exec.rs"]

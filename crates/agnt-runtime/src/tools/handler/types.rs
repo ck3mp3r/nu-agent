@@ -1,42 +1,29 @@
-use rig::tool::ToolExecutionError;
+use rig::tool::{ToolExecutionError, ToolOutput};
 
-pub use agnt_kernel::{ToolErrorKind, ToolSource};
+use crate::tools::limits::truncate_tool_output;
 
-#[derive(Debug, Clone)]
-pub struct ToolHandlerError {
-    pub kind: ToolErrorKind,
-    pub message: String,
-    pub details: Option<serde_json::Value>,
+pub use agnt_kernel::{ErrorRecord, ToolErrorKind, ToolSource};
+
+// region:    --- Types
+
+/// The rig error a failure record becomes.
+///
+/// One home for the routing: the record's kind selects the rig constructor
+/// through the kernel→rig table, the record's sentence is the rig message, and a
+/// structured payload rides the rig model-output face instead of joining the
+/// sentence. A local trait on a foreign type — the orphan rule leaves this the
+/// only place the mapping can stand — kept crate-private: every seam that fails
+/// a tool call inside this crate routes through it.
+pub(crate) trait IntoExecutionError {
+    /// The rig error this record becomes, its payload truncated to
+    /// `model_output_budget` bytes.
+    fn into_execution_error(
+        self,
+        model_output_budget: usize,
+    ) -> Result<ToolExecutionError, ToolExecutionError>;
 }
 
-impl ToolHandlerError {
-    pub fn validation(message: impl Into<String>) -> Self {
-        Self {
-            kind: ToolErrorKind::InvalidArgs,
-            message: message.into(),
-            details: None,
-        }
-    }
-    pub fn runtime(message: impl Into<String>) -> Self {
-        Self {
-            kind: ToolErrorKind::Other,
-            message: message.into(),
-            details: None,
-        }
-    }
-    /// A call the turn stopped before it produced a result.
-    pub fn not_run(message: impl Into<String>) -> Self {
-        Self {
-            kind: ToolErrorKind::Cancelled,
-            message: message.into(),
-            details: None,
-        }
-    }
-    pub fn with_details(mut self, details: serde_json::Value) -> Self {
-        self.details = Some(details);
-        self
-    }
-}
+// endregion: --- Types
 
 // region:    --- Functions
 
@@ -53,6 +40,7 @@ pub fn execution_error_for_kind(kind: ToolErrorKind, message: String) -> ToolExe
         | ToolErrorKind::RateLimited
         | ToolErrorKind::Provider
         | ToolErrorKind::Other
+        | ToolErrorKind::ToolResultError
         | ToolErrorKind::Denied => ToolExecutionError::other(message),
         // rig carries no not-run kind: `cancelled` is its kind for a run that
         // stopped before producing a result, and the one the transcript's
@@ -62,6 +50,33 @@ pub fn execution_error_for_kind(kind: ToolErrorKind, message: String) -> ToolExe
 }
 
 // endregion: --- Functions
+
+// region:    --- IntoExecutionError
+
+impl IntoExecutionError for ErrorRecord {
+    fn into_execution_error(
+        self,
+        model_output_budget: usize,
+    ) -> Result<ToolExecutionError, ToolExecutionError> {
+        let Self {
+            kind,
+            message,
+            details,
+        } = self;
+        // A record with no payload states its sentence alone: nothing is
+        // serialized, so the budget is never read.
+        let Some(details) = details else {
+            return Ok(execution_error_for_kind(kind, message));
+        };
+        let payload = serde_json::to_string(&details).map_err(|error| {
+            ToolExecutionError::other(format!("JSON serialization failed: {error}"))
+        })?;
+        let truncated = truncate_tool_output(payload, model_output_budget);
+        Ok(execution_error_for_kind(kind, message).with_model_output(ToolOutput::text(truncated)))
+    }
+}
+
+// endregion: --- IntoExecutionError
 
 #[derive(Debug, Clone)]
 pub struct McpToolRegistry {

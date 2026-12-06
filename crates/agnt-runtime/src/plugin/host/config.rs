@@ -12,16 +12,19 @@ use nu_protocol::{
 
 use crate::config::{PluginConfig, StoreType};
 
+use super::DisplayContext;
 use super::failure;
 
 // endregion: --- Modules
 
 // region:    --- Types
 
-/// The resolved configuration, read-only.
+/// The resolved configuration and the display context, read-only.
 #[derive(Clone)]
 pub(super) struct AgentConfigDecl {
     pub(super) config: Arc<PluginConfig>,
+    /// The viewport width and resolved palette the surface last published.
+    pub(super) display: DisplayContext,
 }
 
 // endregion: --- Types
@@ -48,6 +51,11 @@ impl AgentConfigDecl {
         );
         readable.push("session-store", Value::string(self.store_name(), span));
         readable.push("highlight-languages", self.highlight_languages(span));
+        readable.push(
+            "terminal-width",
+            Value::int(i64::from(self.display.width()), span),
+        );
+        readable.push("palette", self.display.palette());
 
         match field {
             None => Ok(readable),
@@ -130,7 +138,7 @@ impl Command for AgentConfigDecl {
             .optional(
                 "field",
                 SyntaxShape::String,
-                "The setting to read: agents, plugins, theme, a2a-enabled, session-store or highlight-languages.",
+                "The setting to read: agents, plugins, theme, a2a-enabled, session-store, highlight-languages, terminal-width or palette.",
             )
             .input_output_types(vec![(Type::Nothing, Type::Any)])
             .category(Category::Experimental)

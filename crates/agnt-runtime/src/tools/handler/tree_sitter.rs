@@ -7,7 +7,7 @@ use std::time::SystemTime;
 use tree_sitter::{Language, Parser, Query, QueryCursor, StreamingIterator, Tree};
 use tree_sitter_language::LanguageFn;
 
-use super::ToolHandlerError;
+use super::{ErrorRecord, ToolErrorKind};
 use crate::config::Paths;
 use agnt_kernel::bus::CancelTx;
 
@@ -126,15 +126,15 @@ impl GrammarStores {
     }
 
     /// The loaded grammars, loading every compiled grammar on first use.
-    fn grammars(&self) -> Result<&GrammarCache, ToolHandlerError> {
+    fn grammars(&self) -> Result<&GrammarCache, ErrorRecord> {
         if let Some(cache) = self.grammars.get() {
             return Ok(cache);
         }
         let cache = GrammarCache::load(self.cache_dir.as_deref())?;
         let _ = self.grammars.set(cache);
-        self.grammars
-            .get()
-            .ok_or_else(|| ToolHandlerError::runtime("grammar cache initialization failed"))
+        self.grammars.get().ok_or_else(|| {
+            ErrorRecord::new(ToolErrorKind::Other, "grammar cache initialization failed")
+        })
     }
 
     /// The parsed-tree cache, recovered if a holder panicked mid-update.
@@ -145,21 +145,27 @@ impl GrammarStores {
     }
 
     /// Look up a loaded grammar, building the cache on first use.
-    fn get_grammar(&self, path: &Path, language: &str) -> Result<&LoadedGrammar, ToolHandlerError> {
+    fn get_grammar(&self, path: &Path, language: &str) -> Result<&LoadedGrammar, ErrorRecord> {
         let cache = self.grammars()?;
         if let Some(grammar) = cache.loaded.get(language) {
             return Ok(grammar);
         }
         if let Some(dir) = cache.uncompiled.get(language) {
-            return Err(ToolHandlerError::runtime(format!(
-                "Grammar for {language} found at {} but not compiled. Run `tree-sitter build` in the grammar directory.",
-                dir.display()
-            )));
+            return Err(ErrorRecord::new(
+                ToolErrorKind::Other,
+                format!(
+                    "Grammar for {language} found at {} but not compiled. Run `tree-sitter build` in the grammar directory.",
+                    dir.display()
+                ),
+            ));
         }
-        Err(ToolHandlerError::validation(format!(
-            "No tree-sitter grammar found for language '{language}'. File: '{}'.\nInstall the {language} grammar: clone the tree-sitter-{language} repo and run `tree-sitter build` in it.",
-            path.display(),
-        )))
+        Err(ErrorRecord::new(
+            ToolErrorKind::InvalidArgs,
+            format!(
+                "No tree-sitter grammar found for language '{language}'. File: '{}'.\nInstall the {language} grammar: clone the tree-sitter-{language} repo and run `tree-sitter build` in it.",
+                path.display(),
+            ),
+        ))
     }
 
     /// Read and parse a file, consulting the tree cache first.
@@ -167,9 +173,12 @@ impl GrammarStores {
         &self,
         path: &Path,
         language: &str,
-    ) -> Result<(Arc<String>, Tree), ToolHandlerError> {
+    ) -> Result<(Arc<String>, Tree), ErrorRecord> {
         let metadata = std::fs::metadata(path).map_err(|_| {
-            ToolHandlerError::runtime(format!("File not found: {}", path.display()))
+            ErrorRecord::new(
+                ToolErrorKind::Other,
+                format!("File not found: {}", path.display()),
+            )
         })?;
         let mtime = metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH);
 
@@ -183,15 +192,24 @@ impl GrammarStores {
         }
 
         let source = std::fs::read_to_string(path).map_err(|_| {
-            ToolHandlerError::runtime(format!("File not found: {}", path.display()))
+            ErrorRecord::new(
+                ToolErrorKind::Other,
+                format!("File not found: {}", path.display()),
+            )
         })?;
         let grammar = self.get_grammar(path, language)?;
         let mut parser = Parser::new();
         parser.set_language(&grammar.language).map_err(|e| {
-            ToolHandlerError::runtime(format!("Failed to set language for {language}: {e}"))
+            ErrorRecord::new(
+                ToolErrorKind::Other,
+                format!("Failed to set language for {language}: {e}"),
+            )
         })?;
         let tree = parser.parse(&source, None).ok_or_else(|| {
-            ToolHandlerError::runtime(format!("Failed to parse {}", path.display()))
+            ErrorRecord::new(
+                ToolErrorKind::Other,
+                format!("Failed to parse {}", path.display()),
+            )
         })?;
         let source = Arc::new(source);
         let mut cache = self.tree_cache();
@@ -280,17 +298,20 @@ fn find_compiled_library(
 /// live tree crashes the process, so the handle is released without a `dlclose`
 /// and the OS reclaims the image at exit — the lifetime the process-wide cache
 /// this replaces always had.
-fn load_grammar(language: &str, lib_path: &Path) -> Result<LoadedGrammar, ToolHandlerError> {
+fn load_grammar(language: &str, lib_path: &Path) -> Result<LoadedGrammar, ErrorRecord> {
     let library = unsafe {
         Library::new(lib_path).map_err(|e| {
-            ToolHandlerError::runtime(format!("Failed to load grammar for {language}: {e}"))
+            ErrorRecord::new(
+                ToolErrorKind::Other,
+                format!("Failed to load grammar for {language}: {e}"),
+            )
         })?
     };
     let symbol_name = format!("tree_sitter_{language}\0");
     let lang_fn = unsafe {
         let symbol: libloading::Symbol<unsafe extern "C" fn() -> *const ()> =
             library.get(symbol_name.as_bytes()).map_err(|e| {
-                ToolHandlerError::runtime(format!(
+                ErrorRecord::new(ToolErrorKind::Other, format!(
                     "Failed to load grammar for {language}: symbol 'tree_sitter_{language}' not found: {e}"
                 ))
             })?;
@@ -303,17 +324,24 @@ fn load_grammar(language: &str, lib_path: &Path) -> Result<LoadedGrammar, ToolHa
 }
 
 /// Load the tree-sitter config and return its `parser-directories`.
-fn load_parser_directories() -> Result<Vec<PathBuf>, ToolHandlerError> {
+fn load_parser_directories() -> Result<Vec<PathBuf>, ErrorRecord> {
     let config_path = tree_sitter_config::Config::find_config_file().map_err(|e| {
-        ToolHandlerError::runtime(format!("Failed to locate tree-sitter config: {e}"))
+        ErrorRecord::new(
+            ToolErrorKind::Other,
+            format!("Failed to locate tree-sitter config: {e}"),
+        )
     })?;
     let Some(config_path) = config_path else {
-        return Err(ToolHandlerError::runtime(
+        return Err(ErrorRecord::new(
+            ToolErrorKind::Other,
             "No tree-sitter config found. Run `tree-sitter init-config` to create one.",
         ));
     };
     let config = tree_sitter_config::Config::load(Some(config_path)).map_err(|e| {
-        ToolHandlerError::runtime(format!("Failed to load tree-sitter config: {e}"))
+        ErrorRecord::new(
+            ToolErrorKind::Other,
+            format!("Failed to load tree-sitter config: {e}"),
+        )
     })?;
     #[derive(serde::Deserialize)]
     struct ParserConfig {
@@ -321,7 +349,10 @@ fn load_parser_directories() -> Result<Vec<PathBuf>, ToolHandlerError> {
         parser_directories: Vec<PathBuf>,
     }
     let parser_config: ParserConfig = config.get().map_err(|e| {
-        ToolHandlerError::runtime(format!("Failed to parse tree-sitter config: {e}"))
+        ErrorRecord::new(
+            ToolErrorKind::Other,
+            format!("Failed to parse tree-sitter config: {e}"),
+        )
     })?;
     Ok(parser_config.parser_directories)
 }
@@ -329,7 +360,7 @@ fn load_parser_directories() -> Result<Vec<PathBuf>, ToolHandlerError> {
 /// Scan parser directories for `tree-sitter-*` grammar repos and load their
 /// pre-compiled shared libraries.
 impl GrammarCache {
-    fn load(cache_dir: Option<&Path>) -> Result<Self, ToolHandlerError> {
+    fn load(cache_dir: Option<&Path>) -> Result<Self, ErrorRecord> {
         let parser_dirs = load_parser_directories()?;
         let cache_dir = cache_dir.map(Path::to_path_buf).or_else(os_cache_dir);
         let mut loaded = HashMap::new();
@@ -424,7 +455,7 @@ pub(crate) trait GrammarTool {
         cwd: &Path,
         cancel: &CancelTx,
         stores: &GrammarStores,
-    ) -> impl std::future::Future<Output = Result<JsonValue, ToolHandlerError>> + Send;
+    ) -> impl std::future::Future<Output = Result<JsonValue, ErrorRecord>> + Send;
 }
 
 pub struct AstQueryTool;
@@ -437,9 +468,12 @@ impl GrammarTool for AstQueryTool {
         cwd: &Path,
         _cancel: &CancelTx,
         stores: &GrammarStores,
-    ) -> Result<JsonValue, ToolHandlerError> {
+    ) -> Result<JsonValue, ErrorRecord> {
         let args: QueryArgs = serde_json::from_value(args.clone()).map_err(|e| {
-            ToolHandlerError::validation(format!("Invalid ast_query arguments: {e}"))
+            ErrorRecord::new(
+                ToolErrorKind::InvalidArgs,
+                format!("Invalid ast_query arguments: {e}"),
+            )
         })?;
         query_logic(stores, &args, cwd)
     }
@@ -455,9 +489,12 @@ impl GrammarTool for AstNodesTool {
         cwd: &Path,
         _cancel: &CancelTx,
         stores: &GrammarStores,
-    ) -> Result<JsonValue, ToolHandlerError> {
+    ) -> Result<JsonValue, ErrorRecord> {
         let args: NodesArgs = serde_json::from_value(args.clone()).map_err(|e| {
-            ToolHandlerError::validation(format!("Invalid ast_nodes arguments: {e}"))
+            ErrorRecord::new(
+                ToolErrorKind::InvalidArgs,
+                format!("Invalid ast_nodes arguments: {e}"),
+            )
         })?;
         nodes_logic(stores, &args, cwd)
     }
@@ -473,9 +510,12 @@ impl GrammarTool for AstRefsTool {
         cwd: &Path,
         _cancel: &CancelTx,
         stores: &GrammarStores,
-    ) -> Result<JsonValue, ToolHandlerError> {
+    ) -> Result<JsonValue, ErrorRecord> {
         let args: RefsArgs = serde_json::from_value(args.clone()).map_err(|e| {
-            ToolHandlerError::validation(format!("Invalid ast_refs arguments: {e}"))
+            ErrorRecord::new(
+                ToolErrorKind::InvalidArgs,
+                format!("Invalid ast_refs arguments: {e}"),
+            )
         })?;
         refs_logic(stores, &args, cwd)
     }
@@ -491,9 +531,12 @@ impl GrammarTool for AstTreeTool {
         cwd: &Path,
         _cancel: &CancelTx,
         stores: &GrammarStores,
-    ) -> Result<JsonValue, ToolHandlerError> {
+    ) -> Result<JsonValue, ErrorRecord> {
         let args: TreeArgs = serde_json::from_value(args.clone()).map_err(|e| {
-            ToolHandlerError::validation(format!("Invalid ast_tree arguments: {e}"))
+            ErrorRecord::new(
+                ToolErrorKind::InvalidArgs,
+                format!("Invalid ast_tree arguments: {e}"),
+            )
         })?;
         tree_logic(stores, &args, cwd)
     }
@@ -503,13 +546,17 @@ fn query_logic(
     stores: &GrammarStores,
     args: &QueryArgs,
     cwd: &Path,
-) -> Result<JsonValue, ToolHandlerError> {
+) -> Result<JsonValue, ErrorRecord> {
     let resolved = super::resolve_fs_path_for_cwd(&args.path, cwd);
     let language = args.language.as_str();
     let (source, tree) = stores.get_or_parse(&resolved, language)?;
     let grammar = stores.get_grammar(&resolved, language)?;
-    let query = Query::new(&grammar.language, &args.query)
-        .map_err(|e| ToolHandlerError::validation(format!("Invalid tree-sitter query: {e}")))?;
+    let query = Query::new(&grammar.language, &args.query).map_err(|e| {
+        ErrorRecord::new(
+            ToolErrorKind::InvalidArgs,
+            format!("Invalid tree-sitter query: {e}"),
+        )
+    })?;
     let max_matches = args.max_matches.unwrap_or(100);
     let include_text = args.include_text.unwrap_or(true);
     let root = tree.root_node();
@@ -572,7 +619,7 @@ fn nodes_logic(
     stores: &GrammarStores,
     args: &NodesArgs,
     cwd: &Path,
-) -> Result<JsonValue, ToolHandlerError> {
+) -> Result<JsonValue, ErrorRecord> {
     let resolved = super::resolve_fs_path_for_cwd(&args.path, cwd);
     let language = args.language.as_str();
     let (source, tree) = stores.get_or_parse(&resolved, language)?;
@@ -626,7 +673,7 @@ fn refs_logic(
     stores: &GrammarStores,
     args: &RefsArgs,
     cwd: &Path,
-) -> Result<JsonValue, ToolHandlerError> {
+) -> Result<JsonValue, ErrorRecord> {
     let resolved = super::resolve_fs_path_for_cwd(&args.path, cwd);
     let language = args.language.as_str();
     let (source, tree) = stores.get_or_parse(&resolved, language)?;
@@ -680,7 +727,7 @@ fn tree_logic(
     stores: &GrammarStores,
     args: &TreeArgs,
     cwd: &Path,
-) -> Result<JsonValue, ToolHandlerError> {
+) -> Result<JsonValue, ErrorRecord> {
     let resolved = super::resolve_fs_path_for_cwd(&args.path, cwd);
     let language = args.language.as_str();
     let (source, tree) = stores.get_or_parse(&resolved, language)?;

@@ -55,7 +55,7 @@ async fn reload_joins_every_entry_to_its_turn_by_key() -> Result<()> {
 
     // -- Exec
     let store = rig.open(session_id).await?;
-    let (entries, _, _, _) =
+    let (entries, _, _, _, _) =
         crate::session::resolver::read_entries(&rig, &store, session_id).await?;
 
     // -- Check
@@ -119,7 +119,7 @@ async fn reload_keeps_the_join_after_the_log_folds() -> Result<()> {
     let mut conversation = rig_memory::load(&*store, session_id)?;
     conversation.splice(0..2, Vec::new(), rig_memory::summary_author());
     rig_memory::save(&*store, session_id, &mut conversation)?;
-    let (entries, _, _, _) =
+    let (entries, _, _, _, _) =
         crate::session::resolver::read_entries(&rig, &store, session_id).await?;
 
     // -- Check: the two remaining entries still carry turn 2

@@ -85,7 +85,7 @@ A tool declares no capability: its own name is the command the host calls.
 | `name` | string | The plugin's name, as its handler failures report it. |
 | `version` | string | The plugin's own version. The host carries it and does not read it. |
 | `capabilities` | list of capability names | The seams this plugin feeds. Each name occurs once. |
-| `tools` | list of tool records | Each tool has `name`, `description`, a JSON Schema `parameters` record, and an optional `preview` command name. |
+| `tools` | list of tool records | Each tool has `name`, `description`, a JSON Schema `parameters` record, an optional `preview` command name, and the optional `redraw` flag that re-renders that preview on a resize or a theme change. |
 | `commands` | list of command records | Each command has `name`, `description`, `instruction`, and a `tools` list. A plugin that declares no command omits the key. |
 
 The host parses the script once, at load time, and keeps the converted manifest.
@@ -96,8 +96,9 @@ The script is the plugin's `mod.nu`. The host reads it from its own path, so a
 working directory: `use helpers.nu *` finds the `helpers.nu` that sits beside the
 `mod.nu`.
 
-`MANIFEST_COMMAND` in `crates/agnt-runtime/src/plugin/declaration.rs` names the
-command. The same file holds the parse that converts the record and checks it.
+`MANIFEST_COMMAND` in `crates/agnt-runtime/src/plugin/declaration/mod.rs` names the
+command. `crates/agnt-runtime/src/plugin/declaration/convert.rs` converts the
+record, and `crates/agnt-runtime/src/plugin/declaration/check.rs` checks it.
 
 ### Capability names
 
@@ -231,12 +232,17 @@ A tool may name a second command in its manifest entry:
 
 ```nu
 {
-    name: "write_diagram"
-    description: "Write a mermaid diagram to a file."
-    preview: "write_diagram_preview"
+    name: "render_mermaid"
+    description: "Render the mermaid diagram source into a character-cell card. Flowchart family: `graph` or `flowchart` with direction LR, RL, TB or BT (`TD` reads as TB; no direction is top to bottom), with `subgraph` containers closed by `end` — bare or `[<title>]`-titled, nested to any depth, `direction` keywords inside honored — and edges among members, outside nodes and container ids. State family: `stateDiagram-v2`, top to bottom, `[*]` drawn as the start and final pseudo-states, with labeled transitions, including composite states. Sequence family: `sequenceDiagram` or `sequence` with participants and `A->B: text` messages over `->`, `-->`, `->>`, `-->>`; activation suffixes, notes, and alt or loop frames reject the block. Pie family: `pie` or `pie title <text>` with `<label>: <number>` rows; `showData` is not accepted. Any other source, or any unsupported line inside an accepted family, fails the call with `cannot render:` and the block's first statement."
+    preview: "render_mermaid_preview"
+    redraw: true
     parameters: { type: "object" }
 }
 ```
+
+Edges in and out of subgraph containers anchor at the container wall and never
+cross it, so these cards deviate from mermaid's own picture, which draws such
+edges through the border to the member.
 
 The `preview` value names a command in the same script. The host calls it with the
 tool's own arguments before the permission gate settles the call, and its answer
@@ -255,6 +261,15 @@ A `preview` name that is not a command the script defines fails the load. A prev
 command that fails or runs past `exec_timeout` is logged and skipped, and the gate
 runs without a card. A tool that declares no `preview` has no card.
 
+A preview that depends on the terminal it is drawn into opts into being drawn
+again: `redraw: true` in the same manifest entry, beside `preview`. While such a
+call waits at the gate, a resize or a theme change re-runs its `preview` command
+under the session's new width and palette, and the refreshed card replaces the one
+on the call. The refresh is live-only — nothing is written — and a call that has
+settled keeps its card: only a call still waiting is re-rendered. A tool that
+declares `redraw` without a `preview` declares nothing to re-run, so the flag stays
+inert.
+
 Declaring `preview` also shortens the tool's row: a call that carries a card, or the
 completion body that replaced it, renders the tool's name alone, and the content
 below carries what the arguments would have said.
@@ -269,19 +284,36 @@ replay — the stored result already carries the diff — and neither does a cal
 plugin this session did not load: the facts still load, and the row keeps the result
 the store holds.
 
+A card's cells are counted in graphemes, one to a cell, under the Narrow width
+assumption — every glyph is one cell wide whatever its East-Asian-Ambiguous width.
+A terminal configured for wide ambiguous cells draws the glyphs these cards are
+built from, `▶ ◀ ▮ ● ◉ …`, two cells wide, so a row that fits here can fold there.
+Each row also settles its own parts, so a family's card need not grow evenly with
+the width: a pie row's percent is shown at width 21, absent at 22, and shown again
+at 23, because every row takes the widest form its own cells afford.
+
 #### The result record
 
 A tool's answer is its result. A command that answers a record with a `display`
 field also draws a body under the call:
 
 ```nu
-def write_diagram [content: string, path: string] {
-    {
-        result: $"wrote ($path)"
-        display: (render_diagram $content)
-    }
+def render_mermaid [content: string] {
+    { result: "rendered" }
 }
 ```
+
+A tool that cannot answer fails the call instead: `error make { msg: … }` in the
+tool's body raises, and the message it names is the failure the model reads. The
+call settles as a failure through the error record, and the turn continues. The
+TUI keeps the failure glyph (✕) and the row's card, and draws no failure body.
+The record's kind and sentence still reach three readers: the model's error face,
+the TTY's `--very-verbose` completion row (`kind=… message=…`), and the ACP
+client's call content. The mermaid tool fails an undrawable source this way,
+naming the block's first statement.
+
+`display` is a host-known contract field: a tool may carry it for surface-side
+enrichment, and no bundled plugin answers it today.
 
 `display` is preformatted terminal text, drawn one row per line and not
 highlighted. `result` is the line the model reads. The whole `{ result, display }`
@@ -414,7 +446,7 @@ registers none of that plugin's commands.
 A name that is empty, or that already carries the `/`, fails the load. So does a
 name the same manifest lists twice.
 
-The parse (`crates/agnt-runtime/src/plugin/declaration.rs`) rejects the unusable
+The parse (`crates/agnt-runtime/src/plugin/declaration/mod.rs`) rejects the unusable
 names, and `PluginHost::register_commands`
 (`crates/agnt-runtime/src/plugin/loader/plugin.rs`) holds the two collision
 checks.
@@ -454,10 +486,16 @@ raw `[permissions]` table.
 | `a2a-enabled` | bool |
 | `session-store` | `sqlite` or `memory` |
 | `highlight-languages` | the configured list, or null |
+| `terminal-width` | the terminal's column width, as the surface last reported it |
+| `palette` | the resolved palette: a record of slot name → `[r, g, b]`, with `markdown` a nested record of the same shape and `diff_context` null when the theme has none |
 
 With no argument the command returns the whole record. An unknown field name is an
 error that lists the readable fields. `AgentConfigDecl`
 (`crates/agnt-runtime/src/plugin/host/config.rs`) implements it.
+
+The last two fields are the session's display context rather than its
+configuration: they change while the session runs, and the surface publishes them
+as the terminal resizes and the theme changes.
 
 ### `exec`
 
@@ -552,7 +590,7 @@ its state root by that rule: the root the env names, then `nu-agent`, then
 | A capability name matches no variant, or repeats | The plugin is skipped. |
 | A declared capability or tool names no command the script defines | The plugin is skipped. |
 | A declared tool name is empty | The plugin is skipped. |
-| A tool call fails | The tool result carries the error; the turn continues. |
+| A tool call fails | The result is the failure record the call raised: the model reads its message, and the turn continues. |
 | An `on_prompt` handler fails | The handler is logged and skipped; the turn continues. |
 | A lifecycle handler fails, or runs past `exec_timeout` | The handler is logged and the next one runs; the turn and the session continue. |
 

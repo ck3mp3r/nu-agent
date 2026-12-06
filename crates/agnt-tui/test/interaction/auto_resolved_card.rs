@@ -17,7 +17,6 @@ use agnt_render::transcript::ir::{ContentKind, Display};
 use agnt_runtime::protocol::events::{
     AutoResolution, PermissionRecord, RequestId, SessionRecord, ToolCall, ToolCallId, ToolOutcome,
 };
-use agnt_runtime::session::tool_status::ToolStatus;
 use agnt_runtime::tools::handler::ToolSource;
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
@@ -285,11 +284,8 @@ fn test_interaction_auto_resolved_card_settled_call_renders_nothing() -> Result<
         &mut state,
         tool_completed(
             call,
-            ToolOutcome {
-                status: ToolStatus::Success,
+            ToolOutcome::Success {
                 text: "out".to_string(),
-                message: None,
-                kind: None,
             },
         ),
     );

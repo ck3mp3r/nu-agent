@@ -11,7 +11,7 @@ use crate::renderer::UiRenderer;
 use agnt_kernel::bus::NarrationEvent;
 use agnt_kernel::{
     InferenceId, InferenceRecord, NoticeKind, PermissionRecord, RequestId, SessionRecord, ToolCall,
-    ToolOutcome, ToolRecord, ToolSource, ToolStatus, TurnRecord, Usage,
+    ToolOutcome, ToolRecord, ToolSource, TurnRecord, Usage,
 };
 
 use crate::policy::{UiPolicy, Verbosity};

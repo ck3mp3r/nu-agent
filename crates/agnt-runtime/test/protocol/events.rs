@@ -10,10 +10,10 @@ use agnt_kernel::bus::{
     SharedUiAction, WorkerPhase,
 };
 use agnt_kernel::{
-    AutoResolution, CompactionRecord, CompactionSource, InferenceId, InferenceRecord, NoticeKind,
-    NoticeRecord, PermissionDecision, PermissionRecord, PromptRecord, PromptStamps, RequestId,
-    SessionId, SessionLifecycle, SessionRecord, StopCause, SummaryStage, ToolCall, ToolCallId,
-    ToolErrorKind, ToolOutcome, ToolRecord, ToolSource, ToolStatus, TurnRecord, Usage,
+    AutoResolution, CompactionRecord, CompactionSource, ErrorRecord, InferenceId, InferenceRecord,
+    NoticeKind, NoticeRecord, PermissionDecision, PermissionRecord, PromptRecord, PromptStamps,
+    RequestId, SessionId, SessionLifecycle, SessionRecord, StopCause, SummaryStage, ToolCall,
+    ToolCallId, ToolErrorKind, ToolOutcome, ToolRecord, ToolSource, ToolStatus, TurnRecord, Usage,
 };
 
 // region:    --- Tests
@@ -84,11 +84,8 @@ fn test_records_stream_vocabulary_covers_every_family() -> Result<()> {
         SessionRecord::Tool(ToolRecord::Started { call: call.clone() }),
         SessionRecord::Tool(ToolRecord::Completed {
             call: call.clone(),
-            outcome: ToolOutcome {
-                status: ToolStatus::Success,
+            outcome: ToolOutcome::Success {
                 text: "{}".to_string(),
-                message: None,
-                kind: None,
             },
         }),
         SessionRecord::Permission(PermissionRecord::Requested {
@@ -352,11 +349,13 @@ fn test_records_payloads_carry_typed_identity() -> Result<()> {
     });
     let completed = SessionRecord::Tool(ToolRecord::Completed {
         call,
-        outcome: ToolOutcome {
-            status: ToolStatus::Cancelled,
+        outcome: ToolOutcome::Cancelled {
             text: String::new(),
-            message: Some("denied".to_string()),
-            kind: Some(ToolErrorKind::Denied),
+            error: ErrorRecord {
+                kind: ToolErrorKind::Denied,
+                message: "denied".to_string(),
+                details: None,
+            },
         },
     });
 
@@ -377,9 +376,15 @@ fn test_records_payloads_carry_typed_identity() -> Result<()> {
     let SessionRecord::Tool(ToolRecord::Completed { outcome, .. }) = completed else {
         return Err("should be a completed tool record".into());
     };
-    assert_eq!(outcome.status, ToolStatus::Cancelled);
-    assert_eq!(outcome.kind, Some(ToolErrorKind::Denied));
-    assert_eq!(outcome.message.as_deref(), Some("denied"));
+    assert_eq!(outcome.status(), ToolStatus::Cancelled);
+    assert_eq!(
+        outcome.error().map(|error| error.kind),
+        Some(ToolErrorKind::Denied)
+    );
+    assert_eq!(
+        outcome.error().map(|error| error.message.as_str()),
+        Some("denied")
+    );
     Ok(())
 }
 

@@ -4,7 +4,7 @@ use std::path::Path;
 use super::tmux_common::{
     parse_args, parse_sessions, parse_windows, require_force, resolve_dir, run_tmux,
 };
-use super::{ToolHandlerError, builtin_tool::BuiltinTool};
+use super::{ErrorRecord, ToolErrorKind, builtin_tool::BuiltinTool};
 use agnt_kernel::bus::CancelTx;
 
 #[derive(Debug, serde::Deserialize)]
@@ -29,7 +29,7 @@ impl BuiltinTool for TmuxSessionTool {
         arguments: &JsonValue,
         cwd: &Path,
         _cancel: &CancelTx,
-    ) -> Result<JsonValue, ToolHandlerError> {
+    ) -> Result<JsonValue, ErrorRecord> {
         let args: SessionArgs = parse_args(arguments)?;
 
         match args.action.as_str() {
@@ -44,7 +44,10 @@ impl BuiltinTool for TmuxSessionTool {
             }
             "info" => {
                 let session = args.session.as_deref().ok_or_else(|| {
-                    ToolHandlerError::validation("tmux_session info requires 'session'")
+                    ErrorRecord::new(
+                        ToolErrorKind::InvalidArgs,
+                        "tmux_session info requires 'session'",
+                    )
                 })?;
                 let output = run_tmux(&[
                     "list-windows",
@@ -61,7 +64,10 @@ impl BuiltinTool for TmuxSessionTool {
             }
             "create" => {
                 let name = args.name.as_deref().ok_or_else(|| {
-                    ToolHandlerError::validation("tmux_session create requires 'name'")
+                    ErrorRecord::new(
+                        ToolErrorKind::InvalidArgs,
+                        "tmux_session create requires 'name'",
+                    )
                 })?;
                 let mut cmd: Vec<String> = vec![
                     "new-session".to_string(),
@@ -80,14 +86,18 @@ impl BuiltinTool for TmuxSessionTool {
             "kill" => {
                 require_force(args.force)?;
                 let session = args.session.as_deref().ok_or_else(|| {
-                    ToolHandlerError::validation("tmux_session kill requires 'session'")
+                    ErrorRecord::new(
+                        ToolErrorKind::InvalidArgs,
+                        "tmux_session kill requires 'session'",
+                    )
                 })?;
                 run_tmux(&["kill-session", "-t", session]).await?;
                 Ok(serde_json::json!({ "killed": session }))
             }
-            other => Err(ToolHandlerError::validation(format!(
-                "Unknown tmux_session action '{other}'"
-            ))),
+            other => Err(ErrorRecord::new(
+                ToolErrorKind::InvalidArgs,
+                format!("Unknown tmux_session action '{other}'"),
+            )),
         }
     }
 }

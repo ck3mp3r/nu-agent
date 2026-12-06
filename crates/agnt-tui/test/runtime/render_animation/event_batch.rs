@@ -2,7 +2,6 @@ use super::*;
 
 use agnt_render::transcript::entry::TranscriptEntry;
 use agnt_runtime::protocol::events::{CompactionSource, PermissionRecord, RequestId};
-use agnt_runtime::session::tool_status::ToolStatus;
 
 use crate::test_support::{compaction_summary_chunk, inference_chunk};
 
@@ -187,11 +186,8 @@ fn test_coordinator_reduce_record_batch_reduces_non_chunk_events_in_order() -> R
         tool_started(call.clone()),
         tool_completed(
             call,
-            ToolOutcome {
-                status: ToolStatus::Success,
+            ToolOutcome::Success {
                 text: "{}".to_string(),
-                message: None,
-                kind: None,
             },
         ),
     ]);

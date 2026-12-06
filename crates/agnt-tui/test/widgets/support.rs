@@ -9,7 +9,6 @@ use agnt_render::transcript::ir::{
 use agnt_render::transcript::renderer::ItemStatus;
 use agnt_render::{Color, RenderBackend, RowRect, Theme};
 use agnt_runtime::protocol::events::{PermissionRecord, RequestId, ToolCall, ToolOutcome};
-use agnt_runtime::session::tool_status::ToolStatus;
 
 use crate::state::AppState;
 use crate::test_support::rgb;
@@ -327,11 +326,8 @@ pub(super) fn edit_result_text(diff: &str) -> String {
 /// The outcome the `edit` handler settles on: its own JSON payload as the
 /// result text.
 pub(super) fn edit_outcome(diff: &str) -> ToolOutcome {
-    ToolOutcome {
-        status: ToolStatus::Success,
+    ToolOutcome::Success {
         text: edit_result_text(diff),
-        message: None,
-        kind: None,
     }
 }
 

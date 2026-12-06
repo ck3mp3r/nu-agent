@@ -11,6 +11,9 @@ mod a2a_completion;
 #[path = "resolver/conversion.rs"]
 mod conversion;
 
+#[path = "resolver/error_kind.rs"]
+mod error_kind;
+
 #[path = "resolver/hydration.rs"]
 mod hydration;
 

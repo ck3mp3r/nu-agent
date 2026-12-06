@@ -42,6 +42,7 @@ async fn live_transcript(
         &entries,
         cwd,
         &facts.status_map(),
+        &facts.error_kind_map(),
         &facts.turns,
         &facts.completion_records(),
         &facts.gates,

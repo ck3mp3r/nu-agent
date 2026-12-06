@@ -6,7 +6,7 @@ use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::process::{Child, ChildStderr, ChildStdout};
 use tokio::time::Instant;
 
-use super::{ToolHandlerError, builtin_tool::BuiltinTool};
+use super::{ErrorRecord, ToolErrorKind, builtin_tool::BuiltinTool};
 use agnt_kernel::bus::{CancelRx, CancelTx};
 
 const DEFAULT_TIMEOUT_SECONDS: u64 = 120;
@@ -29,9 +29,13 @@ impl BuiltinTool for NuTool {
         args: &JsonValue,
         cwd: &Path,
         cancel: &CancelTx,
-    ) -> Result<JsonValue, ToolHandlerError> {
-        let nu_args: NuArgs = serde_json::from_value(args.clone())
-            .map_err(|e| ToolHandlerError::validation(format!("Invalid nu arguments: {e}")))?;
+    ) -> Result<JsonValue, ErrorRecord> {
+        let nu_args: NuArgs = serde_json::from_value(args.clone()).map_err(|e| {
+            ErrorRecord::new(
+                ToolErrorKind::InvalidArgs,
+                format!("Invalid nu arguments: {e}"),
+            )
+        })?;
 
         let timeout =
             Duration::from_secs(nu_args.timeout_seconds.unwrap_or(DEFAULT_TIMEOUT_SECONDS));
@@ -56,17 +60,23 @@ impl BuiltinTool for NuTool {
         #[cfg(unix)]
         command.process_group(0);
 
-        let mut child = command
-            .spawn()
-            .map_err(|e| ToolHandlerError::runtime(format!("Failed to spawn nu: {e}")))?;
+        let mut child = command.spawn().map_err(|e| {
+            ErrorRecord::new(ToolErrorKind::Other, format!("Failed to spawn nu: {e}"))
+        })?;
         let process_group = child.id();
 
         // Take the pipe handles before the child moves into the guard task.
         let stdout_handle = child.stdout.take().ok_or_else(|| {
-            ToolHandlerError::runtime("failed to capture nu stdout pipe".to_string())
+            ErrorRecord::new(
+                ToolErrorKind::Other,
+                "failed to capture nu stdout pipe".to_string(),
+            )
         })?;
         let stderr_handle = child.stderr.take().ok_or_else(|| {
-            ToolHandlerError::runtime("failed to capture nu stderr pipe".to_string())
+            ErrorRecord::new(
+                ToolErrorKind::Other,
+                "failed to capture nu stderr pipe".to_string(),
+            )
         })?;
 
         // The guard owns the child, the pipes, and the cancel subscription, so
@@ -83,9 +93,18 @@ impl BuiltinTool for NuTool {
 
         let (status, stdout, stderr) = match guard
             .await
-            .map_err(|e| ToolHandlerError::runtime(format!("nu process guard failed: {e}")))?
-            .map_err(|e| ToolHandlerError::runtime(format!("Failed to wait for nu process: {e}")))?
-        {
+            .map_err(|e| {
+                ErrorRecord::new(
+                    ToolErrorKind::Other,
+                    format!("nu process guard failed: {e}"),
+                )
+            })?
+            .map_err(|e| {
+                ErrorRecord::new(
+                    ToolErrorKind::Other,
+                    format!("Failed to wait for nu process: {e}"),
+                )
+            })? {
             GuardOutcome::Exited {
                 status,
                 stdout,
@@ -94,13 +113,16 @@ impl BuiltinTool for NuTool {
             // The wall clock stopped the call before it produced a result, so
             // the kind is not-run (the message is the LLM-facing text either way).
             GuardOutcome::TimedOut => {
-                return Err(ToolHandlerError::not_run(format!(
-                    "command timed out after {} seconds",
-                    timeout.as_secs()
-                )));
+                return Err(ErrorRecord::new(
+                    ToolErrorKind::Cancelled,
+                    format!("command timed out after {} seconds", timeout.as_secs()),
+                ));
             }
             GuardOutcome::Cancelled => {
-                return Err(ToolHandlerError::not_run("nu command cancelled by user"));
+                return Err(ErrorRecord::new(
+                    ToolErrorKind::Cancelled,
+                    "nu command cancelled by user",
+                ));
             }
         };
 
@@ -109,14 +131,15 @@ impl BuiltinTool for NuTool {
             // Non-zero exits are failures: the producer carries the state
             // structurally (kind + details) instead of a success-shaped
             // payload the hook has to re-derive from output text.
-            return Err(
-                ToolHandlerError::runtime(format!("command exited with code {exit_code}"))
-                    .with_details(serde_json::json!({
-                        "stdout": stdout,
-                        "stderr": stderr,
-                        "exit_code": exit_code,
-                    })),
-            );
+            return Err(ErrorRecord::new(
+                ToolErrorKind::Other,
+                format!("command exited with code {exit_code}"),
+            )
+            .with_details(serde_json::json!({
+                "stdout": stdout,
+                "stderr": stderr,
+                "exit_code": exit_code,
+            })));
         }
 
         Ok(serde_json::json!({

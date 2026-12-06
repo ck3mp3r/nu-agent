@@ -3,8 +3,8 @@
 
 use crate::bus::Stream;
 use crate::records::{
-    AutoResolution, NoticeKind, NoticeRecord, PermissionDecision, PermissionRecord, RequestId,
-    SessionRecord, ToolCall, ToolOutcome, ToolRecord, ToolStatus, TurnRecord,
+    AutoResolution, ErrorRecord, NoticeKind, NoticeRecord, PermissionDecision, PermissionRecord,
+    RequestId, SessionRecord, ToolCall, ToolErrorKind, ToolOutcome, ToolRecord, TurnRecord,
 };
 
 use crate::test_support::Result;
@@ -54,11 +54,13 @@ async fn test_records_ask_path_denial_brackets_call_and_permission() -> Result<(
     stream
         .publish(SessionRecord::Tool(ToolRecord::Completed {
             call: call.clone(),
-            outcome: ToolOutcome {
-                status: ToolStatus::Cancelled,
+            outcome: ToolOutcome::Cancelled {
                 text: String::new(),
-                message: Some("denied by policy".to_string()),
-                kind: Some(crate::records::ToolErrorKind::Denied),
+                error: ErrorRecord {
+                    kind: ToolErrorKind::Denied,
+                    message: "denied by policy".to_string(),
+                    details: None,
+                },
             },
         }))
         .map_err(|e| format!("publish tool completed: {e:?}"))?;
@@ -150,11 +152,8 @@ async fn test_records_policy_path_narrates_auto_resolution_without_request() -> 
     stream
         .publish(SessionRecord::Tool(ToolRecord::Completed {
             call: call.clone(),
-            outcome: ToolOutcome {
-                status: ToolStatus::Success,
+            outcome: ToolOutcome::Success {
                 text: "a.txt".to_string(),
-                message: None,
-                kind: None,
             },
         }))
         .map_err(|e| format!("publish tool completed: {e:?}"))?;
