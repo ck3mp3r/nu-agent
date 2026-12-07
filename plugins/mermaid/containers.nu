@@ -1,7 +1,8 @@
 # The container pass: the `subgraph` headers a block nests, the tree they pair
 # into, the id rules every level obeys, and the nested graph records the band
-# layout draws. The statement grammar itself lives in grammar.nu.
-use grammar.nu *
+# layout draws. The statement grammar itself lives in grammar/, and the endpoint
+# forms a statement names in the endpoints it re-exports.
+use grammar *
 
 # One container header: its id and the title a bracket names (quotes stripped),
 # or `null` for a statement that opens no container.
@@ -43,30 +44,33 @@ def flow_direction_of [statement: string] {
 # The statements of a block as a tree of scopes: the root's own statements and
 # its nested containers. A flowchart pairs a `subgraph` header with `end`; a state
 # diagram pairs a `state <id> {` header with `}`. The styling lines and the
-# `direction` keyword are the flowchart's own and stay its own. `null` answers a
-# block whose container grammar is not well formed (a close token with no open
+# `direction` keyword are the flowchart's own and stay its own. A block whose
+# container grammar is not well formed throws: a close token with no open
 # container, an unclosed container, a `direction` line outside a container, an
-# unknown `direction` argument).
-def flow_tree_read [state: bool, statements: list, at: int, inner: bool] {
+# unknown `direction` argument. Every entry carries the statement the block wrote
+# and its physical line, so a reject names both; an unclosed scope names the opener
+# the reader was handed.
+def flow_tree_read [state: bool, statements: list, at: int, inner: bool, opener: record] {
     let total = ($statements | length)
     mut own = []
     mut children = []
     mut dir = ""
     mut index = $at
     while $index < $total {
-        let statement = ($statements | get $index)
+        let entry = ($statements | get $index)
+        let statement = ($entry | get statement)
+        let line = ($entry | get line)
         let head = (
             if $state { flow_composite_of $statement } else { flow_container_of $statement }
         )
         if $head != null {
-            let sub = (flow_tree_read $state $statements ($index + 1) true)
-            if ($sub == null) { return null }
+            let sub = (flow_tree_read $state $statements ($index + 1) true $entry)
             $children = (
                 $children
                 | append {
                     id: ($head | get id)
                     title: (if $state { "" } else { $head | get title })
-                    at: $index
+                    line: $line
                     dir: ($sub | get dir)
                     own: ($sub | get own)
                     children: ($sub | get children)
@@ -77,7 +81,10 @@ def flow_tree_read [state: bool, statements: list, at: int, inner: bool] {
         }
         let shut = (if $state { flow_composite_end $statement } else { $statement == "end" })
         if $shut {
-            if not $inner { return null }
+            if not $inner {
+                let scope = (if $state { "composite state" } else { "subgraph" })
+                error make { msg: $"  line ($line): ($statement)\n  why: no ($scope) to close" }
+            }
             return {own: $own, children: $children, dir: $dir, next: ($index + 1)}
         }
         if not $state {
@@ -87,25 +94,35 @@ def flow_tree_read [state: bool, statements: list, at: int, inner: bool] {
             }
             let named = (flow_direction_of $statement)
             if $named != null {
-                if not $inner { return null }
+                if not $inner {
+                    error make { msg: $"  line ($line): ($statement)\n  why: direction outside a subgraph" }
+                }
                 $dir = $named
                 $index = $index + 1
                 continue
             }
-            if ($statement | str starts-with "direction ") { return null }
+            if ($statement | str starts-with "direction ") {
+                error make { msg: $"  line ($line): ($statement)\n  why: unknown direction" }
+            }
         }
-        $own = ($own | append {text: $statement, at: $index})
+        $own = ($own | append $entry)
         $index = $index + 1
     }
-    if $inner { return null }
+    if $inner {
+        let scope = (if $state { "composite state" } else { "subgraph" })
+        error make {
+            msg: $"  line ($opener | get line): ($opener | get statement)\n  why: ($scope) never closed"
+        }
+    }
     {own: $own, children: $children, dir: $dir, next: $index}
 }
 
-# Every container id a tree opens, at any depth.
+# Every container id a tree opens, at any depth, beside the physical line of the
+# statement that opened it.
 def flow_tree_ids [tree: record] {
     mut out = []
     for child in ($tree | get children) {
-        $out = ($out | append ($child | get id))
+        $out = ($out | append {id: ($child | get id), line: ($child | get line)})
         $out = ($out | append (flow_tree_ids $child))
     }
     $out
@@ -120,32 +137,52 @@ def flow_scope_keys [node: record] {
     $out
 }
 
-# Every id a tree declares as a bare node, at any depth.
-def flow_tree_bare [tree: record] {
+# Every id a tree declares as a bare node, at any depth, beside the physical line of
+# the statement that declared it. A flowchart's `&` list declares every member, so
+# each group enters here, and a statement that declares no node adds none. A state
+# diagram's alias and description lines name their node in words rather than as an
+# endpoint, so the node the `declared` marker carries enters here too: the collision
+# rule sees every id the block declares.
+def flow_tree_bare [state: bool, tree: record] {
     mut out = []
     for entry in ($tree | get own) {
-        let statement = ($entry | get text)
-        if ($statement | str contains "-") { continue }
-        let node = (flow_endpoint_of $statement)
-        if $node == null { continue }
-        $out = ($out | append $node.id)
+        let statement = ($entry | get statement)
+        let line = ($entry | get line)
+        let nodes = (flow_nodes_of $state $statement)
+        for node in ($nodes | default []) {
+            $out = ($out | append {id: ($node | get id), line: $line})
+        }
+        let declared = (if $state { (flow_prepared_of $state "" $statement) | get -o declared })
+        if $declared != null {
+            $out = ($out | append {id: ($declared | get id), line: $line})
+        }
     }
     for child in ($tree | get children) {
-        $out = ($out | append (flow_tree_bare $child))
+        $out = ($out | append (flow_tree_bare $state $child))
     }
     $out
 }
 
 # The statement tree of a block, with the id rules checked: no container id may
-# open twice, and no container id may also be declared a member.
+# open twice, and no container id may also be declared a member. A block that
+# breaks one of them throws, naming the line that did.
 export def flow_tree_of [state: bool, statements: list] {
-    let tree = (flow_tree_read $state $statements 0 false)
-    if ($tree == null) { return null }
+    let tree = (flow_tree_read $state $statements 0 false {})
     let ids = (flow_tree_ids $tree)
-    if (($ids | length) != (($ids | uniq) | length)) { return null }
-    let bare = (flow_tree_bare $tree)
-    for id in $ids {
-        if $id in $bare { return null }
+    mut opened = []
+    for entry in $ids {
+        let id = ($entry | get id)
+        if $id in $opened {
+            error make { msg: $"  line ($entry | get line): ($id)\n  why: container declared twice" }
+        }
+        $opened = ($opened | append $id)
+    }
+    let bare = (flow_tree_bare $state $tree)
+    for entry in $bare {
+        let id = ($entry | get id)
+        if $id in $opened {
+            error make { msg: $"  line ($entry | get line): ($id)\n  why: container id declared as a member" }
+        }
     }
     {own: ($tree | get own), children: ($tree | get children)}
 }
@@ -171,7 +208,7 @@ def flow_ids_of [state: bool, scope: string, statement: string] {
     let prepared = (flow_prepared_of $state $scope $statement)
     if ($prepared == null) { return [] }
     let text = ($prepared | get text)
-    let pairs = (flow_edges_of $text)
+    let pairs = (flow_edges_of $text $state)
     let pairs = (if $pairs == null { null } else { $pairs | to json --raw | from json })
     if ($pairs != null) {
         mut out = []
@@ -181,25 +218,25 @@ def flow_ids_of [state: bool, scope: string, statement: string] {
         }
         return $out
     }
-    let node = (flow_endpoint_of $text)
-    if $node == null { return [] }
-    [($node | get id)]
+    let nodes = (flow_nodes_of $state $text)
+    if $nodes == null { return [] }
+    $nodes | each { |node| $node | get id }
 }
 
-# Every claim a tree makes on an id: the scope that names it, and the order of
-# the statement that names it. A container header claims its own id for the scope
+# Every claim a tree makes on an id: the scope that names it, and the physical line
+# of the statement that names it. A container header claims its own id for the scope
 # that holds the header, so a container id is never claimable as a member by an
 # edge endpoint, whichever statement names it first.
 def flow_claims_of [state: bool, tree: record, key: string, containers: list] {
     mut out = []
     for entry in ($tree | get own) {
-        for id in (flow_ids_of $state $key ($entry | get text)) {
+        for id in (flow_ids_of $state $key ($entry | get statement)) {
             if $id in $containers { continue }
-            $out = ($out | append {at: ($entry | get at), id: $id, key: $key})
+            $out = ($out | append {line: ($entry | get line), id: $id, key: $key})
         }
     }
     for child in ($tree | get children) {
-        $out = ($out | append {at: ($child | get at), id: ($child | get id), key: $key})
+        $out = ($out | append {line: ($child | get line), id: ($child | get id), key: $key})
         $out = ($out | append (flow_claims_of $state $child ($child | get id) $containers))
     }
     $out
@@ -210,8 +247,8 @@ def flow_claims_of [state: bool, tree: record, key: string, containers: list] {
 # names first is a member of that container even when an enclosing scope names it
 # too; the later mention is a boundary-edge endpoint.
 export def flow_owners_of [state: bool, tree: record] {
-    let containers = (flow_tree_ids $tree)
-    let claims = (flow_claims_of $state $tree "" $containers | sort-by at)
+    let containers = (flow_tree_ids $tree | each { |entry| $entry | get id })
+    let claims = (flow_claims_of $state $tree "" $containers | sort-by line)
     mut owners = {}
     for claim in $claims {
         let id = ($claim | get id)
@@ -231,12 +268,13 @@ export def flow_owners_of [state: bool, tree: record] {
 # reaches the deepest scope holding both ends, where it anchors at the walls it
 # crosses. The dialect is the one the block declared: a state scope reads its
 # statements with the state grammar, its `[*]` markers named for the scope that
-# declares them. `null` answers a scope whose statements are not a graph this
-# renderer accepts.
-export def flow_group_of [state: bool, dir: string, group: record, inner: bool, key: string, owners: record, restated: list] {
-    let texts = ($group | get own | each { |entry| $entry | get text })
-    let plain = (flow_graph_of $state $key $texts)
-    if ($plain == null) { return null }
+# declares them. A scope whose statements are not a graph this renderer accepts
+# throws, carrying the statement and the line that named it. The outermost scope
+# that declares no node at all throws too, naming the block's header line, so a
+# header shifted down the source is reported where it physically sits.
+export def flow_group_of [state: bool, family: string, dir: string, group: record, inner: bool, key: string, owners: record, restated: list, header_line: int] {
+    let plain = (flow_graph_of $state $family $key ($group | get own))
+    let notes = ($plain | get -o notes | default [] | to json --raw | from json)
     let plain_frozen = ($plain | to json --raw | from json)
     let owners_frozen = ($owners | to json --raw | from json)
     let carried = ($restated | to json --raw | from json)
@@ -265,14 +303,13 @@ export def flow_group_of [state: bool, dir: string, group: record, inner: bool, 
     for child in ($group | get children) {
         let child_dir = (if ($child | get dir) == "" { $dir } else { $child | get dir })
         let sub = (
-            flow_group_of $state $child_dir {own: ($child | get own), children: ($child | get children)} true (
+            flow_group_of $state $family $child_dir {own: ($child | get own), children: ($child | get children)} true (
                 $child | get id
-            ) $owners ($hand | get -o ($child | get id) | default [])
+            ) $owners ($hand | get -o ($child | get id) | default []) $header_line
         )
-        if ($sub == null) { return null }
         $clusters = (
             $clusters
-            | append {
+            | append (flow_noted {
                 id: ($child | get id)
                 title: (if ($child | get title) == "" { $child | get id } else { $child | get title })
                 dir: $child_dir
@@ -280,7 +317,7 @@ export def flow_group_of [state: bool, dir: string, group: record, inner: bool, 
                 nodes: ($sub | get nodes)
                 edges: ($sub | get edges)
                 clusters: ($sub | get clusters)
-            }
+            } ($sub | get -o notes | default []))
         )
         $ups = ($ups | append ($sub | get up))
     }
@@ -302,6 +339,10 @@ export def flow_group_of [state: bool, dir: string, group: record, inner: bool, 
                                 from: ($edge | get from)
                                 to: ($edge | get to)
                                 label: ($edge | get label)
+                                dashed: ($edge | get -o dashed | default false)
+                                thick: ($edge | get -o thick | default false)
+                                from_end: ($edge | get -o from_end | default "none")
+                                to_end: ($edge | get -o to_end | default "arrow")
                             }
                         )
                     } else {
@@ -365,6 +406,10 @@ export def flow_group_of [state: bool, dir: string, group: record, inner: bool, 
                 from: ($lift | get -o ($edge | get from) | default ($edge | get from))
                 to: ($lift | get -o ($edge | get to) | default ($edge | get to))
                 label: ($edge | get label)
+                dashed: ($edge | get -o dashed | default false)
+                thick: ($edge | get -o thick | default false)
+                from_end: ($edge | get -o from_end | default "none")
+                to_end: ($edge | get -o to_end | default "arrow")
             }
         }
     )
@@ -386,18 +431,28 @@ export def flow_group_of [state: bool, dir: string, group: record, inner: bool, 
         if not ($id in $names) { $names = ($names | append $id) }
     }
     if ($names | is-empty) {
-        if $inner { return {nodes: [], edges: [], clusters: [], up: $up} }
-        return null
+        if $inner { return (flow_noted {nodes: [], edges: [], clusters: [], up: $up} $notes) }
+        error make { msg: $"  line ($header_line)\n  why: no nodes declared" }
     }
     let named = ($plain | get named)
+    let shaped = ($plain | get -o shaped | default {})
+    let barred = ($plain | get -o barred | default {})
     let frozen = ($clusters | to json --raw | from json)
     # The labels this scope's own nodes carry, read the way the family's flat pass
-    # reads them: a state diagram's markers show their glyphs.
+    # reads them: a state diagram's markers show their glyphs. The shapes and the
+    # bars ride the same read, so a member keeps the bracket shape and the bar its
+    # scope declared for it.
     mut shown_of = {}
-    for node in (flow_labelled $state ($plain_frozen | get nodes) $named) {
+    mut shape_of = {}
+    mut bar_of = {}
+    for node in (flow_labelled $state ($plain_frozen | get nodes) $named $shaped $barred) {
         $shown_of = ($shown_of | upsert ($node | get name) ($node | get label))
+        $shape_of = ($shape_of | upsert ($node | get name) ($node | get shape))
+        $bar_of = ($bar_of | upsert ($node | get name) ($node | get bar))
     }
     let shown_of = ($shown_of | to json --raw | from json)
+    let shape_of = ($shape_of | to json --raw | from json)
+    let bar_of = ($bar_of | to json --raw | from json)
     let labelled = (
         $names
         | each { |name|
@@ -409,8 +464,13 @@ export def flow_group_of [state: bool, dir: string, group: record, inner: bool, 
                     $cluster | first | get title
                 }
             )
-            {name: $name, label: $shown}
+            {
+                name: $name
+                label: $shown
+                shape: ($shape_of | get -o $name | default "")
+                bar: ($bar_of | get -o $name | default "")
+            }
         }
     )
-    {nodes: $labelled, edges: $edges, clusters: $clusters, up: $up}
+    flow_noted {nodes: $labelled, edges: $edges, clusters: $clusters, up: $up} $notes
 }

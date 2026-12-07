@@ -11,13 +11,19 @@ const PIE_ROW_FIXED = 4
 
 # ─── Parse ───────────────────────────────────────────────────────────────────
 
-# The lines of a pie block that carry a statement: trimmed, the `%%` comments and
-# the blanks dropped. A pie row is one line, so nothing is split further.
+# The statements of a pie block: trimmed, the `%%` comments and the blanks dropped.
+# A pie row is one line, so nothing is split further, and each statement keeps the
+# 1-based physical line it was written on. The record shape is the one every family
+# reads a block through.
 def pie_statements_of [content: string] {
     $content
     | lines
-    | each { |line| $line | str trim }
-    | where { |line| $line != "" and not ($line | str starts-with "%%") }
+    | enumerate
+    | each { |row| {line: ($row.index + 1), statement: ($row.item | str trim)} }
+    | where { |entry|
+        let statement = ($entry | get statement)
+        $statement != "" and not ($statement | str starts-with "%%")
+    }
 }
 
 # The title a header declares, `""` for a bare `pie`. `null` answers a header this
@@ -34,9 +40,10 @@ def pie_title_of [header: string] {
     $parsed.0 | get -o title | default "" | str trim
 }
 
-# One row: the label it names and the value it carries. `null` answers a line that
-# is no row — no colon, an empty label, or a value that is not a number. A value
-# below zero is rejected here too: a negative share scales no track.
+# One row: the label it names and the value it carries, or the reason the line names
+# no row. A line with no colon, an empty label, or a value that is not a number
+# names no row, and so does a value below zero: a negative share scales no track.
+# The reason rides the answer, so the parser names it beside the line it rejected.
 def pie_row_of [statement: string] {
     let parsed = (
         $statement
@@ -44,7 +51,7 @@ def pie_row_of [statement: string] {
         | to json --raw
         | from json
     )
-    if ($parsed | is-empty) { return null }
+    if ($parsed | is-empty) { return {why: "not a pie row"} }
     let written = ($parsed.0 | get label | str trim)
     let quoted = (
         ($written | str length) > 1
@@ -60,29 +67,40 @@ def pie_row_of [statement: string] {
             $written
         }
     )
-    if $label == "" { return null }
+    if $label == "" { return {why: "the label is empty"} }
     let text = ($parsed.0 | get value)
     let value = (try { $text | into float } catch { null })
-    if $value == null { return null }
-    if $value < 0 { return null }
+    if $value == null { return {why: "the value is not a number"} }
+    if $value < 0 { return {why: "the value is negative"} }
     {label: $label, value: $value, text: $text}
 }
 
 # The chart a pie block declares: its title (`""` when the header names none) and
-# its rows in source order. `null` answers a block this renderer does not accept,
-# so the caller prints the source instead of a picture scaled from guessed data.
+# its rows in source order. A block this renderer does not accept throws, carrying
+# the line it rejected and the reason, so the caller prints the source instead of a
+# picture scaled from guessed data.
 export def parse_pie [content: string] {
     let statements = (pie_statements_of $content)
-    if ($statements | is-empty) { return null }
-    let title = (pie_title_of ($statements | first))
-    if $title == null { return null }
+    if ($statements | is-empty) { error make { msg: "  line 1\n  why: empty source" } }
+    let header = ($statements | first | get statement)
+    let header_line = ($statements | first | get line)
+    let title = (pie_title_of $header)
+    if $title == null {
+        error make { msg: $"  line ($header_line): ($header)\n  why: not a pie header" }
+    }
     mut rows = []
-    for statement in ($statements | skip 1) {
+    for entry in ($statements | skip 1) {
+        let statement = ($entry | get statement)
         let row = (pie_row_of $statement)
-        if $row == null { return null }
+        let why = ($row | get -o why)
+        if $why != null {
+            error make { msg: $"  line ($entry | get line): ($statement)\n  why: ($why)" }
+        }
         $rows = ($rows | append $row)
     }
-    if ($rows | is-empty) { return null }
+    if ($rows | is-empty) {
+        error make { msg: $"  line ($header_line): ($header)\n  why: no rows declared" }
+    }
     {title: $title, rows: $rows}
 }
 
@@ -218,8 +236,9 @@ def pie_line [row: record, sum: float, width: int] {
 # contract: its seven-cell prefix is presentation, so a card narrower than the prefix
 # draws the title alone, cut with `…`, and at width 1 one `…` is the line.
 export def render_pie [content: string, width: int] {
-    let chart = (parse_pie $content | to json --raw | from json)
-    if $chart == null { return (fallback_card $content $width) }
+    let parsed = (try { parse_pie $content } catch { null })
+    if ($parsed == null) { return (fallback_card $content $width) }
+    let chart = ($parsed | to json --raw | from json)
     let rows = ($chart | get rows)
     let sum = ($rows | each { |row| $row | get value } | math sum)
     let bars = ($rows | each { |row| pie_line $row $sum $width })

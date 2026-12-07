@@ -18,12 +18,15 @@ export def fallback_card [content: string, width: int] {
     [$header ...$source] | str join "\n"
 }
 
-# A label cut to a budget of graphemes, the last cell of it being `…`. The cut is
-# never empty: one label character always survives, so a narrow card still names
-# the box it drew.
+# A label cut to a budget of graphemes, the last cell of it being `…`. The budget is
+# the cells the label may occupy, and the cut is never empty: with two cells or
+# more one label character survives beside the `…`, so a narrow card still names
+# the box it drew; with one cell the `…` stands alone, which still says text was
+# dropped.
 export def label_cut [label: string, budget: int] {
     let span = ($label | str length -g)
     if $span <= $budget { return $label }
+    if $budget <= 1 { return "…" }
     let keep = ([($budget - 2) 0] | math max)
     ($label | str substring -g 0..$keep) + "…"
 }

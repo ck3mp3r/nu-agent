@@ -55,11 +55,11 @@ def gutter_label_rows [edges: list, layer: record, mid_of: record, index: int, t
 # reservation and draws the arms both rails there hold, so a run crossing an
 # earlier rail's vertical reads as one junction rather than as a dash laid over
 # it.
-def rail_run [grid: list, owned: list, from: int, to: int, row: int, flip: bool, full: int] {
+def rail_run [grid: list, owned: list, from: int, to: int, row: int, flip: bool, full: int, dashed: bool, thick: bool = false] {
     mut out = $grid
     mut cells = $owned
     for at in $from..<$to {
-        $cells = (rail_own $cells $at $row true true false false)
+        $cells = (rail_own $cells $at $row true true false false $dashed $thick)
         $out = (flow_put $out $at $row (rail_glyph $cells $at $row) $flip $full)
     }
     {grid: $out, owned: $cells}
@@ -119,8 +119,10 @@ export def flow_rows_lr [graph: record, flip: bool, gutter: int] {
     let bands = (flow_columns $names $layer)
     let many = ($bands | length)
     mut label_of = {}
+    mut shape_of = {}
     for node in $nodes {
         $label_of = ($label_of | upsert ($node | get name) ($node | get label))
+        $shape_of = ($shape_of | upsert ($node | get name) ($node | get -o shape | default ""))
     }
 
     let clusters = ($graph | get -o clusters | default [])
@@ -146,7 +148,11 @@ export def flow_rows_lr [graph: record, flip: bool, gutter: int] {
             $span_of = ($span_of | upsert $name ([($inner + 4) (($title | str length -g) + 6)] | math max))
             $height_of = ($height_of | upsert $name (($card | length) + 2))
         } else {
-            let span = (($label_of | get $name) | str length -g) + 2
+            # A subroutine stands a bar inside each wall and an asymmetric box a
+            # point of its own, so each spends two cells more than the shapes that
+            # carry the label alone.
+            let extra = (flow_shape_extra ($shape_of | get $name))
+            let span = (($label_of | get $name) | str length -g) + 2 + $extra
             let body = (if $span > $FLOW_BODY_MIN { $span } else { $FLOW_BODY_MIN })
             $span_of = ($span_of | upsert $name ($body + 2))
             $height_of = ($height_of | upsert $name 3)
@@ -275,7 +281,9 @@ export def flow_rows_lr [graph: record, flip: bool, gutter: int] {
                 )
             } else {
                 $grid = (
-                    flow_box $grid $left ($top_of | get $name) $span ($label_of | get $name) $flip $full
+                    flow_box $grid $left ($top_of | get $name) $span ($label_of | get $name) (
+                        $shape_of | get $name
+                    ) $flip $full
                 )
             }
         }
@@ -292,6 +300,7 @@ export def flow_rows_lr [graph: record, flip: bool, gutter: int] {
         mut arms = (flow_arms_new $tall)
         mut labels = []
         mut heads = []
+        mut origins = []
         for at in 0..<($edges | length) {
             let edge = ($edges | get $at)
             let name = ($edge | get from)
@@ -300,21 +309,25 @@ export def flow_rows_lr [graph: record, flip: bool, gutter: int] {
             if ($layer | get -o $to) != ($index + 1) { continue }
             let start = ($mid_of | get $name)
             let stop = ($mid_of | get $to)
-            $arms = (flow_arms_set $arms $start "l")
-            $arms = (flow_arms_set $arms $stop "r")
+            let dashed = ($edge | get -o dashed | default false)
+            let thick = ($edge | get -o thick | default false)
+            let from_end = ($edge | get -o from_end | default "none")
+            let to_end = ($edge | get -o to_end | default "arrow")
+            $arms = (flow_arms_set $arms $start "l" $dashed $thick)
+            $arms = (flow_arms_set $arms $stop "r" $dashed $thick)
             if $start != $stop {
                 if $start < $stop {
-                    $arms = (flow_arms_set $arms $start "d")
-                    $arms = (flow_arms_set $arms $stop "u")
+                    $arms = (flow_arms_set $arms $start "d" $dashed $thick)
+                    $arms = (flow_arms_set $arms $stop "u" $dashed $thick)
                 } else {
-                    $arms = (flow_arms_set $arms $start "u")
-                    $arms = (flow_arms_set $arms $stop "d")
+                    $arms = (flow_arms_set $arms $start "u" $dashed $thick)
+                    $arms = (flow_arms_set $arms $stop "d" $dashed $thick)
                 }
                 let lo = ([$start $stop] | math min)
                 let hi = ([$start $stop] | math max)
                 for row in ($lo + 1)..<($hi) {
-                    $arms = (flow_arms_set $arms $row "u")
-                    $arms = (flow_arms_set $arms $row "d")
+                    $arms = (flow_arms_set $arms $row "u" $dashed $thick)
+                    $arms = (flow_arms_set $arms $row "d" $dashed $thick)
                 }
             }
             # The dash run belongs to the row the head stands on: the line leaves
@@ -322,10 +335,16 @@ export def flow_rows_lr [graph: record, flip: bool, gutter: int] {
             # on the source row would leave the arm cell and end nowhere.
             if $last > ($first + 1) {
                 for at in ($first + 1)..<($last) {
-                    $grid = (flow_put $grid $at $stop "─" $flip $full)
+                    $grid = (flow_run_put $grid $at $stop "─" $dashed $flip $full $thick)
                 }
             }
-            $heads = ($heads | append $stop)
+            $heads = ($heads | append {row: $stop, end: $to_end})
+            # The source end takes the first cell the edge holds past the source's
+            # border: the cell a straight crossing opens with. An edge that turns in
+            # the gutter has no such cell, so its corner keeps both its arms.
+            if $from_end != "none" and $start == $stop {
+                $origins = ($origins | append {row: $start, end: $from_end})
+            }
             let row = ($rows | get $at)
             if $row >= 0 {
                 $labels = ($labels | append {row: $row, label: ($edge | get label)})
@@ -335,16 +354,31 @@ export def flow_rows_lr [graph: record, flip: bool, gutter: int] {
         # stands in the source box's border and the target box keeps its wall.
         if ($gutters | get $index) > 0 {
             for row in 0..<($tall) {
-                let glyph = (flow_join ($arms | get $row))
+                let glyph = (flow_styled ($arms | get $row))
                 if $glyph != "" {
                     $grid = (flow_put $grid $first $row $glyph $flip $full)
                 }
             }
         }
+        # The source end goes down after the arms, so the head stands in the first
+        # cell of the crossing rather than under a junction it shares the cell
+        # with. A gutter of one cell is the head's alone, so only a wider one has a
+        # cell of its own to give.
+        if ($gutters | get $index) > 0 and $first < $last {
+            for origin in $origins {
+                $grid = (
+                    flow_put $grid $first ($origin | get row) (
+                        flow_end_glyph ($origin | get end) "◀"
+                    ) $flip $full
+                )
+            }
+        }
         # The arrowhead goes down last, so a one-cell gutter reads as the arrow it
         # carries rather than as the junction it shares the cell with.
-        for row in $heads {
-            $grid = (flow_put $grid $last $row "▶" $flip $full)
+        for head in $heads {
+            $grid = (
+                flow_put $grid $last ($head | get row) (flow_end_glyph ($head | get end) "▶") $flip $full
+            )
         }
         for label in $labels {
             $grid = (flow_text $grid ($label | get label) ($first + 1) ($label | get row) $flip $full)
@@ -373,6 +407,10 @@ export def flow_rows_lr [graph: record, flip: bool, gutter: int] {
     for edge in $edges {
         let name = ($edge | get from)
         let to = ($edge | get to)
+        let dashed = ($edge | get -o dashed | default false)
+        let thick = ($edge | get -o thick | default false)
+        let from_end = ($edge | get -o from_end | default "none")
+        let to_end = ($edge | get -o to_end | default "arrow")
         if (wall_edge $cluster_of $edge) { continue }
         let start = ($layer | get -o $name)
         let stop = ($layer | get -o $to)
@@ -386,43 +424,48 @@ export def flow_rows_lr [graph: record, flip: bool, gutter: int] {
         mut lo = (([$from $into] | math min))
         mut hi = (([$from $into] | math max))
         $rail = $rail + 1
-        $owned = (rail_own $owned $from $below true true true false)
+        $owned = (rail_own $owned $from $below true true false true $dashed $thick)
         $grid = (flow_put $grid $from $below (rail_glyph $owned $from $below) $flip $full)
         if ($bands | get $start | last) == $name {
             for row in ($below + 1)..<($across) {
-                $owned = (rail_own $owned $from $row false false true true)
+                $owned = (rail_own $owned $from $row false false true true $dashed $thick)
                 $grid = (flow_put $grid $from $row (rail_glyph $owned $from $row) $flip $full)
             }
+            # The source end takes the first cell of that descent, under the `┬`
+            # joint the source's own border carries.
+            if $from_end != "none" {
+                $grid = (flow_put $grid $from ($below + 1) (flow_end_glyph $from_end "▲") $flip $full)
+            }
             let leftward = ($into < $from)
-            let run = (rail_run $grid $owned ($lo + 1) ($hi) $across $flip $full)
+            let run = (rail_run $grid $owned ($lo + 1) ($hi) $across $flip $full $dashed $thick)
             $grid = ($run | get grid)
             $owned = ($run | get owned)
-            $owned = (rail_own $owned $from $across $leftward (not $leftward) true false)
+            $owned = (rail_own $owned $from $across $leftward (not $leftward) true false $dashed $thick)
             $grid = (flow_put $grid $from $across (rail_glyph $owned $from $across) $flip $full)
-            $owned = (rail_own $owned $into $across (not $leftward) $leftward true false)
+            $owned = (rail_own $owned $into $across (not $leftward) $leftward true false $dashed $thick)
             $grid = (flow_put $grid $into $across (rail_glyph $owned $into $across) $flip $full)
         } else {
             let side = (($lefts | get $start) + ($widths | get $start) + ($taken | get $start))
             $taken = ($taken | update $start (($taken | get $start) + 1))
             $lo = (([$into $side] | math min))
             $hi = (([$into $side] | math max))
-            $owned = (rail_own $owned $from ($below + 1) false true true false)
+            $owned = (rail_own $owned $from ($below + 1) false true true false $dashed $thick)
             $grid = (flow_put $grid $from ($below + 1) (rail_glyph $owned $from ($below + 1)) $flip $full)
-            let along = (rail_run $grid $owned ($from + 1) ($side) ($below + 1) $flip $full)
+            let along = (rail_run $grid $owned ($from + 1) ($side) ($below + 1) $flip $full $dashed $thick)
             $grid = ($along | get grid)
             $owned = ($along | get owned)
-            $owned = (rail_own $owned $side ($below + 1) true false false true)
+            $owned = (rail_own $owned $side ($below + 1) true false false true $dashed $thick)
             $grid = (flow_put $grid $side ($below + 1) (rail_glyph $owned $side ($below + 1)) $flip $full)
             for row in ($below + 2)..<($across) {
-                $owned = (rail_own $owned $side $row false false true true)
+                $owned = (rail_own $owned $side $row false false true true $dashed $thick)
                 $grid = (flow_put $grid $side $row (rail_glyph $owned $side $row) $flip $full)
             }
-            $owned = (rail_own $owned $side $across true false true false)
+            $owned = (rail_own $owned $side $across true false true false $dashed $thick)
             $grid = (flow_put $grid $side $across (rail_glyph $owned $side $across) $flip $full)
-            let run = (rail_run $grid $owned ($lo + 1) ($hi) $across $flip $full)
+            let run = (rail_run $grid $owned ($lo + 1) ($hi) $across $flip $full $dashed $thick)
             $grid = ($run | get grid)
             $owned = ($run | get owned)
-            $owned = (rail_own $owned $into $across false true true false)
+            $owned = (rail_own $owned $into $across false true true false $dashed $thick)
             $grid = (flow_put $grid $into $across (rail_glyph $owned $into $across) $flip $full)
         }
         # How far up the chain climbs: the cells the boxes leave clear between the
@@ -438,10 +481,10 @@ export def flow_rows_lr [graph: record, flip: bool, gutter: int] {
             $reach = $reach - 1
         }
         for row in $meet..<($across) {
-            $owned = (rail_own $owned $into $row false false true true)
+            $owned = (rail_own $owned $into $row false false true true $dashed $thick)
             $grid = (flow_put $grid $into $row (rail_glyph $owned $into $row) $flip $full)
         }
-        $grid = (flow_put $grid $into ($above + 1) "▲" $flip $full)
+        $grid = (flow_put $grid $into ($above + 1) (flow_end_glyph $to_end "▲") $flip $full)
         let label = ($edge | get label)
         if $label != "" and ($hi - $lo) > (($label | str length -g) + 4) {
             $grid = (flow_text $grid $label ($lo + 2) $across $flip $full)

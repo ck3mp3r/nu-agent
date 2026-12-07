@@ -88,6 +88,153 @@ def test_state_transition_label_forms_stay_unsupported [] {
     assert_card_fits $card 80
 }
 
+# A state names its own label: `state <id> as <alias>` gives the state an alias,
+# and the card shows the alias in place of the id. The alias belongs to the state,
+# so a bare mention of the id later keeps it.
+def test_state_alias_labels_the_node [] {
+    let source = "stateDiagram-v2\n  s1 --> s2\n  state s2 as Done"
+    let expected = "┌────┐\n│ s1 │\n└────┘\n  │\n  ▼\n┌──────┐\n│ Done │\n└──────┘"
+    let card = (render $source 80)
+    assert equal $card $expected
+    assert_card_fits $card 80
+    let mentioned = "stateDiagram-v2\n  state s2 as Done\n  s2 --> s3"
+    let expected_mention = "┌──────┐\n│ Done │\n└──────┘\n   │\n   ▼\n┌────┐\n│ s3 │\n└────┘"
+    let kept = (render $mentioned 80)
+    assert equal $kept $expected_mention
+    assert_card_fits $kept 80
+    let words = (render "stateDiagram-v2\n  state s2 as Long Name\n  s2 --> s3" 80)
+    assert equal $words "┌───────────┐\n│ Long Name │\n└───────────┘\n     │\n     ▼\n┌────┐\n│ s3 │\n└────┘"
+    assert_card_fits $words 80
+}
+
+# Mermaid writes the alias the other way round: `state "<text>" as <id>` puts the
+# shown text first in quotes and the id after `as`. The quoted text is the label the
+# card shows where the id would stand, exactly as the id-first alias does.
+def test_state_quoted_first_alias_renders [] {
+    let source = "stateDiagram-v2\n  state \"Draft\" as D\n  D --> D2"
+    let expected = "┌───────┐\n│ Draft │\n└───────┘\n    │\n    ▼\n┌────┐\n│ D2 │\n└────┘"
+    let card = (render $source 80)
+    assert equal $card $expected
+    assert_card_fits $card 80
+}
+
+# The quoted text keeps its spaces: a multi-word alias shows whole, and the box
+# grows around it the way a multi-word id-first alias does.
+def test_state_quoted_first_multiword_renders [] {
+    let source = "stateDiagram-v2\n  state \"Long Draft Name\" as D\n  D --> D2"
+    let expected = "┌─────────────────┐\n│ Long Draft Name │\n└─────────────────┘\n     │\n     ▼\n┌────┐\n│ D2 │\n└────┘"
+    let card = (render $source 80)
+    assert equal $card $expected
+    assert_card_fits $card 80
+}
+
+# A quoted alias with no text names no label to show, so the block stays
+# unaccepted and prints as it arrived.
+def test_state_quoted_empty_alias_rejects [] {
+    let source = "stateDiagram-v2\n  state \"\" as D"
+    let expected = "mermaid: unrendered — source follows\nstateDiagram-v2\n  state \"\" as D"
+    let card = (render $source 80)
+    assert equal $card $expected
+    assert_card_fits $card 80
+}
+
+# A `<<fork>>` annotation declares its state a one-row bar rather than a box: the
+# card draws a five-cell double-line run where the box would stand, and the
+# transitions leaving it join that run at the mixed junction `╪` — the bar's own
+# double horizontal carrying the connector's single vertical.
+def test_state_fork_bar_renders [] {
+    let source = "stateDiagram-v2\n  state f <<fork>>\n  f --> a\n  f --> b"
+    let expected = "══╪══\n  ├──────┐\n  ▼      ▼\n┌───┐  ┌───┐\n│ a │  │ b │\n└───┘  └───┘"
+    let card = (render $source 80)
+    assert equal $card $expected
+    assert_card_fits $card 80
+}
+
+# A `<<join>>` annotation is the same bar read the other way: the transitions into
+# it end on the row above, and their meeting cells are the bar's own `╪`.
+def test_state_join_bar_renders [] {
+    let source = "stateDiagram-v2\n  a --> j\n  b --> j\n  state j <<join>>"
+    let expected = "┌───┐  ┌───┐\n│ a │  │ b │\n└───┘  └───┘\n  ├──────┘\n  ▼\n══╪══"
+    let card = (render $source 80)
+    assert equal $card $expected
+    assert_card_fits $card 80
+}
+
+# A bar keeps its one row in a band whose tallest member wins: a plain state
+# standing beside it keeps its three-row box, and the bar's descent leaves the
+# band's top row through the row the bar occupies.
+def test_state_bar_mix_with_plain_states [] {
+    let source = "stateDiagram-v2\n  [*] --> f\n  [*] --> p\n  state f <<fork>>\n  f --> a\n  f --> b"
+    let expected = "┌───┐\n│ ● │\n└───┘\n  ├──────┐\n  ▼      ▼\n══╪══  ┌───┐\n  │    │ p │\n  │    └───┘\n  ├──────┐\n  ▼      ▼\n┌───┐  ┌───┐\n│ a │  │ b │\n└───┘  └───┘"
+    let card = (render $source 80)
+    assert equal $card $expected
+    assert_card_fits $card 80
+}
+
+# A bar source keeps the head over the box it points at, whatever cell of the bar
+# its line leaves by: the meet cell is the bar's own, and the head stands over the
+# target's wall along the elbow. An offset target never inherits the head of the
+# transition that runs beside it, and the card is as wide as the label that rides
+# that head needs.
+def test_state_bar_source_keeps_the_head_over_each_target [] {
+    let source = "stateDiagram-v2\n  state f <<fork>>\n  s --> a\n  f --> b"
+    let expected = "════╪  ┌───┐\n    │  │ s │\n    │  └───┘\n    ├────┐\n    ▼    ▼\n┌───┐  ┌───┐\n│ a │  │ b │\n└───┘  └───┘"
+    let card = (render $source 80)
+    assert equal $card $expected
+    assert_card_fits $card 80
+    for width in [40 60] {
+        assert equal (render $source $width) $card
+    }
+    let labelled = (render "stateDiagram-v2\n  state f <<fork>>\n  s --> a\n  f --> b: hello" 80)
+    assert str contains $labelled "▼ hello"
+    assert_card_fits $labelled 80
+}
+
+# A standalone description line names the state it trails after its colon, and the
+# card shows the whole text as the state's label where the id would stand.
+def test_state_description_labels_the_node [] {
+    let source = "stateDiagram-v2\n  s1 : The read state"
+    let expected = "┌────────────────┐\n│ The read state │\n└────────────────┘"
+    let card = (render $source 80)
+    assert equal $card $expected
+    assert_card_fits $card 80
+}
+
+# A bare `note : text` line is the description form with no direction word, so the
+# state grammar reads it as a described node named `note`. The pin holds that
+# reading exactly as it landed: the sequence family's note forms are a different
+# grammar and never reach this path.
+def test_state_bare_note_line_describes_a_node [] {
+    let source = "stateDiagram-v2\n  note : text"
+    let expected = "┌──────┐\n│ text │\n└──────┘"
+    let card = (render $source 80)
+    assert equal $card $expected
+    assert_card_fits $card 80
+}
+
+# A description line leaves the transitions on its state to read as they always
+# have: the described state carries its text, and the edge out of it draws.
+def test_state_description_mix_with_transitions [] {
+    let source = "stateDiagram-v2\n  s1 : Read\n  s1 --> s2"
+    let expected = "┌──────┐\n│ Read │\n└──────┘\n   │\n   ▼\n┌────┐\n│ s2 │\n└────┘"
+    let card = (render $source 80)
+    assert equal $card $expected
+    assert_card_fits $card 80
+}
+
+# A description rides the same width ladder a bracket label does: too wide for the
+# card, it is cut to the run it owns and ends with `…`, and every line still fits.
+def test_state_description_truncation [] {
+    let source = "stateDiagram-v2\n  s1 : averylongstatedescription\n  s1 --> s2"
+    let expected = "┌──────────────────┐\n│ averylongstated… │\n└──────────────────┘\n     │\n     ▼\n┌────┐\n│ s2 │\n└────┘"
+    let narrow = (render $source 20)
+    assert equal $narrow $expected
+    assert_card_fits $narrow 20
+    let wide = (render $source 80)
+    assert str contains $wide "averylongstatedescription"
+    assert_card_fits $wide 80
+}
+
 # A rail whose way along its source's row is blocked turns down before the box and
 # carries its label on the row it turns into, between the corner that starts the
 # run and the channel that ends it. The cells on either side of the text stay dash,
@@ -161,21 +308,153 @@ def test_state_composite_nested [] {
 }
 
 # The state grammar's rejections keep the family's discipline, at the root and
-# inside a composite: a dangling `}`, an unclosed composite, either note form, a
-# stereotype, and the `--` concurrency separator each print the block as it
-# arrived.
+# inside a composite: a dangling `}`, an unclosed composite, the multi-line
+# `note ... end note` block, a floating `note "text"`, a stereotype, and the `--`
+# concurrency separator each print the block as it arrived. The single-line note
+# forms are accepted (see `test_state_note_rides_its_state_band`).
 def test_state_composite_unsupported_falls_back [] {
     let marker = "mermaid: unrendered — source follows"
     let sources = [
         "stateDiagram-v2\n  A --> B\n  }"
         "stateDiagram-v2\n  state C {\n    A --> B"
         "stateDiagram-v2\n  state C {\n    note right of C\n      text\n    end note\n  }"
-        "stateDiagram-v2\n  state C {\n    note left of A : text\n  }"
-        "stateDiagram-v2\n  state C {\n    state F <<fork>>\n  }"
+        "stateDiagram-v2\n  A --> B\n  note right of A\n    text\n  end note"
+        "stateDiagram-v2\n  A --> B\n  note \"text\""
+        "stateDiagram-v2\n  state C {\n    state F <<choice>>\n  }"
         "stateDiagram-v2\n  state C {\n    A\n    --\n    B\n  }"
-        "stateDiagram-v2\n  A --> B\n  note right of A : text"
+        "stateDiagram-v2\n  A --> B\n  note over A : text"
     ]
     for source in $sources {
         assert equal ((render $source 80) | lines | first) $marker
     }
+}
+
+# A composite's id is a member-collision id like any other: `state my-state {`
+# holding a bare `my-state` names its own wall as a member, so the block rejects
+# rather than drawing an empty wall with its namesake dropped.
+def test_state_composite_hyphenated_namesake_rejects [] {
+    let source = "stateDiagram-v2\n  state my-state {\n    my-state\n  }"
+    let expected = "mermaid: unrendered — source follows\nstateDiagram-v2\n  state my-state {\n    my-state\n  }"
+    let card = (render $source 80)
+    assert equal $card $expected
+    assert_card_fits $card 80
+}
+
+# An alias line declares its state: `state ab as X` inside `state ab {` names the
+# wall it stands in, so the block rejects even though the line is no endpoint.
+def test_state_alias_namesake_rejects [] {
+    let source = "stateDiagram-v2\n  state ab {\n    state ab as X\n    [*] --> ab\n  }"
+    let expected = "mermaid: unrendered — source follows\nstateDiagram-v2\n  state ab {\n    state ab as X\n    [*] --> ab\n  }"
+    let card = (render $source 80)
+    assert equal $card $expected
+    assert_card_fits $card 80
+}
+
+# The same declaration collides when the id is hyphenated: the id characters
+# admit the dash, so the alias line names the wall it stands in either way.
+def test_state_alias_namesake_hyphenated_rejects [] {
+    let source = "stateDiagram-v2\n  state a-b {\n    state a-b as X\n    [*] --> a-b\n  }"
+    let expected = "mermaid: unrendered — source follows\nstateDiagram-v2\n  state a-b {\n    state a-b as X\n    [*] --> a-b\n  }"
+    let card = (render $source 80)
+    assert equal $card $expected
+    assert_card_fits $card 80
+}
+
+# A `note right of <id> : <text>` annotation draws one `note: ` row inside its
+# state's band, under that state's box: the state's box is as wide as the note row
+# it carries, and the band it stands in grows by that row, so the transition to the
+# next band starts below the note. `left` and `right` are both accepted for syntax
+# and draw the same row — the card has no left or right margin vocabulary yet.
+def test_state_note_rides_its_state_band [] {
+    let source = "stateDiagram-v2\n  s1 --> s2\n  note right of s1 : busy"
+    let expected = "┌────┐\n│ s1 │\n└────┘\n note: busy\n  │\n  ▼\n┌────┐\n│ s2 │\n└────┘"
+    let card = (render $source 80)
+    assert equal $card $expected
+    assert_card_fits $card 80
+    let leftward = "stateDiagram-v2\n  s1 --> s2\n  note left of s1 : busy"
+    assert equal (render $leftward 80) $card
+}
+
+# A note wider than the card it stands in rides the width ladder: the text is cut
+# with `…`, the box shrinks with it, and no line draws past the width. The whole
+# text is drawn when the card is wide enough for it.
+def test_state_note_cut_to_the_card_width [] {
+    let source = "stateDiagram-v2\n  s1 --> s2\n  note right of s1 : averylongnotetextthatwillnotfit"
+    let expected = "┌────┐\n│ s1 │\n└────┘\n note: averylongnotetextt…\n  │\n  ▼\n┌────┐\n│ s2 │\n└────┘"
+    let narrow = (render $source 26)
+    assert equal $narrow $expected
+    assert_card_fits $narrow 26
+    let wide = (render $source 80)
+    assert str contains $wide "averylongnotetextthatwillnotfit"
+    assert_card_fits $wide 80
+}
+
+# A band holding two states where only one carries a note keeps the other state's
+# pinned three-row box: the note row takes the row under its own state, and the
+# tallied band pushes the next band's connector down without moving the boxes. The
+# note is the state's last band row, so the junction the transition leaves by stands
+# against it and the vertical resumes under the annotation.
+def test_state_note_in_a_shared_band [] {
+    let source = "stateDiagram-v2\n  s1 --> s2\n  s3 --> s2\n  note right of s1 : busy"
+    let expected = "┌────┐        ┌────┐\n│ s1 │        │ s3 │\n└────┘        └────┘\n note: busy     │\n  ├─────────────┘\n  ▼\n┌────┐\n│ s2 │\n└────┘"
+    let card = (render $source 80)
+    assert equal $card $expected
+    assert_card_fits $card 80
+}
+
+# A note text rides the same budget the labels do: one ladder value cuts the state's
+# label and its note to the same run, so a narrow card spends neither more than the
+# other. Both end with `…`, and the box shrinks with its label.
+def test_state_note_text_rides_the_ladder_budget [] {
+    let source = "stateDiagram-v2\n  averyverylongstatename --> next\n  note right of averyverylongstatename : averyverylongnotetext"
+    let expected = "┌───────────────┐\n│ averyverylon… │\n└───────────────┘\n note: averyverylon…\n       │\n       ▼\n┌──────┐\n│ next │\n└──────┘"
+    let card = (render $source 20)
+    assert equal $card $expected
+    assert_card_fits $card 20
+}
+
+# A note naming an id no line declares draws as a free note row at the foot of the
+# card, below the last band: it declares no box, so the block reads the ids it
+# always read and the note stands on its own.
+def test_state_note_for_an_undeclared_id_draws_below_the_band [] {
+    let source = "stateDiagram-v2\n  s1 --> s2\n  note left of ghost : lost"
+    let expected = "┌────┐\n│ s1 │\n└────┘\n  │\n  ▼\n┌────┐\n│ s2 │\n└────┘\n note: lost"
+    let card = (render $source 80)
+    assert equal $card $expected
+    assert_card_fits $card 80
+}
+
+# A note on a bar's state takes the rows AFTER the bar run, never the bar's own row:
+# the bar slot is one row of `═`/`╪` tall plus one row per note, so the note plate's
+# base sits at the foot of the run and leaves the ink whole.
+def test_state_note_on_a_fork_bar_stays_under_it [] {
+    let source = "stateDiagram-v2\n  state f <<fork>>\n  f --> a\n  note right of f : fanout"
+    let expected = "══╪══\n note: fanout\n  │\n  ▼\n┌───┐\n│ a │\n└───┘"
+    let card = (render $source 80)
+    assert equal $card $expected
+    assert_card_fits $card 80
+}
+
+# A turned rail descends past a noted band on its own column: the descent stands
+# clear of the note text, so no rail ink lands on a letter, and the note keeps its
+# row. The card pins both sides of that geometry at once — the note row's cells and
+# the column the turn picks.
+def test_state_note_and_a_turned_rail_keep_their_cells [] {
+    let source = "stateDiagram-v2\n  [*] --> A\n  [*] --> N\n  A --> Z\n  N --> M\n  M --> Z\n  note right of N : middle"
+    let expected = "┌───┐\n│ ● │\n└───┘\n  ├──────┐\n  ▼      ▼\n┌───┐  ┌───┐\n│ A │─┐│ N │\n└───┘ │└───┘\n      │ note: middle\n    │ │\n    ▼ │\n┌───┐ │\n│ M │ │\n└───┘ │\n  │   │\n  ▼   │\n┌───┐ │\n│ Z │◀┼───────────────┐\n└───┘ │               │\n      └───────────────┘"
+    let card = (render $source 80)
+    assert equal $card $expected
+    assert_card_fits $card 80
+}
+
+# A connector descends through the rows a noted band leaves between its boxes and the
+# elbow, and one of those rows is the note's. The note is not the connector's to cut:
+# the chain drop comes back along the target's wall to the cell the band left blank,
+# so the note keeps every cell of its row and the descent stands beside its text.
+def test_state_note_keeps_its_row_under_a_connector [] {
+    let source = "stateDiagram-v2\n  [*] --> A\n  [*] --> N\n  A --> Z\n  N --> M\n  M --> Z\n  note right of A : aaaaaaaaaaaaaaaa"
+    let expected = "┌───┐\n│ ● │\n└───┘\n  ├─────────────────────────┐\n  ▼                         ▼\n┌───┐                     ┌───┐\n│ A │────────────────────┐│ N │\n└───┘                    │└───┘\n│note: aaaaaaaaaaaaaaaa  │\n│                        │\n▼                        │\n┌───┐                    │\n│ M │                    │\n└───┘                    │\n  │                      │\n  ▼                      │\n┌───┐                    │\n│ Z │◀───────────────────┼──────┐\n└───┘                    │      │\n                         └──────┘"
+    let card = (render $source 80)
+    assert equal $card $expected
+    assert_card_fits $card 80
 }

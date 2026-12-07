@@ -17,7 +17,7 @@ def test_flowchart_lr_chain [] {
 # The same chain named top to bottom: one row per layer, the arrow vertical.
 def test_flowchart_tb_chain [] {
     let source = "graph TB\n  A --> B\n  B --> C"
-    let expected = "┌───┐\n│ A │\n└─┴─┘\n  │\n  ▼\n┌───┐\n│ B │\n└─┴─┘\n  │\n  ▼\n┌───┐\n│ C │\n└───┘"
+    let expected = "┌───┐\n│ A │\n└─┬─┘\n  │\n  ▼\n┌───┐\n│ B │\n└─┬─┘\n  │\n  ▼\n┌───┐\n│ C │\n└───┘"
     let card = (render $source 80)
     assert equal $card $expected
     assert_card_fits $card 80
@@ -64,7 +64,7 @@ def test_flowchart_fan_in [] {
 # layer step, so it is drawn on a rail below the boxes.
 def test_flowchart_cycle [] {
     let source = "graph LR\n  A --> B\n  B --> C\n  C --> A"
-    let expected = "┌───┐  ┌───┐  ┌───┐\n│ A │─▶│ B │─▶│ C │\n└───┘  └───┘  └─┴─┘\n  ▲             │\n  └─────────────┘"
+    let expected = "┌───┐  ┌───┐  ┌───┐\n│ A │─▶│ B │─▶│ C │\n└───┘  └───┘  └─┬─┘\n  ▲             │\n  └─────────────┘"
     let card = (render $source 80)
     assert equal $card $expected
     assert_card_fits $card 80
@@ -93,7 +93,7 @@ def test_flowchart_direction_bt [] {
 # `TD` is mermaid's own name for `TB`, so a header naming either draws the picture
 # the top-to-bottom golden pins, under both family keywords.
 def test_flowchart_direction_td [] {
-    let expected = "┌───┐\n│ A │\n└─┴─┘\n  │\n  ▼\n┌───┐\n│ B │\n└─┴─┘\n  │\n  ▼\n┌───┐\n│ C │\n└───┘"
+    let expected = "┌───┐\n│ A │\n└─┬─┘\n  │\n  ▼\n┌───┐\n│ B │\n└─┬─┘\n  │\n  ▼\n┌───┐\n│ C │\n└───┘"
     let graph = (render "graph TD\n  A --> B\n  B --> C" 80)
     assert equal $graph $expected
     assert_card_fits $graph 80
@@ -118,7 +118,7 @@ def test_flowchart_grapheme_label [] {
 # stacked box over box, and every line still fits the card it was given.
 def test_flowchart_lr_vertical_swap [] {
     let source = "graph LR\n  A[Alpha] --> B[Bravo]\n  B --> C[Charlie]\n  C --> D[Delta]\n  D --> E[Echo]"
-    let expected = "┌───────┐\n│ Alpha │\n└───┴───┘\n    │\n    ▼\n┌───────┐\n│ Bravo │\n└───┴───┘\n    └┐\n     ▼\n┌─────────┐\n│ Charlie │\n└────┴────┘\n    ┌┘\n    ▼\n┌───────┐\n│ Delta │\n└───┴───┘\n   ┌┘\n   ▼\n┌──────┐\n│ Echo │\n└──────┘"
+    let expected = "┌───────┐\n│ Alpha │\n└───┬───┘\n    │\n    ▼\n┌───────┐\n│ Bravo │\n└───┬───┘\n    └┐\n     ▼\n┌─────────┐\n│ Charlie │\n└────┬────┘\n    ┌┘\n    ▼\n┌───────┐\n│ Delta │\n└───┬───┘\n   ┌┘\n   ▼\n┌──────┐\n│ Echo │\n└──────┘"
     let card = (render $source 40)
     assert equal $card $expected
     assert_card_fits $card 40
@@ -129,7 +129,7 @@ def test_flowchart_lr_vertical_swap [] {
 # box it draws and never draws past its width.
 def test_flowchart_lr_label_truncation [] {
     let source = "graph LR\n  A --> B[DeploymentPipeline]"
-    let expected = "┌───┐\n│ A │\n└─┴─┘\n  └──┐\n     ▼\n┌──────────┐\n│ Deploym… │\n└──────────┘"
+    let expected = "┌───┐\n│ A │\n└─┬─┘\n  └──┐\n     ▼\n┌──────────┐\n│ Deploym… │\n└──────────┘"
     let card = (render $source 12)
     assert equal $card $expected
     assert_card_fits $card 12

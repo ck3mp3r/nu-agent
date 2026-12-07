@@ -1,7 +1,7 @@
 use parse.nu *
 use draw.nu *
 use rows-lr.nu *
-use rows-tb.nu *
+use rows-tb *
 use core.nu *
 
 # Whether every row of a layout fits the card. A row is measured in graphemes,
@@ -10,9 +10,9 @@ def flow_rows_fit [rows: list, width: int] {
     $rows | all { |row| ($row | str trim --right | str length -g) <= $width }
 }
 
-# The same graph with every label and every container title cut to the budget.
-# A title rides its box's top wall, so it takes the same cut the boxes do when
-# the level has to shrink.
+# The same graph with every label, every note text and every container title cut to
+# the budget. A title rides its box's top wall, so it takes the same cut the boxes do
+# when the level has to shrink, and a note row is cut with the label it stands beside.
 def flow_relabel [graph: record, budget: int] {
     let nodes = (
         $graph
@@ -22,6 +22,7 @@ def flow_relabel [graph: record, budget: int] {
         | from json
     )
     let graph = ($graph | update nodes $nodes)
+    let graph = (flow_noted_cut $graph $budget)
     let clusters = ($graph | get -o clusters | default [])
     if ($clusters | is-empty) { return $graph }
     let cut = (
@@ -37,12 +38,28 @@ def flow_relabel [graph: record, budget: int] {
     $graph | upsert clusters $cut
 }
 
-# The longest label or container title, in graphemes, the vertical layout may
-# keep and still fit the width. One budget serves every box and every wall,
-# shrunk until the widest layer fits; `…` is one cell of the budget and one label
-# character always survives. The ladder stops at two cells, so a fan wider than
-# its card keeps one character of every label:
-# `test_flowchart_tb_fan_label_floor` pins that floor.
+# The graph record with its note texts cut to the budget. A note row is drawn to the
+# width its band gives it, so the ladder shortens it with the labels it stands beside
+# instead of letting the whole card be clipped.
+def flow_noted_cut [graph: record, budget: int] {
+    let notes = ($graph | get -o notes | default [])
+    if ($notes | is-empty) { return $graph }
+    let cut = (
+        $notes
+        | each { |note| $note | upsert text (label_cut ($note | get text) $budget) }
+        | to json --raw
+        | from json
+    )
+    $graph | upsert notes $cut
+}
+
+# The longest label, container title or note text, in graphemes, the vertical layout
+# may keep and still fit the width. One budget serves every box, every wall and every
+# note row, shrunk until the widest layer fits; `…` is one cell of the budget and one
+# character always survives. The ladder stops at two cells while that layer still
+# fits and drops to one when it does not, so a fan the two-cell cut cannot hold
+# spends the last of every label: `test_flowchart_tb_fan_label_floor` pins the
+# two-cell rung at its width.
 def flow_label_budget [graph: record, width: int] {
     let labels = ($graph | get nodes | get label | each { |label| $label | str length -g })
     let titles = (
@@ -50,7 +67,10 @@ def flow_label_budget [graph: record, width: int] {
             ($cluster | get -o title | default ($cluster | get id)) | str length -g
         }
     )
-    let longest = (($labels | append $titles) | math max)
+    let notes = (
+        $graph | get -o notes | default [] | each { |note| ($note | get text) | str length -g }
+    )
+    let longest = (($labels | append $titles | append $notes) | math max)
     mut budget = ([([($longest - 1) $width] | math min) 2] | math max)
     while $budget > 2 {
         if (flow_rows_fit (flow_rows_tb (flow_relabel $graph $budget) false) $width) {
@@ -58,7 +78,9 @@ def flow_label_budget [graph: record, width: int] {
         }
         $budget = $budget - 1
     }
-    2
+    let compact = (flow_relabel $graph 2)
+    if (flow_rows_fit (flow_rows_tb $compact false) $width) { return 2 }
+    1
 }
 
 # Every container's card, drawn innermost first: the inner layout runs at the
@@ -108,7 +130,10 @@ def flow_rows_horizontal [graph: record, flip: bool, width: int] {
 
 # A vertical flow that cannot fit its card. A mirror keeps every width, so the
 # fit is measured on the rows drawn one way and answers both; a drawing too wide
-# for the card is refitted (see `flow_refit`).
+# for the card is refitted (see `flow_refit`), and a refitted drawing that still
+# does not fit closes the bands up: the gutter falls from two cells to one and
+# then to none. No rung fits only when the bands are wider than the card on their
+# own, so the tightest bands are answered and the card is clipped to the width.
 def flow_rows_vertical [graph: record, flip: bool, width: int] {
     let rows = (flow_rows_tb $graph false)
     if (flow_rows_fit $rows $width) {
@@ -116,8 +141,15 @@ def flow_rows_vertical [graph: record, flip: bool, width: int] {
         return $rows
     }
     let fitted = (flow_refit $graph $width)
-    if $flip { return (flow_rows_tb $fitted true) }
-    flow_rows_tb $fitted false
+    for gutter in [$FLOW_GUTTER 1 0] {
+        let rows = (flow_rows_tb $fitted false $gutter)
+        if (flow_rows_fit $rows $width) {
+            if $flip { return (flow_rows_tb $fitted true $gutter) }
+            return $rows
+        }
+    }
+    if $flip { return (flow_rows_tb $fitted true 0) }
+    flow_rows_tb $fitted false 0
 }
 
 # The graph that fits `width`, or the narrowest this ladder can reach. The labels
@@ -139,13 +171,26 @@ def flow_refit [graph: record, width: int] {
     $out
 }
 
+# One card line as it prints: the blanks after the last drawn cell dropped, and the
+# line cut to the card's width when even the tightest drawing stands wider than
+# the card. A line that fits keeps every cell.
+def flow_line_fit [line: string, width: int] {
+    if $width < 1 { return "" }
+    let drawn = ($line | str trim --right)
+    if ($drawn | str length -g) <= $width { return $drawn }
+    ($drawn | str substring -g 0..<($width)) | str trim --right
+}
+
 # The card for a flowchart-family block: the direction's layered layout, its
 # mirror for the direction that flows the other way, the width ladder when the
-# horizontal drawing does not fit, and the verbatim source for a block this
-# renderer does not accept.
+# drawing does not fit — the label budget, the band gutters, then the clip that
+# holds every line to the width — and the verbatim source for a block this
+# renderer does not accept: the parse throws at the line it rejects, and the card
+# falls back to the source.
 export def render_flowchart [content: string, width: int] {
-    let graph = (parse_flowchart $content | to json --raw | from json)
-    if $graph == null { return (fallback_card $content $width) }
+    let parsed = (try { parse_flowchart $content } catch { null })
+    if ($parsed == null) { return (fallback_card $content $width) }
+    let graph = ($parsed | to json --raw | from json)
     let graph = (flow_cluster_cards $graph $width)
     let dir = ($graph | get dir)
     let rows = (
@@ -156,5 +201,5 @@ export def render_flowchart [content: string, width: int] {
             _ => (flow_rows_vertical $graph true $width)
         }
     )
-    $rows | each { |row| $row | str trim --right } | str join "\n"
+    $rows | each { |row| flow_line_fit $row $width } | str join "\n"
 }
