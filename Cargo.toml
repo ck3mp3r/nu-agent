@@ -77,7 +77,7 @@ futures = "0.3"
 
 # Networking
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider", "blocking"] }
-rustls = { version = "0.23", default-features = false, features = ["ring", "logging", "std", "tls12"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "ring", "logging", "std", "tls12"] }
 http = "1.4"
 hyper = { version = "1", features = ["server", "http1"] }
 hyper-util = { version = "0.1", features = ["server", "tokio"] }

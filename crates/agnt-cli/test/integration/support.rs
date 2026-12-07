@@ -40,10 +40,10 @@ impl TestEnv {
     /// Create the XDG tree, point the process environment at it, and start the
     /// mock LLM server.
     pub async fn new() -> Result<Self> {
-        // `main()` installs the ring crypto provider before any client is
+        // `main()` installs the aws-lc-rs crypto provider before any client is
         // built. The test harness must do the same, or reqwest panics when the
         // MCP OAuth path builds a TLS client. A second install is a no-op.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 
         let temp = tempfile::tempdir()?;
         let config_home = temp.path().join("config");

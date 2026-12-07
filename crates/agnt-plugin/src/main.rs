@@ -6,7 +6,7 @@ fn main() {
     // already installed (e.g. by an embedded runtime) — that is not fatal. A
     // genuine install failure is impossible because the Err variant carries the
     // already-installed provider, so we simply continue in all cases.
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 
     serve_plugin(&AgentPlugin::default(), JsonSerializer)
 }

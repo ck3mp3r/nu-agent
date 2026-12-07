@@ -214,9 +214,9 @@ impl Fixture {
     /// Create the tree, point the process environment at it, and start the mock
     /// LLM server.
     async fn new() -> Result<Self> {
-        // The plugin binary installs the ring provider before any client is
+        // The plugin binary installs the aws-lc-rs provider before any client is
         // built. The test harness must do the same. A second install is a no-op.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 
         let temp = tempfile::tempdir()?;
         let config_home = temp.path().join("config");

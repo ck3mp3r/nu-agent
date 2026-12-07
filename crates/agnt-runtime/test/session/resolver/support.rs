@@ -31,6 +31,7 @@ pub(super) fn convert_rig_messages_to_snapshots(messages: &[Message]) -> Vec<UiM
         statuses: &call_statuses,
         error_kinds: &error_kinds,
     };
+    let mut drawn = std::collections::HashSet::new();
     messages
         .iter()
         .flat_map(|m| {
@@ -40,6 +41,7 @@ pub(super) fn convert_rig_messages_to_snapshots(messages: &[Message]) -> Vec<UiM
                 &turns,
                 &completions,
                 &gates,
+                &mut drawn,
             )
         })
         .collect()

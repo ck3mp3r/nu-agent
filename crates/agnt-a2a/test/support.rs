@@ -8,7 +8,7 @@
 /// The crate itself never installs a provider: the composition root owns that
 /// act, and a test that drives the assembly directly is its own root.
 pub(crate) fn install_crypto_provider() {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 }
 
 /// A bare test transport: the rustls provider installed, no default headers.

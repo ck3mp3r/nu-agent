@@ -3,7 +3,7 @@
 
 // region:    --- Modules
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use rig::conversation::{Author, EntryRef};
@@ -190,9 +190,15 @@ pub fn hydrate_transcript_messages(
         statuses: &call_statuses,
         error_kinds,
     };
+    // The turns whose completion record the projection already drew: the record
+    // belongs to the turn, so the first text part the projection meets answers
+    // it and every later part of that turn draws nothing.
+    let mut drawn: HashSet<i64> = HashSet::new();
     entries
         .iter()
-        .flat_map(|entry| hydrate_single_message(entry, &calls, &turns_by_seq, completions, gates))
+        .flat_map(|entry| {
+            hydrate_single_message(entry, &calls, &turns_by_seq, completions, gates, &mut drawn)
+        })
         .collect()
 }
 
@@ -206,12 +212,18 @@ pub fn hydrate_transcript_messages(
 /// - `Message::Assistant(AssistantMessage { content, .. })` with `AssistantContent::Text` → assistant text
 /// - `Message::Assistant(AssistantMessage { content, .. })` with `AssistantContent::ToolCall` → the call as data
 /// - `Message::System { content }` → a system snapshot
+///
+/// A user text part whose turn joined a completion record draws that record and
+/// marks the turn `drawn`; every later part of a turn already in `drawn` draws
+/// nothing, so one turn yields one row whatever number of parts, or entries, its
+/// user text was stored as. A turn that joined no record paints every part.
 pub(crate) fn hydrate_single_message(
     entry: &StoredEntry,
     calls: &CallFacts<'_>,
     turns: &HashMap<i64, &TurnFacts>,
     completions: &HashMap<i64, A2aTaskRecord>,
     gates: &HashMap<String, PermissionRecord>,
+    drawn: &mut HashSet<i64>,
 ) -> Vec<UiMessageSnapshot> {
     let mut snapshots = Vec::new();
 
@@ -225,6 +237,18 @@ pub(crate) fn hydrate_single_message(
                             snapshots.push(UiMessageSnapshot::new("compaction", summary))
                         }
                         None => {
+                            // The record the entry's turn carried: that row is the
+                            // peer task's completion, never a prompt the model ran.
+                            let joined = entry
+                                .turn_seq
+                                .and_then(|seq| completions.get(&seq).map(|record| (seq, record)));
+                            // The record is a fact about the whole turn. Its first
+                            // text part answers it and marks the turn drawn; every
+                            // later part of that turn — in this entry or in the
+                            // next entry the turn persisted — draws nothing.
+                            if joined.is_some_and(|(seq, _)| !drawn.insert(seq)) {
+                                continue;
+                            }
                             // The user row carries the facts its turn recorded:
                             // the true submit instant and the identities the
                             // turn ran under, verbatim. No turn, or a stamp the
@@ -232,13 +256,9 @@ pub(crate) fn hydrate_single_message(
                             let (millis, model, agent) = entry_stamp(entry, turns);
                             let mut snapshot = UiMessageSnapshot::new("user", text.text.clone())
                                 .with_stamp(millis, model, agent);
-                            // The join attaches the record the entry's turn
-                            // carried: that row is the peer task's completion,
-                            // never a prompt the model ran. An entry whose turn
-                            // joined no record stays a plain prompt.
-                            if let Some(record) =
-                                entry.turn_seq.and_then(|seq| completions.get(&seq))
-                            {
+                            // An entry whose turn joined no record stays a plain
+                            // prompt.
+                            if let Some((_, record)) = joined {
                                 snapshot.a2a_task = Some(record.clone());
                             }
                             snapshots.push(snapshot);

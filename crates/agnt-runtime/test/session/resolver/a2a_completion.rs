@@ -229,6 +229,151 @@ async fn reload_without_a_completion_fact_keeps_the_prompt_row() -> Result<()> {
     Ok(())
 }
 
+/// WHEN the dispatch stored the completion turn as one message with two text
+/// parts — the record's derived line and its dispatch payload — THE reload
+/// projection SHALL carry exactly one `A2aTask` row for that turn, and SHALL
+/// NOT paint any of its user text parts as a prompt.
+#[tokio::test]
+async fn reload_draws_one_record_for_a_two_part_completion_message() -> Result<()> {
+    // -- Setup & Fixtures: the message the dispatch composes, behind one
+    // settled turn that carries the record.
+    let temp_dir = tempfile::tempdir()?;
+    let rig = RigStoreConfig::new(StoreType::Sqlite).with_cache_dir(temp_dir.path().join("cache"));
+    let session_id = "test-a2a-completion-two-part";
+    let record = peer_task()?;
+    let completion = Message::User {
+        content: vec![
+            UserContent::Text(Text::new(record.display_line())),
+            UserContent::Text(Text::new(TRIGGER)),
+        ],
+    };
+    let keys = seed(
+        &rig,
+        session_id,
+        vec![completion, Message::assistant("the reply")],
+    )
+    .await?;
+    let facts = FactStore::open(&rig).await?;
+    facts
+        .settle(SettleInput {
+            session_id,
+            model: "anthropic/claude-sonnet-4-5",
+            agent: "tester",
+            submitted_millis: SUBMITTED,
+            keys: Some(keys),
+            records: &[],
+            a2a_task: Some(record.clone()),
+        })
+        .await?;
+
+    // -- Exec
+    let records = reload(&rig, session_id).await?;
+
+    // -- Check: one turn draws one record row, never one per text part.
+    let projected: Vec<&A2aTaskRecord> = records
+        .iter()
+        .filter_map(|record| match record {
+            SessionRecord::A2aTask(record) => Some(record),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        projected,
+        vec![&record],
+        "one completion turn, one record row: {records:?}"
+    );
+
+    // -- Check: no text part of the joined turn paints a prompt row.
+    let line = record.display_line();
+    assert!(
+        !records.iter().any(
+            |record| matches!(record, SessionRecord::Prompt(prompt) if prompt.text == line || prompt.text == TRIGGER)
+        ),
+        "the joined turn paints no prompt row: {records:?}"
+    );
+    Ok(())
+}
+
+/// WHEN the entry the reload reads carries the completion turn's text as one
+/// entry with two parts, THE hydrate_transcript_messages function SHALL emit one
+/// snapshot carrying the record and none painting either part.
+#[test]
+fn hydrate_draws_one_record_for_a_two_part_completion_entry() -> Result<()> {
+    // -- Setup & Fixtures: a two-part completion message whose turn joined the
+    // record.
+    let record = peer_task()?;
+    let entry = StoredEntry {
+        message: Message::User {
+            content: vec![
+                UserContent::Text(Text::new(record.display_line())),
+                UserContent::Text(Text::new(TRIGGER)),
+            ],
+        },
+        author: None,
+        turn_seq: Some(1),
+    };
+    let mut completions = std::collections::HashMap::new();
+    completions.insert(1, record.clone());
+
+    // -- Exec
+    let snapshots = crate::session::resolver::hydrate_transcript_messages(
+        std::slice::from_ref(&entry),
+        std::path::Path::new("/tmp"),
+        &ToolStatusMap::new(),
+        &ToolErrorKindMap::new(),
+        &[],
+        &completions,
+        &std::collections::HashMap::new(),
+    );
+
+    // -- Check: one snapshot, and it is the record.
+    assert_eq!(snapshots.len(), 1, "one completion turn, one snapshot");
+    assert_eq!(
+        snapshots[0].a2a_task.as_ref(),
+        Some(&record),
+        "the one snapshot is the record"
+    );
+    Ok(())
+}
+
+/// WHEN the user text parts belong to a turn that joined no completion record,
+/// THE hydrate_transcript_messages function SHALL CONTINUE TO emit one snapshot
+/// per part.
+#[test]
+fn hydrate_paints_every_part_of_a_turn_that_joined_no_record() -> Result<()> {
+    // -- Setup & Fixtures: the same two-part message, its turn joined to no
+    // record.
+    let entry = StoredEntry {
+        message: Message::User {
+            content: vec![
+                UserContent::Text(Text::new("first part")),
+                UserContent::Text(Text::new("second part")),
+            ],
+        },
+        author: None,
+        turn_seq: Some(1),
+    };
+
+    // -- Exec
+    let snapshots = crate::session::resolver::hydrate_transcript_messages(
+        std::slice::from_ref(&entry),
+        std::path::Path::new("/tmp"),
+        &ToolStatusMap::new(),
+        &ToolErrorKindMap::new(),
+        &[],
+        &std::collections::HashMap::new(),
+        &std::collections::HashMap::new(),
+    );
+
+    // -- Check: every part paints, and none of them is a record.
+    assert_eq!(snapshots.len(), 2, "an unjoined turn paints each part");
+    assert!(
+        snapshots.iter().all(|snapshot| snapshot.a2a_task.is_none()),
+        "no record, no record row"
+    );
+    Ok(())
+}
+
 // region:    --- Test Support
 
 /// A peer task that reached a terminal state, with a long id so the derived
