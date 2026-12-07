@@ -143,7 +143,7 @@ async fn compact_emits_started_chunks_and_completed() -> Result<()> {
         matches!(
             records.last(),
             Some(SessionRecord::Compaction(CompactionRecord::Completed { summary, .. }))
-                if summary == "first second"
+                if summary.starts_with("first second")
         ),
         "compaction must end with Completed carrying the summary, got {records:?}"
     );

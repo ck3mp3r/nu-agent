@@ -56,10 +56,10 @@ async fn decide_compaction_over_threshold_schedules_the_side_call() -> Result<()
         .pending
         .take_settled()
         .ok_or("the side-call's summary must wait for the executor")?;
-    assert_eq!(
-        settled.reply(),
-        "summary",
-        "the side-call's answer must land as the summary"
+    assert!(
+        settled.reply().starts_with("summary"),
+        "the side-call's answer must land as the summary, the hand-back follows it, got: {}",
+        settled.reply()
     );
     assert_eq!(
         fx.turn_model.requests().len(),
@@ -127,10 +127,10 @@ async fn decide_compaction_with_a_dominant_last_message_takes_the_side_call() ->
         .pending
         .take_settled()
         .ok_or("the side-call's summary must wait for the executor")?;
-    assert_eq!(
-        settled.reply(),
-        "summary",
-        "the side-call's answer must land as the summary"
+    assert!(
+        settled.reply().starts_with("summary"),
+        "the side-call's answer must land as the summary, the hand-back follows it, got: {}",
+        settled.reply()
     );
     Ok(())
 }

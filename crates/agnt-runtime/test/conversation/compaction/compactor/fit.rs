@@ -1,7 +1,6 @@
-//! The summary requests fit their input to the model through rig's documented
-//! consumer sequence: `serialize_conversation` -> `fit_to_model` ->
-//! `summarization_request` with the fitted text and the fitter's output limit
-//! (rig-memory-0.47.0/src/compaction/tests.rs:295-316).
+//! The summary requests fit their input to the model through nu-agent's own
+//! serialization and message-boundary fit
+//! (`conversation::compaction::serialize`), wrapped in rig's request frame.
 
 use super::*;
 
@@ -81,8 +80,8 @@ async fn compact_fits_the_history_request_to_the_models_input_budget() -> Result
         "the request asks for the fitter's output limit"
     );
     assert!(
-        history_prompt.contains("earlier characters left out"),
-        "the fitted prompt names the characters it left out"
+        history_prompt.contains("older messages were left out"),
+        "the fitted prompt names the older messages it left out"
     );
     assert!(
         !history_prompt.contains("OLDESTMARK"),
@@ -191,8 +190,8 @@ fn test_conversation_compaction_fit_bounds_the_prompt_without_an_input_row() -> 
         "the prompt must keep the end of the slice"
     );
     assert!(
-        prompt.contains("earlier characters left out"),
-        "the bounded fit names the characters it left out"
+        prompt.contains("older messages were left out"),
+        "the bounded fit names the older messages it left out"
     );
     Ok(())
 }
@@ -211,11 +210,12 @@ fn test_conversation_compaction_fit_matches_rigs_own_request_when_the_slice_fits
     let rigs = rig_memory::summary_request(&messages, (None, ""), &spec, None)
         .map_err(|e| format!("rig's builder must build: {e}"))?;
 
-    // -- Check: the same bytes as rig's own builder when nothing needs fitting.
+    // -- Check: rig's frame over the slice, byte for byte, when nothing needs
+    // fitting. Only the template after the frame is nu-agent's own wording.
     assert_eq!(
-        request_prompt(&ours)?,
-        request_prompt(&rigs)?,
-        "a slice that fits must go out exactly as rig frames it"
+        frame(&request_prompt(&ours)?)?,
+        frame(&request_prompt(&rigs)?)?,
+        "a slice that fits must go out in exactly rig's frame"
     );
     assert_eq!(
         ours.max_tokens, rigs.max_tokens,
@@ -265,6 +265,15 @@ async fn compact_fails_named_when_the_models_window_is_unknown() -> Result<()> {
 fn provider_id() -> Result<rig::providers::registry::ProviderId> {
     rig::providers::registry::ProviderId::new("openai", rig::providers::registry::Format::OpenAi)
         .ok_or_else(|| "openai should resolve to a registered provider id".into())
+}
+
+/// The part of a history prompt before the template: rig's `<conversation>`
+/// frame over the serialization.
+fn frame(prompt: &str) -> Result<&str> {
+    let (frame, _) = prompt
+        .split_once("</conversation>\n\n")
+        .ok_or("a history prompt closes its conversation frame")?;
+    Ok(frame)
 }
 
 // endregion: --- Test Support

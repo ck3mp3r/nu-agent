@@ -19,9 +19,9 @@ use rig::catalog::{Catalog, ModelSpec};
 use rig::completion::CompletionRequest;
 use rig::operation::Completion;
 use rig::providers::registry::{Format, ProviderId};
-use rig_memory::{CompactionPreparation, CompactionSettings, SummaryState};
+use rig_memory::{CompactionPreparation, CompactionSettings, SummaryState, merge_split_turn};
 
-use super::{engine, summary};
+use super::{engine, handback, summary};
 
 /// What a compaction that ran left behind.
 #[derive(Debug, Clone)]
@@ -429,7 +429,7 @@ impl NuCompactor {
                 .await?
         };
         if preparation.turn_prefix.is_empty() {
-            return Ok(history);
+            return Ok(handback::apply(history));
         }
         let request = self
             .request_or_fail(
@@ -440,7 +440,7 @@ impl NuCompactor {
         let prefix = self
             .complete(model, request, source, SummaryStage::TurnPrefix)
             .await?;
-        Ok(rig_memory::merge_split_turn(&history, &prefix))
+        Ok(handback::apply(merge_split_turn(&history, &prefix)))
     }
 
     /// Save `conversation` to `store`, answering it back and emitting `Failed`

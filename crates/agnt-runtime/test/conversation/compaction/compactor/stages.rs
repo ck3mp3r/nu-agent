@@ -103,6 +103,10 @@ async fn summarize_stamps_a_split_turns_chunks_with_their_pass() -> Result<()> {
         summary.contains("prefix summary"),
         "the split turn's part reaches the final summary, got: {summary}"
     );
+    assert!(
+        summary.ends_with("the two disagree."),
+        "the hand-back must close the summary, got: {summary}"
+    );
     Ok(())
 }
 
@@ -132,6 +136,13 @@ async fn summarize_stamps_a_whole_history_with_the_history_stage() -> Result<()>
         vec![SummaryStage::History, SummaryStage::History],
         "a whole-history compaction streams the history pass alone"
     );
-    assert_eq!(summary, "first second");
+    assert!(
+        summary.starts_with("first second"),
+        "the streamed body must lead the summary, the hand-back follows it, got: {summary}"
+    );
+    assert!(
+        summary.ends_with("the two disagree."),
+        "the hand-back must close the summary, got: {summary}"
+    );
     Ok(())
 }
