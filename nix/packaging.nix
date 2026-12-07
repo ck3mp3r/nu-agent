@@ -28,7 +28,12 @@
     # hook, so nothing exports PKG_CONFIG_PATH even when libgit2 is a
     # nativeBuildInput. Export it directly: libgit2-sys build.rs probes the
     # system library via pkg-config before falling back to vendoring.
-    env.PKG_CONFIG_PATH = "${pkgs.libgit2.dev}/lib/pkgconfig";
+    env.PKG_CONFIG_PATH = "${pkgs.libgit2.dev}/lib/pkgconfig:${pkgs.aws-lc.dev}/lib/pkgconfig";
+    # aws-lc-sys: nixpkgs' cargo hook exports AWS_LC_SYS_USE_SYSTEM=1 from
+    # preConfigureHooks and aborts when no system AWS-LC is visible. That
+    # crate override lives in nixpkgs' default-crate-overrides, which
+    # buildRustPackage does not apply here, so supply the library ourselves.
+    buildInputs = [pkgs.aws-lc];
     doCheck = false;
     preBuild = ''export LIBSQLITE3_SYS_USE_PKG_CONFIG=0'';
   };
