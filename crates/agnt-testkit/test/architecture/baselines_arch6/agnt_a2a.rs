@@ -119,7 +119,7 @@ pub const MEMBER_ROWS: &[&str] = &[
     "ARCH-6 agnt-a2a/src/agent/builder/mod.rs:119: `discovery` has no consumer outside `agnt-a2a`",
     "ARCH-6 agnt-a2a/src/agent/handle.rs:37: `card` has no consumer outside `agnt-a2a`",
     "ARCH-6 agnt-a2a/src/agent/handle.rs:65: `reregister_token` has no consumer outside `agnt-a2a`",
-    "ARCH-6 agnt-a2a/src/agent/handle.rs:115: `shutdown_with_timeout` has no consumer outside `agnt-a2a`",
+    "ARCH-6 agnt-a2a/src/agent/handle.rs:120: `shutdown_with_timeout` has no consumer outside `agnt-a2a`",
     "ARCH-6 agnt-a2a/src/client/a2a_client.rs:38: `list_peers` has no consumer outside `agnt-a2a`",
     "ARCH-6 agnt-a2a/src/client/a2a_client.rs:45: `get_peer` has no consumer outside `agnt-a2a`",
     "ARCH-6 agnt-a2a/src/client/a2a_client.rs:74: `subscribe_task` has no consumer outside `agnt-a2a`",

@@ -1,23 +1,51 @@
 # ─── herdr ─────────────────────────────────────────────────────────────────
 
-# One herdr command, fail-fast. The plugin engine's surface has no `complete`,
-# so the guard is `try`/`catch`: a non-zero exit carries the command and the
-# child's failure, and the child's stderr still reaches the session's stream.
-def herdr_run [bin: string, args: list] {
-    try {
-        ^$bin ...$args
-    } catch {|err|
-        error make { msg: $"herdr ($args | str join ' ') failed: ($err.msg?) exit ($err.exit_code?)" }
-    }
+# What the child said, as one ANSI-free line of display material. A capture that
+# cannot be read answers the empty string, so the failure sentence still names
+# the command and the exit code alone.
+def herdr_capture_text [paths: list] {
+    let raw = ($paths | each {|path| try { open --raw $path } catch { "" } } | str join "\n")
+    $raw | ansi strip | lines | each {|line| $line | str trim } | where {|line| $line != "" } | str join ' '
 }
 
-# Closing is best-effort: the original failure is what the tool reports.
+# One herdr command, fail-fast. The guard is `try`/`catch` around a child whose
+# two streams are redirected into capture files: nothing it writes reaches the
+# session's stream, and a non-zero exit raises one sentence carrying the
+# command, the exit code and what the child said. The streams stay apart so a
+# warning on stderr never lands in the JSON the verbs parse. The captured text
+# is display material only — no verb routes on it.
+def herdr_run [bin: string, args: list] {
+    let out = (mktemp)
+    let err = (mktemp)
+    let answer = (try {
+        ^$bin ...$args out> $out err> $err
+        open --raw $out
+    } catch {|failure|
+        let code = ($failure.exit_code? | default "unknown")
+        let said = (herdr_capture_text [$err $out])
+        rm -f $out $err
+        if $said == "" {
+            error make { msg: $"herdr ($args | str join ' ') failed: exit ($code)" }
+        }
+        error make { msg: $"herdr ($args | str join ' ') failed: exit ($code): ($said)" }
+    })
+    rm -f $out $err
+    $answer
+}
+
+# Closing is best-effort: the original failure is what the tool reports. The
+# child's stderr is captured and dropped here, so the failure never reaches the
+# session's stream. Its stdout is bound first and handed on as the verb's value:
+# a child stream left unbound in the middle of a body drains to that same stream.
 def herdr_close [bin: string, tab_id: string] {
-    try { ^$bin tab close $tab_id } catch { }
+    let capture = (mktemp)
+    let answer = (try { ^$bin tab close $tab_id err> $capture } catch { })
+    rm -f $capture
+    $answer
 }
 
 # The herdr port: the muxer verbs the flows drive. `create` starts the
-# workspace, `mount` fills it, `verify` checks the layout, `close` (fail-fast)
+# workspace, `mount` fills it, `verify` checks the layout, `close` (best-effort)
 # closes it for good, `abandon` tears it down best-effort.
 export def herdr_port [] {
     let bin = ($env.HERDR_BIN_PATH? | default "herdr")
@@ -69,12 +97,13 @@ export def herdr_port [] {
                 error make { msg: $"pane widths are unequal: ($failures | to json -r); area width ($area_width), target ($target)" }
             }
         }
-        close: {|workspace_id: string|
-            # capture drains the close acknowledgment so it cannot reach the session output
-            let closed = (herdr_run $bin ["tab" "close" $workspace_id])
+        close: {|tab_id: string|
+            # the failure drains inside herdr_close; the close verb binds the acknowledgment and drops it
+            let ack = (herdr_close $bin $tab_id)
         }
-        abandon: {|workspace_id: string|
-            herdr_close $bin $workspace_id
+        abandon: {|tab_id: string|
+            # the failure drains inside herdr_close; the abandon verb hands the acknowledgment back, unused
+            herdr_close $bin $tab_id
         }
     }
 }

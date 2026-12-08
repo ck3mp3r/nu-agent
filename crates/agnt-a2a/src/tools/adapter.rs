@@ -85,6 +85,9 @@ pub struct A2aToolDef {
 pub struct A2aToolContext {
     pub client: A2aClient,
     pub cache: Arc<PeerCache>,
+    /// The peer refresh a failed send asks discovery for. `None` when no
+    /// discovery backend is wired, and then a failed send is returned as it is.
+    pub(crate) refresher: Option<Arc<DiscoveryPeerRefresher>>,
     pub own_card: AgentCard,
     pub task_store: Option<Arc<InMemoryTaskStore>>,
     /// Channel to notify the runtime about completed background tasks.

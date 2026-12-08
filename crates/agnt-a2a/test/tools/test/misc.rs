@@ -6,6 +6,7 @@ async fn agent_list_excludes_self() -> Result<()> {
     let ctx = A2aToolContext {
         client: A2aClient::new(crate::test_support::test_transport()),
         cache: Arc::new(PeerCache::default()),
+        refresher: None,
         own_card: AgentCard {
             name: "self-agent".into(),
             url: own_url.clone(),

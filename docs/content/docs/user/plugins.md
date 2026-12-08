@@ -580,6 +580,45 @@ plain `nu-agent` tree, the same as a release session. The teams plugin builds
 its state root by that rule: the root the env names, then `nu-agent`, then
 `teams`.
 
+### The teams tree
+
+The plugin keeps two things under that root:
+
+| Path | Holder | Content |
+|---|---|---|
+| `<root>/nu-agent/teams/<session>:<pane>.json` | the state file, one per pane | the persona last seen and the active team record |
+| `<root>/nu-agent/teams/agents/<card-name>.url` | one file per running A2A daemon | the base URL the daemon listens on, and one trailing newline |
+
+The A2A command writes its URL file when its server is up, so the address is
+discoverable from the filesystem: `<card-name>` is the daemon's own card name,
+the `--name` a spawned member was given or its persona identity. The write
+replaces whatever an earlier run left, by writing a temp file and renaming it,
+so a reader never sees half a URL. A daemon that cannot resolve a root or write
+the file still serves; the file is the only thing missing.
+
+`agent a2a --name probe-check` therefore leaves
+`<root>/nu-agent/teams/agents/probe-check.url` holding the address it served,
+and that address answers `GET <url>/.well-known/agent-card.json` with the card
+while the daemon runs. The file is not removed on exit: it names the address the
+last run took.
+
+### Spawn readiness
+
+`team_spawn` commits the team record only once every member answers. After the
+pane geometry check passes, the flow polls the roster: it re-reads each member's
+URL file, fetches that member's card, and treats HTTP 200 as the one ready
+answer. Every other outcome — no file yet, a dead address from an earlier
+generation, an error status — keeps the wait running. The poll runs every 500 ms
+against a 30-second deadline for the whole roster, not per member.
+
+On the deadline the spawn abandons the workspace it created and fails with one
+sentence naming the members that never answered. The team record is not written,
+so `/teams` still reports no active team and a retry starts clean.
+
+The wait holds the `team_spawn` call open for as long as the roster takes to come
+up. A `[plugins]` `exec_timeout` bounds lifecycle handlers only, so it does not
+cut the wait short.
+
 ## Failure behavior
 
 | Failure | Result |
@@ -592,6 +631,7 @@ its state root by that rule: the root the env names, then `nu-agent`, then
 | A declared capability or tool names no command the script defines | The plugin is skipped. |
 | A declared tool name is empty | The plugin is skipped. |
 | A tool call fails | The result is the failure record the call raised: the model reads its message, and the turn continues. |
+| A spawned member's card never answers | The spawn abandons the workspace and fails, naming the members that never answered. |
 | An `on_prompt` handler fails | The handler is logged and skipped; the turn continues. |
 | A lifecycle handler fails, or runs past `exec_timeout` | The handler is logged and the next one runs; the turn and the session continue. |
 

@@ -209,6 +209,15 @@ pub async fn run_a2a(args: &AgentArgs, a2a: &A2aArgs) -> Result<()> {
         a2a_handle.server.local_url
     );
 
+    // The teams spawn flow cannot read this log, so the same address is
+    // published to the file it polls. A failed publish costs the flow its
+    // readiness signal, never the agent its server.
+    let published = super::agent_url_file::AgentUrlFile::resolve_for_process(a2a_agent_name)
+        .and_then(|file| file.publish(&a2a_handle.server.local_url));
+    if let Err(err) = published {
+        log::warn!("{err}");
+    }
+
     // Create the tool server handle ONCE — both builtins and MCP servers register into it.
     let tool_server_handle = ToolServer::new().run();
 

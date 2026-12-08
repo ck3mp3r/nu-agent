@@ -16,7 +16,7 @@ use crate::*;
 /// What an arriving peer event does to the cache.
 mod forwarding;
 
-pub(crate) use forwarding::forward_peer_events;
+pub(crate) use forwarding::{apply_peer_event, forward_peer_events};
 
 // endregion: --- Modules
 

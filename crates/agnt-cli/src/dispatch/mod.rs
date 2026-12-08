@@ -5,6 +5,7 @@
 mod a2a;
 mod acp;
 mod agent;
+mod agent_url_file;
 mod config;
 mod permissions;
 mod persona;

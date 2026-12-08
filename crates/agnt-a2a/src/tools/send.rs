@@ -1,5 +1,8 @@
+use std::future::Future;
+
 use serde_json::Value;
 
+use super::refresh::PeerRefresher;
 use super::{A2aToolContext, ToolResult};
 use crate::*;
 
@@ -10,6 +13,10 @@ mod send_context_test;
 #[cfg(test)]
 #[path = "../../test/tools/send_completion.rs"]
 mod send_completion_test;
+
+#[cfg(test)]
+#[path = "../../test/tools/send_retry.rs"]
+mod send_retry_test;
 
 pub(crate) const SEND_CONTEXT_RULE: &str = "contextId must be copied exactly and completely from a prior send result — never truncate or alter it; omit the parameter for a fresh session, and do not reuse an id across fresh sends";
 
@@ -51,6 +58,86 @@ fn completion_event(
     }
 }
 
+// region:    --- Send attempt and refresh
+
+/// One network attempt to deliver a message to a peer URL.
+///
+/// Injected so the failure-triggered refresh and its one retry are driven
+/// without a socket: production uses [`ClientSendTransport`], tests a stub.
+pub(crate) trait SendTransport {
+    /// Post `message` to the agent served at `url`.
+    fn deliver(
+        &self,
+        url: &str,
+        message: Message,
+        context_id: Option<String>,
+    ) -> impl Future<Output = core::result::Result<Task, A2aError>> + Send;
+}
+
+/// A task a peer accepted, and the URL that accepted it.
+pub(crate) struct SentTask {
+    pub task: Task,
+    pub url: String,
+}
+
+/// Send `message` to `target`, refreshing the peer and retrying once when the
+/// cached URL refuses the connection or times out.
+///
+/// The cache is keyed by the mDNS instance name, and a respawned peer registers
+/// the same name on a new ephemeral port. A transport failure is therefore the
+/// one fact a send sees that the cache cannot: the entry is stale. The refresh
+/// re-resolves the name through discovery, the cache takes the refreshed entry
+/// under that name, and the retry goes to its URL — once, never in a loop.
+///
+/// A failure that is not a transport failure is a live peer refusing the
+/// request, so it is returned untouched and nothing is refreshed.
+pub(crate) async fn send_with_refresh<T, R>(
+    target: &str,
+    cached_url: &str,
+    transport: &T,
+    refresher: Option<&R>,
+    cache: &PeerCache,
+    message: Message,
+    context_id: Option<String>,
+) -> core::result::Result<SentTask, String>
+where
+    T: SendTransport + Sync,
+    R: PeerRefresher + Sync,
+{
+    match transport
+        .deliver(cached_url, message.clone(), context_id.clone())
+        .await
+    {
+        Ok(task) => Ok(SentTask {
+            task,
+            url: cached_url.to_string(),
+        }),
+        Err(error) if is_stale_peer_error(&error) => {
+            log::warn!(
+                "A2A send to '{target}' failed at {cached_url}: {error} — refreshing the peer entry"
+            );
+            let Some(refresher) = refresher else {
+                return Err(format!("A2A error: {error}"));
+            };
+            let refreshed = refresher.refresh(target).await.ok_or_else(|| {
+                format!(
+                    "A2A error: agent '{target}' did not answer at {cached_url} ({error}): the peer refresh found no entry"
+                )
+            })?;
+
+            cache.add_or_update(refreshed.clone());
+            let url = refreshed.url;
+
+            let task = transport
+                .deliver(&url, message, context_id)
+                .await
+                .map_err(|error| format!("A2A error: {error}"))?;
+            Ok(SentTask { task, url })
+        }
+        Err(error) => Err(format!("A2A error: {error}")),
+    }
+}
+
 pub(crate) async fn handle(ctx: A2aToolContext, params: Value) -> ToolResult {
     let target = params
         .get("target")
@@ -78,28 +165,29 @@ pub(crate) async fn handle(ctx: A2aToolContext, params: Value) -> ToolResult {
         metadata: None,
     };
 
-    // Fire-and-forget: the SSE watcher below reports completion, so the
-    // request must not block (spec §3.2.2).
-    let configuration = SendMessageConfiguration {
-        return_immediately: Some(true),
-        accepted_output_modes: None,
+    let transport = ClientSendTransport {
+        client: ctx.client.clone(),
+        sender_url: ctx.own_card.url.clone(),
     };
 
-    let task = send_task(
-        &ctx.client,
+    let sent = send_with_refresh(
+        target,
         &peer.url,
+        &transport,
+        ctx.refresher.as_deref(),
+        &ctx.cache,
         message,
-        Some(ctx.own_card.url.clone()),
         context_id,
-        Some(configuration),
     )
-    .await
-    .map_err(|e| format!("A2A error: {e}"))?;
+    .await?;
+    let task = sent.task;
 
     // ── Background SSE watcher ──────────────────────────────────────
+    // Bound to the URL that actually accepted the task: a send that rode a
+    // refreshed peer must be watched there, not at the stale cached URL.
     let agent_name = target.to_string();
     let client = ctx.client.clone();
-    let url = peer.url.clone();
+    let url = sent.url;
     let task_id = task.id.clone();
 
     if let Some(completion_tx) = ctx.completion_tx.clone()
@@ -153,3 +241,52 @@ pub(crate) async fn handle(ctx: A2aToolContext, params: Value) -> ToolResult {
         "message": format!("Task sent to {target}. You will be notified when it completes."),
     }))
 }
+
+// region:    --- Support
+
+/// Whether `error` says the peer's cached URL is stale.
+///
+/// Only a transport failure means the URL itself is gone. Every other error is
+/// the peer answering — a refusal, a bad body, an internal error — and a refresh
+/// would not change it.
+fn is_stale_peer_error(error: &A2aError) -> bool {
+    matches!(error, A2aError::ConnectionRefused(_) | A2aError::Timeout(_))
+}
+
+/// Production [`SendTransport`] over the shared A2A HTTP client.
+struct ClientSendTransport {
+    client: A2aClient,
+    sender_url: String,
+}
+
+impl SendTransport for ClientSendTransport {
+    fn deliver(
+        &self,
+        url: &str,
+        message: Message,
+        context_id: Option<String>,
+    ) -> impl Future<Output = core::result::Result<Task, A2aError>> + Send {
+        // Fire-and-forget: the SSE watcher reports completion, so the request
+        // must not block (spec §3.2.2).
+        let configuration = SendMessageConfiguration {
+            return_immediately: Some(true),
+            accepted_output_modes: None,
+        };
+        let client = self.client.clone();
+        let sender_url = self.sender_url.clone();
+
+        async move {
+            send_task(
+                &client,
+                url,
+                message,
+                Some(sender_url),
+                context_id,
+                Some(configuration),
+            )
+            .await
+        }
+    }
+}
+
+// endregion: --- Support

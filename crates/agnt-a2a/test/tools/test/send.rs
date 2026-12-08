@@ -4,6 +4,7 @@ use super::*;
 async fn test_handle_tasks_send_missing_param() {
     let ctx = A2aToolContext {
         cache: Arc::new(PeerCache::default()),
+        refresher: None,
         client: A2aClient::new(crate::test_support::test_transport()),
         own_card: AgentCard::default(),
         task_store: None,

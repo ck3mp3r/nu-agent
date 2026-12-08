@@ -9,6 +9,7 @@ async fn test_handle_tasks_list_with_local_store() -> Result<()> {
     let ctx = A2aToolContext {
         client: A2aClient::new(crate::test_support::test_transport()),
         cache: Arc::new(PeerCache::default()),
+        refresher: None,
         own_card: AgentCard::default(),
         task_store: Some(store),
         completion_tx: None,
@@ -38,6 +39,7 @@ async fn test_handle_tasks_list_with_local_store_filtered() -> Result<()> {
     let ctx = A2aToolContext {
         client: A2aClient::new(crate::test_support::test_transport()),
         cache: Arc::new(PeerCache::default()),
+        refresher: None,
         own_card: AgentCard::default(),
         task_store: Some(store),
         completion_tx: None,
@@ -68,6 +70,7 @@ async fn test_handle_tasks_list_with_local_store_filtered_auth_required() -> Res
     let ctx = A2aToolContext {
         client: A2aClient::new(crate::test_support::test_transport()),
         cache: Arc::new(PeerCache::default()),
+        refresher: None,
         own_card: AgentCard::default(),
         task_store: Some(store),
         completion_tx: None,
@@ -101,6 +104,7 @@ async fn test_handle_tasks_list_invalid_status_returns_error() -> Result<()> {
     let ctx = A2aToolContext {
         client: A2aClient::new(crate::test_support::test_transport()),
         cache: Arc::new(PeerCache::default()),
+        refresher: None,
         own_card: AgentCard::default(),
         task_store: Some(store),
         completion_tx: None,
@@ -132,6 +136,7 @@ async fn test_handle_tasks_list_no_status_returns_all() -> Result<()> {
     let ctx = A2aToolContext {
         client: A2aClient::new(crate::test_support::test_transport()),
         cache: Arc::new(PeerCache::default()),
+        refresher: None,
         own_card: AgentCard::default(),
         task_store: Some(store),
         completion_tx: None,
@@ -154,6 +159,7 @@ async fn test_handle_tasks_list_no_store() -> Result<()> {
     let ctx = A2aToolContext {
         client: A2aClient::new(crate::test_support::test_transport()),
         cache: Arc::new(PeerCache::default()),
+        refresher: None,
         own_card: AgentCard::default(),
         task_store: None,
         completion_tx: None,

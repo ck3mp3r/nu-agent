@@ -4,6 +4,7 @@ mod cancel;
 mod get;
 mod get_card;
 mod list;
+mod refresh;
 mod registry;
 mod resolve;
 mod send;
@@ -17,4 +18,5 @@ mod defs_test;
 mod test;
 
 pub use adapter::{A2aToolAdapter, A2aToolContext, A2aToolDef};
+pub(crate) use refresh::DiscoveryPeerRefresher;
 pub use registry::{Tool, ToolResult, a2a_tool_defs, register_tools_on_server};

@@ -72,6 +72,11 @@ impl AgentHandle {
         A2aToolContext {
             client: self.client.clone(),
             cache: self.cache.clone(),
+            refresher: Some(Arc::new(DiscoveryPeerRefresher::new(
+                self.discovery.clone(),
+                self.cache.clone(),
+                self.card.url.clone(),
+            ))),
             own_card: self.card.clone(),
             task_store: Some(self.task_store()),
             completion_tx: self.completion_tx.clone(),

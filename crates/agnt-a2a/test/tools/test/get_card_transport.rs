@@ -64,6 +64,7 @@ fn stub_tool_ctx(base_url: &str, port: u16) -> Result<A2aToolContext> {
     let ctx = A2aToolContext {
         client: A2aClient::new(crate::test_support::test_transport()),
         cache: Arc::new(PeerCache::default()),
+        refresher: None,
         own_card: AgentCard::default(),
         task_store: None,
         completion_tx: None,
