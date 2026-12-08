@@ -315,6 +315,10 @@
   											
   											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/#session-environment-variables">Session environment variables</a></li>
   											
+  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/#the-teams-tree">The teams tree</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/#spawn-readiness">Spawn readiness</a></li>
+  											
   									</ul>
   							
   							
@@ -785,6 +789,36 @@ convention.</p>
 plain <code>nu-agent</code> tree, the same as a release session. The teams plugin builds
 its state root by that rule: the root the env names, then <code>nu-agent</code>, then
 <code>teams</code>.</p>
+<h3 id="the-teams-tree">The teams tree</h3>
+<p>The plugin keeps two things under that root:</p>
+<table><thead><tr><th>Path</th><th>Holder</th><th>Content</th></tr></thead><tbody>
+<tr><td><code>&lt;root&gt;/nu-agent/teams/&lt;session&gt;:&lt;pane&gt;.json</code></td><td>the state file, one per pane</td><td>the persona last seen and the active team record</td></tr>
+<tr><td><code>&lt;root&gt;/nu-agent/teams/agents/&lt;card-name&gt;.url</code></td><td>one file per running A2A daemon</td><td>the base URL the daemon listens on, and one trailing newline</td></tr>
+</tbody></table>
+<p>The A2A command writes its URL file when its server is up, so the address is
+discoverable from the filesystem: <code>&lt;card-name&gt;</code> is the daemon's own card name,
+the <code>--name</code> a spawned member was given or its persona identity. The write
+replaces whatever an earlier run left, by writing a temp file and renaming it,
+so a reader never sees half a URL. A daemon that cannot resolve a root or write
+the file still serves; the file is the only thing missing.</p>
+<p><code>agent a2a --name probe-check</code> therefore leaves
+<code>&lt;root&gt;/nu-agent/teams/agents/probe-check.url</code> holding the address it served,
+and that address answers <code>GET &lt;url&gt;/.well-known/agent-card.json</code> with the card
+while the daemon runs. The file is not removed on exit: it names the address the
+last run took.</p>
+<h3 id="spawn-readiness">Spawn readiness</h3>
+<p><code>team_spawn</code> commits the team record only once every member answers. After the
+pane geometry check passes, the flow polls the roster: it re-reads each member's
+URL file, fetches that member's card, and treats HTTP 200 as the one ready
+answer. Every other outcome — no file yet, a dead address from an earlier
+generation, an error status — keeps the wait running. The poll runs every 500 ms
+against a 30-second deadline for the whole roster, not per member.</p>
+<p>On the deadline the spawn abandons the workspace it created and fails with one
+sentence naming the members that never answered. The team record is not written,
+so <code>/teams</code> still reports no active team and a retry starts clean.</p>
+<p>The wait holds the <code>team_spawn</code> call open for as long as the roster takes to come
+up. A <code>[plugins]</code> <code>exec_timeout</code> bounds lifecycle handlers only, so it does not
+cut the wait short.</p>
 <h2 id="failure-behavior">Failure behavior</h2>
 <table><thead><tr><th>Failure</th><th>Result</th></tr></thead><tbody>
 <tr><td>A subdirectory holds no <code>mod.nu</code></td><td>It is not a plugin; discovery skips it silently.</td></tr>
@@ -795,6 +829,7 @@ its state root by that rule: the root the env names, then <code>nu-agent</code>,
 <tr><td>A declared capability or tool names no command the script defines</td><td>The plugin is skipped.</td></tr>
 <tr><td>A declared tool name is empty</td><td>The plugin is skipped.</td></tr>
 <tr><td>A tool call fails</td><td>The result is the failure record the call raised: the model reads its message, and the turn continues.</td></tr>
+<tr><td>A spawned member's card never answers</td><td>The spawn abandons the workspace and fails, naming the members that never answered.</td></tr>
 <tr><td>An <code>on_prompt</code> handler fails</td><td>The handler is logged and skipped; the turn continues.</td></tr>
 <tr><td>A lifecycle handler fails, or runs past <code>exec_timeout</code></td><td>The handler is logged and the next one runs; the turn and the session continue.</td></tr>
 </tbody></table>
