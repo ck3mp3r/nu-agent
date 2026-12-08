@@ -386,6 +386,42 @@ async fn test_plugin_loader_summary_is_empty_without_plugins() -> Result<()> {
     Ok(())
 }
 
+/// WHEN the runtime hands the host a persona directory, THE engines the host
+/// builds SHALL answer `agent-config personas` from it: the script reads the
+/// directory the runtime resolved, never one it resolves itself.
+#[tokio::test]
+async fn test_plugin_loader_host_hands_the_persona_dir_to_its_engines() -> Result<()> {
+    // -- Setup & Fixtures
+    let temp = tempfile::tempdir()?;
+    let agents_dir = temp.path().join("agents");
+    std::fs::create_dir_all(&agents_dir)?;
+    std::fs::write(
+        agents_dir.join("developer.md"),
+        "---\nname: developer\n---\n",
+    )?;
+    let host = PluginHost::new(
+        temp.path(),
+        ToolServer::new().run(),
+        Bus::default(),
+        PluginConfig::default(),
+    )
+    .with_agents_dir(&agents_dir);
+
+    // -- Exec
+    let answer = host
+        .plugin_engine()?
+        .eval_script("agent-config personas | get personas | str join ','")
+        .await?;
+
+    // -- Check
+    assert_eq!(
+        answer.as_str()?,
+        "developer",
+        "the host's engine must answer the personas the runtime resolved"
+    );
+    Ok(())
+}
+
 // endregion: --- Tests
 
 // region:    --- Test Support

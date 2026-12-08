@@ -112,7 +112,11 @@ async fn test_plugin_host_agent_config_reads_a_resolved_setting() -> Result<()> 
     let engine = EmbeddedEngine::new(
         temp.path(),
         Signals::empty(),
-        HostServices::new(config, DisplayContext::default()),
+        HostServices::new(
+            config,
+            DisplayContext::default(),
+            temp.path().join("agents"),
+        ),
     )?;
 
     // -- Exec

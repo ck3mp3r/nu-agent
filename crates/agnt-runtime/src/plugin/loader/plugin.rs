@@ -134,7 +134,11 @@ impl PluginHost {
         EmbeddedEngine::new_gated(
             self.cwd.clone(),
             Signals::new(self.tool_gate.interrupt()),
-            HostServices::new(self.config.clone(), self.display.clone()),
+            HostServices::new(
+                self.config.clone(),
+                self.display.clone(),
+                self.agents_dir.clone(),
+            ),
             self.tool_gate.clone(),
         )
     }

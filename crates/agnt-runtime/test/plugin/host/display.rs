@@ -99,7 +99,11 @@ async fn test_plugin_host_agent_config_reads_the_display_context() -> Result<()>
     let engine = EmbeddedEngine::new(
         temp.path(),
         Signals::empty(),
-        HostServices::new(PluginConfig::default(), display.clone()),
+        HostServices::new(
+            PluginConfig::default(),
+            display.clone(),
+            temp.path().join("agents"),
+        ),
     )?;
 
     // -- Exec

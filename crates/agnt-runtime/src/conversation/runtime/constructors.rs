@@ -138,7 +138,8 @@ impl AgentConversationRuntime {
             config.tool_server_handle.clone(),
             bus.clone(),
             config.plugin_config.clone().unwrap_or_default(),
-        );
+        )
+        .with_agents_dir(config.paths.agents_dir.clone());
 
         Ok(Self {
             runtime: config.runtime,

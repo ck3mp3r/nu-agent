@@ -47,7 +47,19 @@ impl PluginHost {
             previews: PluginPreviews::default(),
             session_observer: None,
             display: DisplayContext::default(),
+            agents_dir: PathBuf::new(),
         }
+    }
+
+    /// The persona directory the host bridges answer `personas` from.
+    ///
+    /// The runtime resolves it ([`Paths::agents_dir`](crate::config::Paths::agents_dir))
+    /// and hands it here, so a plugin script reads the personas the session can
+    /// spawn without resolving the config-home ladder itself. Unset, the bridges
+    /// answer no persona.
+    pub(crate) fn with_agents_dir(mut self, agents_dir: impl Into<PathBuf>) -> Self {
+        self.agents_dir = agents_dir.into();
+        self
     }
 }
 

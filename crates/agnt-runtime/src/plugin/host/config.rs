@@ -2,6 +2,7 @@
 
 // region:    --- Modules
 
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use nu_engine::CallExt;
@@ -19,12 +20,16 @@ use super::failure;
 
 // region:    --- Types
 
-/// The resolved configuration and the display context, read-only.
+/// The resolved configuration, the display context, and the persona directory,
+/// read-only.
 #[derive(Clone)]
 pub(super) struct AgentConfigDecl {
     pub(super) config: Arc<PluginConfig>,
     /// The viewport width and resolved palette the surface last published.
     pub(super) display: DisplayContext,
+    /// The persona directory the `personas` key scans: the session's resolved
+    /// `Paths::agents_dir`.
+    pub(super) agents_dir: PathBuf,
 }
 
 // endregion: --- Types
@@ -43,6 +48,7 @@ impl AgentConfigDecl {
     ) -> core::result::Result<Record, Box<ShellError>> {
         let mut readable = Record::new();
         readable.push("agents", self.agents(span));
+        readable.push("personas", self.personas(span));
         readable.push("plugins", self.plugins(span));
         readable.push("theme", optional_text(self.config.theme.as_deref(), span));
         readable.push(
@@ -87,6 +93,18 @@ impl AgentConfigDecl {
         record.push("default", Value::string(agents.default.as_str(), span));
         record.push("fallback", optional_text(agents.fallback.as_deref(), span));
         Value::record(record, span)
+    }
+
+    /// The persona slugs the session can spawn: the stem of every `.md` file in
+    /// the persona directory, apart from the agent chain file.
+    fn personas(&self, span: Span) -> Value {
+        Value::list(
+            persona_slugs(&self.agents_dir)
+                .into_iter()
+                .map(|slug| Value::string(slug, span))
+                .collect(),
+            span,
+        )
     }
 
     /// The `[plugins]` table as written: the plugin directory and the handler
@@ -138,7 +156,7 @@ impl Command for AgentConfigDecl {
             .optional(
                 "field",
                 SyntaxShape::String,
-                "The setting to read: agents, plugins, theme, a2a-enabled, session-store, highlight-languages, terminal-width or palette.",
+                "The setting to read: agents, personas, plugins, theme, a2a-enabled, session-store, highlight-languages, terminal-width or palette.",
             )
             .input_output_types(vec![(Type::Nothing, Type::Any)])
             .category(Category::Experimental)
@@ -169,6 +187,36 @@ impl Command for AgentConfigDecl {
 // endregion: --- AgentConfigDecl
 
 // region:    --- Support
+
+/// The persona file that is the agent chain, not a persona.
+const CHAIN_FILE_STEM: &str = "AGENTS";
+
+/// The persona slugs `agents_dir` holds: the stem of every `.md` file, apart
+/// from the agent chain file. A directory that cannot be read answers no
+/// persona: the key reports what is on disk, it never fails the read.
+fn persona_slugs(agents_dir: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(agents_dir) else {
+        return Vec::new();
+    };
+    let mut slugs = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|extension| extension.to_str()) != Some("md")
+            || !path.is_file()
+        {
+            continue;
+        }
+        let Some(stem) = path.file_stem().and_then(|stem| stem.to_str()) else {
+            continue;
+        };
+        if stem == CHAIN_FILE_STEM {
+            continue;
+        }
+        slugs.push(stem.to_string());
+    }
+    slugs.sort();
+    slugs
+}
 
 /// `text` as engine data, or nothing when the config leaves it unset.
 fn optional_text(text: Option<&str>, span: Span) -> Value {

@@ -44,9 +44,21 @@ def herdr_close [bin: string, tab_id: string] {
     $answer
 }
 
+# Closing one pane is best-effort, on the tab close's shape: a pane already gone
+# is nothing to close, and the failure the flow reports is its own.
+def herdr_close_pane [bin: string, pane_id: string] {
+    let capture = (mktemp)
+    let answer = (try { ^$bin pane close $pane_id err> $capture } catch { })
+    rm -f $capture
+    $answer
+}
+
 # The herdr port: the muxer verbs the flows drive. `create` starts the
 # workspace, `mount` fills it, `verify` checks the layout, `close` (best-effort)
-# closes it for good, `abandon` tears it down best-effort.
+# closes it for good, `abandon` tears it down best-effort. The add surface places
+# one more daemon: `split_member` splits the chain's last pane, `run_member` runs
+# the daemon in it, `rebalance` restores equal widths, and `close_member`
+# (best-effort) takes the pane back out when the add cannot finish.
 export def herdr_port [] {
     let bin = ($env.HERDR_BIN_PATH? | default "herdr")
     {
@@ -96,6 +108,53 @@ export def herdr_port [] {
             if not ($failures | is-empty) {
                 error make { msg: $"pane widths are unequal: ($failures | to json -r); area width ($area_width), target ($target)" }
             }
+        }
+        split_member: {|anchor_pane: string, cwd: string|
+            # the ratio is a starting point only: `rebalance` corrects every off
+            # split once the new pane exists
+            let split = (herdr_run $bin ["pane" "split" $anchor_pane "--direction" "right" "--ratio" "0.5" "--no-focus" "--cwd" $cwd] | from json)
+            $split.result.pane.pane_id
+        }
+        run_member: {|pane_id: string, args: list|
+            herdr_run $bin (["pane" "run" $pane_id] ++ $args)
+        }
+        rebalance: {|panes: list|
+            # A split keeps the fraction of its own rect that its left part holds,
+            # so equal widths need `1 / (count - index)` at every split. `--pane`
+            # picks the split beside the pane it names, on the side the direction
+            # points at, so a shrinking split is driven from its RIGHT member
+            # (direction left) and a growing split from its LEFT member (direction
+            # right); naming the other side would move a neighbouring split.
+            let count = ($panes | length)
+            let layout = (herdr_run $bin ["pane" "layout" "--pane" ($panes | first | get pane_id)] | from json)
+            let cells = ($layout.result.layout.panes | each {|pane| {pane_id: ($pane.pane_id), x: ($pane.rect.x), y: ($pane.rect.y)} })
+            let splits = ($layout.result.layout.splits | each {|split|
+                {x: ($split.rect.x), y: ($split.rect.y), ratio: ($split.ratio)}
+            })
+            for pair in ($panes | enumerate) {
+                let cell = ($cells | where pane_id == $pair.item.pane_id | first)
+                if $cell == null {
+                    error make { msg: $"pane ($pair.item.pane_id) is missing from the layout" }
+                }
+                let split = ($splits | where {|candidate| ($candidate.x == $cell.x) and ($candidate.y == $cell.y)} | first)
+                if $split == null {
+                    continue
+                }
+                let delta = ((1 / ($count - $pair.index)) - $split.ratio)
+                if (($delta | math abs) < 0.001) {
+                    continue
+                }
+                if $delta > 0 {
+                    herdr_run $bin ["pane" "resize" "--direction" "right" "--amount" ($delta | into string) "--pane" $pair.item.pane_id]
+                } else {
+                    let right_member = ($panes | get ($pair.index + 1) | get pane_id)
+                    herdr_run $bin ["pane" "resize" "--direction" "left" "--amount" (($delta | math abs) | into string) "--pane" $right_member]
+                }
+            }
+        }
+        close_member: {|pane_id: string|
+            # the failure drains inside herdr_close_pane; the verb binds the acknowledgment and drops it
+            let ack = (herdr_close_pane $bin $pane_id)
         }
         close: {|tab_id: string|
             # the failure drains inside herdr_close; the close verb binds the acknowledgment and drops it

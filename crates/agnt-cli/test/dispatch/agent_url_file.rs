@@ -41,8 +41,8 @@ fn test_dispatch_agent_url_file_publish_lands_under_the_override_root() -> Resul
     // -- Setup & Fixtures
     let root = unique_temp_dir("override")?;
     let env = env_with(&[(ENV_CACHE_HOME, root.as_path())])?;
-    let file = AgentUrlFile::resolve("build-developer", &env)?;
-    let expected = agents_dir(&root).join("build-developer.url");
+    let file = AgentUrlFile::resolve("auth-spike-developer", &env)?;
+    let expected = agents_dir(&root).join("auth-spike-developer.url");
 
     // -- Exec
     file.publish("http://127.0.0.1:7788")?;
@@ -66,8 +66,8 @@ fn test_dispatch_agent_url_file_publish_follows_the_xdg_leg() -> Result<()> {
     // -- Setup & Fixtures
     let root = unique_temp_dir("xdg")?;
     let env = env_with(&[("XDG_CACHE_HOME", root.as_path())])?;
-    let file = AgentUrlFile::resolve("build-reviewer", &env)?;
-    let expected = agents_dir(&root).join("build-reviewer.url");
+    let file = AgentUrlFile::resolve("auth-spike-reviewer", &env)?;
+    let expected = agents_dir(&root).join("auth-spike-reviewer.url");
 
     // -- Exec
     file.publish("http://127.0.0.1:7789")?;
@@ -87,8 +87,8 @@ fn test_dispatch_agent_url_file_publish_replaces_a_previous_generation() -> Resu
     // -- Setup & Fixtures
     let root = unique_temp_dir("replace")?;
     let env = env_with(&[(ENV_CACHE_HOME, root.as_path())])?;
-    let file = AgentUrlFile::resolve("build-researcher", &env)?;
-    let expected = agents_dir(&root).join("build-researcher.url");
+    let file = AgentUrlFile::resolve("auth-spike-researcher", &env)?;
+    let expected = agents_dir(&root).join("auth-spike-researcher.url");
     file.publish("http://127.0.0.1:7000")?;
 
     // -- Exec

@@ -160,6 +160,13 @@ pub struct PluginHost {
     /// `agent-config` renders for the terminal it is drawing into rather than for
     /// the one the session started on.
     display: DisplayContext,
+    /// The session's resolved persona directory: what every engine the host builds
+    /// answers `agent-config personas` from.
+    ///
+    /// The runtime owns the paths and hands the directory here, because the plugin
+    /// script cannot re-resolve the config-home ladder (its overrides are env
+    /// variables) on its own.
+    agents_dir: PathBuf,
 }
 
 /// What one loaded plugin contributes to the session's seams.

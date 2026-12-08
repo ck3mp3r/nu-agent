@@ -33,6 +33,7 @@ mod display;
 mod exec;
 mod log;
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use nu_protocol::engine::StateWorkingSet;
@@ -52,8 +53,9 @@ pub use self::display::DisplayContext;
 
 // region:    --- Types
 
-/// What the host bridges answer with: the resolved configuration, read-only, and
-/// the display context the surface keeps current.
+/// What the host bridges answer with: the resolved configuration, read-only, the
+/// display context the surface keeps current, and the persona directory the
+/// session spawns personas from.
 ///
 /// The engine captures one of these per session and hands it to every host
 /// Decl. It is cheap to clone, so the session's Decls share one config and one
@@ -62,6 +64,10 @@ pub use self::display::DisplayContext;
 pub struct HostServices {
     config: Arc<PluginConfig>,
     display: DisplayContext,
+    /// The session's resolved persona directory
+    /// ([`Paths::agents_dir`](crate::config::Paths::agents_dir)), which is what
+    /// `agent-config personas` answers from.
+    agents_dir: PathBuf,
 }
 
 // endregion: --- Types
@@ -69,12 +75,18 @@ pub struct HostServices {
 // region:    --- HostServices
 
 impl HostServices {
-    /// Host services over `config`, the resolved plugin configuration, and
-    /// `display`, the context the surface keeps current.
-    pub fn new(config: PluginConfig, display: DisplayContext) -> Self {
+    /// Host services over `config`, the resolved plugin configuration, `display`,
+    /// the context the surface keeps current, and `agents_dir`, the session's
+    /// resolved persona directory.
+    pub fn new(
+        config: PluginConfig,
+        display: DisplayContext,
+        agents_dir: impl Into<PathBuf>,
+    ) -> Self {
         Self {
             config: Arc::new(config),
             display,
+            agents_dir: agents_dir.into(),
         }
     }
 
@@ -88,6 +100,7 @@ impl HostServices {
         working_set.add_decl(Box::new(AgentConfigDecl {
             config: Arc::clone(&self.config),
             display: self.display.clone(),
+            agents_dir: self.agents_dir.clone(),
         }));
         working_set.add_decl(Box::new(ExecDecl));
     }
@@ -116,6 +129,10 @@ mod host_test;
 #[cfg(test)]
 #[path = "../../../test/plugin/host/display.rs"]
 mod host_display_test;
+
+#[cfg(test)]
+#[path = "../../../test/plugin/host/config.rs"]
+mod host_config_test;
 
 #[cfg(all(test, feature = "integration"))]
 #[path = "../../../test/plugin/host/exec.rs"]

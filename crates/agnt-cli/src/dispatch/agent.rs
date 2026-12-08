@@ -222,7 +222,11 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
         EmbeddedEngine::new(
             cwd.clone(),
             Signals::empty(),
-            HostServices::new(plugin_config.clone(), DisplayContext::default()),
+            HostServices::new(
+                plugin_config.clone(),
+                DisplayContext::default(),
+                paths.agents_dir.clone(),
+            ),
         )
         .map_err(|e| Error::Custom(format!("Failed to build the plugin engine: {e}")))?,
     );
