@@ -34,6 +34,13 @@ fn appended<'t>(text: &'t str, body: &str) -> Vec<&'t str> {
     text.lines().skip(body.lines().count()).collect()
 }
 
+/// The file lists rig appends after a summary body, as a summary model that
+/// copies them from its own input writes them at its body's end.
+const COPIED_LISTS: &str = "\n\n<read-files>\nsrc/read.rs\n</read-files>\n\n<modified-files>\nsrc/written.rs\n</modified-files>";
+
+/// The same two lists in the other order, as a model that reorders what it copies.
+const COPIED_LISTS_REVERSED: &str = "\n\n<modified-files>\nsrc/written.rs\n</modified-files>\n\n<read-files>\nsrc/read.rs\n</read-files>";
+
 /// The state a compaction stores: `summary` and the files rig lists after it.
 fn state(summary: String) -> SummaryState {
     SummaryState {
@@ -154,9 +161,60 @@ fn apply_keeps_rigs_frame_around_the_summary() -> Result<()> {
 }
 
 #[test]
+fn apply_strips_copied_file_lists_from_the_tail() -> Result<()> {
+    // -- Setup & Fixtures
+    let body = body();
+
+    // -- Exec & Check: a body that copies rig's lists at its end loses them, in
+    // rig's order and in the order a model chose, so the paragraph follows the
+    // summary text directly and rig's own tail-strip finds nothing to leave
+    // behind.
+    for lists in [COPIED_LISTS, COPIED_LISTS_REVERSED] {
+        let wrapped = handback::apply(format!("{body}{lists}"));
+        assert!(
+            wrapped.starts_with(&body),
+            "the summary body must stay whole at the start, got: {wrapped}"
+        );
+        assert!(
+            !wrapped.contains("<read-files>") && !wrapped.contains("<modified-files>"),
+            "the copied lists {lists:?} must not survive between the body and the paragraph, got: {wrapped}"
+        );
+        assert!(
+            wrapped.ends_with("the two disagree."),
+            "the hand-back must close the summary, got: {wrapped}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn apply_keeps_a_file_list_quoted_mid_body() -> Result<()> {
+    // -- Setup & Fixtures
+    let quoted = format!(
+        "{}\n\n<read-files>\nsrc/quoted.rs\n</read-files>\n\n## Notes\nQuoted above.",
+        body()
+    );
+
+    // -- Exec
+    let wrapped = handback::apply(quoted.clone());
+
+    // -- Check: only a block at the body's end is stripped; a block the model
+    // quotes as content stays text.
+    assert!(
+        wrapped.contains("<read-files>\nsrc/quoted.rs\n</read-files>"),
+        "a mid-body list block is content and must stay, got: {wrapped}"
+    );
+    assert!(
+        appended(&wrapped, &quoted).len() > 1,
+        "the hand-back must still follow a body with no tail lists, got: {wrapped}"
+    );
+    Ok(())
+}
+
+#[test]
 fn apply_keeps_rigs_file_list_recovery() -> Result<()> {
     // -- Setup & Fixtures
-    let state = state(handback::apply(body()));
+    let state = state(handback::apply(format!("{}{COPIED_LISTS}", body())));
     let message = state.message().ok_or("a non-empty summary has a message")?;
 
     // -- Exec
@@ -175,6 +233,11 @@ fn apply_keeps_rigs_file_list_recovery() -> Result<()> {
     assert!(
         read.summary.contains("checkpoint of earlier work"),
         "the summary must keep the hand-back on re-parse, got: {}",
+        read.summary
+    );
+    assert!(
+        !read.summary.contains("<read-files>") && !read.summary.contains("<modified-files>"),
+        "the recovered summary must carry no stale copied lists, got: {}",
         read.summary
     );
     Ok(())

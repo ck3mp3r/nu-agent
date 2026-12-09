@@ -11,9 +11,15 @@ def rex_run [args: list] {
     }
 }
 
-# Closing is best-effort: the original failure is what the tool reports.
+# Closing is best-effort: the original failure is what the tool reports. The
+# child's stderr is captured and dropped here, so the failure never reaches the
+# session's stream. Its stdout is bound first and handed on as the verb's value:
+# a child stream left unbound in the middle of a body drains to that same stream.
 def rex_close [session: string, window_id: string] {
-    try { ^rex window close -s $session $window_id } catch { }
+    let capture = (mktemp)
+    let answer = (try { ^rex window close -s $session $window_id err> $capture } catch { })
+    rm -f $capture
+    $answer
 }
 
 # The session this block belongs to, resolved once when the port is built. The
@@ -28,8 +34,8 @@ def rex_session [] {
 # `window new` starts the labeled window and member 1's shell; members 2..N ride
 # their splits, which rex executes directly as a program (not shell source), so a
 # leading `^` is dropped from their command; member 1's command is written into
-# its shell instead, where `^agent` is the external escape. `close` is
-# fail-fast, `abandon` best-effort.
+# its shell instead, where `^agent` is the external escape. `close` (best-effort)
+# closes it for good, `abandon` tears it down best-effort.
 export def rex_port [] {
     let session = (rex_session)
     {
@@ -76,7 +82,7 @@ export def rex_port [] {
         }
         close: {|workspace_id: string|
             # capture drains the close acknowledgment so it cannot reach the session output
-            let closed = (rex_run ["window" "close" "-s" $session $workspace_id])
+            let closed = (rex_close $session $workspace_id)
         }
         abandon: {|workspace_id: string|
             rex_close $session $workspace_id

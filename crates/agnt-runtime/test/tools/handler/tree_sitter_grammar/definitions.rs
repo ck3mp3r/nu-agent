@@ -56,10 +56,10 @@ fn origin() -> Point {
 #[serial_test::serial]
 async fn definitions_entries_carry_positions() -> Result<()> {
     // -- Setup & Fixtures
-    let Some(_env) = GrammarEnv::install()? else {
+    let Some(_env) = GrammarEnv::install("rust")? else {
         return Ok(());
     };
-    let (dir, path) = write_fixture(POSITIONS_SOURCE)?;
+    let (dir, path) = write_fixture(POSITIONS_SOURCE, "rs")?;
     let path = path.to_str().ok_or("path must be UTF-8")?;
     let stores = GrammarStores::default();
 
@@ -96,10 +96,10 @@ async fn definitions_entries_carry_positions() -> Result<()> {
 #[serial_test::serial]
 async fn definitions_signatures_collapse_to_one_line() -> Result<()> {
     // -- Setup & Fixtures
-    let Some(_env) = GrammarEnv::install()? else {
+    let Some(_env) = GrammarEnv::install("rust")? else {
         return Ok(());
     };
-    let (dir, path) = write_fixture(POSITIONS_SOURCE)?;
+    let (dir, path) = write_fixture(POSITIONS_SOURCE, "rs")?;
     let path = path.to_str().ok_or("path must be UTF-8")?;
     let stores = GrammarStores::default();
 
@@ -129,10 +129,10 @@ async fn definitions_signatures_collapse_to_one_line() -> Result<()> {
 #[serial_test::serial]
 async fn definitions_lists_the_impl_method_with_its_signature() -> Result<()> {
     // -- Setup & Fixtures
-    let Some(_env) = GrammarEnv::install()? else {
+    let Some(_env) = GrammarEnv::install("rust")? else {
         return Ok(());
     };
-    let (dir, path) = write_fixture(CONTAINER_SOURCE)?;
+    let (dir, path) = write_fixture(CONTAINER_SOURCE, "rs")?;
     let path = path.to_str().ok_or("path must be UTF-8")?;
     let stores = GrammarStores::default();
 
@@ -170,10 +170,10 @@ async fn definitions_lists_the_impl_method_with_its_signature() -> Result<()> {
 #[serial_test::serial]
 async fn definitions_excludes_a_struct_expression() -> Result<()> {
     // -- Setup & Fixtures
-    let Some(_env) = GrammarEnv::install()? else {
+    let Some(_env) = GrammarEnv::install("rust")? else {
         return Ok(());
     };
-    let (dir, path) = write_fixture(STRUCT_EXPRESSION_SOURCE)?;
+    let (dir, path) = write_fixture(STRUCT_EXPRESSION_SOURCE, "rs")?;
     let path = path.to_str().ok_or("path must be UTF-8")?;
     let stores = GrammarStores::default();
 

@@ -8,7 +8,7 @@ use super::*;
 #[serial_test::serial]
 async fn ast_query_end_to_end_against_a_compiled_grammar() -> Result<()> {
     // -- Setup & Fixtures
-    let Some(_env) = GrammarEnv::install()? else {
+    let Some(_env) = GrammarEnv::install("rust")? else {
         return Ok(());
     };
     let (dir, path) = write_source()?;
@@ -57,7 +57,7 @@ async fn ast_query_end_to_end_against_a_compiled_grammar() -> Result<()> {
 #[serial_test::serial]
 async fn ast_query_honours_max_matches_include_text_and_capture_filter() -> Result<()> {
     // -- Setup & Fixtures
-    let Some(_env) = GrammarEnv::install()? else {
+    let Some(_env) = GrammarEnv::install("rust")? else {
         return Ok(());
     };
     let (dir, path) = write_source()?;

@@ -745,7 +745,9 @@ metadata, so any installed grammar works; a container that declares no name (a
 Rust `impl` block) is not itself a definition, and the members it encloses are
 listed under the nearest named ancestor. An expression that carries the same two
 fields declares nothing and is not listed: a Rust struct literal names a type and
-opens a body without defining anything.
+opens a body without defining anything. A grammar whose declarations carry no
+`name` field is not supported: Kotlin names a definition through a positional
+identifier, so neither mode lists a Kotlin definition.
 
 Other languages:
 

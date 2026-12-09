@@ -8,7 +8,7 @@ use super::*;
 #[serial_test::serial]
 async fn ast_tools_report_validation_errors_for_unknown_language_and_bad_query() -> Result<()> {
     // -- Setup & Fixtures
-    let Some(_env) = GrammarEnv::install()? else {
+    let Some(_env) = GrammarEnv::install("rust")? else {
         return Ok(());
     };
     let (dir, path) = write_source()?;

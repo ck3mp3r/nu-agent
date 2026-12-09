@@ -10,16 +10,22 @@
 //! rig-memory strips a summary's file lists from its tail and appends its own
 //! after the body (`SummaryState::with_files`), so the paragraph sits between the
 //! body and the lists and the next compaction's re-parse still recovers both.
+//!
+//! A summary model that copies those lists from its own input puts them at its
+//! body's end. Appending the paragraph after them would move them off the tail,
+//! where rig's strip no longer reaches them, so this module strips them first.
 
 // region:    --- Functions
 
 /// `summary` with the hand-back paragraph after it, once.
 ///
 /// Applies to the summary body alone: rig's frame and file lists stay rig's.
+/// Lists a model copied at the body's end go first, so rig's own tail-strip still
+/// reaches the body's tail and no stale list outlives the paragraph.
 /// Text that already ends in the paragraph comes back unchanged, so a `/compact`
 /// update pass never stacks a second one.
 pub(crate) fn apply(summary: String) -> String {
-    let text = summary.trim_end();
+    let text = without_file_lists(summary.trim_end());
     if text.ends_with(HANDBACK) {
         return summary;
     }
@@ -29,6 +35,27 @@ pub(crate) fn apply(summary: String) -> String {
 // endregion: --- Functions
 
 // region:    --- Support
+
+/// `summary` without the file lists a model copied at its end, as rig's
+/// `without_file_lists` reads it: a list at the tail goes whatever tag it
+/// carries and in whatever order a model wrote the two, until the tail holds
+/// none.
+fn without_file_lists(summary: &str) -> &str {
+    let mut text = summary;
+    loop {
+        let end = text.trim_end();
+        let tagged = ["read-files", "modified-files"]
+            .into_iter()
+            .find_map(|tag| {
+                end.strip_suffix(&format!("</{tag}>"))?
+                    .rfind(&format!("<{tag}>"))
+            });
+        match tagged.and_then(|at| end.get(..at)) {
+            Some(before) => text = before.trim_end(),
+            None => return text,
+        }
+    }
+}
 
 /// The paragraph: a plain separator and prose, with no `##` header to collide
 /// with the summary's own sections.

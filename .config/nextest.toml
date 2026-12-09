@@ -12,10 +12,11 @@ fail-fast = true
 slow-timeout = { period = "10s", terminate-after = 2, grace-period = "2s" }
 final-status-level = "slow"
 
-# The seventeen tree-sitter grammar tests each pay a per-process grammar load
-# (solo ~11-13 s). Seventeen-way machine contention stretches loads nonlinearly
-# (staircase 11.3 → 57.1 s, tail past the 60 s wall); threads-required = 2
-# caps that contention, and 2 x 30 s bounds a true hang.
+# The twenty-three tree-sitter grammar tests each pay a per-process grammar load
+# (solo ~11-13 s). Many-way machine contention stretches loads nonlinearly
+# (measured at seventeen concurrent: staircase 11.3 → 57.1 s, tail past the
+# 60 s wall); threads-required = 2 caps that contention, and 2 x 30 s bounds a
+# true hang.
 [[profile.default.overrides]]
 filter = 'package(agnt-runtime) and test(grammar_tests)'
 slow-timeout = { period = "30s", terminate-after = 2, grace-period = "5s" }

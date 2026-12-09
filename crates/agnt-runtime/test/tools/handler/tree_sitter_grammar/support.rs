@@ -19,14 +19,14 @@ pub(crate) fn library_extension() -> &'static str {
     }
 }
 
-/// The host's compiled `rust` grammar, when the OS cache holds one.
-pub(crate) fn host_rust_grammar() -> Option<PathBuf> {
+/// The host's compiled grammar for `language`, when the OS cache holds one.
+pub(crate) fn host_grammar(language: &str) -> Option<PathBuf> {
     let home = std::env::var_os("HOME")?;
     let candidate = PathBuf::from(home)
         .join(".cache")
         .join("tree-sitter")
         .join("lib")
-        .join(format!("rust.{}", library_extension()));
+        .join(format!("{language}.{}", library_extension()));
     candidate.is_file().then_some(candidate)
 }
 
@@ -38,10 +38,10 @@ pub(crate) struct GrammarEnv {
 }
 
 impl GrammarEnv {
-    /// Install the private environment. Returns `None` when the host has no
-    /// compiled `rust` grammar to copy.
-    pub(crate) fn install() -> Result<Option<Self>> {
-        let Some(grammar) = host_rust_grammar() else {
+    /// Install the private environment for `language`. Returns `None` when the
+    /// host has no compiled grammar of that name to copy.
+    pub(crate) fn install(language: &str) -> Result<Option<Self>> {
+        let Some(grammar) = host_grammar(language) else {
             return Ok(None);
         };
         let tempdir_started = Instant::now();
@@ -49,9 +49,9 @@ impl GrammarEnv {
         let tempdir_ms = tempdir_started.elapsed().as_millis();
 
         let config_started = Instant::now();
-        // A parser directory holding a `tree-sitter-rust` grammar repo.
+        // A parser directory holding a `tree-sitter-<language>` grammar repo.
         let parsers = root.path().join("parsers");
-        std::fs::create_dir_all(parsers.join("tree-sitter-rust"))?;
+        std::fs::create_dir_all(parsers.join(format!("tree-sitter-{language}")))?;
 
         // The tree-sitter config that names that parser directory.
         let config_dir = root.path().join("config");
@@ -68,7 +68,7 @@ impl GrammarEnv {
         std::fs::create_dir_all(&lib_dir)?;
         let bytes = std::fs::copy(
             &grammar,
-            lib_dir.join(format!("rust.{}", library_extension())),
+            lib_dir.join(format!("{language}.{}", library_extension())),
         )?;
         let copy_ms = copy_started.elapsed().as_millis();
         let total_ms = tempdir_ms + config_ms + copy_ms;
@@ -115,11 +115,11 @@ pub(crate) fn write_source() -> Result<(tempfile::TempDir, PathBuf)> {
     Ok((dir, path))
 }
 
-/// Write `source` into a tempdir as `fixture.rs` and return the directory and
-/// file path.
-pub(crate) fn write_fixture(source: &str) -> Result<(tempfile::TempDir, PathBuf)> {
+/// Write `source` into a tempdir as `fixture.<extension>` and return the
+/// directory and file path.
+pub(crate) fn write_fixture(source: &str, extension: &str) -> Result<(tempfile::TempDir, PathBuf)> {
     let dir = tempfile::tempdir()?;
-    let path = dir.path().join("fixture.rs");
+    let path = dir.path().join(format!("fixture.{extension}"));
     std::fs::write(&path, source)?;
     Ok((dir, path))
 }

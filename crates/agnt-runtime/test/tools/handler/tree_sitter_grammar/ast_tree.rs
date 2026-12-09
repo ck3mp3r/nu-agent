@@ -7,7 +7,7 @@ use super::*;
 #[serial_test::serial]
 async fn ast_tree_end_to_end_against_a_compiled_grammar() -> Result<()> {
     // -- Setup & Fixtures
-    let Some(_env) = GrammarEnv::install()? else {
+    let Some(_env) = GrammarEnv::install("rust")? else {
         return Ok(());
     };
     let (dir, path) = write_source()?;
@@ -60,7 +60,7 @@ async fn ast_tree_end_to_end_against_a_compiled_grammar() -> Result<()> {
 #[serial_test::serial]
 async fn ast_tree_with_a_deep_max_depth_renders_leaf_nodes() -> Result<()> {
     // -- Setup & Fixtures
-    let Some(_env) = GrammarEnv::install()? else {
+    let Some(_env) = GrammarEnv::install("rust")? else {
         return Ok(());
     };
     let (dir, path) = write_source()?;

@@ -3,25 +3,26 @@
 //! The grammar stores of production are one struct the composition root builds,
 //! so these tests install a private tree-sitter config, a private parser
 //! directory, and a private OS grammar cache holding a copy of the host's
-//! compiled `rust` grammar, then hand the tools their own `GrammarStores`.
+//! compiled grammar for the language under test, then hand the tools their own
+//! `GrammarStores`.
 //! The whole module is `#[serial]` because it mutates process
 //! environment variables, which `cargo test` shares across one process. Under
 //! nextest every test runs in its own process, so `#[serial]` has no
 //! cross-process effect there and only costs ordering within a process.
 //!
-//! When the host has no compiled `rust` grammar the tests return early: the
-//! production code path cannot be reached without one.
+//! When the host has no compiled grammar of the language a test needs, that
+//! test returns early: the production code path cannot be reached without one.
 //!
-//! Measured cost model (2026-10-28, note 6cd3e7aa; evidence stack 5af01b91):
+//! Measured cost model (2026-10-28):
 //! fixture install 1-5 ms, first tool execute 55-150 ms (the first use of the
 //! copied grammar pays for the `dlopen`), and a whole test 0.079-0.291 s solo
 //! and 0.016-0.108 s under parallel nextest. These bands are
 //! environment-dependent measurements, not runtime guarantees: the syspolicyd
 //! state described below moves them by orders of magnitude.
 //!
-//! The recorded flake (task 7129c457: 26.7-34.9 s solo, one pass at 17.1 s and
-//! six 20 s timeouts in a group) is environmental. Each test copies the host
-//! `rust.dylib` (ad-hoc linker-signed, rejected by `spctl -a -t execute`) to a
+//! The recorded flake (26.7-34.9 s solo, one pass at 17.1 s and six 20 s
+//! timeouts in a group) is environmental. Each test copies the host grammar
+//! library (ad-hoc linker-signed, rejected by `spctl -a -t execute`) to a
 //! fresh per-test path, and macOS assesses every fresh copy through syspolicyd:
 //! a Gatekeeper scan, provenance creation, and XProtect analysis per copy.
 //! syspolicyd is a system-wide singleton, so a degraded daemon raises the
@@ -47,7 +48,9 @@ mod ast_refs;
 mod ast_tree;
 mod definitions;
 mod library_lookup;
+mod nix;
 mod outline;
+mod second_grammar;
 mod support;
 mod validation;
 
