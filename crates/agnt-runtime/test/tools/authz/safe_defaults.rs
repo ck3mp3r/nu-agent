@@ -41,13 +41,14 @@ fn safe_defaults_mode_table() {
 }
 
 #[test]
-fn ast_tools_default_to_allow() {
+fn ast_tool_defaults_to_allow() {
+    // -- Setup & Fixtures
     let config = PermissionsConfig::safe_defaults(true);
-    for tool in ["ast_query", "ast_nodes", "ast_refs", "ast_tree"] {
-        assert_eq!(
-            config.evaluate(tool, &args_map!({})).action,
-            PermissionAction::Allow,
-            "'{tool}' must default to allow"
-        );
-    }
+
+    // -- Exec & Check
+    assert_eq!(
+        config.evaluate("ast", &args_map!({})).action,
+        PermissionAction::Allow,
+        "'ast' must default to allow"
+    );
 }

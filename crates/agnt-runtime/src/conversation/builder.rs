@@ -148,78 +148,6 @@ pub fn builtin_tool_definitions() -> Result<Vec<ToolDefinition>, EmptyToolName> 
         },
         ToolDefinition {
             annotations: ToolAnnotations::default(),
-            name: ToolName::new("tmux_session")?,
-            description: "Manage tmux sessions. List all sessions, get info about a specific session, create a new session (in a directory), or kill a session. Killing requires force=true.".to_string(),
-            parameters: json!({
-                "type": "object",
-                "properties": {
-                    "action": { "type": "string", "enum": ["list", "info", "create", "kill"] },
-                    "session": { "type": "string", "description": "Session name (required for info/kill)" },
-                    "name": { "type": "string", "description": "Name for the new session (required for create)" },
-                    "directory": { "type": "string", "description": "Starting directory for the new session, relative to the working directory (optional, for create)" },
-                    "force": { "type": "boolean", "description": "Must be true to confirm destruction (required for kill)" }
-                },
-                "required": ["action"]
-            }),
-        },
-        ToolDefinition {
-            annotations: ToolAnnotations::default(),
-            name: ToolName::new("tmux_window")?,
-            description: "Manage tmux windows within a session. Create a new window (optionally with a name, directory, and target index) or kill a window. Create returns the new window's window_id (e.g. @5) and window_index. Killing requires force=true.".to_string(),
-            parameters: json!({
-                "type": "object",
-                "properties": {
-                    "action": { "type": "string", "enum": ["create", "kill"] },
-                    "session": { "type": "string", "description": "Session name" },
-                    "name": { "type": "string", "description": "Name for the new window (optional, for create)" },
-                    "directory": { "type": "string", "description": "Working directory for the new window, relative to the working directory (optional, for create)" },
-                    "index": { "type": "integer", "description": "Target window index (optional, for create)" },
-                    "window": { "type": "string", "description": "Window name or index to kill (required for kill action)" },
-                    "force": { "type": "boolean", "description": "Must be true to confirm destruction (required for kill)" }
-                },
-                "required": ["action", "session"]
-            }),
-        },
-        ToolDefinition {
-            annotations: ToolAnnotations::default(),
-            name: ToolName::new("tmux_pane")?,
-            description: "Control tmux panes within a session. List panes, find a pane by name or context, inspect the running process, capture visible output, send a command, split a pane (horizontally or vertically with a size percentage and optional directory), or kill a pane. Panes are addressed as session:window.pane; list/find responses include a target field (session:window_index.pane_index) to copy verbatim. Killing requires force=true.".to_string(),
-            parameters: json!({
-                "type": "object",
-                "properties": {
-                    "action": { "type": "string", "enum": ["list", "find", "process", "capture", "send", "split", "kill"] },
-                    "session": { "type": "string", "description": "Session name" },
-                    "window": { "type": "string", "description": "Window index or name (optional; defaults to the session's current window)" },
-                    "pane": { "type": "string", "description": "Pane ID (optional, for capture/send/split/kill/process)" },
-                    "command": { "type": "string", "description": "Command to send to the pane (required for send)" },
-                    "direction": { "type": "string", "enum": ["horizontal", "vertical"], "description": "Split direction (optional, for split)" },
-                    "size": { "type": "integer", "description": "Size of new pane as percentage (optional, for split)" },
-                    "directory": { "type": "string", "description": "Working directory for the new pane, relative to the working directory (optional, for split)" },
-                    "name": { "type": "string", "description": "Pane name to find (optional, for find)" },
-                    "context": { "type": "string", "description": "Context to search for, e.g. directory name or command (optional, for find)" },
-                    "lines": { "type": "integer", "description": "Number of lines to capture (optional, for capture)" },
-                    "force": { "type": "boolean", "description": "Must be true to confirm destruction (required for kill)" }
-                },
-                "required": ["action", "session"]
-            }),
-        },
-        ToolDefinition {
-            annotations: ToolAnnotations::default(),
-            name: ToolName::new("tmux_layout")?,
-            description: "Select a layout for arranging panes in a tmux window. Non-destructive operation that only changes visual arrangement. Layouts: even-horizontal (equal width columns), even-vertical (equal height rows), main-horizontal (large top pane), main-vertical (large left pane), tiled (grid).".to_string(),
-            parameters: json!({
-                "type": "object",
-                "properties": {
-                    "action": { "type": "string", "enum": ["select"] },
-                    "session": { "type": "string", "description": "Session name" },
-                    "window": { "type": "string", "description": "Window name or ID" },
-                    "layout": { "type": "string", "enum": ["even-horizontal", "even-vertical", "main-horizontal", "main-vertical", "tiled"] }
-                },
-                "required": ["action", "session", "window", "layout"]
-            }),
-        },
-        ToolDefinition {
-            annotations: ToolAnnotations::default(),
             name: ToolName::new("nu")?,
             description: "Execute a Nushell command in a stateless one-shot process. Returns stdout and stderr as text. Use Nushell syntax ONLY (NOT bash/sh/zsh). Each call is independent — no state preserved between calls. Use pipes to chain commands within a single call. The working directory is already set to the project directory; `cd` has no effect and is never needed.".to_string(),
             parameters: json!({
@@ -240,64 +168,23 @@ pub fn builtin_tool_definitions() -> Result<Vec<ToolDefinition>, EmptyToolName> 
         },
         ToolDefinition {
             annotations: ToolAnnotations::default(),
-            name: ToolName::new("ast_query")?,
-            description: "Run an S-expression tree-sitter query against source code. Returns matching captures with positions. Requires tree-sitter grammars installed via `tree-sitter` CLI.".to_string(),
+            name: ToolName::new("ast")?,
+            description: "Inspect source code through a tree-sitter grammar. The mode selects the walk: query runs an S-expression query and returns matching captures with positions; nodes lists nodes of one type; refs finds every identifier occurrence of a name; tree dumps the S-expression parse tree; outline lists a file's definitions as a hierarchy with positions; definitions lists those declarations flat with their signatures. Requires tree-sitter grammars installed via `tree-sitter` CLI.".to_string(),
             parameters: json!({
                 "type": "object",
                 "properties": {
+                    "mode": { "type": "string", "enum": ["query", "nodes", "refs", "tree", "outline", "definitions"], "description": "Which walk to run. Each mode reads its own required field below." },
                     "path": { "type": "string", "description": "File path, relative to the working directory." },
                     "language": { "type": "string", "description": "Language name (e.g., 'rust', 'go', 'python'). Must match a tree-sitter grammar installed via 'tree-sitter' CLI." },
-                    "query": { "type": "string", "description": "Tree-sitter S-expression query string." },
-                    "captures": { "type": "array", "items": { "type": "string" }, "description": "Optional list of capture names to filter results by." },
-                    "max_matches": { "type": "integer", "description": "Maximum number of matches to return. Default 100." },
-                    "include_text": { "type": "boolean", "description": "Include node text in results. Default true." }
+                    "query": { "type": "string", "description": "Tree-sitter S-expression query string (mode query)." },
+                    "captures": { "type": "array", "items": { "type": "string" }, "description": "Capture names to filter results by (mode query)." },
+                    "node_type": { "type": "string", "description": "Tree-sitter node type to find, e.g. 'function_item' (mode nodes). Run mode tree to discover valid node types." },
+                    "name": { "type": "string", "description": "Symbol name to search for, e.g. 'Config' (mode refs)." },
+                    "max_matches": { "type": "integer", "description": "Maximum number of results. Defaults: query 100, nodes 200, refs 100." },
+                    "include_text": { "type": "boolean", "description": "Include node text in results. Defaults: query true, nodes false." },
+                    "max_depth": { "type": "integer", "description": "Maximum tree depth to dump; deeper nodes show as '...' (mode tree)." }
                 },
-                "required": ["path", "language", "query"]
-            }),
-        },
-        ToolDefinition {
-            annotations: ToolAnnotations::default(),
-            name: ToolName::new("ast_nodes")?,
-            description: "List AST nodes of a given type in source code. Returns node positions. Requires tree-sitter grammars installed via `tree-sitter` CLI.".to_string(),
-            parameters: json!({
-                "type": "object",
-                "properties": {
-                    "path": { "type": "string", "description": "File path, relative to the working directory." },
-                    "language": { "type": "string", "description": "Language name (e.g., 'rust', 'go', 'python'). Must match a tree-sitter grammar installed via 'tree-sitter' CLI." },
-                    "node_type": { "type": "string", "description": "Tree-sitter node type to find (e.g., 'function_item', 'match_arm'). Use ast_tree to discover valid node types." },
-                    "max_matches": { "type": "integer", "description": "Maximum number of nodes to return. Default 200." },
-                    "include_text": { "type": "boolean", "description": "Include node text in results. Default false." }
-                },
-                "required": ["path", "language", "node_type"]
-            }),
-        },
-        ToolDefinition {
-            annotations: ToolAnnotations::default(),
-            name: ToolName::new("ast_refs")?,
-            description: "Find references to a named symbol in source code. Returns positions of matching identifiers. Requires tree-sitter grammars installed via `tree-sitter` CLI.".to_string(),
-            parameters: json!({
-                "type": "object",
-                "properties": {
-                    "path": { "type": "string", "description": "File path, relative to the working directory." },
-                    "language": { "type": "string", "description": "Language name (e.g., 'rust', 'go', 'python'). Must match a tree-sitter grammar installed via 'tree-sitter' CLI." },
-                    "name": { "type": "string", "description": "Symbol name to search for (e.g., 'Config', 'parse')." },
-                    "max_matches": { "type": "integer", "description": "Maximum number of matches to return. Default 100." }
-                },
-                "required": ["path", "language", "name"]
-            }),
-        },
-        ToolDefinition {
-            annotations: ToolAnnotations::default(),
-            name: ToolName::new("ast_tree")?,
-            description: "Dump the full S-expression parse tree of source code. Requires tree-sitter grammars installed via `tree-sitter` CLI.".to_string(),
-            parameters: json!({
-                "type": "object",
-                "properties": {
-                    "path": { "type": "string", "description": "File path, relative to the working directory." },
-                    "language": { "type": "string", "description": "Language name (e.g., 'rust', 'go', 'python'). Must match a tree-sitter grammar installed via 'tree-sitter' CLI." },
-                    "max_depth": { "type": "integer", "description": "Maximum tree depth to dump. Nodes beyond this depth are shown as '...'." }
-                },
-                "required": ["path", "language"]
+                "required": ["mode", "path", "language"]
             }),
         },
     ])

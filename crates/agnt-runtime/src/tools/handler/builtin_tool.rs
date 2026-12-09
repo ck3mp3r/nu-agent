@@ -12,13 +12,7 @@ use super::http::HttpTool;
 use super::nu::NuTool;
 use super::read::ReadTool;
 use super::skill::SkillTool;
-use super::tmux_layout::TmuxLayoutTool;
-use super::tmux_pane::TmuxPaneTool;
-use super::tmux_session::TmuxSessionTool;
-use super::tmux_window::TmuxWindowTool;
-use super::tree_sitter::{
-    AstNodesTool, AstQueryTool, AstRefsTool, AstTreeTool, GrammarStores, GrammarTool,
-};
+use super::tree_sitter::{AstTool, GrammarStores, GrammarTool};
 use crate::tools::limits::truncate_tool_output;
 use crate::types::ToolDefinition;
 use agnt_kernel::bus::CancelTx;
@@ -137,23 +131,8 @@ pub async fn register_builtin(
         BuiltinKind::Glob => make_dynamic_tool::<GlobTool>(def, cwd, max_bytes, cancel),
         BuiltinKind::Http => make_dynamic_tool::<HttpTool>(def, cwd, max_bytes, cancel),
         BuiltinKind::Nu => make_dynamic_tool::<NuTool>(def, cwd, max_bytes, cancel),
-        BuiltinKind::TmuxSession => {
-            make_dynamic_tool::<TmuxSessionTool>(def, cwd, max_bytes, cancel)
-        }
-        BuiltinKind::TmuxWindow => make_dynamic_tool::<TmuxWindowTool>(def, cwd, max_bytes, cancel),
-        BuiltinKind::TmuxPane => make_dynamic_tool::<TmuxPaneTool>(def, cwd, max_bytes, cancel),
-        BuiltinKind::TmuxLayout => make_dynamic_tool::<TmuxLayoutTool>(def, cwd, max_bytes, cancel),
-        BuiltinKind::AstQuery => {
-            make_grammar_tool::<AstQueryTool>(def, cwd, max_bytes, cancel, grammar_stores)
-        }
-        BuiltinKind::AstNodes => {
-            make_grammar_tool::<AstNodesTool>(def, cwd, max_bytes, cancel, grammar_stores)
-        }
-        BuiltinKind::AstRefs => {
-            make_grammar_tool::<AstRefsTool>(def, cwd, max_bytes, cancel, grammar_stores)
-        }
-        BuiltinKind::AstTree => {
-            make_grammar_tool::<AstTreeTool>(def, cwd, max_bytes, cancel, grammar_stores)
+        BuiltinKind::Ast => {
+            make_grammar_tool::<AstTool>(def, cwd, max_bytes, cancel, grammar_stores)
         }
         _ => return,
     };

@@ -115,62 +115,63 @@ fn bounded_tree_cache_reinsert_refreshes_the_existing_entry() {
 }
 
 #[tokio::test]
-async fn ast_tools_missing_required_arg_table() -> Result<()> {
+async fn ast_tool_missing_required_arg_table() -> Result<()> {
     // -- Setup & Fixtures
-    enum Tool {
-        Query,
-        Nodes,
-        Refs,
-        Tree,
-    }
-
-    let cases: Vec<(&str, Tool, serde_json::Value)> = vec![
+    let cases: Vec<(&str, serde_json::Value, &str)> = vec![
         (
-            "ast_query missing query",
-            Tool::Query,
+            "ast missing mode",
             serde_json::json!({"language": "rust"}),
+            "mode",
         ),
         (
-            "ast_nodes missing node_type",
-            Tool::Nodes,
-            serde_json::json!({"language": "rust"}),
+            "ast mode query without query",
+            serde_json::json!({"mode": "query", "language": "rust"}),
+            "query",
         ),
         (
-            "ast_refs missing name",
-            Tool::Refs,
-            serde_json::json!({"language": "rust"}),
+            "ast mode nodes without node_type",
+            serde_json::json!({"mode": "nodes", "language": "rust"}),
+            "node_type",
         ),
         (
-            "ast_tree missing language",
-            Tool::Tree,
-            serde_json::json!({}),
+            "ast mode refs without name",
+            serde_json::json!({"mode": "refs", "language": "rust"}),
+            "name",
+        ),
+        (
+            "ast mode tree without language",
+            serde_json::json!({"mode": "tree"}),
+            "language",
+        ),
+        (
+            "ast mode outline without language",
+            serde_json::json!({"mode": "outline"}),
+            "language",
+        ),
+        (
+            "ast unknown mode",
+            serde_json::json!({"mode": "bogus", "language": "rust"}),
+            "unknown variant",
         ),
     ];
 
     // -- Exec & Check
-    for (name, tool, mut args) in cases {
+    for (name, mut args, missing) in cases {
         let dir = tempfile::tempdir()?;
         let path = dir.path().join("main.rs");
         std::fs::write(&path, "fn main() {}")?;
         args["path"] = serde_json::json!(path.to_str().ok_or("temp path must be UTF-8")?);
         let stores = GrammarStores::default();
 
-        let err = match tool {
-            Tool::Query => {
-                AstQueryTool::run(&args, dir.path(), &CancelTx::new("test", 8), &stores).await
-            }
-            Tool::Nodes => {
-                AstNodesTool::run(&args, dir.path(), &CancelTx::new("test", 8), &stores).await
-            }
-            Tool::Refs => {
-                AstRefsTool::run(&args, dir.path(), &CancelTx::new("test", 8), &stores).await
-            }
-            Tool::Tree => {
-                AstTreeTool::run(&args, dir.path(), &CancelTx::new("test", 8), &stores).await
-            }
-        }
-        .unwrap_err();
+        let err = AstTool::run(&args, dir.path(), &CancelTx::new("test", 8), &stores)
+            .await
+            .unwrap_err();
         assert_eq!(err.kind, ToolErrorKind::InvalidArgs, "case '{name}': kind");
+        assert!(
+            err.message.contains(missing),
+            "case '{name}': the error must name '{missing}', got '{}'",
+            err.message
+        );
     }
 
     Ok(())
@@ -253,6 +254,9 @@ async fn ast_tools_end_to_end_table() -> Result<()> {
         NodeType(&'static str),
         RefTexts(&'static str),
         TreeContains(Vec<&'static str>),
+        OutlineTree(Vec<(&'static str, Option<&'static str>)>),
+        SignatureContains(Vec<&'static str>),
+        EmptyDefinitions,
     }
 
     struct Case {
@@ -264,72 +268,98 @@ async fn ast_tools_end_to_end_table() -> Result<()> {
 
     let cases = vec![
         Case {
-            name: "ast_query finds function names",
+            name: "mode query finds function names",
             source: Source::Inline("fn foo() {}\nfn bar() {}\n"),
             args: serde_json::json!({
+                "mode": "query",
                 "language": "rust",
                 "query": "(function_item name: (identifier) @fn-name)"
             }),
             expect: Expect::QueryNames(vec!["foo", "bar"]),
         },
         Case {
-            name: "ast_nodes finds match arms",
+            name: "mode nodes finds match arms",
             source: Source::Inline(
                 "fn main() {\n    let x = 1;\n    match x {\n        1 => println!(\"one\"),\n        _ => println!(\"other\"),\n    }\n}\n",
             ),
-            args: serde_json::json!({"language": "rust", "node_type": "match_arm"}),
+            args: serde_json::json!({"mode": "nodes", "language": "rust", "node_type": "match_arm"}),
             expect: Expect::NodeType("match_arm"),
         },
         Case {
-            name: "ast_refs finds a symbol",
+            name: "mode refs finds a symbol",
             source: Source::Inline("struct Foo {}\nfn main() {\n    let x: Foo = Foo;\n}\n"),
-            args: serde_json::json!({"language": "rust", "name": "Foo"}),
+            args: serde_json::json!({"mode": "refs", "language": "rust", "name": "Foo"}),
             expect: Expect::RefTexts("Foo"),
         },
         Case {
-            name: "ast_tree returns sexp",
+            name: "mode tree returns sexp",
             source: Source::Inline("fn main() {}"),
-            args: serde_json::json!({"language": "rust"}),
+            args: serde_json::json!({"mode": "tree", "language": "rust"}),
             expect: Expect::TreeContains(vec!["source_file", "function_item"]),
         },
         Case {
-            name: "ast_tree with max_depth 1 truncates",
+            name: "mode tree with max_depth 1 truncates",
             source: Source::Inline("fn main() {}"),
-            args: serde_json::json!({"language": "rust", "max_depth": 1}),
+            args: serde_json::json!({"mode": "tree", "language": "rust", "max_depth": 1}),
             expect: Expect::TreeContains(vec!["..."]),
         },
         Case {
-            name: "e2e ast_query on sample.rs returns function matches",
+            name: "e2e mode query on sample.rs returns function matches",
             source: Source::Fixture("sample.rs"),
             args: serde_json::json!({
+                "mode": "query",
                 "language": "rust",
                 "query": "(function_item name: (identifier) @fn-name)"
             }),
             expect: Expect::QueryNames(vec!["process", "main"]),
         },
         Case {
-            name: "e2e ast_nodes on sample.rs returns match arms",
+            name: "e2e mode nodes on sample.rs returns match arms",
             source: Source::Fixture("sample.rs"),
-            args: serde_json::json!({"language": "rust", "node_type": "match_arm"}),
+            args: serde_json::json!({"mode": "nodes", "language": "rust", "node_type": "match_arm"}),
             expect: Expect::NodeType("match_arm"),
         },
         Case {
-            name: "e2e ast_refs on sample.rs finds status occurrences",
+            name: "e2e mode refs on sample.rs finds status occurrences",
             source: Source::Fixture("sample.rs"),
-            args: serde_json::json!({"language": "rust", "name": "Status"}),
+            args: serde_json::json!({"mode": "refs", "language": "rust", "name": "Status"}),
             expect: Expect::RefTexts("Status"),
         },
         Case {
-            name: "e2e ast_tree on sample.rs returns valid sexp",
+            name: "e2e mode tree on sample.rs returns valid sexp",
             source: Source::Fixture("sample.rs"),
-            args: serde_json::json!({"language": "rust"}),
+            args: serde_json::json!({"mode": "tree", "language": "rust"}),
             expect: Expect::TreeContains(vec!["source_file", "function_item", "struct_item"]),
         },
         Case {
-            name: "e2e ast_tree with max_depth 1 truncates",
+            name: "e2e mode tree with max_depth 1 truncates",
             source: Source::Fixture("sample.rs"),
-            args: serde_json::json!({"language": "rust", "max_depth": 1}),
+            args: serde_json::json!({"mode": "tree", "language": "rust", "max_depth": 1}),
             expect: Expect::TreeContains(vec!["..."]),
+        },
+        Case {
+            name: "mode outline shows nested definitions",
+            source: Source::Inline("mod outer {\n    fn inner() {}\n}\n\nfn top() {}\n"),
+            args: serde_json::json!({"mode": "outline", "language": "rust"}),
+            expect: Expect::OutlineTree(vec![("outer", Some("inner")), ("top", None)]),
+        },
+        Case {
+            name: "mode outline returns an empty list for a file without definitions",
+            source: Source::Inline("// a comment and nothing else\n"),
+            args: serde_json::json!({"mode": "outline", "language": "rust"}),
+            expect: Expect::EmptyDefinitions,
+        },
+        Case {
+            name: "mode definitions returns an empty list for a file without definitions",
+            source: Source::Inline("// a comment and nothing else\n"),
+            args: serde_json::json!({"mode": "definitions", "language": "rust"}),
+            expect: Expect::EmptyDefinitions,
+        },
+        Case {
+            name: "e2e mode definitions on sample.rs returns signatures",
+            source: Source::Fixture("sample.rs"),
+            args: serde_json::json!({"mode": "definitions", "language": "rust"}),
+            expect: Expect::SignatureContains(vec!["struct Config", "trait Handler", "fn main"]),
         },
     ];
 
@@ -349,21 +379,9 @@ async fn ast_tools_end_to_end_table() -> Result<()> {
         let mut args = case.args.clone();
         args["path"] = serde_json::json!(path.to_str().ok_or("path must be UTF-8")?);
 
-        let result = match &case.expect {
-            Expect::QueryNames(_) => {
-                AstQueryTool::run(&args, cwd, &CancelTx::new("test", 8), &stores).await
-            }
-            Expect::NodeType(_) => {
-                AstNodesTool::run(&args, cwd, &CancelTx::new("test", 8), &stores).await
-            }
-            Expect::RefTexts(_) => {
-                AstRefsTool::run(&args, cwd, &CancelTx::new("test", 8), &stores).await
-            }
-            Expect::TreeContains(_) => {
-                AstTreeTool::run(&args, cwd, &CancelTx::new("test", 8), &stores).await
-            }
-        }
-        .map_err(|e| format!("{e:?}"))?;
+        let result = AstTool::run(&args, cwd, &CancelTx::new("test", 8), &stores)
+            .await
+            .map_err(|e| format!("{e:?}"))?;
 
         match &case.expect {
             Expect::QueryNames(names) => {
@@ -429,7 +447,52 @@ async fn ast_tools_end_to_end_table() -> Result<()> {
                     );
                 }
             }
+            Expect::OutlineTree(expected) => {
+                let found = definitions_of(&result)?;
+                let names: Vec<&str> = found.iter().filter_map(|d| d["name"].as_str()).collect();
+                let wanted: Vec<&str> = expected.iter().map(|(name, _)| *name).collect();
+                assert_eq!(names, wanted, "case '{}': outline order", case.name);
+                for (entry, (name, child)) in found.iter().zip(expected) {
+                    let children = entry["children"]
+                        .as_array()
+                        .ok_or("children must be an array")?;
+                    let first = children.first().and_then(|c| c["name"].as_str());
+                    assert_eq!(first, *child, "case '{}': children of {name}", case.name);
+                }
+            }
+            Expect::SignatureContains(fragments) => {
+                let signatures: Vec<&str> = definitions_of(&result)?
+                    .iter()
+                    .filter_map(|entry| entry["signature"].as_str())
+                    .collect();
+                for fragment in fragments {
+                    let found = signatures.iter().any(|s| s.contains(fragment));
+                    assert!(
+                        found,
+                        "case '{}': no signature has {fragment}: {signatures:?}",
+                        case.name
+                    );
+                }
+            }
+            Expect::EmptyDefinitions => {
+                let definitions = definitions_of(&result)?;
+                assert!(
+                    definitions.is_empty(),
+                    "case '{}': {definitions:?}",
+                    case.name
+                );
+                assert_eq!(result["total"], 0, "case '{}': total", case.name);
+            }
         }
     }
     Ok(())
+}
+
+// -- Test Support
+
+/// The definitions list of an AST result.
+fn definitions_of(result: &serde_json::Value) -> Result<&Vec<serde_json::Value>> {
+    result["definitions"]
+        .as_array()
+        .ok_or_else(|| "definitions must be an array".into())
 }

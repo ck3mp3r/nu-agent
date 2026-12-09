@@ -16,14 +16,7 @@ fn kind_string_round_trip_table() {
         (BuiltinKind::Grep, "grep"),
         (BuiltinKind::Glob, "glob"),
         (BuiltinKind::Nu, "nu"),
-        (BuiltinKind::TmuxSession, "tmux_session"),
-        (BuiltinKind::TmuxWindow, "tmux_window"),
-        (BuiltinKind::TmuxPane, "tmux_pane"),
-        (BuiltinKind::TmuxLayout, "tmux_layout"),
-        (BuiltinKind::AstQuery, "ast_query"),
-        (BuiltinKind::AstNodes, "ast_nodes"),
-        (BuiltinKind::AstRefs, "ast_refs"),
-        (BuiltinKind::AstTree, "ast_tree"),
+        (BuiltinKind::Ast, "ast"),
     ];
 
     // -- Exec & Check
@@ -42,4 +35,18 @@ fn from_str_returns_none_for_invalid_string() {
     assert!(BuiltinKind::from_str("foo").is_err());
     assert!(BuiltinKind::from_str("").is_err());
     assert!(BuiltinKind::from_str("READ").is_err());
+}
+
+#[test]
+fn from_str_rejects_the_merged_ast_tool_names() {
+    // -- Setup & Fixtures
+    let merged = ["ast_query", "ast_nodes", "ast_refs", "ast_tree"];
+
+    // -- Exec & Check
+    for name in merged {
+        assert!(
+            BuiltinKind::from_str(name).is_err(),
+            "'{name}' must no longer name a builtin: one `ast` tool replaces the four"
+        );
+    }
 }

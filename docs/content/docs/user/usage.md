@@ -449,32 +449,21 @@ The agent exposes the following built-in tools (no MCP server required):
 - `skill` — load skill content by name from local or home skill roots
 
 **Shell execution:**
-- `nu` — stateless Nushell command execution (NOT bash/sh/zsh)
+- `nu` — stateless Nushell command execution (NOT bash/sh/zsh). The result is a JSON object with `stdout`, `stderr`, and `exit_code`; a non-zero exit returns the same three fields as a failure. Tables render as plain space-separated columns, and a `| to json` pipe turns structured data into JSON instead of rendered text.
 
 **Code analysis:**
-- `ast_query` — run an S-expression tree-sitter query against source code
-- `ast_nodes` — list AST nodes of a given type in source code
-- `ast_refs` — find references to a named symbol in source code
-- `ast_tree` — dump the full S-expression parse tree of source code
+- `ast` — inspect source code through a tree-sitter grammar. The `mode` field selects the walk: `query` (run an S-expression query), `nodes` (list nodes of one type), `refs` (find a symbol's references), `tree` (dump the S-expression parse tree), `outline` (list a file's definitions as a hierarchy with positions), `definitions` (list those declarations flat with their signatures)
 
-  All four tools require `path` and `language` parameters. `language` must match an installed tree-sitter grammar (e.g. `rust`, `python`, `go`). See [Configuration](@/docs/user/configuration.md) for full setup instructions.
+  Every mode requires `path` and `language`. `language` must match an installed tree-sitter grammar (e.g. `rust`, `python`, `go`). See [Configuration](@/docs/user/configuration.md) for full setup instructions.
 
   ```json
-  {"path": "src/main.rs", "language": "rust", "query": "(function_item name: (identifier) @name)"}
-  {"path": "src/main.rs", "language": "rust", "node_type": "function_item"}
-  {"path": "src/main.rs", "language": "rust", "name": "Config"}
-  {"path": "src/main.rs", "language": "rust", "max_depth": 3}
+  {"mode": "query", "path": "src/main.rs", "language": "rust", "query": "(function_item name: (identifier) @name)"}
+  {"mode": "nodes", "path": "src/main.rs", "language": "rust", "node_type": "function_item"}
+  {"mode": "refs", "path": "src/main.rs", "language": "rust", "name": "Config"}
+  {"mode": "tree", "path": "src/main.rs", "language": "rust", "max_depth": 3}
+  {"mode": "outline", "path": "src/main.rs", "language": "rust"}
+  {"mode": "definitions", "path": "src/main.rs", "language": "rust"}
   ```
-
-**tmux session management:**
-- `tmux_session` — list, info, create, kill sessions
-- `tmux_window` — create, kill windows
-- `tmux_pane` — list, find, capture, send, split, kill panes
-- `tmux_layout` — select layout
-
-Panes are addressed as `session:window.pane`. Prefer the `target` field returned by
-`tmux_pane` list/find; `pane: "2"` means pane index 2 of the given (or current)
-window, not window 2.
 
 These names are unprefixed and exact. There are no builtin aliases like
 `fs__read` or `tool__edit`.

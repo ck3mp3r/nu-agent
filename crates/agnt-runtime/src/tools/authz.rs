@@ -11,13 +11,7 @@ use crate::tools::handler::glob::GlobTool;
 use crate::tools::handler::grep::GrepTool;
 use crate::tools::handler::nu::NuTool;
 use crate::tools::handler::read::ReadTool;
-use crate::tools::handler::tmux_layout::TmuxLayoutTool;
-use crate::tools::handler::tmux_pane::TmuxPaneTool;
-use crate::tools::handler::tmux_session::TmuxSessionTool;
-use crate::tools::handler::tmux_window::TmuxWindowTool;
-use crate::tools::handler::tree_sitter::{
-    AstNodesTool, AstQueryTool, AstRefsTool, AstTreeTool, GrammarTool,
-};
+use crate::tools::handler::tree_sitter::{AstTool, GrammarTool};
 use agnt_kernel::PermissionDecision as UiPermissionDecision;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -153,40 +147,10 @@ impl PermissionsConfig {
                 (GrepTool::NAME.to_string(), PermissionAction::Allow),
                 ("c5t_get*".to_string(), PermissionAction::Allow),
                 ("c5t_list*".to_string(), PermissionAction::Allow),
-                (TmuxSessionTool::NAME.to_string(), PermissionAction::Ask),
-                (TmuxWindowTool::NAME.to_string(), PermissionAction::Ask),
-                (TmuxPaneTool::NAME.to_string(), PermissionAction::Ask),
-                (TmuxLayoutTool::NAME.to_string(), PermissionAction::Ask),
                 (NuTool::NAME.to_string(), PermissionAction::Ask),
-                (AstQueryTool::NAME.to_string(), PermissionAction::Allow),
-                (AstNodesTool::NAME.to_string(), PermissionAction::Allow),
-                (AstRefsTool::NAME.to_string(), PermissionAction::Allow),
-                (AstTreeTool::NAME.to_string(), PermissionAction::Allow),
+                (AstTool::NAME.to_string(), PermissionAction::Allow),
             ],
-            nested_field_rules: HashMap::from([
-                (
-                    TmuxSessionTool::NAME.to_string(),
-                    HashMap::from([(
-                        "action".to_string(),
-                        vec![
-                            ("list".to_string(), PermissionAction::Allow),
-                            ("info".to_string(), PermissionAction::Allow),
-                        ],
-                    )]),
-                ),
-                (
-                    TmuxPaneTool::NAME.to_string(),
-                    HashMap::from([(
-                        "action".to_string(),
-                        vec![
-                            ("list".to_string(), PermissionAction::Allow),
-                            ("find".to_string(), PermissionAction::Allow),
-                            ("process".to_string(), PermissionAction::Allow),
-                            ("capture".to_string(), PermissionAction::Allow),
-                        ],
-                    )]),
-                ),
-            ]),
+            nested_field_rules: HashMap::new(),
             diagnostics: vec![PermissionDiagnostic {
                 code: "permissions.defaults.applied",
                 message: "permissions block missing; using conservative defaults".to_string(),

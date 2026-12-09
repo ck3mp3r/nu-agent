@@ -562,7 +562,7 @@ A timeout is a denial, not a turn failure: the tool is skipped, the turn continu
 
 ### Safe defaults
 
-When no `[permissions]` section exists: `read`, `glob`, `grep` → `allow`; `c5t_get*`, `c5t_list*` → `allow`; `ast_query`, `ast_nodes`, `ast_refs`, `ast_tree` → `allow`; `nu` → `ask`; the `tmux_*` tools → `ask`, except `tmux_session` with `action` `list` or `info` and `tmux_pane` with `action` `list`, `find`, `process`, or `capture` → `allow`; everything else → `ask` (TUI) or `deny` (pipeline).
+When no `[permissions]` section exists: `read`, `glob`, `grep` → `allow`; `c5t_get*`, `c5t_list*` → `allow`; `ast` → `allow`; `nu` → `ask`; everything else → `ask` (TUI) or `deny` (pipeline).
 
 ## Tree-sitter tools (code analysis)
 
@@ -673,56 +673,86 @@ The `tree-sitter/` directory keeps no app-dir segment and no `-dev` split: the g
 
 ANY language with a tree-sitter grammar. The tools are language-generic — Rust, Go, Python, TypeScript, Nix, TOML, JSON, YAML, and more. Search for grammars at <https://github.com/tree-sitter> or clone the grammar repo and run `tree-sitter build`.
 
-### Tools
+### Tool
 
-There are four separate tools. Each is called directly with its own parameters — there is no shared `action` field.
+One tool, `ast`. The `mode` field selects the walk; each mode reads its own
+required fields beside `path` and `language`.
 
-**`ast_query`** — run an S-expression tree-sitter query against source code.
+**`mode: "query"`** — run an S-expression tree-sitter query against source code.
 
 - Required: `path`, `language`, `query`
 - Optional: `captures` (array of strings), `max_matches` (int, default 100), `include_text` (bool, default true)
 
 ```json
-{"path": "src/main.rs", "language": "rust", "query": "(function_item name: (identifier) @name)"}
-{"path": "src/main.rs", "language": "rust", "query": "(struct_item name: (type_identifier) @name)", "captures": ["name"], "include_text": false}
+{"mode": "query", "path": "src/main.rs", "language": "rust", "query": "(function_item name: (identifier) @name)"}
+{"mode": "query", "path": "src/main.rs", "language": "rust", "query": "(struct_item name: (type_identifier) @name)", "captures": ["name"], "include_text": false}
 ```
 
-**`ast_nodes`** — list AST nodes of a given type in source code.
+**`mode: "nodes"`** — list AST nodes of a given type in source code.
 
 - Required: `path`, `language`, `node_type`
 - Optional: `max_matches` (int, default 200), `include_text` (bool, default false)
 
 ```json
-{"path": "src/main.rs", "language": "rust", "node_type": "match_arm"}
-{"path": "src/main.rs", "language": "rust", "node_type": "function_item", "include_text": true}
+{"mode": "nodes", "path": "src/main.rs", "language": "rust", "node_type": "match_arm"}
+{"mode": "nodes", "path": "src/main.rs", "language": "rust", "node_type": "function_item", "include_text": true}
 ```
 
-**`ast_refs`** — find references to a named symbol in source code.
+**`mode: "refs"`** — find references to a named symbol in source code.
 
 - Required: `path`, `language`, `name`
 - Optional: `max_matches` (int, default 100)
 
 ```json
-{"path": "src/main.rs", "language": "rust", "name": "Config"}
-{"path": "src/lib.rs", "language": "rust", "name": "parse", "max_matches": 50}
+{"mode": "refs", "path": "src/main.rs", "language": "rust", "name": "Config"}
+{"mode": "refs", "path": "src/lib.rs", "language": "rust", "name": "parse", "max_matches": 50}
 ```
 
-**`ast_tree`** — dump the full S-expression parse tree of source code.
+**`mode: "tree"`** — dump the full S-expression parse tree of source code.
 
 - Required: `path`, `language`
 - Optional: `max_depth` (int, default unlimited)
 
 ```json
-{"path": "src/main.rs", "language": "rust", "max_depth": 3}
-{"path": "main.py", "language": "python", "max_depth": 5}
+{"mode": "tree", "path": "src/main.rs", "language": "rust", "max_depth": 3}
+{"mode": "tree", "path": "main.py", "language": "python", "max_depth": 5}
 ```
+
+**`mode: "outline"`** — list a file's definitions as a hierarchy with positions.
+
+- Required: `path`, `language`
+- Each entry carries `kind`, `name`, the node position, and the `children` nested inside it
+- A file without definitions returns an empty list
+
+```json
+{"mode": "outline", "path": "src/main.rs", "language": "rust"}
+```
+
+**`mode: "definitions"`** — list a file's definitions flat, each with its signature.
+
+- Required: `path`, `language`
+- Each entry carries `kind`, `name`, `signature` (the declaration text up to the body, on one line), and the node position
+- A file without definitions returns an empty list
+
+```json
+{"mode": "definitions", "path": "src/main.rs", "language": "rust"}
+{"mode": "definitions", "path": "main.go", "language": "go"}
+```
+
+A definition is a node that declares a name and opens a body: a function, a type
+with a body, a module, a class, a method. Both modes read the grammar's own field
+metadata, so any installed grammar works; a container that declares no name (a
+Rust `impl` block) is not itself a definition, and the members it encloses are
+listed under the nearest named ancestor. An expression that carries the same two
+fields declares nothing and is not listed: a Rust struct literal names a type and
+opens a body without defining anything.
 
 Other languages:
 
 ```json
-{"path": "main.py", "language": "python", "query": "(function_definition name: (identifier) @name)"}
-{"path": "main.go", "language": "go", "node_type": "function_declaration"}
-{"path": "default.nix", "language": "nix", "name": "buildInputs"}
+{"mode": "query", "path": "main.py", "language": "python", "query": "(function_definition name: (identifier) @name)"}
+{"mode": "nodes", "path": "main.go", "language": "go", "node_type": "function_declaration"}
+{"mode": "refs", "path": "default.nix", "language": "nix", "name": "buildInputs"}
 ```
 
 ### Error messages
@@ -737,15 +767,12 @@ Other languages:
 | `Failed to load grammar for rust: ...` | Shared library found but could not be loaded (wrong architecture, missing deps). | Rebuild: `tree-sitter build` in the grammar dir. |
 | `Failed to load grammar for rust: symbol 'tree_sitter_rust' not found: ...` | Shared library loaded but does not export the expected symbol. | Delete and re-clone the grammar repo, then rebuild. |
 | `File not found: ...` | The `path` argument points to a non-existent file. | Verify the path relative to the working directory. |
-| `Invalid tree-sitter query: ...` | The `query` S-expression is malformed or uses an unknown node name. | Check node names via the `ast_tree` tool; fix the query. |
-| `Invalid ast_query arguments: ...` | Argument JSON does not match the `ast_query` schema. | Check required fields (`path`, `language`, `query`) and their types. |
-| `Invalid ast_nodes arguments: ...` | Argument JSON does not match the `ast_nodes` schema. | Check required fields (`path`, `language`, `node_type`) and their types. |
-| `Invalid ast_refs arguments: ...` | Argument JSON does not match the `ast_refs` schema. | Check required fields (`path`, `language`, `name`) and their types. |
-| `Invalid ast_tree arguments: ...` | Argument JSON does not match the `ast_tree` schema. | Check required fields (`path`, `language`) and their types. |
+| `Invalid tree-sitter query: ...` | The `query` S-expression is malformed or uses an unknown node name. | Check node names with `mode: "tree"`; fix the query. |
+| `Invalid ast arguments: ...` | Argument JSON does not match the `mode`'s schema: an unknown `mode` value, or a required field missing or mistyped. | Check `mode`, then the mode's required fields (`query` for query, `node_type` for nodes, `name` for refs) and their types. |
 
 ### Permission
 
-The tree-sitter tools (`ast_query`, `ast_nodes`, `ast_refs`, `ast_tree`) are read-only and auto-allowed in `safe_defaults`. They do not modify files.
+The `ast` tool is read-only and auto-allowed in `safe_defaults`. It does not modify files.
 
 ## MCP Servers
 

@@ -52,7 +52,7 @@ impl BuiltinTool for NuTool {
         command
             .current_dir(cwd)
             .arg("-c")
-            .arg(&nu_args.command)
+            .arg(format!("{PLAIN_TABLE_PRELUDE}{}", nu_args.command))
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped());
         // The wrapper leads its own process group, so the kill below reaches
@@ -255,6 +255,12 @@ async fn capture<R: AsyncRead + Unpin>(mut pipe: R) -> String {
     let _ = pipe.read_to_string(&mut captured).await;
     captured
 }
+
+/// Nushell's default table renderer draws box glyphs and pads every cell; the
+/// plain mode emits space-separated columns, far cheaper in tokens for the
+/// model. The prelude runs as the first statement of the wrapped command, so
+/// one process still covers the whole call.
+const PLAIN_TABLE_PRELUDE: &str = "$env.config.table.mode = \"none\"; ";
 
 // endregion: --- Support
 

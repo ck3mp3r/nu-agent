@@ -11,11 +11,6 @@ pub mod pre_authorize;
 pub mod read;
 mod resolve;
 pub mod skill;
-pub mod tmux_common;
-pub mod tmux_layout;
-pub mod tmux_pane;
-pub mod tmux_session;
-pub mod tmux_window;
 pub mod tree_sitter;
 mod types;
 

@@ -235,7 +235,7 @@ async fn journey_invalid_args_tool_call_repaired_on_load() -> Result<()> {
             ToolCall::new(
                 CallId::from_wire("tc_poison"),
                 ToolFunction {
-                    name: ToolName::new("tmux__send_and_capture")?,
+                    name: ToolName::new("legacy__send_and_capture")?,
                     arguments: serde_json::Map::new(),
                     invalid_arguments: Some("not an object".to_string()),
                 },
@@ -245,7 +245,7 @@ async fn journey_invalid_args_tool_call_repaired_on_load() -> Result<()> {
         Message::User {
             content: vec![UserContent::ToolResult(ToolResult {
                 call: CallId::from_wire("tc_poison"),
-                name: ToolName::new("tmux__send_and_capture")?,
+                name: ToolName::new("legacy__send_and_capture")?,
                 content: vec![ToolResultContent::text("Tool not available")],
                 is_error: false,
             })],

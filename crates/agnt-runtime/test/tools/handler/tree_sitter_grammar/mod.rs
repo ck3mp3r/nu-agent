@@ -45,7 +45,9 @@ mod ast_nodes;
 mod ast_query;
 mod ast_refs;
 mod ast_tree;
+mod definitions;
 mod library_lookup;
+mod outline;
 mod support;
 mod validation;
 

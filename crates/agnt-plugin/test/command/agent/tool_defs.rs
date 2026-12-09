@@ -17,23 +17,7 @@ fn builtin_tool_registration_contains_exact_unprefixed_names() -> Result<()> {
 
     assert_eq!(
         names,
-        vec![
-            "read",
-            "edit",
-            "skill",
-            "http",
-            "grep",
-            "glob",
-            "tmux_session",
-            "tmux_window",
-            "tmux_pane",
-            "tmux_layout",
-            "nu",
-            "ast_query",
-            "ast_nodes",
-            "ast_refs",
-            "ast_tree"
-        ]
+        vec!["read", "edit", "skill", "http", "grep", "glob", "nu", "ast"]
     );
     Ok(())
 }

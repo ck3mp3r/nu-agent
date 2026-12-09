@@ -1,15 +1,13 @@
 use libloading::Library;
-use serde_json::Value as JsonValue;
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::SystemTime;
-use tree_sitter::{Language, Parser, Query, QueryCursor, StreamingIterator, Tree};
+use tree_sitter::{Language, Parser, Tree};
 use tree_sitter_language::LanguageFn;
 
-use super::{ErrorRecord, ToolErrorKind};
+use super::super::{ErrorRecord, ToolErrorKind};
 use crate::config::Paths;
-use agnt_kernel::bus::CancelTx;
 
 // region:    --- Types
 
@@ -17,8 +15,8 @@ use agnt_kernel::bus::CancelTx;
 ///
 /// The library image stays mapped for the life of the process (see
 /// [`load_grammar`]), so the handle needs no owner here.
-struct LoadedGrammar {
-    language: Language,
+pub(super) struct LoadedGrammar {
+    pub(super) language: Language,
 }
 
 /// The grammar stores of one process: the compiled-grammar cache directory, the
@@ -48,34 +46,34 @@ struct GrammarCache {
 }
 
 /// Maximum number of parsed trees kept in the tree cache.
-const TREE_CACHE_CAPACITY: usize = 64;
+pub(super) const TREE_CACHE_CAPACITY: usize = 64;
 
 /// File path → (mtime, source text, parsed tree).
 type TreeCacheEntry = (SystemTime, Arc<String>, Tree);
 
 /// A bounded LRU cache keyed by file path. When the cache exceeds
 /// `TREE_CACHE_CAPACITY` entries, the least recently used entry is evicted.
-struct BoundedTreeCache<V> {
-    map: HashMap<PathBuf, V>,
-    order: VecDeque<PathBuf>,
+pub(super) struct BoundedTreeCache<V> {
+    pub(super) map: HashMap<PathBuf, V>,
+    pub(super) order: VecDeque<PathBuf>,
 }
 
 impl<V> BoundedTreeCache<V> {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self {
             map: HashMap::new(),
             order: VecDeque::new(),
         }
     }
 
-    fn get(&mut self, path: &Path) -> Option<&V> {
+    pub(super) fn get(&mut self, path: &Path) -> Option<&V> {
         if self.map.contains_key(path) {
             self.touch(path);
         }
         self.map.get(path)
     }
 
-    fn insert(&mut self, path: PathBuf, value: V) {
+    pub(super) fn insert(&mut self, path: PathBuf, value: V) {
         if self.map.contains_key(&path) {
             self.map.insert(path.clone(), value);
             self.touch(&path);
@@ -145,7 +143,11 @@ impl GrammarStores {
     }
 
     /// Look up a loaded grammar, building the cache on first use.
-    fn get_grammar(&self, path: &Path, language: &str) -> Result<&LoadedGrammar, ErrorRecord> {
+    pub(super) fn get_grammar(
+        &self,
+        path: &Path,
+        language: &str,
+    ) -> Result<&LoadedGrammar, ErrorRecord> {
         let cache = self.grammars()?;
         if let Some(grammar) = cache.loaded.get(language) {
             return Ok(grammar);
@@ -169,7 +171,7 @@ impl GrammarStores {
     }
 
     /// Read and parse a file, consulting the tree cache first.
-    fn get_or_parse(
+    pub(super) fn get_or_parse(
         &self,
         path: &Path,
         language: &str,
@@ -264,7 +266,7 @@ fn os_cache_dir() -> Option<PathBuf> {
 /// `cache_dir` is the injected grammar cache
 /// ([`Paths::grammar_cache_dir`](crate::config::Paths::grammar_cache_dir)); the
 /// `None` case falls back to the OS default.
-fn find_compiled_library(
+pub(super) fn find_compiled_library(
     grammar_dir: &Path,
     language: &str,
     cache_dir: Option<&Path>,
@@ -401,379 +403,3 @@ impl GrammarCache {
         Ok(Self { loaded, uncompiled })
     }
 }
-
-#[derive(Debug, serde::Deserialize)]
-struct QueryArgs {
-    path: String,
-    language: String,
-    query: String,
-    #[serde(default)]
-    captures: Option<Vec<String>>,
-    #[serde(default)]
-    max_matches: Option<usize>,
-    #[serde(default)]
-    include_text: Option<bool>,
-}
-
-#[derive(Debug, serde::Deserialize)]
-struct NodesArgs {
-    path: String,
-    language: String,
-    node_type: String,
-    #[serde(default)]
-    max_matches: Option<usize>,
-    #[serde(default)]
-    include_text: Option<bool>,
-}
-
-#[derive(Debug, serde::Deserialize)]
-struct RefsArgs {
-    path: String,
-    language: String,
-    name: String,
-    #[serde(default)]
-    max_matches: Option<usize>,
-}
-
-#[derive(Debug, serde::Deserialize)]
-struct TreeArgs {
-    path: String,
-    language: String,
-    #[serde(default)]
-    max_depth: Option<usize>,
-}
-
-/// An AST tool run against the process grammar stores.
-///
-/// The stores are a parameter, never a global: the composition root assembles
-/// them once and the registration seam hands them to every AST call.
-pub(crate) trait GrammarTool {
-    const NAME: &'static str;
-
-    fn run(
-        args: &JsonValue,
-        cwd: &Path,
-        cancel: &CancelTx,
-        stores: &GrammarStores,
-    ) -> impl std::future::Future<Output = Result<JsonValue, ErrorRecord>> + Send;
-}
-
-pub struct AstQueryTool;
-
-impl GrammarTool for AstQueryTool {
-    const NAME: &'static str = "ast_query";
-
-    async fn run(
-        args: &JsonValue,
-        cwd: &Path,
-        _cancel: &CancelTx,
-        stores: &GrammarStores,
-    ) -> Result<JsonValue, ErrorRecord> {
-        let args: QueryArgs = serde_json::from_value(args.clone()).map_err(|e| {
-            ErrorRecord::new(
-                ToolErrorKind::InvalidArgs,
-                format!("Invalid ast_query arguments: {e}"),
-            )
-        })?;
-        query_logic(stores, &args, cwd)
-    }
-}
-
-pub struct AstNodesTool;
-
-impl GrammarTool for AstNodesTool {
-    const NAME: &'static str = "ast_nodes";
-
-    async fn run(
-        args: &JsonValue,
-        cwd: &Path,
-        _cancel: &CancelTx,
-        stores: &GrammarStores,
-    ) -> Result<JsonValue, ErrorRecord> {
-        let args: NodesArgs = serde_json::from_value(args.clone()).map_err(|e| {
-            ErrorRecord::new(
-                ToolErrorKind::InvalidArgs,
-                format!("Invalid ast_nodes arguments: {e}"),
-            )
-        })?;
-        nodes_logic(stores, &args, cwd)
-    }
-}
-
-pub struct AstRefsTool;
-
-impl GrammarTool for AstRefsTool {
-    const NAME: &'static str = "ast_refs";
-
-    async fn run(
-        args: &JsonValue,
-        cwd: &Path,
-        _cancel: &CancelTx,
-        stores: &GrammarStores,
-    ) -> Result<JsonValue, ErrorRecord> {
-        let args: RefsArgs = serde_json::from_value(args.clone()).map_err(|e| {
-            ErrorRecord::new(
-                ToolErrorKind::InvalidArgs,
-                format!("Invalid ast_refs arguments: {e}"),
-            )
-        })?;
-        refs_logic(stores, &args, cwd)
-    }
-}
-
-pub struct AstTreeTool;
-
-impl GrammarTool for AstTreeTool {
-    const NAME: &'static str = "ast_tree";
-
-    async fn run(
-        args: &JsonValue,
-        cwd: &Path,
-        _cancel: &CancelTx,
-        stores: &GrammarStores,
-    ) -> Result<JsonValue, ErrorRecord> {
-        let args: TreeArgs = serde_json::from_value(args.clone()).map_err(|e| {
-            ErrorRecord::new(
-                ToolErrorKind::InvalidArgs,
-                format!("Invalid ast_tree arguments: {e}"),
-            )
-        })?;
-        tree_logic(stores, &args, cwd)
-    }
-}
-
-fn query_logic(
-    stores: &GrammarStores,
-    args: &QueryArgs,
-    cwd: &Path,
-) -> Result<JsonValue, ErrorRecord> {
-    let resolved = super::resolve_fs_path_for_cwd(&args.path, cwd);
-    let language = args.language.as_str();
-    let (source, tree) = stores.get_or_parse(&resolved, language)?;
-    let grammar = stores.get_grammar(&resolved, language)?;
-    let query = Query::new(&grammar.language, &args.query).map_err(|e| {
-        ErrorRecord::new(
-            ToolErrorKind::InvalidArgs,
-            format!("Invalid tree-sitter query: {e}"),
-        )
-    })?;
-    let max_matches = args.max_matches.unwrap_or(100);
-    let include_text = args.include_text.unwrap_or(true);
-    let root = tree.root_node();
-    let mut cursor = QueryCursor::new();
-    let mut results = Vec::new();
-    let mut total = 0;
-    let mut matches_iter = cursor.matches(&query, root, source.as_bytes());
-    while let Some(m) = matches_iter.next() {
-        total += 1;
-        if results.len() >= max_matches {
-            continue;
-        }
-        let mut captures_map = serde_json::Map::new();
-        for cap in m.captures {
-            let cap_name = query.capture_names()[cap.index as usize].to_string();
-            if let Some(filter) = &args.captures
-                && !filter.contains(&cap_name)
-            {
-                continue;
-            }
-            let node = cap.node;
-            let text = if include_text {
-                serde_json::Value::String(
-                    node.utf8_text(source.as_bytes()).unwrap_or("").to_string(),
-                )
-            } else {
-                serde_json::Value::Null
-            };
-            let start = node.start_position();
-            let end = node.end_position();
-            captures_map.insert(
-                cap_name,
-                serde_json::json!({
-                    "text": text,
-                    "start_row": start.row,
-                    "start_col": start.column,
-                    "end_row": end.row,
-                    "end_col": end.column,
-                    "start_byte": node.start_byte(),
-                    "end_byte": node.end_byte(),
-                }),
-            );
-        }
-        results.push(serde_json::json!({
-            "pattern_index": m.pattern_index,
-            "captures": captures_map,
-        }));
-    }
-    let truncated = total > results.len();
-    Ok(serde_json::json!({
-        "file": args.path,
-        "language": language,
-        "matches": results,
-        "truncated": truncated,
-        "total_matches": total,
-    }))
-}
-
-fn nodes_logic(
-    stores: &GrammarStores,
-    args: &NodesArgs,
-    cwd: &Path,
-) -> Result<JsonValue, ErrorRecord> {
-    let resolved = super::resolve_fs_path_for_cwd(&args.path, cwd);
-    let language = args.language.as_str();
-    let (source, tree) = stores.get_or_parse(&resolved, language)?;
-    let max_results = args.max_matches.unwrap_or(200);
-    let include_text = args.include_text.unwrap_or(false);
-    let root = tree.root_node();
-    let mut nodes = Vec::new();
-    let mut total = 0;
-    let mut queue = std::collections::VecDeque::from([root]);
-    while let Some(node) = queue.pop_front() {
-        if node.kind() == args.node_type {
-            total += 1;
-            if nodes.len() < max_results {
-                let start = node.start_position();
-                let end = node.end_position();
-                let text = if include_text {
-                    serde_json::Value::String(
-                        node.utf8_text(source.as_bytes()).unwrap_or("").to_string(),
-                    )
-                } else {
-                    serde_json::Value::Null
-                };
-                nodes.push(serde_json::json!({
-                    "start_row": start.row,
-                    "start_col": start.column,
-                    "end_row": end.row,
-                    "end_col": end.column,
-                    "start_byte": node.start_byte(),
-                    "end_byte": node.end_byte(),
-                    "text": text,
-                }));
-            }
-        }
-        let mut cursor = node.walk();
-        for child in node.children(&mut cursor) {
-            queue.push_back(child);
-        }
-    }
-    let truncated = total > nodes.len();
-    Ok(serde_json::json!({
-        "file": args.path,
-        "language": language,
-        "node_type": args.node_type,
-        "nodes": nodes,
-        "total": total,
-        "truncated": truncated,
-    }))
-}
-
-fn refs_logic(
-    stores: &GrammarStores,
-    args: &RefsArgs,
-    cwd: &Path,
-) -> Result<JsonValue, ErrorRecord> {
-    let resolved = super::resolve_fs_path_for_cwd(&args.path, cwd);
-    let language = args.language.as_str();
-    let (source, tree) = stores.get_or_parse(&resolved, language)?;
-    let max_matches = args.max_matches.unwrap_or(100);
-    let root = tree.root_node();
-    let mut matches = Vec::new();
-    let mut total = 0;
-    let mut queue = std::collections::VecDeque::from([root]);
-    while let Some(node) = queue.pop_front() {
-        let kind = node.kind();
-        if (kind == "identifier" || kind == "type_identifier")
-            && node.utf8_text(source.as_bytes()).ok() == Some(args.name.as_str())
-        {
-            total += 1;
-            if matches.len() >= max_matches {
-                continue;
-            }
-            let start = node.start_position();
-            let end = node.end_position();
-            matches.push(serde_json::json!({
-                "pattern_index": 0,
-                "captures": {
-                    "name": {
-                        "text": args.name,
-                        "start_row": start.row,
-                        "start_col": start.column,
-                        "end_row": end.row,
-                        "end_col": end.column,
-                        "start_byte": node.start_byte(),
-                        "end_byte": node.end_byte(),
-                    }
-                }
-            }));
-        }
-        let mut cursor = node.walk();
-        for child in node.children(&mut cursor) {
-            queue.push_back(child);
-        }
-    }
-    let truncated = total > matches.len();
-    Ok(serde_json::json!({
-        "file": args.path,
-        "language": language,
-        "matches": matches,
-        "truncated": truncated,
-        "total_matches": total,
-    }))
-}
-
-fn tree_logic(
-    stores: &GrammarStores,
-    args: &TreeArgs,
-    cwd: &Path,
-) -> Result<JsonValue, ErrorRecord> {
-    let resolved = super::resolve_fs_path_for_cwd(&args.path, cwd);
-    let language = args.language.as_str();
-    let (source, tree) = stores.get_or_parse(&resolved, language)?;
-    let root = tree.root_node();
-    let sexp = match args.max_depth {
-        Some(depth) => node_to_sexp(root, source.as_bytes(), depth, 0),
-        None => root.to_sexp(),
-    };
-    Ok(serde_json::json!({
-        "file": args.path,
-        "language": language,
-        "tree": sexp,
-    }))
-}
-
-fn node_to_sexp(
-    node: tree_sitter::Node,
-    source: &[u8],
-    max_depth: usize,
-    current_depth: usize,
-) -> String {
-    if current_depth >= max_depth {
-        return "...".to_string();
-    }
-    let kind = node.kind();
-    let mut cursor = node.walk();
-    let children: Vec<_> = node.children(&mut cursor).collect();
-    if children.is_empty() {
-        if node.is_named() {
-            format!("({kind})")
-        } else {
-            format!("\"{}\"", node.utf8_text(source).unwrap_or(""))
-        }
-    } else {
-        let child_strs: Vec<String> = children
-            .into_iter()
-            .map(|c| node_to_sexp(c, source, max_depth, current_depth + 1))
-            .collect();
-        format!("({kind} {})", child_strs.join(" "))
-    }
-}
-
-#[cfg(test)]
-#[path = "../../../test/tools/handler/tree_sitter.rs"]
-mod tests;
-
-#[cfg(test)]
-#[path = "../../../test/tools/handler/tree_sitter_grammar/mod.rs"]
-mod grammar_tests;

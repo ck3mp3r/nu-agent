@@ -115,4 +115,115 @@ pub(crate) fn write_source() -> Result<(tempfile::TempDir, PathBuf)> {
     Ok((dir, path))
 }
 
+/// Write `source` into a tempdir as `fixture.rs` and return the directory and
+/// file path.
+pub(crate) fn write_fixture(source: &str) -> Result<(tempfile::TempDir, PathBuf)> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("fixture.rs");
+    std::fs::write(&path, source)?;
+    Ok((dir, path))
+}
+
 // endregion: --- Fixtures
+
+// region:    --- Entries
+
+/// The tool's `definitions` array.
+pub(crate) fn definitions(output: &serde_json::Value) -> Result<&[serde_json::Value]> {
+    output["definitions"]
+        .as_array()
+        .map(Vec::as_slice)
+        .ok_or_else(|| "output must carry a definitions array".into())
+}
+
+/// Each entry's `name`, in output order.
+pub(crate) fn entry_names(entries: &[serde_json::Value]) -> Result<Vec<&str>> {
+    entries
+        .iter()
+        .map(|entry| {
+            entry["name"]
+                .as_str()
+                .ok_or_else(|| "an entry must carry a name".into())
+        })
+        .collect()
+}
+
+/// An entry's nested entries.
+pub(crate) fn entry_children(entry: &serde_json::Value) -> Result<&[serde_json::Value]> {
+    entry["children"]
+        .as_array()
+        .map(Vec::as_slice)
+        .ok_or_else(|| "an outline entry must carry children".into())
+}
+
+// endregion: --- Entries
+
+// region:    --- Positions
+
+/// A node position as the AST tools report it: zero-based row and column, and
+/// byte offsets into the file.
+#[derive(Debug, PartialEq)]
+pub(crate) struct Span {
+    pub(crate) start_row: u64,
+    pub(crate) start_col: u64,
+    pub(crate) end_row: u64,
+    pub(crate) end_col: u64,
+    pub(crate) start_byte: u64,
+    pub(crate) end_byte: u64,
+}
+
+impl Span {
+    /// The span of `text` in `source`: where it starts and the first byte past
+    /// its end. Derived from the fixture text alone, so it is independent of
+    /// the parser.
+    pub(crate) fn of(source: &str, text: &str) -> Result<Self> {
+        let start = source
+            .find(text)
+            .ok_or("the fixture must hold the node text")?;
+        let end = start + text.len();
+        let (start_row, start_col) = row_col(source, start)?;
+        let (end_row, end_col) = row_col(source, end)?;
+        Ok(Self {
+            start_row,
+            start_col,
+            end_row,
+            end_col,
+            start_byte: start as u64,
+            end_byte: end as u64,
+        })
+    }
+}
+
+/// The position an entry carries, read from its six position fields.
+///
+/// A missing or non-numeric field is an error, so an entry that lost its
+/// position fails the test that reads it.
+pub(crate) fn entry_span(entry: &serde_json::Value) -> Result<Span> {
+    Ok(Span {
+        start_row: entry_number(entry, "start_row")?,
+        start_col: entry_number(entry, "start_col")?,
+        end_row: entry_number(entry, "end_row")?,
+        end_col: entry_number(entry, "end_col")?,
+        start_byte: entry_number(entry, "start_byte")?,
+        end_byte: entry_number(entry, "end_byte")?,
+    })
+}
+
+fn entry_number(entry: &serde_json::Value, field: &str) -> Result<u64> {
+    entry
+        .get(field)
+        .and_then(serde_json::Value::as_u64)
+        .ok_or_else(|| format!("an entry must carry a numeric {field}").into())
+}
+
+/// The zero-based row and byte column of `byte` in `source`.
+fn row_col(source: &str, byte: usize) -> Result<(u64, u64)> {
+    let prefix = source
+        .get(..byte)
+        .ok_or("the byte offset must split the fixture")?;
+    let row = prefix.matches('\n').count() as u64;
+    let col = prefix.rsplit('\n').next().map_or(0, str::len) as u64;
+    Ok((row, col))
+}
+
+// endregion: --- Positions

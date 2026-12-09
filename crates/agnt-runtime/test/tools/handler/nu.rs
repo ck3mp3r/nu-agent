@@ -28,6 +28,33 @@ async fn nu_executes_simple_command() -> Result<()> {
     Ok(())
 }
 
+/// A table must render as plain space-separated columns, never as box glyphs:
+/// the handler turns nushell's table renderer off before the command runs.
+#[tokio::test]
+#[ignore]
+async fn nu_renders_tables_without_box_glyphs() -> Result<()> {
+    let cancel = CancelTx::new("test", 8);
+    let result = NuTool::execute(
+        &serde_json::json!({"command": "[{name: alpha, size: 1}, {name: beta, size: 2}]"}),
+        Path::new("/tmp"),
+        &cancel,
+    )
+    .await
+    .map_err(|e| format!("{e:?}"))?;
+    let stdout = result["stdout"].as_str().ok_or("stdout must be a string")?;
+    for glyph in ['│', '╭', '─'] {
+        assert!(
+            !stdout.contains(glyph),
+            "table output must carry no box glyph {glyph:?}, got: {stdout:?}"
+        );
+    }
+    assert!(
+        stdout.contains("alpha") && stdout.contains("beta"),
+        "table rows must survive, got: {stdout:?}"
+    );
+    Ok(())
+}
+
 #[tokio::test]
 #[ignore]
 async fn nu_captures_stdout_and_stderr() -> Result<()> {

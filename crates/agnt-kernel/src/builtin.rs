@@ -27,14 +27,7 @@ pub enum BuiltinKind {
     Grep,
     Glob,
     Nu,
-    TmuxSession,
-    TmuxWindow,
-    TmuxPane,
-    TmuxLayout,
-    AstQuery,
-    AstNodes,
-    AstRefs,
-    AstTree,
+    Ast,
 }
 
 /// What kind of tool a call names: a builtin whose line a drawer can tailor, or
@@ -65,14 +58,7 @@ impl BuiltinKind {
             Self::Grep => "grep",
             Self::Glob => "glob",
             Self::Nu => "nu",
-            Self::TmuxSession => "tmux_session",
-            Self::TmuxWindow => "tmux_window",
-            Self::TmuxPane => "tmux_pane",
-            Self::TmuxLayout => "tmux_layout",
-            Self::AstQuery => "ast_query",
-            Self::AstNodes => "ast_nodes",
-            Self::AstRefs => "ast_refs",
-            Self::AstTree => "ast_tree",
+            Self::Ast => "ast",
         }
     }
 }
@@ -109,14 +95,7 @@ impl FromStr for BuiltinKind {
             "grep" => Ok(Self::Grep),
             "glob" => Ok(Self::Glob),
             "nu" => Ok(Self::Nu),
-            "tmux_session" => Ok(Self::TmuxSession),
-            "tmux_window" => Ok(Self::TmuxWindow),
-            "tmux_pane" => Ok(Self::TmuxPane),
-            "tmux_layout" => Ok(Self::TmuxLayout),
-            "ast_query" => Ok(Self::AstQuery),
-            "ast_nodes" => Ok(Self::AstNodes),
-            "ast_refs" => Ok(Self::AstRefs),
-            "ast_tree" => Ok(Self::AstTree),
+            "ast" => Ok(Self::Ast),
             _ => Err(()),
         }
     }

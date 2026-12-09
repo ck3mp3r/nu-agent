@@ -13,22 +13,10 @@ use agnt_render::transcript::ir::{ContentKind, Display, DisplaySection};
 /// so no name — and no name prefix — is read here.
 pub(super) fn tool_kind(kind: KernelToolKind) -> ToolKind {
     match kind {
-        KernelToolKind::Builtin(
-            BuiltinKind::Read
-            | BuiltinKind::AstQuery
-            | BuiltinKind::AstNodes
-            | BuiltinKind::AstRefs
-            | BuiltinKind::AstTree,
-        ) => ToolKind::Read,
+        KernelToolKind::Builtin(BuiltinKind::Read | BuiltinKind::Ast) => ToolKind::Read,
         KernelToolKind::Builtin(BuiltinKind::Edit) => ToolKind::Edit,
         KernelToolKind::Builtin(BuiltinKind::Grep | BuiltinKind::Glob) => ToolKind::Search,
-        KernelToolKind::Builtin(
-            BuiltinKind::Nu
-            | BuiltinKind::TmuxSession
-            | BuiltinKind::TmuxWindow
-            | BuiltinKind::TmuxPane
-            | BuiltinKind::TmuxLayout,
-        ) => ToolKind::Execute,
+        KernelToolKind::Builtin(BuiltinKind::Nu) => ToolKind::Execute,
         KernelToolKind::Builtin(BuiltinKind::Http) => ToolKind::Fetch,
         KernelToolKind::Builtin(
             BuiltinKind::Skill

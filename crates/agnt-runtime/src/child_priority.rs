@@ -1,7 +1,7 @@
 //! The child-priority policy every tool child is spawned through.
 //!
-//! A tool child — a `nu` command, an MCP stdio server, a hook process, a tmux
-//! call — runs at [`CHILD_NICENESS`], below the agent process. Without the
+//! A tool child — a `nu` command, an MCP stdio server, a hook process — runs at
+//! [`CHILD_NICENESS`], below the agent process. Without the
 //! demotion a CPU-heavy child competes with the agent's own threads for OS
 //! timeslices: the UI stalls while every render-loop arm still sits inside its
 //! budget.

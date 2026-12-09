@@ -12,7 +12,7 @@ pub const ROWS: &[&str] = &[
 /// The impl-member rows: a `pub` member on a type this crate surfaces, with no
 /// consumer outside it.
 pub const MEMBER_ROWS: &[&str] = &[
-    "ARCH-6 agnt-kernel/src/builtin.rs:84: `of_name` has no consumer outside `agnt-kernel`",
+    "ARCH-6 agnt-kernel/src/builtin.rs:70: `of_name` has no consumer outside `agnt-kernel`",
     "ARCH-6 agnt-kernel/src/bus/channel.rs:168: `with_metrics` has no consumer outside `agnt-kernel`",
     "ARCH-6 agnt-kernel/src/bus/channel.rs:245: `channel_with_metrics` has no consumer outside `agnt-kernel`",
     "ARCH-6 agnt-kernel/src/bus/channel.rs:315: `channel_with_metrics` has no consumer outside `agnt-kernel`",

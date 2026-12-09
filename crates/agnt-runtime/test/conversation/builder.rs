@@ -26,24 +26,41 @@ fn builtin_tool_registration_contains_exact_unprefixed_names() -> Result<()> {
 
     assert_eq!(
         names,
-        vec![
-            "read",
-            "edit",
-            "skill",
-            "http",
-            "grep",
-            "glob",
-            "tmux_session",
-            "tmux_window",
-            "tmux_pane",
-            "tmux_layout",
-            "nu",
-            "ast_query",
-            "ast_nodes",
-            "ast_refs",
-            "ast_tree"
-        ]
+        vec!["read", "edit", "skill", "http", "grep", "glob", "nu", "ast"]
     );
+    Ok(())
+}
+
+#[test]
+fn builtin_ast_definition_exposes_one_tool_with_six_modes() -> Result<()> {
+    // -- Setup & Fixtures
+    let defs = builtin_tool_definitions()?;
+
+    // -- Exec
+    let ast = defs
+        .iter()
+        .find(|tool| tool.name == "ast")
+        .ok_or("should have ast tool definition")?;
+
+    // -- Check
+    let modes = ast.parameters["properties"]["mode"]["enum"]
+        .as_array()
+        .ok_or("should have mode enum")?
+        .iter()
+        .filter_map(|value| value.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        modes,
+        vec!["query", "nodes", "refs", "tree", "outline", "definitions"]
+    );
+
+    let required = ast.parameters["required"]
+        .as_array()
+        .ok_or("should have required array")?
+        .iter()
+        .filter_map(|value| value.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(required, vec!["mode", "path", "language"]);
     Ok(())
 }
 
@@ -89,28 +106,6 @@ fn builtin_edit_definition_uses_mode_and_operation_contract_with_compat_fields()
             .unwrap_or_default()
             .contains("create")
     );
-    Ok(())
-}
-
-#[test]
-fn builtin_tmux_pane_definition_has_window_property() -> Result<()> {
-    let pane = builtin_tool_definitions()?
-        .into_iter()
-        .find(|tool| tool.name == "tmux_pane")
-        .ok_or("tmux_pane tool definition")?;
-
-    assert_eq!(pane.parameters["properties"]["window"]["type"], "string");
-    assert!(
-        pane.description.contains("session:window.pane"),
-        "Expected session:window.pane targeting mention, got: {}",
-        pane.description
-    );
-    assert!(
-        pane.description.contains("target"),
-        "Expected target field mention, got: {}",
-        pane.description
-    );
-
     Ok(())
 }
 

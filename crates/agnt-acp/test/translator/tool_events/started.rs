@@ -74,14 +74,7 @@ fn test_translator_tool_kind_mapping_covers_every_family() -> Result<()> {
         ("nu", ToolKind::Execute),
         ("http", ToolKind::Fetch),
         ("skill", ToolKind::Other),
-        ("ast_query", ToolKind::Read),
-        ("ast_nodes", ToolKind::Read),
-        ("ast_refs", ToolKind::Read),
-        ("ast_tree", ToolKind::Read),
-        ("tmux_session", ToolKind::Execute),
-        ("tmux_window", ToolKind::Execute),
-        ("tmux_pane", ToolKind::Execute),
-        ("tmux_layout", ToolKind::Execute),
+        ("ast", ToolKind::Read),
         ("spawn_agent", ToolKind::Other),
     ];
     let mut translator = translator();
@@ -127,7 +120,7 @@ fn test_translator_tool_kind_ignores_name_prefixes() -> Result<()> {
     // builtin family's prefix (an MCP tool, a closure) is not of that family.
     let cases = [
         ("ast_foo", ToolKind::Other),
-        ("tmux_custom", ToolKind::Other),
+        ("custom_tool", ToolKind::Other),
     ];
 
     // -- Exec & Check
