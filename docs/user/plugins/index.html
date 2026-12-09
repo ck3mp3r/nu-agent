@@ -319,6 +319,10 @@
   											
   											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/#spawn-readiness">Spawn readiness</a></li>
   											
+  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/#the-team-command">The team command</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/#growing-and-shrinking-a-team">Growing and shrinking a team</a></li>
+  											
   									</ul>
   							
   							
@@ -711,6 +715,7 @@ there is no setter, and the record holds no provider block, no vault entry and n
 raw <code>[permissions]</code> table.</p>
 <table><thead><tr><th>Field</th><th>Value</th></tr></thead><tbody>
 <tr><td><code>agents</code></td><td>record with <code>planner-enabled</code>, <code>maker-enabled</code>, <code>default</code>, <code>fallback</code></td></tr>
+<tr><td><code>personas</code></td><td>the persona slugs the session can spawn: the stem of every <code>.md</code> file in the persona directory, apart from <code>AGENTS.md</code></td></tr>
 <tr><td><code>plugins</code></td><td>the <code>[plugins]</code> table as written: <code>path</code> and <code>exec-timeout</code></td></tr>
 <tr><td><code>theme</code></td><td>the configured theme, or null</td></tr>
 <tr><td><code>a2a-enabled</code></td><td>bool</td></tr>
@@ -807,18 +812,69 @@ and that address answers <code>GET &lt;url&gt;/.well-known/agent-card.json</code
 while the daemon runs. The file is not removed on exit: it names the address the
 last run took.</p>
 <h3 id="spawn-readiness">Spawn readiness</h3>
-<p><code>team_spawn</code> commits the team record only once every member answers. After the
-pane geometry check passes, the flow polls the roster: it re-reads each member's
+<p><code>team_spawn</code> commits the team record only once every member answers. Before it
+creates any pane, the flow validates the requested persona list against the
+session's available personas, and refuses an unknown slug with one sentence
+naming the slug and the available personas. After the pane geometry check passes,
+the flow polls the roster: it re-reads each member's
 URL file, fetches that member's card, and treats HTTP 200 as the one ready
 answer. Every other outcome — no file yet, a dead address from an earlier
 generation, an error status — keeps the wait running. The poll runs every 500 ms
 against a 30-second deadline for the whole roster, not per member.</p>
 <p>On the deadline the spawn abandons the workspace it created and fails with one
 sentence naming the members that never answered. The team record is not written,
-so <code>/teams</code> still reports no active team and a retry starts clean.</p>
+so <code>/team</code> still reports no active team and a retry starts clean.</p>
 <p>The wait holds the <code>team_spawn</code> call open for as long as the roster takes to come
 up. A <code>[plugins]</code> <code>exec_timeout</code> bounds lifecycle handlers only, so it does not
 cut the wait short.</p>
+<h3 id="the-team-command">The team command</h3>
+<p>The teams plugin declares one command, <code>/team</code>. A bare <code>/team</code> reports: the
+active team, the personas a spawn launches when the request names none, and the
+personas the session can have. The report changes nothing, so it never refuses.</p>
+<p><code>/team &lt;objective&gt;</code> spawns a team. The objective does not travel as written: the
+model passes a summary of it as the spawn's label, at most 24 characters, and the
+flow folds that label into the team name — lowercase, every character outside
+a-z and the digits replaced by a hyphen, hyphen runs collapsed, edge hyphens
+trimmed, at most 40 bytes. A label that folds away is refused before any pane is
+created. The spawn launches one pane per member in a new multiplexer tab, so a
+session with no supported multiplexer is refused too. When the request names the
+member personas, that list is passed as written; when it names none, the default
+list spawns: <code>developer</code>, <code>researcher</code>, and <code>reviewer</code>. The orchestrator leads the
+team and is never a member.</p>
+<p><code>/team dismiss</code> closes the team's tab and clears the active team from the pane's
+state file, keeping the persona and model it recorded for the pane. On the herdr
+multiplexer the close is best-effort: a tab that is already gone is nothing to
+close, and the cached team record clears anyway. On rex the close is fail-fast: a
+window that is already gone makes the dismissal refuse, and the record clears
+once the close succeeds.</p>
+<p>Every verb that mutates needs an orchestrator session with an A2A transport.
+Outside one the command refuses with one sentence saying which of the two is
+missing. A pane that already leads a team refuses a second spawn with one
+sentence pointing at <code>/team dismiss</code>, and a mutation in a pane with no active
+team refuses with one sentence saying so.</p>
+<h3 id="growing-and-shrinking-a-team">Growing and shrinking a team</h3>
+<p><code>/team add &lt;persona&gt;</code> adds one member to the live team. The flow settles the
+persona before it touches the multiplexer: a slug the session does not have is
+refused with one sentence naming the slug and the available personas, and no pane
+is created. The new pane splits the team's last pane, then every width is
+rebalanced back to equal, one cell of slack. The new member answers its
+card inside the same 30-second deadline a spawn uses, and the deadline names the
+member that never answered. A failure after the split takes the new pane back,
+best-effort, and removes that member's URL file, so the team record never names a
+member the tab cannot reach. Adding needs the herdr multiplexer: the rex port
+carries no split or resize verb, and the add refuses rather than place a pane it
+cannot size.</p>
+<p><code>/team remove &lt;member-name&gt;</code> removes one member from the live team. The flow
+closes that member's pane best-effort, prunes the member's URL file so no address
+outlives its daemon, rebalances the surviving panes to equal widths, then commits
+the record without the member. A name the record does not hold is refused with
+one sentence naming the members it does hold. The last remaining member is never
+removed: the flow refuses with one sentence pointing at <code>/team dismiss</code>. Removal
+needs the herdr multiplexer for the pane close and resize verbs.</p>
+<p>Both flows act on the active team in the caller's pane, and refuse in one
+sentence when that pane has none. The member names are the ones <code>/team status</code>
+reports for the active team: the team name, a hyphen, then the persona, with an
+ordinal suffix on the second and later member of one persona.</p>
 <h2 id="failure-behavior">Failure behavior</h2>
 <table><thead><tr><th>Failure</th><th>Result</th></tr></thead><tbody>
 <tr><td>A subdirectory holds no <code>mod.nu</code></td><td>It is not a plugin; discovery skips it silently.</td></tr>
@@ -830,6 +886,11 @@ cut the wait short.</p>
 <tr><td>A declared tool name is empty</td><td>The plugin is skipped.</td></tr>
 <tr><td>A tool call fails</td><td>The result is the failure record the call raised: the model reads its message, and the turn continues.</td></tr>
 <tr><td>A spawned member's card never answers</td><td>The spawn abandons the workspace and fails, naming the members that never answered.</td></tr>
+<tr><td>A spawn names a persona the session does not have</td><td>The spawn refuses with one sentence naming the slug and the available personas, before it creates any pane.</td></tr>
+<tr><td>An added member's card never answers</td><td>The add fails naming the member that never answered inside the 30-second deadline, and takes back the new pane and its URL file.</td></tr>
+<tr><td>An add names a persona the session does not have</td><td>The add refuses with one sentence naming the slug and the available personas, before it creates any pane.</td></tr>
+<tr><td>A removal names a member the team does not hold</td><td>The removal refuses with one sentence naming the members the team does hold.</td></tr>
+<tr><td>A removal names the last member</td><td>The removal refuses with one sentence pointing at <code>/team dismiss</code>.</td></tr>
 <tr><td>An <code>on_prompt</code> handler fails</td><td>The handler is logged and skipped; the turn continues.</td></tr>
 <tr><td>A lifecycle handler fails, or runs past <code>exec_timeout</code></td><td>The handler is logged and the next one runs; the turn and the session continue.</td></tr>
 </tbody></table>
