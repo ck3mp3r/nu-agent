@@ -449,7 +449,7 @@ The agent exposes the following built-in tools (no MCP server required):
 - `skill` — load skill content by name from local or home skill roots
 
 **Shell execution:**
-- `nu` — stateless Nushell command execution (NOT bash/sh/zsh). The result is a JSON object with `stdout`, `stderr`, and `exit_code`; a non-zero exit returns the same three fields as a failure. Tables render as plain space-separated columns, and a `| to json` pipe turns structured data into JSON instead of rendered text.
+- `nu` — stateless Nushell command execution (NOT bash/sh/zsh). The result is plain text: one block holding what the command wrote to stdout, and a second block only when it wrote to stderr. A non-zero exit fails the call and shows the same stream text, followed by a final `Exit code: N` line. Tables render as plain space-separated columns, and a `| to json` pipe turns structured data into JSON instead of rendered text.
 
 **Code analysis:**
 - `ast` — inspect source code through a tree-sitter grammar. The `mode` field selects the walk: `query` (run an S-expression query), `nodes` (list nodes of one type), `refs` (find a symbol's references), `tree` (dump the S-expression parse tree), `outline` (list a file's definitions as a hierarchy with positions), `definitions` (list those declarations flat with their signatures)

@@ -67,6 +67,7 @@ async fn definitions_excludes_a_loop_in_expression_position() -> Result<()> {
     )
     .await
     .map_err(|e| format!("definitions must succeed: {e:?}"))?;
+    let found = tool_json(found)?;
 
     // -- Check
     let entries = definitions(&found)?;
@@ -103,6 +104,7 @@ async fn outline_excludes_a_loop_in_expression_position() -> Result<()> {
     )
     .await
     .map_err(|e| format!("outline must succeed: {e:?}"))?;
+    let outline = tool_json(outline)?;
 
     // -- Check
     let entries = definitions(&outline)?;
@@ -140,6 +142,7 @@ async fn definitions_reports_declarations_with_positions() -> Result<()> {
     )
     .await
     .map_err(|e| format!("definitions must succeed: {e:?}"))?;
+    let found = tool_json(found)?;
 
     // -- Check
     let entries = definitions(&found)?;
@@ -187,6 +190,7 @@ async fn outline_reports_declarations_with_positions() -> Result<()> {
     )
     .await
     .map_err(|e| format!("outline must succeed: {e:?}"))?;
+    let outline = tool_json(outline)?;
 
     // -- Check
     let entries = definitions(&outline)?;

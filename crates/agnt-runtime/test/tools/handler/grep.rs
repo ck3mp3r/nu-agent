@@ -126,6 +126,9 @@ async fn grep_search_behavior_table() -> Result<()> {
         let result = GrepTool::execute(&args, dir.path(), &CancelTx::new("test", 8))
             .await
             .map_err(|e| format!("{e:?}"))?;
+        let result = result
+            .as_json()
+            .ok_or("grep must answer with one JSON block")?;
 
         let matches = result["matches"]
             .as_array()
@@ -193,6 +196,9 @@ async fn grep_searches_subdirectories_recursively() -> Result<()> {
     let result = GrepTool::execute(&args, dir.path(), &CancelTx::new("test", 8))
         .await
         .map_err(|e| format!("{e:?}"))?;
+    let result = result
+        .as_json()
+        .ok_or("grep must answer with one JSON block")?;
 
     let matches = result["matches"]
         .as_array()

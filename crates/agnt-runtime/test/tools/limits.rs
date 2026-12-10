@@ -1,4 +1,5 @@
-use super::{MAX_TOOL_OUTPUT_BYTES, SPILL_CHUNK_BYTES, truncate_tool_output};
+use super::{MAX_TOOL_OUTPUT_BYTES, SPILL_CHUNK_BYTES, blocks_face, truncate_tool_output};
+use crate::types::ToolResultContent;
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -302,6 +303,29 @@ fn truncate_tool_output_success_message_describes_jsonl_layout() -> Result<()> {
     if let Some(file_path) = extract_spill_path(&result) {
         std::fs::remove_file(file_path).ok();
     }
+    Ok(())
+}
+
+#[test]
+fn blocks_face_joins_text_and_serializes_json() -> Result<()> {
+    // -- Setup & Fixtures
+    let content = vec![
+        ToolResultContent::text("out"),
+        ToolResultContent::Json {
+            value: serde_json::json!({"k": 1}),
+        },
+        ToolResultContent::text("err"),
+    ];
+
+    // -- Exec
+    let face = blocks_face(&content);
+
+    // -- Check
+    assert_eq!(
+        face.as_deref(),
+        Some("out\n{\"k\":1}\nerr"),
+        "a text block contributes its text and a JSON block its serialized value, joined in order"
+    );
     Ok(())
 }
 

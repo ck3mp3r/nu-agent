@@ -85,6 +85,7 @@ async fn outline_entries_carry_positions() -> Result<()> {
     )
     .await
     .map_err(|e| format!("outline must succeed: {e:?}"))?;
+    let outline = tool_json(outline)?;
 
     // -- Check
     let entries = definitions(&outline)?;
@@ -125,6 +126,7 @@ async fn outline_descends_through_an_unnamed_container() -> Result<()> {
     )
     .await
     .map_err(|e| format!("outline must succeed: {e:?}"))?;
+    let outline = tool_json(outline)?;
 
     // -- Check
     let entries = definitions(&outline)?;
@@ -165,6 +167,7 @@ async fn outline_excludes_a_declaration_without_a_body() -> Result<()> {
     )
     .await
     .map_err(|e| format!("outline must succeed: {e:?}"))?;
+    let outline = tool_json(outline)?;
 
     // -- Check
     let entries = definitions(&outline)?;
@@ -207,6 +210,7 @@ async fn outline_excludes_a_struct_expression() -> Result<()> {
     )
     .await
     .map_err(|e| format!("outline must succeed: {e:?}"))?;
+    let outline = tool_json(outline)?;
 
     // -- Check
     let entries = definitions(&outline)?;

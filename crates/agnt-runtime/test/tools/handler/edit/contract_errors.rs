@@ -30,9 +30,13 @@ fn diagnostic_message(response: &serde_json::Value) -> core::result::Result<Stri
 
 /// Run the edit tool against a seeded file and return the contract response.
 async fn execute(dir: &std::path::Path, args: serde_json::Value) -> Result<serde_json::Value> {
-    Ok(EditTool::execute(&args, dir, &CancelTx::new("test", 8))
+    let output = EditTool::execute(&args, dir, &CancelTx::new("test", 8))
         .await
-        .map_err(|e| format!("the edit tool must answer with a contract response: {e:?}"))?)
+        .map_err(|e| format!("the edit tool must answer with a contract response: {e:?}"))?;
+    output
+        .as_json()
+        .cloned()
+        .ok_or_else(|| "the edit tool must answer with one JSON block".into())
 }
 
 // endregion: --- Test Support

@@ -382,7 +382,8 @@ async fn ast_tools_end_to_end_table() -> Result<()> {
         let result = AstTool::run(&args, cwd, &CancelTx::new("test", 8), &stores)
             .await
             .map_err(|e| format!("{e:?}"))?;
-
+        let json = result.as_json().cloned();
+        let result = json.ok_or("the AST tool must answer with one JSON block")?;
         match &case.expect {
             Expect::QueryNames(names) => {
                 let matches = result["matches"]

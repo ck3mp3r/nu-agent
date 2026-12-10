@@ -1,6 +1,8 @@
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
+use crate::types::{ToolExecutionError, ToolOutput, ToolResultContent};
+
 /// Maximum byte length of a tool result returned to the LLM before truncation.
 /// No provider documents a per-result limit; this guards against total request body
 /// size causing gateway rejections. Reference: opencode uses 50 KB, goose ~195 KB.
@@ -106,7 +108,67 @@ Full output could not be saved.]"
     format!("{truncated_prefix}{suffix}")
 }
 
+/// If `content`'s model-visible face exceeds `max_bytes`, returns one text
+/// block holding the first `max_bytes` bytes of that face plus the recovery
+/// note [`truncate_tool_output`] writes; otherwise returns the blocks
+/// unchanged.
+///
+/// The face is what a record reader sees: text blocks joined `"\n"`, each JSON
+/// block as its serialized value, and an image contributing nothing. The size
+/// sums those same faces, so the budget covers every block the model receives.
+///
+/// Special cases: `max_bytes == 0` disables truncation, and an empty block list
+/// keeps [`ToolOutput::content`]'s rejection — a tool output needs at least one
+/// block.
+pub(crate) fn truncate_tool_output_blocks(
+    content: &[ToolResultContent],
+    max_bytes: usize,
+) -> core::result::Result<ToolOutput, ToolExecutionError> {
+    if content.is_empty() || max_bytes == 0 {
+        return ToolOutput::content(content.to_vec());
+    }
+
+    let size: usize = content.iter().map(block_face_len).sum();
+    if size <= max_bytes {
+        return ToolOutput::content(content.to_vec());
+    }
+
+    let face = blocks_face(content).unwrap_or_default();
+    Ok(ToolOutput::text(truncate_tool_output(face, max_bytes)))
+}
+
+/// The model-visible text face of a block list: each block's face, joined in
+/// order with `"\n"`; `None` when no block carries text.
+///
+/// One derivation for every reader of the face — the settle site that stores a
+/// live tool result, the replay that folds a stored one, and the truncation
+/// that measures it — so the live record face and the replayed face cannot
+/// disagree.
+pub(crate) fn blocks_face(content: &[ToolResultContent]) -> Option<String> {
+    let parts: Vec<String> = content.iter().filter_map(block_face).collect();
+    (!parts.is_empty()).then(|| parts.join("\n"))
+}
+
 // region:    --- Support
+
+/// The byte length of one content block's model-visible face.
+fn block_face_len(block: &ToolResultContent) -> usize {
+    match block {
+        ToolResultContent::Text(text) => text.text.len(),
+        ToolResultContent::Json { value } => value.to_string().len(),
+        ToolResultContent::Image(_) => 0,
+    }
+}
+
+/// One content block's model-visible face. An image carries no text, so it
+/// contributes none.
+fn block_face(block: &ToolResultContent) -> Option<String> {
+    match block {
+        ToolResultContent::Text(text) => Some(text.text.clone()),
+        ToolResultContent::Json { value } => Some(value.to_string()),
+        ToolResultContent::Image(_) => None,
+    }
+}
 
 /// Delete spill files in `dir` that are past [`SPILL_MAX_AGE_SECS`], then,
 /// while more than [`SPILL_MAX_FILES`] remain, delete the oldest files that

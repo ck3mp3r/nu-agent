@@ -31,6 +31,8 @@ async fn ast_tree_end_to_end_against_a_compiled_grammar() -> Result<()> {
     )
     .await
     .map_err(|e| format!("tree must succeed: {e:?}"))?;
+    let full = tool_json(full)?;
+    let shallow = tool_json(shallow)?;
 
     // -- Check
     let tree = full["tree"].as_str().ok_or("tree string")?;
@@ -76,6 +78,7 @@ async fn ast_tree_with_a_deep_max_depth_renders_leaf_nodes() -> Result<()> {
     )
     .await
     .map_err(|e| format!("tree must succeed: {e:?}"))?;
+    let deep = tool_json(deep)?;
 
     // -- Check
     let tree = deep["tree"].as_str().ok_or("tree string")?;

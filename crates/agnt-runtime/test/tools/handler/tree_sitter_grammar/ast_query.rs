@@ -28,6 +28,7 @@ async fn ast_query_end_to_end_against_a_compiled_grammar() -> Result<()> {
     )
     .await
     .map_err(|e| format!("query must succeed: {e:?}"))?;
+    let result = tool_json(result)?;
 
     // -- Check
     let matches = result["matches"].as_array().ok_or("matches array")?;
@@ -93,6 +94,8 @@ async fn ast_query_honours_max_matches_include_text_and_capture_filter() -> Resu
     )
     .await
     .map_err(|e| format!("query must succeed: {e:?}"))?;
+    let truncated = tool_json(truncated)?;
+    let filtered = tool_json(filtered)?;
 
     // -- Check
     let matches = truncated["matches"].as_array().ok_or("matches array")?;

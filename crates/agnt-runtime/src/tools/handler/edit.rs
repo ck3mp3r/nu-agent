@@ -7,6 +7,7 @@ use super::{
     builtin_tool::{BuiltinTool, Previewable},
 };
 use crate::tools::fs::core::apply_search_replace_edit;
+use crate::types::ToolOutput;
 use agnt_kernel::bus::CancelTx;
 
 #[derive(Debug, serde::Deserialize)]
@@ -371,7 +372,7 @@ impl BuiltinTool for EditTool {
         args: &JsonValue,
         cwd: &Path,
         _cancel: &CancelTx,
-    ) -> Result<JsonValue, ErrorRecord> {
+    ) -> Result<ToolOutput, ErrorRecord> {
         let edit_args: EditArgs = serde_json::from_value(args.clone()).map_err(|e| {
             ErrorRecord::new(
                 ToolErrorKind::InvalidArgs,
@@ -388,7 +389,8 @@ impl BuiltinTool for EditTool {
                     EditToolMode::Apply,
                     map_edit_contract_error(&err),
                     err.message,
-                ));
+                )
+                .into());
             }
         };
 
@@ -400,7 +402,8 @@ impl BuiltinTool for EditTool {
                     mode,
                     map_edit_contract_error(&err),
                     err.message,
-                ));
+                )
+                .into());
             }
         };
 
@@ -419,18 +422,18 @@ impl BuiltinTool for EditTool {
                             mode,
                             map_edit_contract_error(&mapped),
                             mapped.message,
-                        ));
+                        )
+                        .into());
                     }
                 };
 
                 match mode {
-                    EditToolMode::Preview => Ok(build_edit_contract_response(
-                        &edit_args.path,
-                        mode,
-                        plan,
-                        false,
-                        None,
-                    )),
+                    EditToolMode::Preview => {
+                        Ok(
+                            build_edit_contract_response(&edit_args.path, mode, plan, false, None)
+                                .into(),
+                        )
+                    }
                     EditToolMode::Apply => {
                         if plan.conflict || !plan.would_change {
                             return Err(noop_or_conflict_error(&edit_args.path, mode, plan));
@@ -460,7 +463,7 @@ impl BuiltinTool for EditTool {
                                                 map_edit_contract_error(&mapped),
                                                 mapped.message,
                                             );
-                                            return Ok(response);
+                                            return Ok(response.into());
                                         }
                                     };
                                 return Err(noop_or_conflict_error(
@@ -477,7 +480,7 @@ impl BuiltinTool for EditTool {
                                     map_edit_contract_error(&mapped),
                                     mapped.message,
                                 );
-                                return Ok(response);
+                                return Ok(response.into());
                             }
                         };
 
@@ -497,7 +500,7 @@ impl BuiltinTool for EditTool {
                                             map_edit_contract_error(&mapped),
                                             mapped.message,
                                         );
-                                        return Ok(response);
+                                        return Ok(response.into());
                                     }
                                 };
                             return Err(noop_or_conflict_error(
@@ -515,7 +518,7 @@ impl BuiltinTool for EditTool {
                             Some(&summary),
                         );
                         embed_diff(&mut response, &preview_diff);
-                        Ok(response)
+                        Ok(response.into())
                     }
                 }
             }
@@ -526,7 +529,8 @@ impl BuiltinTool for EditTool {
                         mode,
                         "internal",
                         format!("Parent directory does not exist for '{}'", edit_args.path),
-                    ));
+                    )
+                    .into());
                 }
 
                 let plan = match crate::tools::fs::core::plan_create_file(&resolved_path, &content)
@@ -539,18 +543,18 @@ impl BuiltinTool for EditTool {
                             mode,
                             map_edit_contract_error(&mapped),
                             mapped.message,
-                        ));
+                        )
+                        .into());
                     }
                 };
 
                 match mode {
-                    EditToolMode::Preview => Ok(build_edit_contract_response(
-                        &edit_args.path,
-                        mode,
-                        plan,
-                        false,
-                        None,
-                    )),
+                    EditToolMode::Preview => {
+                        Ok(
+                            build_edit_contract_response(&edit_args.path, mode, plan, false, None)
+                                .into(),
+                        )
+                    }
                     EditToolMode::Apply => {
                         if plan.conflict {
                             return Err(create_conflict_error(&edit_args.path, mode, plan));
@@ -571,7 +575,7 @@ impl BuiltinTool for EditTool {
                                     map_edit_contract_error(&mapped),
                                     mapped.message,
                                 );
-                                return Ok(response);
+                                return Ok(response.into());
                             }
                         };
 
@@ -589,7 +593,7 @@ impl BuiltinTool for EditTool {
                                         map_edit_contract_error(&mapped),
                                         mapped.message,
                                     );
-                                    return Ok(response);
+                                    return Ok(response.into());
                                 }
                             };
                             return Err(create_conflict_error(
@@ -607,7 +611,7 @@ impl BuiltinTool for EditTool {
                             Some(&summary),
                         );
                         embed_diff(&mut response, &preview_diff);
-                        Ok(response)
+                        Ok(response.into())
                     }
                 }
             }

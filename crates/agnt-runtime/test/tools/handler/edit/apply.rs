@@ -81,6 +81,9 @@ async fn edit_apply_and_preview_table() -> Result<()> {
         let result = EditTool::execute(&args, dir.path(), &CancelTx::new("test", 8))
             .await
             .map_err(|e| format!("{e:?}"))?;
+        let result = result
+            .as_json()
+            .ok_or("edit must answer with one JSON block")?;
 
         assert_eq!(
             result["applied"], case.expected_applied,
@@ -271,6 +274,9 @@ async fn edit_missing_file_returns_error() -> Result<()> {
         .map_err(|e| format!("{e:?}"))?;
 
     // -- Check
+    let result = result
+        .as_json()
+        .ok_or("edit must answer with one JSON block")?;
     assert_eq!(result["applied"], false);
     assert_eq!(result["would_change"], false);
     let diagnostics = result["diagnostics"]
@@ -309,6 +315,9 @@ async fn edit_json_shape_preserved() -> Result<()> {
     let result = EditTool::execute(&args, dir.path(), &CancelTx::new("test", 8))
         .await
         .map_err(|e| format!("{e:?}"))?;
+    let result = result
+        .as_json()
+        .ok_or("edit must answer with one JSON block")?;
     for field in [
         "path",
         "mode",

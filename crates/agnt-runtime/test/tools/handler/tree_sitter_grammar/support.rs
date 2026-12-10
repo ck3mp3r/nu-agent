@@ -126,6 +126,19 @@ pub(crate) fn write_fixture(source: &str, extension: &str) -> Result<(tempfile::
 
 // endregion: --- Fixtures
 
+// region:    --- Output
+
+/// The single JSON block a tool answered with. A call that answers with text
+/// or several blocks has no JSON to read, so it fails the test that asks.
+pub(crate) fn tool_json(output: crate::types::ToolOutput) -> Result<serde_json::Value> {
+    output
+        .as_json()
+        .cloned()
+        .ok_or_else(|| "the tool must answer with one JSON block".into())
+}
+
+// endregion: --- Output
+
 // region:    --- Entries
 
 /// The tool's `definitions` array.

@@ -324,16 +324,7 @@ fn call_outcomes(entries: &[StoredEntry]) -> HashMap<CallId, CallOutcome> {
 /// The text a tool result carries: its parts joined in order, a structured part
 /// as its JSON. An image part carries no text, so it contributes none.
 pub(crate) fn result_text(result: &crate::types::ToolResult) -> Option<String> {
-    let parts: Vec<String> = result
-        .content
-        .iter()
-        .filter_map(|part| match part {
-            crate::types::ToolResultContent::Text(text) => Some(text.text.clone()),
-            crate::types::ToolResultContent::Json { value } => Some(value.to_string()),
-            _ => None,
-        })
-        .collect();
-    (!parts.is_empty()).then(|| parts.join("\n"))
+    crate::tools::limits::blocks_face(&result.content)
 }
 
 // endregion: --- Fold

@@ -126,3 +126,113 @@ fn test_tools_handler_types_into_execution_error_maps_every_kind() -> Result<()>
     }
     Ok(())
 }
+
+/// A payload that is a non-empty list of strings is already the model's face:
+/// one text block per element, in array order, with no JSON envelope around it.
+#[test]
+fn test_tools_handler_types_into_execution_error_attaches_string_array_blocks() -> Result<()> {
+    // -- Setup & Fixtures
+    let record = ErrorRecord::new(ToolErrorKind::Other, "command exited with code 3").with_details(
+        serde_json::json!(["out-line\n", "err-line\n", "Exit code: 3"]),
+    );
+
+    // -- Exec
+    let mapped = record.into_execution_error(0)?;
+
+    // -- Check
+    assert_eq!(mapped.kind(), rig::tool::ToolErrorKind::Other);
+    assert_eq!(
+        mapped.message(),
+        "command exited with code 3",
+        "the sentence stays the operator-facing diagnostic"
+    );
+    let blocks = mapped.model_output().as_content();
+    assert_eq!(
+        blocks.len(),
+        3,
+        "one block per payload element, got: {blocks:?}"
+    );
+    let texts: Vec<&str> = blocks
+        .iter()
+        .map(|block| block.as_text())
+        .collect::<Option<Vec<_>>>()
+        .ok_or("every block must be text")?;
+    assert_eq!(
+        texts,
+        ["out-line\n", "err-line\n", "Exit code: 3"],
+        "the blocks keep the payload order"
+    );
+    Ok(())
+}
+
+/// An over-budget string-array payload is truncated through the shared block
+/// budget, so the model gets plain text plus the recovery note instead of an
+/// escaped JSON string.
+#[test]
+fn test_tools_handler_types_into_execution_error_truncates_string_array() -> Result<()> {
+    // -- Setup & Fixtures
+    let budget = 16;
+    let payload = serde_json::json!(["x".repeat(200), "Exit code: 1"]);
+    let record =
+        ErrorRecord::new(ToolErrorKind::Other, "command exited with code 1").with_details(payload);
+
+    // -- Exec
+    let mapped = record.into_execution_error(budget)?;
+
+    // -- Check
+    let blocks = mapped.model_output().as_content();
+    assert_eq!(
+        blocks.len(),
+        1,
+        "a truncated face is one text block, got: {blocks:?}"
+    );
+    let face = mapped
+        .model_feedback()
+        .ok_or("a truncated face must be text")?;
+    assert!(
+        face.starts_with(&"x".repeat(budget)),
+        "the budget keeps the first bytes, got: {face:?}"
+    );
+    assert!(
+        face.contains("[output truncated:"),
+        "the recovery note must follow, got: {face:?}"
+    );
+    assert!(
+        !face.contains("\"Exit code: 1\""),
+        "the face must not be a serialized JSON array, got: {face:?}"
+    );
+    Ok(())
+}
+
+/// Any other payload shape keeps the JSON serialization path: an object, an
+/// empty array, and a bare scalar are each one text block of serialized JSON.
+#[test]
+fn test_tools_handler_types_into_execution_error_keeps_json_for_other_payloads() -> Result<()> {
+    // -- Setup & Fixtures
+    let cases: Vec<(&str, serde_json::Value, &str)> = vec![
+        (
+            "object",
+            serde_json::json!({"stdout": "o"}),
+            "{\"stdout\":\"o\"}",
+        ),
+        ("empty array", serde_json::json!([]), "[]"),
+        ("scalar", serde_json::json!(7), "7"),
+    ];
+
+    // -- Exec & Check
+    for (name, payload, expected) in cases {
+        let record = ErrorRecord::new(ToolErrorKind::Other, "boom").with_details(payload);
+        let mapped = record.into_execution_error(0)?;
+        assert_eq!(
+            mapped.model_feedback(),
+            Some(expected),
+            "case '{name}': the payload serializes to JSON, unchanged"
+        );
+        assert_eq!(
+            mapped.model_output().as_content().len(),
+            1,
+            "case '{name}': the JSON face is one block"
+        );
+    }
+    Ok(())
+}

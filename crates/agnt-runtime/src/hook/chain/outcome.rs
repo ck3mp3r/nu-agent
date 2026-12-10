@@ -12,6 +12,7 @@ use agnt_kernel::{
 use crate::hook::permission_resolver::{AsyncPermissionResolver, resolve_tool_source};
 use crate::llm::{PricedOutcome, computed_cost};
 use crate::session::tool_status::{settled_outcome, status_of_result};
+use crate::tools::limits::blocks_face;
 use crate::types::ToolName;
 
 use super::HookChain;
@@ -47,7 +48,7 @@ impl<P: AsyncPermissionResolver> HookChain<P> {
             if let Some(result) = event.tool_result() {
                 let tool_name = event.tool_name().unwrap_or_default();
                 let args = event.tool_args().unwrap_or_default();
-                let result_text = result.output().render();
+                let result_text = blocks_face(result.output().as_content()).unwrap_or_default();
 
                 // Structural success: the canonical result disposition decides. A
                 // non-zero `nu` exit arrives as an Error disposition (producers are

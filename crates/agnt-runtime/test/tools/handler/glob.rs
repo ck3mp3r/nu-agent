@@ -95,6 +95,9 @@ async fn glob_execute_table() -> Result<()> {
         let result = GlobTool::execute(&args, dir.path(), &CancelTx::new("test", 8))
             .await
             .map_err(|e| format!("{e:?}"))?;
+        let result = result
+            .as_json()
+            .ok_or("glob must answer with one JSON block")?;
 
         let matches: Vec<&str> = result["matches"]
             .as_array()

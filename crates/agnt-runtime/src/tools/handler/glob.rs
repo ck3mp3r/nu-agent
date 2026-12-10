@@ -2,6 +2,7 @@ use serde_json::Value as JsonValue;
 use std::path::Path;
 
 use super::{ErrorRecord, ToolErrorKind, builtin_tool::BuiltinTool};
+use crate::types::ToolOutput;
 use agnt_kernel::bus::CancelTx;
 
 #[derive(Debug, serde::Deserialize)]
@@ -20,7 +21,7 @@ impl BuiltinTool for GlobTool {
         args: &JsonValue,
         cwd: &Path,
         _cancel: &CancelTx,
-    ) -> Result<JsonValue, ErrorRecord> {
+    ) -> Result<ToolOutput, ErrorRecord> {
         let args: GlobArgs = serde_json::from_value(args.clone()).map_err(|e| {
             ErrorRecord::new(
                 ToolErrorKind::InvalidArgs,
@@ -32,7 +33,7 @@ impl BuiltinTool for GlobTool {
         } else {
             cwd.to_path_buf()
         };
-        dispatch_glob(&args.pattern, &search_path)
+        Ok(dispatch_glob(&args.pattern, &search_path)?.into())
     }
 }
 

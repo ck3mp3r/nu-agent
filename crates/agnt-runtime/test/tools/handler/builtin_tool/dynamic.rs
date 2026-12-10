@@ -1,6 +1,77 @@
 use super::*;
 use agnt_kernel::bus::CancelTx;
 
+/// A handler's blocks reach the tool server untouched while the model-visible
+/// face fits the byte budget.
+#[tokio::test]
+async fn dynamic_tool_passes_blocks_through_when_they_fit() -> TestResult<()> {
+    // -- Setup & Fixtures
+    let mut toolset = rig::tool::ToolSet::default();
+    add_tool::<TwoTextBlocksTool>(&mut toolset, "two_text_blocks", "Two blocks", 100)?;
+
+    // -- Exec
+    let mut context = rig::tool::ToolContext::new();
+    let result = toolset
+        .execute(
+            "two_text_blocks",
+            &serde_json::json!({}).to_string(),
+            &mut context,
+        )
+        .await;
+
+    // -- Check
+    assert!(result.is_success(), "Expected success, got: {result:?}");
+    let content = result.output().as_content();
+    let texts: Vec<&str> = content
+        .iter()
+        .map(|block| match block {
+            crate::types::ToolResultContent::Text(text) => Ok(text.text.as_str()),
+            other => Err(format!("a text block was expected, got: {other:?}")),
+        })
+        .collect::<core::result::Result<_, _>>()?;
+    assert_eq!(
+        texts,
+        vec!["first block", "second block"],
+        "both blocks must reach the server in order"
+    );
+    Ok(())
+}
+
+/// An over-budget handler output collapses to one text block: the joined face
+/// truncated, with the spill recovery note.
+#[tokio::test]
+async fn dynamic_tool_collapses_blocks_on_overflow() -> TestResult<()> {
+    // -- Setup & Fixtures
+    let mut toolset = rig::tool::ToolSet::default();
+    add_tool::<TwoTextBlocksTool>(&mut toolset, "two_text_blocks", "Two blocks", 10)?;
+
+    // -- Exec
+    let mut context = rig::tool::ToolContext::new();
+    let result = toolset
+        .execute(
+            "two_text_blocks",
+            &serde_json::json!({}).to_string(),
+            &mut context,
+        )
+        .await;
+
+    // -- Check
+    assert!(result.is_success(), "Expected success, got: {result:?}");
+    let text = result
+        .output()
+        .as_text()
+        .ok_or("an overflow must collapse to one text block")?;
+    assert!(
+        text.starts_with("first bloc"),
+        "the block must hold the first bytes of the joined face, got: {text}"
+    );
+    assert!(
+        text.contains("[output truncated:"),
+        "the block must carry the spill recovery note, got: {text}"
+    );
+    Ok(())
+}
+
 #[tokio::test]
 async fn dynamic_tool_calls_grep_tool() -> TestResult<()> {
     let tool_def = ToolDefinition {

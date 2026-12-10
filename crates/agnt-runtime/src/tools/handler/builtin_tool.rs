@@ -13,12 +13,12 @@ use super::nu::NuTool;
 use super::read::ReadTool;
 use super::skill::SkillTool;
 use super::tree_sitter::{AstTool, GrammarStores, GrammarTool};
-use crate::tools::limits::truncate_tool_output;
+use crate::tools::limits::truncate_tool_output_blocks;
 use crate::types::ToolDefinition;
 use agnt_kernel::bus::CancelTx;
 use agnt_kernel::{BuiltinKind, ErrorRecord};
 use rig::tool::server::ToolServerHandle;
-use rig::tool::{DynamicTool, ToolExecutionError, ToolOutput};
+use rig::tool::{DynamicTool, ToolOutput};
 use serde_json::Value as JsonValue;
 
 pub trait BuiltinTool: Sized {
@@ -27,7 +27,7 @@ pub trait BuiltinTool: Sized {
         args: &JsonValue,
         cwd: &Path,
         cancel: &CancelTx,
-    ) -> impl std::future::Future<Output = Result<JsonValue, ErrorRecord>> + Send;
+    ) -> impl std::future::Future<Output = Result<ToolOutput, ErrorRecord>> + Send;
 }
 
 /// Tools whose pre-execution preview needs IO nobody else can do. `EditTool`
@@ -43,7 +43,7 @@ pub trait Previewable: BuiltinTool {
 /// The future one tool call runs, boxed so both registration seams share one
 /// output path.
 type ToolCallFuture =
-    Pin<Box<dyn Future<Output = Result<JsonValue, ErrorRecord>> + Send + 'static>>;
+    Pin<Box<dyn Future<Output = Result<ToolOutput, ErrorRecord>> + Send + 'static>>;
 
 /// Build the dynamic tool a registration seam hands to the tool server.
 ///
@@ -78,10 +78,7 @@ where
                 // payload became an error.
                 Err(record) => return Err(record.into_execution_error(max_bytes)?),
             };
-            let json_str = serde_json::to_string(&result).map_err(|e| {
-                ToolExecutionError::other(format!("JSON serialization failed: {e}"))
-            })?;
-            Ok(ToolOutput::text(truncate_tool_output(json_str, max_bytes)))
+            truncate_tool_output_blocks(result.as_content(), max_bytes)
         })
     })
 }

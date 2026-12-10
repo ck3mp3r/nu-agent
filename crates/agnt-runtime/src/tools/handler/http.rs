@@ -4,6 +4,7 @@ use std::time::Duration;
 use serde_json::Value as JsonValue;
 
 use super::{ErrorRecord, ToolErrorKind, builtin_tool::BuiltinTool};
+use crate::types::ToolOutput;
 use agnt_kernel::bus::CancelTx;
 
 const DEFAULT_MAX_LENGTH: usize = 12000;
@@ -101,7 +102,7 @@ impl BuiltinTool for HttpTool {
         arguments: &JsonValue,
         _cwd: &Path,
         _cancel: &CancelTx,
-    ) -> Result<JsonValue, ErrorRecord> {
+    ) -> Result<ToolOutput, ErrorRecord> {
         let args: HttpArgs = serde_json::from_value(arguments.clone()).map_err(|e| {
             ErrorRecord::new(
                 ToolErrorKind::InvalidArgs,
@@ -147,6 +148,7 @@ impl BuiltinTool for HttpTool {
             "content": content,
             "length": length,
             "truncated": truncated,
-        }))
+        })
+        .into())
     }
 }

@@ -22,6 +22,9 @@ async fn skill_lookup_table() -> Result<()> {
         let result = SkillTool::execute(&args, dir.path(), &CancelTx::new("test", 8))
             .await
             .map_err(|e| format!("{e:?}"))?;
+        let result = result
+            .as_json()
+            .ok_or("skill must answer with one JSON block")?;
 
         assert_eq!(result["name"], skill_name, "case '{name}': name");
         if expected_found {

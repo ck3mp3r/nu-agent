@@ -61,6 +61,9 @@ async fn read_execute_table() -> Result<()> {
         let result = ReadTool::execute(&args, dir.path(), &CancelTx::new("test", 8))
             .await
             .map_err(|e| format!("{e:?}"))?;
+        let result = result
+            .as_json()
+            .ok_or("read must answer with one JSON block")?;
 
         let content = result["content"]
             .as_str()

@@ -11,6 +11,7 @@ use super::grammar::GrammarStores;
 use super::logic::{
     definitions_logic, nodes_logic, outline_logic, query_logic, refs_logic, tree_logic,
 };
+use crate::types::ToolOutput;
 use agnt_kernel::bus::CancelTx;
 
 /// An AST tool run against the process grammar stores.
@@ -25,7 +26,7 @@ pub(crate) trait GrammarTool {
         cwd: &Path,
         cancel: &CancelTx,
         stores: &GrammarStores,
-    ) -> impl std::future::Future<Output = Result<JsonValue, ErrorRecord>> + Send;
+    ) -> impl std::future::Future<Output = Result<ToolOutput, ErrorRecord>> + Send;
 }
 
 pub struct AstQueryTool;
@@ -38,9 +39,9 @@ impl GrammarTool for AstQueryTool {
         cwd: &Path,
         _cancel: &CancelTx,
         stores: &GrammarStores,
-    ) -> Result<JsonValue, ErrorRecord> {
+    ) -> Result<ToolOutput, ErrorRecord> {
         let args: QueryArgs = parse_args(args)?;
-        query_logic(stores, &args, cwd)
+        Ok(query_logic(stores, &args, cwd)?.into())
     }
 }
 
@@ -54,9 +55,9 @@ impl GrammarTool for AstNodesTool {
         cwd: &Path,
         _cancel: &CancelTx,
         stores: &GrammarStores,
-    ) -> Result<JsonValue, ErrorRecord> {
+    ) -> Result<ToolOutput, ErrorRecord> {
         let args: NodesArgs = parse_args(args)?;
-        nodes_logic(stores, &args, cwd)
+        Ok(nodes_logic(stores, &args, cwd)?.into())
     }
 }
 
@@ -70,9 +71,9 @@ impl GrammarTool for AstRefsTool {
         cwd: &Path,
         _cancel: &CancelTx,
         stores: &GrammarStores,
-    ) -> Result<JsonValue, ErrorRecord> {
+    ) -> Result<ToolOutput, ErrorRecord> {
         let args: RefsArgs = parse_args(args)?;
-        refs_logic(stores, &args, cwd)
+        Ok(refs_logic(stores, &args, cwd)?.into())
     }
 }
 
@@ -86,9 +87,9 @@ impl GrammarTool for AstTreeTool {
         cwd: &Path,
         _cancel: &CancelTx,
         stores: &GrammarStores,
-    ) -> Result<JsonValue, ErrorRecord> {
+    ) -> Result<ToolOutput, ErrorRecord> {
         let args: TreeArgs = parse_args(args)?;
-        tree_logic(stores, &args, cwd)
+        Ok(tree_logic(stores, &args, cwd)?.into())
     }
 }
 
@@ -104,7 +105,7 @@ impl GrammarTool for AstTool {
         cwd: &Path,
         cancel: &CancelTx,
         stores: &GrammarStores,
-    ) -> Result<JsonValue, ErrorRecord> {
+    ) -> Result<ToolOutput, ErrorRecord> {
         let ModeArgs { mode } = parse_args(args)?;
         match mode {
             AstMode::Query => AstQueryTool::run(args, cwd, cancel, stores).await,
@@ -113,11 +114,11 @@ impl GrammarTool for AstTool {
             AstMode::Tree => AstTreeTool::run(args, cwd, cancel, stores).await,
             AstMode::Outline => {
                 let args: OutlineArgs = parse_args(args)?;
-                outline_logic(stores, &args, cwd)
+                Ok(outline_logic(stores, &args, cwd)?.into())
             }
             AstMode::Definitions => {
                 let args: DefinitionsArgs = parse_args(args)?;
-                definitions_logic(stores, &args, cwd)
+                Ok(definitions_logic(stores, &args, cwd)?.into())
             }
         }
     }

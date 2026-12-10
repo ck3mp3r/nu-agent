@@ -7,6 +7,7 @@ use tokio::process::{Child, ChildStderr, ChildStdout};
 use tokio::time::Instant;
 
 use super::{ErrorRecord, ToolErrorKind, builtin_tool::BuiltinTool};
+use crate::types::{ToolOutput, ToolResultContent};
 use agnt_kernel::bus::{CancelRx, CancelTx};
 
 const DEFAULT_TIMEOUT_SECONDS: u64 = 120;
@@ -29,7 +30,7 @@ impl BuiltinTool for NuTool {
         args: &JsonValue,
         cwd: &Path,
         cancel: &CancelTx,
-    ) -> Result<JsonValue, ErrorRecord> {
+    ) -> Result<ToolOutput, ErrorRecord> {
         let nu_args: NuArgs = serde_json::from_value(args.clone()).map_err(|e| {
             ErrorRecord::new(
                 ToolErrorKind::InvalidArgs,
@@ -128,29 +129,48 @@ impl BuiltinTool for NuTool {
 
         let exit_code = status.code().unwrap_or(-1);
         if exit_code != 0 {
-            // Non-zero exits are failures: the producer carries the state
-            // structurally (kind + details) instead of a success-shaped
-            // payload the hook has to re-derive from output text.
+            // Non-zero exits are failures: the kind keeps the failed
+            // disposition (the transcript's cross), while the payload carries
+            // the streams as plain text lines plus a closing exit line, so the
+            // model reads what the command wrote instead of a JSON envelope.
+            let mut lines = stream_texts(stdout, stderr);
+            lines.push(format!("Exit code: {exit_code}"));
             return Err(ErrorRecord::new(
                 ToolErrorKind::Other,
                 format!("command exited with code {exit_code}"),
             )
-            .with_details(serde_json::json!({
-                "stdout": stdout,
-                "stderr": stderr,
-                "exit_code": exit_code,
-            })));
+            .with_details(JsonValue::Array(
+                lines.into_iter().map(JsonValue::String).collect(),
+            )));
         }
 
-        Ok(serde_json::json!({
-            "stdout": stdout,
-            "stderr": stderr,
-            "exit_code": exit_code,
-        }))
+        // Success means exit code 0, so the call's whole face is what the
+        // command wrote: one text block per stream line, and no exit line.
+        let blocks = stream_texts(stdout, stderr)
+            .into_iter()
+            .map(ToolResultContent::text)
+            .collect();
+        // The list is never empty, so the rejection below is unreachable.
+        ToolOutput::content(blocks)
+            .map_err(|e| ErrorRecord::new(ToolErrorKind::Other, e.to_string()))
     }
 }
 
 // region:    --- Support
+
+/// The call's stream lines, in output order: stdout first — it keeps its slot
+/// even when the command wrote nothing there — then stderr, only when the
+/// command wrote one.
+///
+/// Both arms share the build: the success arm turns the lines into text blocks,
+/// the failure arm turns them into the payload and appends the exit line.
+fn stream_texts(stdout: String, stderr: String) -> Vec<String> {
+    let mut texts = vec![stdout];
+    if !stderr.is_empty() {
+        texts.push(stderr);
+    }
+    texts
+}
 
 /// How a spawned nu call finished. The guard task owns the child and the
 /// pipes, so its outcome is the single source of truth for the exit status,

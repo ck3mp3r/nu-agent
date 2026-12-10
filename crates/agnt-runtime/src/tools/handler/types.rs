@@ -1,6 +1,7 @@
 use rig::tool::{ToolExecutionError, ToolOutput};
 
-use crate::tools::limits::truncate_tool_output;
+use crate::tools::limits::{truncate_tool_output, truncate_tool_output_blocks};
+use crate::types::ToolResultContent;
 
 pub use agnt_kernel::{ErrorRecord, ToolErrorKind, ToolSource};
 
@@ -68,6 +69,13 @@ impl IntoExecutionError for ErrorRecord {
         let Some(details) = details else {
             return Ok(execution_error_for_kind(kind, message));
         };
+        // A list of strings is already the model's face: one text block per
+        // element, in order, truncated as blocks. The `nu` tool builds this
+        // shape so a failed command shows its streams as plain text.
+        if let Some(blocks) = text_blocks(&details) {
+            let output = truncate_tool_output_blocks(&blocks, model_output_budget)?;
+            return Ok(execution_error_for_kind(kind, message).with_model_output(output));
+        }
         let payload = serde_json::to_string(&details).map_err(|error| {
             ToolExecutionError::other(format!("JSON serialization failed: {error}"))
         })?;
@@ -282,6 +290,22 @@ impl McpToolRegistry {
             .unwrap_or(false)
     }
 }
+
+// region:    --- Support
+
+/// One text block per element when the payload is a non-empty JSON array whose
+/// every element is a string; `None` for any other shape, which keeps the JSON
+/// serialization path.
+fn text_blocks(details: &serde_json::Value) -> Option<Vec<ToolResultContent>> {
+    let blocks: Vec<ToolResultContent> = details
+        .as_array()?
+        .iter()
+        .map(|element| element.as_str().map(ToolResultContent::text))
+        .collect::<Option<Vec<_>>>()?;
+    (!blocks.is_empty()).then_some(blocks)
+}
+
+// endregion: --- Support
 
 #[cfg(test)]
 #[path = "../../../test/tools/handler/types.rs"]

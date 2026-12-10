@@ -37,6 +37,8 @@ async fn ast_refs_end_to_end_against_a_compiled_grammar() -> Result<()> {
     )
     .await
     .map_err(|e| format!("refs must succeed: {e:?}"))?;
+    let all = tool_json(all)?;
+    let capped = tool_json(capped)?;
 
     // -- Check
     let matches = all["matches"].as_array().ok_or("matches array")?;

@@ -72,6 +72,7 @@ async fn definitions_entries_carry_positions() -> Result<()> {
     )
     .await
     .map_err(|e| format!("definitions must succeed: {e:?}"))?;
+    let found = tool_json(found)?;
 
     // -- Check
     let entries = definitions(&found)?;
@@ -112,6 +113,7 @@ async fn definitions_signatures_collapse_to_one_line() -> Result<()> {
     )
     .await
     .map_err(|e| format!("definitions must succeed: {e:?}"))?;
+    let found = tool_json(found)?;
 
     // -- Check
     let entries = definitions(&found)?;
@@ -145,6 +147,7 @@ async fn definitions_lists_the_impl_method_with_its_signature() -> Result<()> {
     )
     .await
     .map_err(|e| format!("definitions must succeed: {e:?}"))?;
+    let found = tool_json(found)?;
 
     // -- Check
     let entries = definitions(&found)?;
@@ -186,6 +189,7 @@ async fn definitions_excludes_a_struct_expression() -> Result<()> {
     )
     .await
     .map_err(|e| format!("definitions must succeed: {e:?}"))?;
+    let found = tool_json(found)?;
 
     // -- Check
     let entries = definitions(&found)?;

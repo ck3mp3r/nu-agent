@@ -15,7 +15,7 @@ impl super::super::BuiltinTool for FailingDetailsTool {
         _args: &serde_json::Value,
         _cwd: &Path,
         _cancel: &agnt_kernel::bus::CancelTx,
-    ) -> core::result::Result<serde_json::Value, ErrorRecord> {
+    ) -> core::result::Result<crate::types::ToolOutput, ErrorRecord> {
         Err(
             ErrorRecord::new(ToolErrorKind::Other, "boom").with_details(serde_json::json!({
                 "stdout": "x".repeat(4000),
@@ -34,7 +34,7 @@ impl super::super::BuiltinTool for FailingPlainTool {
         _args: &serde_json::Value,
         _cwd: &Path,
         _cancel: &agnt_kernel::bus::CancelTx,
-    ) -> core::result::Result<serde_json::Value, ErrorRecord> {
+    ) -> core::result::Result<crate::types::ToolOutput, ErrorRecord> {
         Err(ErrorRecord::new(ToolErrorKind::Other, "boom"))
     }
 }
@@ -142,7 +142,7 @@ macro_rules! failing_kind_tool {
                 _args: &serde_json::Value,
                 _cwd: &Path,
                 _cancel: &agnt_kernel::bus::CancelTx,
-            ) -> core::result::Result<serde_json::Value, ErrorRecord> {
+            ) -> core::result::Result<crate::types::ToolOutput, ErrorRecord> {
                 Err(ErrorRecord::new($kind, "boom"))
             }
         }
@@ -201,7 +201,7 @@ impl super::super::BuiltinTool for FailingValidationDetailsTool {
         _args: &serde_json::Value,
         _cwd: &Path,
         _cancel: &agnt_kernel::bus::CancelTx,
-    ) -> core::result::Result<serde_json::Value, ErrorRecord> {
+    ) -> core::result::Result<crate::types::ToolOutput, ErrorRecord> {
         Err(ErrorRecord::new(ToolErrorKind::InvalidArgs, "boom")
             .with_details(serde_json::json!({ "stdout": "x".repeat(4000) })))
     }

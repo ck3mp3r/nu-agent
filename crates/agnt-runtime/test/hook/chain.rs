@@ -26,6 +26,9 @@ mod narration;
 #[path = "chain/output_repetition.rs"]
 mod output_repetition;
 
+#[path = "chain/outcome_face.rs"]
+mod outcome_face;
+
 #[path = "chain/permission_display.rs"]
 mod permission_display;
 
