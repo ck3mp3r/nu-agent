@@ -19,6 +19,17 @@ struct NuArgs {
     timeout_seconds: Option<u64>,
 }
 
+/// The exit-0 answer's payload: the two captured streams and the zero exit.
+///
+/// Deserialized, never serialized: the face is built from these fields, so
+/// reading it adds no JSON encoding to the success path.
+#[derive(Debug, serde::Deserialize)]
+struct NuPayload {
+    stdout: String,
+    stderr: String,
+    exit_code: i32,
+}
+
 pub struct NuTool;
 
 impl NuTool {}
@@ -144,26 +155,42 @@ impl BuiltinTool for NuTool {
             )));
         }
 
-        // Success means exit code 0, so the call's whole face is what the
-        // command wrote: one text block per stream line, and no exit line.
-        let blocks = stream_texts(stdout, stderr)
-            .into_iter()
-            .map(ToolResultContent::text)
-            .collect();
-        // The list is never empty, so the rejection below is unreachable.
-        ToolOutput::content(blocks)
-            .map_err(|e| ErrorRecord::new(ToolErrorKind::Other, e.to_string()))
+        // Success means exit code 0, so the answer is the structured record: the
+        // streams travel as data, and the face the model reads is derived from
+        // them by `model_face`.
+        Ok(serde_json::json!({
+            "stdout": stdout,
+            "stderr": stderr,
+            "exit_code": 0
+        })
+        .into())
+    }
+
+    /// The call's face is what the command wrote: stdout first, stderr after it
+    /// when the command wrote one, and no exit line — exit 0 is the only shape
+    /// that reaches this arm.
+    ///
+    /// The payload is read by parsing it, never by searching its text. Any shape
+    /// the handler never produces falls back to the blocks' own face.
+    fn model_face(content: &[ToolResultContent]) -> String {
+        if let [ToolResultContent::Json { value }] = content
+            && let Ok(payload) = serde_json::from_value::<NuPayload>(value.clone())
+            && payload.exit_code == 0
+        {
+            return stream_texts(payload.stdout, payload.stderr).join("\n");
+        }
+        crate::tools::limits::blocks_face(content).unwrap_or_default()
     }
 }
 
 // region:    --- Support
 
-/// The call's stream lines, in output order: stdout first — it keeps its slot
+/// The call's stream texts, in output order: stdout first — it keeps its slot
 /// even when the command wrote nothing there — then stderr, only when the
 /// command wrote one.
 ///
-/// Both arms share the build: the success arm turns the lines into text blocks,
-/// the failure arm turns them into the payload and appends the exit line.
+/// Both faces build on it: the failure arm turns the texts into its payload and
+/// appends the exit line, and `model_face` joins them for the exit-0 face.
 fn stream_texts(stdout: String, stderr: String) -> Vec<String> {
     let mut texts = vec![stdout];
     if !stderr.is_empty() {

@@ -1,38 +1,31 @@
 //! Edit-tool argument-contract tests.
 //!
-//! The edit tool answers a malformed request with a contract error response
-//! (`applied: false` plus a diagnostic) rather than a hard tool error, so the
-//! model sees the same envelope on every path. These tests pin that envelope
-//! for each rejected argument shape.
+//! The edit tool answers a malformed request with a plain-text failure: the
+//! record states the reason and carries no structured payload, so the model
+//! reads a sentence it can act on rather than a JSON envelope. These tests pin
+//! the message for each rejected argument shape.
 
 use super::*;
 
 // region:    --- Test Support
 
-/// The first diagnostic of a contract response.
-fn first_diagnostic(
-    response: &serde_json::Value,
-) -> core::result::Result<&serde_json::Value, String> {
-    response["diagnostics"]
-        .as_array()
-        .ok_or_else(|| "diagnostics must be an array".to_string())?
-        .first()
-        .ok_or_else(|| "a rejected request must produce a diagnostic".to_string())
+/// Run the edit tool against a seeded file and return the failure record it
+/// answers. A rejected request fails the tool call.
+async fn execute_failure(
+    dir: &std::path::Path,
+    args: serde_json::Value,
+) -> Result<crate::tools::handler::ErrorRecord> {
+    EditTool::execute(&args, dir, &CancelTx::new("test", 8))
+        .await
+        .err()
+        .ok_or_else(|| "a rejected request must fail the tool call".into())
 }
 
-/// The diagnostic message of a contract response.
-fn diagnostic_message(response: &serde_json::Value) -> core::result::Result<String, String> {
-    Ok(first_diagnostic(response)?["message"]
-        .as_str()
-        .ok_or_else(|| "diagnostic message must be a string".to_string())?
-        .to_string())
-}
-
-/// Run the edit tool against a seeded file and return the contract response.
+/// Run the edit tool against a seeded file and return its success payload.
 async fn execute(dir: &std::path::Path, args: serde_json::Value) -> Result<serde_json::Value> {
     let output = EditTool::execute(&args, dir, &CancelTx::new("test", 8))
         .await
-        .map_err(|e| format!("the edit tool must answer with a contract response: {e:?}"))?;
+        .map_err(|e| format!("the edit tool must answer with a result: {e:?}"))?;
     output
         .as_json()
         .cloned()
@@ -42,7 +35,7 @@ async fn execute(dir: &std::path::Path, args: serde_json::Value) -> Result<serde
 // endregion: --- Test Support
 
 #[tokio::test]
-async fn edit_invalid_mode_returns_validation_contract_error() -> Result<()> {
+async fn edit_invalid_mode_fails_the_tool_call() -> Result<()> {
     // -- Setup & Fixtures
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("target.txt");
@@ -54,19 +47,23 @@ async fn edit_invalid_mode_returns_validation_contract_error() -> Result<()> {
     });
 
     // -- Exec
-    let response = execute(dir.path(), args).await?;
+    let error = execute_failure(dir.path(), args).await?;
 
     // -- Check
-    assert_eq!(response["applied"], false);
     assert_eq!(
-        response["mode"], "apply",
-        "an invalid mode must be reported as apply"
+        error.kind,
+        crate::tools::handler::ToolErrorKind::InvalidArgs,
+        "an invalid mode is an argument error"
     );
-    assert_eq!(first_diagnostic(&response)?["class"], "validation");
     assert!(
-        diagnostic_message(&response)?.contains("Invalid edit.mode 'sideways'"),
+        error.message.contains("Invalid edit.mode 'sideways'"),
         "got: {}",
-        diagnostic_message(&response)?
+        error.message
+    );
+    assert!(
+        error.details.is_none(),
+        "the record must carry no payload, got: {:?}",
+        error.details
     );
     assert_eq!(
         std::fs::read_to_string(&path)?,
@@ -77,7 +74,7 @@ async fn edit_invalid_mode_returns_validation_contract_error() -> Result<()> {
 }
 
 #[tokio::test]
-async fn edit_invalid_operation_type_returns_validation_contract_error() -> Result<()> {
+async fn edit_invalid_operation_type_fails_the_tool_call() -> Result<()> {
     // -- Setup & Fixtures
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("target.txt");
@@ -88,21 +85,30 @@ async fn edit_invalid_operation_type_returns_validation_contract_error() -> Resu
     });
 
     // -- Exec
-    let response = execute(dir.path(), args).await?;
+    let error = execute_failure(dir.path(), args).await?;
 
     // -- Check
-    assert_eq!(response["applied"], false);
-    assert_eq!(first_diagnostic(&response)?["class"], "validation");
+    assert_eq!(
+        error.kind,
+        crate::tools::handler::ToolErrorKind::InvalidArgs
+    );
     assert!(
-        diagnostic_message(&response)?.contains("Invalid edit.operation.type 'rename'"),
+        error
+            .message
+            .contains("Invalid edit.operation.type 'rename'"),
         "got: {}",
-        diagnostic_message(&response)?
+        error.message
+    );
+    assert!(
+        error.details.is_none(),
+        "the record must carry no payload, got: {:?}",
+        error.details
     );
     Ok(())
 }
 
 #[tokio::test]
-async fn edit_missing_operation_fields_return_validation_contract_errors() -> Result<()> {
+async fn edit_missing_operation_fields_fail_the_tool_call() -> Result<()> {
     // -- Setup & Fixtures
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("target.txt");
@@ -129,17 +135,21 @@ async fn edit_missing_operation_fields_return_validation_contract_errors() -> Re
     // -- Exec & Check
     for (name, operation, expected) in cases {
         let args = serde_json::json!({"path": path_str, "operation": operation});
-        let response = execute(dir.path(), args).await?;
-        assert_eq!(response["applied"], false, "case '{name}': applied");
+        let error = execute_failure(dir.path(), args).await?;
         assert_eq!(
-            first_diagnostic(&response)?["class"],
-            "validation",
-            "case '{name}': class"
+            error.kind,
+            crate::tools::handler::ToolErrorKind::InvalidArgs,
+            "case '{name}': kind"
         );
-        let message = diagnostic_message(&response)?;
         assert!(
-            message.contains(expected),
-            "case '{name}': message must contain {expected:?}, got: {message}"
+            error.message.contains(expected),
+            "case '{name}': message must contain {expected:?}, got: {}",
+            error.message
+        );
+        assert!(
+            error.details.is_none(),
+            "case '{name}': the record must carry no payload, got: {:?}",
+            error.details
         );
     }
     assert_eq!(
@@ -151,7 +161,7 @@ async fn edit_missing_operation_fields_return_validation_contract_errors() -> Re
 }
 
 #[tokio::test]
-async fn edit_invalid_match_mode_and_occurrence_return_validation_contract_errors() -> Result<()> {
+async fn edit_invalid_match_mode_and_occurrence_fail_the_tool_call() -> Result<()> {
     // -- Setup & Fixtures
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("target.txt");
@@ -183,17 +193,21 @@ async fn edit_invalid_match_mode_and_occurrence_return_validation_contract_error
     // -- Exec & Check
     for (name, operation, expected) in cases {
         let args = serde_json::json!({"path": path_str, "operation": operation});
-        let response = execute(dir.path(), args).await?;
-        assert_eq!(response["applied"], false, "case '{name}': applied");
+        let error = execute_failure(dir.path(), args).await?;
         assert_eq!(
-            first_diagnostic(&response)?["class"],
-            "validation",
-            "case '{name}': class"
+            error.kind,
+            crate::tools::handler::ToolErrorKind::InvalidArgs,
+            "case '{name}': kind"
         );
-        let message = diagnostic_message(&response)?;
         assert!(
-            message.contains(expected),
-            "case '{name}': message must contain {expected:?}, got: {message}"
+            error.message.contains(expected),
+            "case '{name}': message must contain {expected:?}, got: {}",
+            error.message
+        );
+        assert!(
+            error.details.is_none(),
+            "case '{name}': the record must carry no payload, got: {:?}",
+            error.details
         );
     }
     Ok(())
@@ -216,10 +230,7 @@ async fn edit_missing_required_arguments_fail_the_tool_call() -> Result<()> {
 
     // -- Exec & Check
     for (name, args) in cases {
-        let error = EditTool::execute(&args, dir.path(), &CancelTx::new("test", 8))
-            .await
-            .err()
-            .ok_or("a request without the required fields must fail the tool call")?;
+        let error = execute_failure(dir.path(), args).await?;
         assert_eq!(
             error.kind,
             crate::tools::handler::ToolErrorKind::InvalidArgs,
@@ -230,12 +241,17 @@ async fn edit_missing_required_arguments_fail_the_tool_call() -> Result<()> {
             "case '{name}': message, got: {}",
             error.message
         );
+        assert!(
+            error.details.is_none(),
+            "case '{name}': the record must carry no payload, got: {:?}",
+            error.details
+        );
     }
     Ok(())
 }
 
 #[tokio::test]
-async fn edit_create_with_missing_parent_directory_returns_contract_error() -> Result<()> {
+async fn edit_create_with_missing_parent_directory_fails_the_tool_call() -> Result<()> {
     // -- Setup & Fixtures
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("missing-dir").join("target.txt");
@@ -245,15 +261,19 @@ async fn edit_create_with_missing_parent_directory_returns_contract_error() -> R
     });
 
     // -- Exec
-    let response = execute(dir.path(), args).await?;
+    let error = execute_failure(dir.path(), args).await?;
 
     // -- Check
-    assert_eq!(response["applied"], false);
-    assert_eq!(first_diagnostic(&response)?["class"], "internal");
+    assert_eq!(error.kind, crate::tools::handler::ToolErrorKind::Other);
     assert!(
-        diagnostic_message(&response)?.contains("Parent directory does not exist"),
+        error.message.contains("Parent directory does not exist"),
         "got: {}",
-        diagnostic_message(&response)?
+        error.message
+    );
+    assert!(
+        error.details.is_none(),
+        "the record must carry no payload, got: {:?}",
+        error.details
     );
     assert!(!path.exists(), "a rejected create must not write the file");
     Ok(())

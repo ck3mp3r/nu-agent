@@ -135,7 +135,6 @@ async fn edit_error_table() -> Result<()> {
         version: VersionSpec,
         operation: serde_json::Value,
         expected_message: &'static str,
-        expected_details: Vec<(&'static str, serde_json::Value)>,
     }
 
     let cases = vec![
@@ -149,11 +148,6 @@ async fn edit_error_table() -> Result<()> {
                 "replacement": "there"
             }),
             expected_message: "conflict",
-            expected_details: vec![
-                ("conflict", serde_json::json!(true)),
-                ("applied", serde_json::json!(false)),
-                ("diff", serde_json::json!("")),
-            ],
         },
         Case {
             name: "noop when the replacement equals the search",
@@ -165,11 +159,6 @@ async fn edit_error_table() -> Result<()> {
                 "replacement": "world"
             }),
             expected_message: "no change",
-            expected_details: vec![
-                ("noop", serde_json::json!(true)),
-                ("applied", serde_json::json!(false)),
-                ("changed", serde_json::json!(false)),
-            ],
         },
         Case {
             name: "search not found is a no-op",
@@ -181,11 +170,6 @@ async fn edit_error_table() -> Result<()> {
                 "replacement": "there"
             }),
             expected_message: "no change",
-            expected_details: vec![
-                ("noop", serde_json::json!(true)),
-                ("replacements", serde_json::json!(0)),
-                ("diff", serde_json::json!("")),
-            ],
         },
         Case {
             name: "create on an existing file conflicts",
@@ -193,10 +177,6 @@ async fn edit_error_table() -> Result<()> {
             version: VersionSpec::Omitted,
             operation: serde_json::json!({"type": "create", "content": "new content\n"}),
             expected_message: "already exists",
-            expected_details: vec![
-                ("conflict", serde_json::json!(true)),
-                ("applied", serde_json::json!(false)),
-            ],
         },
     ];
 
@@ -232,17 +212,12 @@ async fn edit_error_table() -> Result<()> {
             case.expected_message,
             error.message
         );
-        let details = error
-            .details
-            .ok_or("error must carry the contract response")?;
-        for (field, expected) in &case.expected_details {
-            assert_eq!(
-                details.get(*field),
-                Some(expected),
-                "case '{}': details[{field}]",
-                case.name
-            );
-        }
+        let details = error.details.as_ref();
+        assert!(
+            details.is_none(),
+            "case '{}': the record must carry no payload, got: {details:?}",
+            case.name
+        );
         assert_eq!(
             std::fs::read_to_string(&path)?,
             case.seed,
@@ -269,30 +244,22 @@ async fn edit_missing_file_returns_error() -> Result<()> {
     });
 
     // -- Exec
-    let result = EditTool::execute(&args, dir.path(), &CancelTx::new("test", 8))
+    let error = EditTool::execute(&args, dir.path(), &CancelTx::new("test", 8))
         .await
-        .map_err(|e| format!("{e:?}"))?;
+        .err()
+        .ok_or("a missing file must fail the tool call")?;
 
     // -- Check
-    let result = result
-        .as_json()
-        .ok_or("edit must answer with one JSON block")?;
-    assert_eq!(result["applied"], false);
-    assert_eq!(result["would_change"], false);
-    let diagnostics = result["diagnostics"]
-        .as_array()
-        .ok_or("diagnostics must be an array")?;
-    let diagnostic = diagnostics
-        .first()
-        .ok_or("a missing file must produce a diagnostic")?;
-    let message = diagnostic["message"]
-        .as_str()
-        .ok_or("diagnostic message must be a string")?;
     assert!(
-        message.contains("No such file or directory") || message.contains("not found"),
-        "the diagnostic must name the missing file, got: {message}"
+        error.message.contains("No such file or directory") || error.message.contains("not found"),
+        "the message must name the missing file, got: {}",
+        error.message
     );
-    assert_eq!(diagnostic["class"], "internal");
+    assert!(
+        error.details.is_none(),
+        "the record must carry no payload, got: {:?}",
+        error.details
+    );
     assert!(!path.exists(), "a rejected edit must not create the file");
     Ok(())
 }

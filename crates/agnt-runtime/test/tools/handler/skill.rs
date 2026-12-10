@@ -1,4 +1,5 @@
 use super::*;
+use crate::types::ToolResultContent;
 use agnt_kernel::bus::CancelTx;
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
@@ -55,3 +56,106 @@ async fn skill_missing_name_arg_returns_validation_error() -> Result<()> {
     );
     Ok(())
 }
+
+/// A hit answers the name, source, and path header, a blank line, then the
+/// skill's content; a miss answers one not-found line.
+#[test]
+fn skill_model_face_table() -> Result<()> {
+    // -- Setup & Fixtures
+    let cases: Vec<(&str, Vec<ToolResultContent>, &str)> = vec![
+        (
+            "found",
+            vec![skill_found_payload(
+                "test",
+                "local",
+                "/tmp/.agents/skills/test.md",
+                "# Test skill\ncontent here\n",
+            )],
+            "test (local): /tmp/.agents/skills/test.md\n\n# Test skill\ncontent here\n",
+        ),
+        (
+            "found with empty content",
+            vec![skill_found_payload(
+                "empty",
+                "global",
+                "/root/skills/empty.md",
+                "",
+            )],
+            "empty (global): /root/skills/empty.md\n\n",
+        ),
+        (
+            "not found",
+            vec![skill_not_found_payload("nonexistent")],
+            "skill not found: nonexistent",
+        ),
+    ];
+
+    // -- Exec & Check
+    for (name, blocks, expected) in cases {
+        let face = SkillTool::model_face(&blocks);
+        assert_eq!(face, expected, "case '{name}': face");
+    }
+    Ok(())
+}
+
+/// A shape the handler never produces falls back to the block face: the check
+/// is a parse of the whole payload, never a string search.
+#[test]
+fn skill_model_face_falls_back_for_a_foreign_shape() -> Result<()> {
+    // -- Setup & Fixtures
+    let cases: Vec<(&str, Vec<ToolResultContent>)> = vec![
+        ("plain text", vec![ToolResultContent::text("plain text")]),
+        (
+            "found true is never produced",
+            vec![ToolResultContent::json(serde_json::json!({
+                "name": "test",
+                "found": true
+            }))],
+        ),
+        (
+            "a name alone carries no shape",
+            vec![ToolResultContent::json(serde_json::json!({"name": "test"}))],
+        ),
+        (
+            "a hit without a path",
+            vec![ToolResultContent::json(serde_json::json!({
+                "name": "test",
+                "source": "local",
+                "content": "body"
+            }))],
+        ),
+    ];
+
+    // -- Exec & Check
+    for (name, blocks) in cases {
+        let face = SkillTool::model_face(&blocks);
+        assert_eq!(
+            face,
+            crate::tools::limits::blocks_face(&blocks).unwrap_or_default(),
+            "case '{name}': an unknown shape must fall back to the block face"
+        );
+    }
+    Ok(())
+}
+
+// region:    --- Test Support
+
+/// One structured hit, shaped exactly as the handler answers.
+fn skill_found_payload(name: &str, source: &str, path: &str, content: &str) -> ToolResultContent {
+    ToolResultContent::json(serde_json::json!({
+        "name": name,
+        "source": source,
+        "path": path,
+        "content": content,
+    }))
+}
+
+/// One structured miss, shaped exactly as the handler answers.
+fn skill_not_found_payload(name: &str) -> ToolResultContent {
+    ToolResultContent::json(serde_json::json!({
+        "name": name,
+        "found": false,
+    }))
+}
+
+// endregion: --- Test Support

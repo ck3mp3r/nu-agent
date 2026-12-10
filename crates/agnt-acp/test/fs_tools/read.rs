@@ -69,15 +69,71 @@ async fn test_fs_tools_acp_read_tool_slices_offset_and_limit() -> Result<()> {
     // -- Exec
     let json = run_read(
         &tool,
-        serde_json::json!({ "path": "test.txt", "offset": 0, "limit": 1 }),
+        serde_json::json!({ "path": "test.txt", "offset": 1, "limit": 1 }),
     )
     .await?;
 
     // -- Check
     assert_eq!(json["content"], "hello\n");
     assert_eq!(json["total_lines"], 2u64);
-    assert_eq!(json["offset"], 0u64);
+    assert_eq!(json["offset"], 1u64);
     assert_eq!(json["limit"], 1u64);
+    Ok(())
+}
+
+#[tokio::test]
+async fn test_fs_tools_acp_read_tool_offset_two_names_the_second_line() -> Result<()> {
+    // -- Setup & Fixtures
+    let (tool, _recorder) = read_tool(Reply::Content("hello\nworld\n".to_string()), 20_000).await?;
+
+    // -- Exec
+    let json = run_read(
+        &tool,
+        serde_json::json!({ "path": "test.txt", "offset": 2 }),
+    )
+    .await?;
+
+    // -- Check
+    assert_eq!(json["content"], "world\n");
+    assert_eq!(json["offset"], 2u64);
+    Ok(())
+}
+
+#[tokio::test]
+async fn test_fs_tools_acp_read_tool_limit_alone_names_the_first_lines() -> Result<()> {
+    // -- Setup & Fixtures
+    let (tool, _recorder) = read_tool(Reply::Content("hello\nworld\n".to_string()), 20_000).await?;
+
+    // -- Exec
+    let json = run_read(&tool, serde_json::json!({ "path": "test.txt", "limit": 1 })).await?;
+
+    // -- Check
+    assert_eq!(json["content"], "hello\n");
+    assert_eq!(json["limit"], 1u64);
+    Ok(())
+}
+
+#[tokio::test]
+async fn test_fs_tools_acp_read_tool_offset_zero_is_rejected() -> Result<()> {
+    // -- Setup & Fixtures
+    let (tool, recorder) = read_tool(Reply::Content("hello\nworld\n".to_string()), 20_000).await?;
+
+    // -- Exec
+    let result = tool
+        .execute(serde_json::json!({ "path": "test.txt", "offset": 0 }))
+        .await;
+
+    // -- Check
+    let err = result.err().ok_or("offset zero must be rejected")?;
+    assert!(
+        err.message().contains("1-based"),
+        "the message must state the 1-based rule, got: {}",
+        err.message()
+    );
+    assert!(
+        recorder.requests().is_empty(),
+        "a rejected offset must not reach the client"
+    );
     Ok(())
 }
 

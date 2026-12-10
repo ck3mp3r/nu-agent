@@ -1,5 +1,6 @@
 use super::http::{HttpArgs, HttpTool, process_body};
 use crate::tools::handler::builtin_tool::BuiltinTool;
+use crate::types::ToolResultContent;
 use agnt_kernel::bus::CancelTx;
 
 const DEFAULT_MAX_LENGTH: usize = 12000;
@@ -228,3 +229,137 @@ fn process_body_table() {
         }
     }
 }
+
+// --- HttpTool::model_face tests ---
+
+/// The face is the status line, the content-type line, a blank line, then the
+/// content; a truncated body appends the shown-bytes line.
+#[test]
+fn http_model_face_table() -> core::result::Result<(), Box<dyn std::error::Error>> {
+    // -- Setup & Fixtures
+    struct Case {
+        name: &'static str,
+        url: &'static str,
+        status: u16,
+        content_type: &'static str,
+        content: &'static str,
+        length: usize,
+        truncated: bool,
+        expected: &'static str,
+    }
+
+    let cases = vec![
+        Case {
+            name: "header then content",
+            url: "https://example.com/page",
+            status: 200,
+            content_type: "text/markdown",
+            content: "# Hello",
+            length: 7,
+            truncated: false,
+            expected: "HTTP 200 https://example.com/page\ncontent-type: text/markdown\n\n# Hello",
+        },
+        Case {
+            name: "missing content type leaves its line empty",
+            url: "https://example.com/x",
+            status: 404,
+            content_type: "",
+            content: "not found",
+            length: 9,
+            truncated: false,
+            expected: "HTTP 404 https://example.com/x\ncontent-type: \n\nnot found",
+        },
+        Case {
+            name: "truncated appends the shown bytes",
+            url: "https://example.com/big",
+            status: 200,
+            content_type: "text/plain",
+            content: "abc",
+            length: 12000,
+            truncated: true,
+            expected: "HTTP 200 https://example.com/big\ncontent-type: text/plain\n\nabc\n[truncated: 12000 bytes shown]",
+        },
+    ];
+
+    // -- Exec & Check
+    for case in cases {
+        let blocks = vec![http_payload(
+            case.url,
+            case.status,
+            case.content_type,
+            case.content,
+            case.length,
+            case.truncated,
+        )];
+        let face = HttpTool::model_face(&blocks);
+        assert_eq!(face, case.expected, "case '{}': face", case.name);
+    }
+    Ok(())
+}
+
+/// A shape the handler never produces falls back to the block face: the check
+/// is a parse of the whole payload, never a string search.
+#[test]
+fn http_model_face_falls_back_for_a_foreign_shape()
+-> core::result::Result<(), Box<dyn std::error::Error>> {
+    // -- Setup & Fixtures
+    let cases: Vec<(&str, Vec<ToolResultContent>)> = vec![
+        ("plain text", vec![ToolResultContent::text("plain text")]),
+        (
+            "a missing status",
+            vec![ToolResultContent::json(serde_json::json!({
+                "url": "https://example.com",
+                "content_type": "text/plain",
+                "content": "x",
+                "length": 1,
+                "truncated": false
+            }))],
+        ),
+        (
+            "a content type that is not a string",
+            vec![ToolResultContent::json(serde_json::json!({
+                "url": "https://example.com",
+                "status": 200,
+                "content_type": 1,
+                "content": "x",
+                "length": 1,
+                "truncated": false
+            }))],
+        ),
+    ];
+
+    // -- Exec & Check
+    for (name, blocks) in cases {
+        let face = HttpTool::model_face(&blocks);
+        assert_eq!(
+            face,
+            crate::tools::limits::blocks_face(&blocks).unwrap_or_default(),
+            "case '{name}': an unknown shape must fall back to the block face"
+        );
+    }
+    Ok(())
+}
+
+// region:    --- Test Support
+
+/// One structured http result, shaped exactly as the handler answers.
+fn http_payload(
+    url: &str,
+    status: u16,
+    content_type: &str,
+    content: &str,
+    length: usize,
+    truncated: bool,
+) -> ToolResultContent {
+    ToolResultContent::json(serde_json::json!({
+        "url": url,
+        "status": status,
+        "content_type": content_type,
+        "mode": "markdown",
+        "content": content,
+        "length": length,
+        "truncated": truncated,
+    }))
+}
+
+// endregion: --- Test Support

@@ -21,7 +21,10 @@ pub struct ConflictError {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ReadRequest {
+    /// The 1-based line number to start reading at; `None` starts at line 1.
+    /// This layer treats 0 as 1; the read handler rejects 0 before it arrives.
     pub offset: Option<usize>,
+    /// The most lines to read from `offset`; `None` reads to the end of file.
     pub limit: Option<usize>,
 }
 
@@ -123,15 +126,16 @@ pub fn read_file(path: &Path, request: ReadRequest) -> io::Result<ReadResponse> 
     let version = version_token(&full_content);
     let lines = split_lines_preserving_terminators(&full_content);
     let total_lines = lines.len();
+    let start = request.offset.unwrap_or(1).saturating_sub(1);
 
     let content = match (request.offset, request.limit) {
-        (Some(offset), Some(limit)) => lines
+        (Some(_), Some(limit)) => lines
             .iter()
-            .skip(offset)
+            .skip(start)
             .take(limit)
             .copied()
             .collect::<String>(),
-        (Some(offset), None) => lines.iter().skip(offset).copied().collect::<String>(),
+        (Some(_), None) => lines.iter().skip(start).copied().collect::<String>(),
         (None, Some(limit)) => lines.iter().take(limit).copied().collect::<String>(),
         (None, None) => full_content,
     };

@@ -1,10 +1,11 @@
+use super::super::BuiltinTool;
 use super::*;
 use agnt_kernel::bus::CancelTx;
 
-/// A handler's blocks reach the tool server untouched while the model-visible
-/// face fits the byte budget.
+/// A handler's answer reaches the model as exactly one text block: the tool's
+/// `model_face`, which the default derives from the handler's own blocks.
 #[tokio::test]
-async fn dynamic_tool_passes_blocks_through_when_they_fit() -> TestResult<()> {
+async fn dynamic_tool_renders_the_tool_model_face() -> TestResult<()> {
     // -- Setup & Fixtures
     let mut toolset = rig::tool::ToolSet::default();
     add_tool::<TwoTextBlocksTool>(&mut toolset, "two_text_blocks", "Two blocks", 100)?;
@@ -22,17 +23,102 @@ async fn dynamic_tool_passes_blocks_through_when_they_fit() -> TestResult<()> {
     // -- Check
     assert!(result.is_success(), "Expected success, got: {result:?}");
     let content = result.output().as_content();
-    let texts: Vec<&str> = content
-        .iter()
-        .map(|block| match block {
-            crate::types::ToolResultContent::Text(text) => Ok(text.text.as_str()),
-            other => Err(format!("a text block was expected, got: {other:?}")),
-        })
-        .collect::<core::result::Result<_, _>>()?;
     assert_eq!(
-        texts,
-        vec!["first block", "second block"],
-        "both blocks must reach the server in order"
+        content.len(),
+        1,
+        "the answer is exactly one block, got: {content:?}"
+    );
+    assert_eq!(
+        result.output().as_text(),
+        Some("first block\nsecond block"),
+        "the block's text is the tool's model face"
+    );
+    Ok(())
+}
+
+/// The grep handler's face is what the same structured result derives, and the
+/// seam carries it as one text block: no JSON envelope and no JSON escaping.
+#[tokio::test]
+async fn dynamic_tool_grep_face_matches_its_structured_result() -> TestResult<()> {
+    // -- Setup & Fixtures
+    let cwd = std::env::temp_dir().join("nu-agent-test-builtin-face");
+    std::fs::create_dir_all(&cwd)?;
+    std::fs::write(cwd.join("target.txt"), "needle line\nother line\n")?;
+    let args = serde_json::json!({ "pattern": "needle" });
+
+    let mut toolset = rig::tool::ToolSet::default();
+    add_tool_in::<super::super::super::grep::GrepTool>(
+        &mut toolset,
+        "grep",
+        "Search file contents",
+        &cwd,
+        20_000,
+    )?;
+
+    // -- Exec
+    let structured =
+        super::super::super::grep::GrepTool::execute(&args, &cwd, &CancelTx::new("test", 8))
+            .await
+            .map_err(|e| format!("grep must succeed: {e:?}"))?;
+    let mut context = rig::tool::ToolContext::new();
+    let result = toolset
+        .execute("grep", &args.to_string(), &mut context)
+        .await;
+
+    std::fs::remove_dir_all(&cwd).ok();
+
+    // -- Check
+    assert!(result.is_success(), "Expected success, got: {result:?}");
+    let expected =
+        <super::super::super::grep::GrepTool as BuiltinTool>::model_face(structured.as_content());
+    assert_eq!(
+        result.output().as_text(),
+        Some(expected.as_str()),
+        "the seam's text must be the face its structured result derives"
+    );
+    assert!(
+        !expected.contains("\\\""),
+        "the face must carry no JSON escaping, got: {expected}"
+    );
+    Ok(())
+}
+
+/// The grammar maker hands the face the call's arguments as well as the content:
+/// `ast`'s mode is parsed from the arguments, so a face that could not see them
+/// could not tell outline from definitions.
+#[tokio::test]
+async fn grammar_tool_face_takes_the_call_arguments() -> TestResult<()> {
+    // -- Setup & Fixtures
+    let mut toolset = rig::tool::ToolSet::default();
+    add_grammar_tool::<ArgumentFaceGrammarTool>(
+        &mut toolset,
+        "argument_face",
+        "Face from the call's arguments",
+        100,
+    )?;
+
+    // -- Exec
+    let mut context = rig::tool::ToolContext::new();
+    let result = toolset
+        .execute(
+            "argument_face",
+            &serde_json::json!({"mode": "outline"}).to_string(),
+            &mut context,
+        )
+        .await;
+
+    // -- Check
+    assert!(result.is_success(), "Expected success, got: {result:?}");
+    let content = result.output().as_content();
+    assert_eq!(
+        content.len(),
+        1,
+        "the answer is exactly one block, got: {content:?}"
+    );
+    assert_eq!(
+        result.output().as_text(),
+        Some("outline {\"seen\":true}"),
+        "the face must see the call's arguments and the handler's content"
     );
     Ok(())
 }
@@ -114,15 +200,24 @@ async fn dynamic_tool_calls_grep_tool() -> TestResult<()> {
     std::fs::remove_dir_all(&cwd).ok();
 
     assert!(result.is_success(), "Expected success, got: {:?}", result);
-    let result_str = result.output().render();
-    let result_json: serde_json::Value = serde_json::from_str(&result_str)?;
+    let content = result.output().as_content();
+    assert_eq!(
+        content.len(),
+        1,
+        "the answer is exactly one block, got: {content:?}"
+    );
+    let face = result
+        .output()
+        .as_text()
+        .ok_or("the answer must be one text block")?;
 
-    assert_eq!(result_json["total"], 1);
     assert!(
-        result_json["matches"][0]["content"]
-            .as_str()
-            .ok_or("match content should be a string")?
-            .contains("needle")
+        face.contains("target.txt:1: needle line"),
+        "the face must carry the matched line, got: {face}"
+    );
+    assert!(
+        face.ends_with("\n1 matches"),
+        "the face must end with the count line, got: {face}"
     );
     Ok(())
 }

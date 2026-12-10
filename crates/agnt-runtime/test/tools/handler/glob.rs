@@ -1,4 +1,5 @@
 use super::*;
+use crate::types::ToolResultContent;
 use agnt_kernel::bus::CancelTx;
 use tempfile::tempdir;
 
@@ -164,3 +165,78 @@ async fn glob_invalid_pattern_returns_validation_error() -> Result<()> {
 
     Ok(())
 }
+
+/// The face is one path per line, then the count line. Zero matches answer the
+/// count line alone.
+#[test]
+fn glob_model_face_table() -> Result<()> {
+    // -- Setup & Fixtures
+    let cases: Vec<(&str, Vec<&str>, usize, &str)> = vec![
+        (
+            "two matches",
+            vec!["a.rs", "b.rs"],
+            2,
+            "a.rs\nb.rs\n2 matches",
+        ),
+        (
+            "one match",
+            vec!["src/main.rs"],
+            1,
+            "src/main.rs\n1 matches",
+        ),
+        ("zero matches", vec![], 0, "0 matches"),
+    ];
+
+    // -- Exec & Check
+    for (name, matches, total, expected) in cases {
+        let blocks = vec![glob_payload(&matches, total)];
+        let face = GlobTool::model_face(&blocks);
+        assert_eq!(face, expected, "case '{name}': face");
+    }
+    Ok(())
+}
+
+/// A shape the handler never produces falls back to the block face: the check
+/// is a parse of the whole payload, never a string search.
+#[test]
+fn glob_model_face_falls_back_for_a_foreign_shape() -> Result<()> {
+    // -- Setup & Fixtures
+    let cases: Vec<(&str, Vec<ToolResultContent>)> = vec![
+        ("plain text", vec![ToolResultContent::text("plain text")]),
+        (
+            "a missing total",
+            vec![ToolResultContent::json(
+                serde_json::json!({"matches": ["a.rs"]}),
+            )],
+        ),
+        (
+            "a match that is not a string",
+            vec![ToolResultContent::json(
+                serde_json::json!({"matches": [1], "total": 1}),
+            )],
+        ),
+    ];
+
+    // -- Exec & Check
+    for (name, blocks) in cases {
+        let face = GlobTool::model_face(&blocks);
+        assert_eq!(
+            face,
+            crate::tools::limits::blocks_face(&blocks).unwrap_or_default(),
+            "case '{name}': an unknown shape must fall back to the block face"
+        );
+    }
+    Ok(())
+}
+
+// region:    --- Test Support
+
+/// One structured glob result, shaped exactly as the handler answers.
+fn glob_payload(matches: &[&str], total: usize) -> ToolResultContent {
+    ToolResultContent::json(serde_json::json!({
+        "matches": matches,
+        "total": total,
+    }))
+}
+
+// endregion: --- Test Support

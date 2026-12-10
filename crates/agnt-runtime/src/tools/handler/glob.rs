@@ -2,7 +2,7 @@ use serde_json::Value as JsonValue;
 use std::path::Path;
 
 use super::{ErrorRecord, ToolErrorKind, builtin_tool::BuiltinTool};
-use crate::types::ToolOutput;
+use crate::types::{ToolOutput, ToolResultContent};
 use agnt_kernel::bus::CancelTx;
 
 #[derive(Debug, serde::Deserialize)]
@@ -34,6 +34,20 @@ impl BuiltinTool for GlobTool {
             cwd.to_path_buf()
         };
         Ok(dispatch_glob(&args.pattern, &search_path)?.into())
+    }
+
+    /// The call's face is one matched path per line, then the count line; a
+    /// search with no match answers the count line alone.
+    ///
+    /// The payload is read by parsing it, never by searching its text. Any shape
+    /// the handler never produces falls back to the blocks' own face.
+    fn model_face(content: &[ToolResultContent]) -> String {
+        let Some(payload) = glob_shape(content) else {
+            return crate::tools::limits::blocks_face(content).unwrap_or_default();
+        };
+        let mut lines = payload.matches;
+        lines.push(format!("{} matches", payload.total));
+        lines.join("\n")
     }
 }
 
@@ -83,6 +97,27 @@ fn dispatch_glob(
         "total": total,
     }))
 }
+
+// region:    --- Support
+
+/// The glob answer's payload: the matched paths, relative to the search root,
+/// and how many there are.
+#[derive(Debug, serde::Deserialize)]
+struct GlobPayload {
+    matches: Vec<String>,
+    total: usize,
+}
+
+/// Parse the one JSON block into the handler's answer shape; any other shape is
+/// `None`.
+fn glob_shape(content: &[ToolResultContent]) -> Option<GlobPayload> {
+    let [ToolResultContent::Json { value }] = content else {
+        return None;
+    };
+    serde_json::from_value(value.clone()).ok()
+}
+
+// endregion: --- Support
 
 #[cfg(test)]
 #[path = "../../../test/tools/handler/glob.rs"]

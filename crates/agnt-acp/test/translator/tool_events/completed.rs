@@ -133,6 +133,53 @@ fn test_translator_tool_completed_failed_message_becomes_content_when_no_display
     Ok(())
 }
 
+/// WHEN the translator folds a failed `edit`, THEN the call settles
+/// `ToolCallStatus::Failed` and carries the failure sentence as its text: the
+/// drawer builds no diff card for a failed edit, so the prose rides the message
+/// instead of a bogus empty diff.
+#[test]
+fn test_translator_tool_completed_failed_edit_carries_the_sentence() -> Result<()> {
+    // -- Setup & Fixtures: the failure sentence is both the outcome text and the
+    // record's message, which is what the live fold produces.
+    let sentence = "edit no change: search string not found in 'src/file.txt'";
+    let event = SessionRecord::Tool(ToolRecord::Completed {
+        call: ToolCall::new(
+            ToolName("edit".to_string()),
+            agnt_runtime::tools::handler::ToolSource::Builtin,
+            "{\"path\":\"src/file.txt\"}",
+        ),
+        outcome: ToolOutcome::Failed {
+            text: sentence.to_string(),
+            error: ErrorRecord {
+                kind: ToolErrorKind::InvalidArgs,
+                message: sentence.to_string(),
+                details: None,
+            },
+        },
+    });
+
+    // -- Exec
+    let update = translator()
+        .translate(TranslateInput::Record(&event))
+        .ok_or("tool completed must translate")?;
+
+    // -- Check
+    let SessionUpdate::ToolCallUpdate(update) = update else {
+        return Err(format!("expected tool_call_update, got: {update:?}").into());
+    };
+    assert_eq!(update.fields.status, Some(ToolCallStatus::Failed));
+    let content = update.fields.content.ok_or("message must become content")?;
+    assert_eq!(content.len(), 1, "no card and the sentence: {content:?}");
+    let ToolCallContent::Content(block) = &content[0] else {
+        return Err(format!("a failed edit draws no diff card, got: {:?}", content[0]).into());
+    };
+    let ContentBlock::Text(text) = &block.content else {
+        return Err(format!("expected text block, got: {:?}", block.content).into());
+    };
+    assert_eq!(text.text, sentence);
+    Ok(())
+}
+
 #[test]
 fn test_translator_tool_completed_diff_display_becomes_diff_content() -> Result<()> {
     // -- Setup & Fixtures

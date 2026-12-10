@@ -87,12 +87,13 @@ A display payload built by the producer is the defect. Relocating it to a third 
   // agnt-render — local trait, foreign type, orphan-legal
   pub trait ToolView {
       fn call_line(&self) -> String;
-      fn result_body(&self, _payload: Option<&str>) -> Option<Display> { None }
+      fn result_body(&self, _payload: Option<&str>, _status: ToolStatus) -> Option<Display> { None }
       fn preview_body(&self, _content: Option<&str>) -> Option<Display> { None }
   }
   impl ToolView for ToolCall { … }
   ```
-- ✅ Call sites are ordinary methods: `call.call_line()`, `call.result_body(payload)`.
+- ✅ Call sites are ordinary methods: `call.call_line()`, `call.result_body(payload, status)`.
+- ✅ A body is drawn only for a call that succeeded: a failure's text is its own sentence, not a result, and the status parameter is how the drawer knows without reading it.
 - ✅ The discriminator is **derived on use**, never stored (`ToolCall::kind()`).
 - ❌ A free function that takes a name or a kind and matches to pick behaviour (`render_for`, `tool_display_from_result`) — every call site re-decides what the type already knew.
 - ❌ A `&dyn` table, a `static VIEWS: [...]`, or a wrapper whose `new()` resolves nothing.

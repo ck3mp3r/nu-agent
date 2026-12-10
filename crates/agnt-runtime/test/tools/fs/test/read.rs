@@ -26,11 +26,11 @@ fn read_file_table() -> Result<()> {
             expected_total_lines: 3,
         },
         Case {
-            name: "window content and metadata",
+            name: "an offset of one names the first line",
             content: "a\nb\nc\nd\n",
             offset: Some(1),
             limit: Some(2),
-            expected_content: "b\nc\n",
+            expected_content: "a\nb\n",
             expected_total_lines: 4,
         },
         Case {
@@ -52,9 +52,9 @@ fn read_file_table() -> Result<()> {
         Case {
             name: "offset only windows from the offset to the end",
             content: "a\nb\nc\nd\n",
-            offset: Some(1),
+            offset: Some(3),
             limit: None,
-            expected_content: "b\nc\nd\n",
+            expected_content: "c\nd\n",
             expected_total_lines: 4,
         },
         Case {
@@ -66,7 +66,7 @@ fn read_file_table() -> Result<()> {
             expected_total_lines: 4,
         },
         Case {
-            name: "single-line file with offset zero and no limit",
+            name: "offset zero acts as the first line at this layer",
             content: "only\n",
             offset: Some(0),
             limit: None,

@@ -176,3 +176,69 @@ fn very_verbose_tool_settle_prints_the_error_kind_and_message()
     }
     Ok(())
 }
+
+/// WHEN the renderer folds a failed `edit`, THEN the completion row shows the
+/// cross with the failure sentence, and no diff card is drawn: the sentence is
+/// prose, not a diff, and it is neither a JSON envelope nor a stats row.
+#[test]
+fn failed_edit_shows_the_cross_and_the_sentence_with_no_card()
+-> core::result::Result<(), Box<dyn std::error::Error>> {
+    // -- Setup & Fixtures
+    let sentence = "edit no change: search string not found in 'src/file.txt'";
+    let mut stderr_bytes = Vec::<u8>::new();
+    let mut renderer = StderrUiRenderer::new(
+        &mut stderr_bytes,
+        UiPolicy {
+            quiet: false,
+            verbosity: Verbosity::Normal,
+        },
+        true,
+        mocha_theme(),
+    );
+    let call = ToolCall::new(
+        "edit",
+        agnt_runtime::tools::handler::ToolSource::Builtin,
+        "{\"path\":\"src/file.txt\"}",
+    );
+
+    // -- Exec
+    draw(
+        &mut renderer,
+        SessionRecord::Tool(ToolRecord::Started { call: call.clone() }),
+    );
+    draw(
+        &mut renderer,
+        SessionRecord::Tool(ToolRecord::Completed {
+            call,
+            outcome: ToolOutcome::Failed {
+                text: sentence.to_string(),
+                error: ErrorRecord {
+                    kind: ToolErrorKind::InvalidArgs,
+                    message: sentence.to_string(),
+                    details: None,
+                },
+            },
+        }),
+    );
+    renderer.flush();
+
+    // -- Check
+    let stderr_out = String::from_utf8(stderr_bytes)?;
+    assert!(
+        stderr_out.contains("✗ tool edit"),
+        "the failed edit must draw the cross row, got {stderr_out:?}"
+    );
+    assert!(
+        stderr_out.contains(sentence),
+        "the row must carry the failure sentence, got {stderr_out:?}"
+    );
+    assert!(
+        !stderr_out.contains("files changed"),
+        "a failed edit must draw no stats row, got {stderr_out:?}"
+    );
+    assert!(
+        !stderr_out.contains("\"diff\""),
+        "no JSON envelope may reach the terminal, got {stderr_out:?}"
+    );
+    Ok(())
+}

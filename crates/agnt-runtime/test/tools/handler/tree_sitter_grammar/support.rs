@@ -173,8 +173,8 @@ pub(crate) fn entry_children(entry: &serde_json::Value) -> Result<&[serde_json::
 
 // region:    --- Positions
 
-/// A node position as the AST tools report it: zero-based row and column, and
-/// byte offsets into the file.
+/// A node position as the payload carries it: raw zero-based row and column,
+/// and byte offsets into the file. A face displays each value plus one.
 #[derive(Debug, PartialEq)]
 pub(crate) struct Span {
     pub(crate) start_row: u64,

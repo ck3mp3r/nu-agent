@@ -2,7 +2,7 @@ use crate::tools::handler::ErrorRecord;
 use crate::tools::handler::ToolErrorKind;
 use crate::tools::handler::builtin_tool::BuiltinTool;
 use crate::tools::handler::nu::NuTool;
-use crate::types::ToolResultContent;
+use crate::types::{ToolOutput, ToolResultContent};
 use agnt_kernel::bus::{CancelEvent, CancelTx};
 use std::path::Path;
 use std::time::Duration;
@@ -20,9 +20,7 @@ async fn nu_executes_simple_command() -> Result<()> {
     )
     .await
     .map_err(|e| format!("{e:?}"))?;
-    let stdout = result
-        .as_text()
-        .ok_or("a success answer must be one text block")?;
+    let (stdout, _stderr) = success_streams(&result)?;
     assert!(
         stdout.contains("hello"),
         "captured stdout must reach the model, got: {stdout:?}"
@@ -43,9 +41,7 @@ async fn nu_renders_tables_without_box_glyphs() -> Result<()> {
     )
     .await
     .map_err(|e| format!("{e:?}"))?;
-    let stdout = result
-        .as_text()
-        .ok_or("a success answer must be one text block")?;
+    let (stdout, _stderr) = success_streams(&result)?;
     for glyph in ['│', '╭', '─'] {
         assert!(
             !stdout.contains(glyph),
@@ -99,62 +95,115 @@ async fn nu_captures_stdout_and_stderr() -> Result<()> {
     Ok(())
 }
 
-/// A zero exit with output on both streams answers with one text block per
-/// stream: stdout first, stderr second.
+/// A zero exit answers with one JSON block holding both streams and the zero
+/// exit, so the recorded result is structured data and the face is derived from
+/// it. JSON-looking output the command printed stays literal text inside
+/// `stdout`, and no exit line is added: exit 0 is the only shape that reaches
+/// this arm.
 #[tokio::test]
 #[ignore]
-async fn nu_success_emits_stdout_and_stderr_blocks() -> Result<()> {
+async fn nu_success_emits_one_json_block() -> Result<()> {
+    // -- Setup & Fixtures
     let cancel = CancelTx::new("test", 8);
+
+    // -- Exec
     let result = NuTool::execute(
-        &serde_json::json!({"command": "print -e \"err-line\"; print \"out-line\""}),
+        &serde_json::json!({"command": "print -e \"err-line\"; print '{\"a\": 1}'"}),
         Path::new("/tmp"),
         &cancel,
     )
     .await
     .map_err(|e| format!("{e:?}"))?;
-    let blocks = result.as_content();
-    assert_eq!(blocks.len(), 2, "one block per stream, got: {blocks:?}");
-    let texts = blocks
-        .iter()
-        .map(|block| match block {
-            ToolResultContent::Text(text) => Some(text.text.as_str()),
-            _ => None,
-        })
-        .collect::<Option<Vec<_>>>()
-        .ok_or("both blocks must be text")?;
-    assert_eq!(texts[0], "out-line\n", "first block carries stdout");
-    assert_eq!(texts[1], "err-line\n", "second block carries stderr");
+
+    // -- Check
+    let payload = result
+        .as_json()
+        .ok_or("a zero exit must answer with one JSON block")?;
+    assert_eq!(
+        payload["exit_code"].as_i64(),
+        Some(0),
+        "zero exit: {payload}"
+    );
+    assert_eq!(
+        payload["stdout"].as_str(),
+        Some("{\"a\": 1}\n"),
+        "stdout holds what the command printed, JSON text and all"
+    );
+    assert_eq!(
+        payload["stderr"].as_str(),
+        Some("err-line\n"),
+        "stderr holds what the command wrote to it"
+    );
     Ok(())
 }
 
-/// The success face carries no structured block: JSON-looking output stays
-/// literal text, and no exit-code block is appended.
-#[tokio::test]
-#[ignore]
-async fn nu_success_blocks_are_all_text() -> Result<()> {
-    let cancel = CancelTx::new("test", 8);
-    let result = NuTool::execute(
-        &serde_json::json!({"command": "print -e \"warn\"; print ('{a: 1} | to json')"}),
-        Path::new("/tmp"),
-        &cancel,
-    )
-    .await
-    .map_err(|e| format!("{e:?}"))?;
-    let blocks = result.as_content();
-    assert_eq!(blocks.len(), 2, "one block per stream, got: {blocks:?}");
-    assert!(
-        blocks
-            .iter()
-            .all(|block| matches!(block, ToolResultContent::Text(_))),
-        "every success block must be text, got: {blocks:?}"
-    );
-    assert!(
-        blocks
-            .iter()
-            .filter_map(ToolResultContent::as_text)
-            .all(|text| !text.contains("Exit code:")),
-        "a zero exit appends no exit-code block, got: {blocks:?}"
-    );
+/// The exit-0 face is the streams alone: stdout first, stderr after it when the
+/// command wrote one, and never an exit line.
+#[test]
+fn nu_model_face_table() -> Result<()> {
+    // -- Setup & Fixtures
+    let cases = vec![
+        (
+            "both streams",
+            "out-line\n",
+            "err-line\n",
+            "out-line\n\nerr-line\n",
+        ),
+        ("stderr empty", "out-line\n", "", "out-line\n"),
+        ("both empty", "", "", ""),
+    ];
+
+    // -- Exec & Check
+    for (name, stdout, stderr, expected) in cases {
+        let content = success_content(stdout, stderr);
+        let face = NuTool::model_face(&content);
+        assert_eq!(face, expected, "case '{name}': face");
+        assert!(
+            !face.contains("Exit code:"),
+            "case '{name}': a zero exit carries no exit line, got: {face:?}"
+        );
+    }
+    Ok(())
+}
+
+/// A shape the handler never produces falls back to the block face: the check is
+/// a parse of the whole payload, never a string search.
+#[test]
+fn nu_model_face_falls_back_for_a_foreign_shape() -> Result<()> {
+    // -- Setup & Fixtures
+    let cases: Vec<(&str, Vec<ToolResultContent>)> = vec![
+        ("plain text", vec![ToolResultContent::text("plain text")]),
+        (
+            "a stream that is not a string",
+            vec![ToolResultContent::json(
+                serde_json::json!({"stdout": 1, "stderr": "", "exit_code": 0}),
+            )],
+        ),
+        (
+            "a non-zero exit in the success payload",
+            vec![ToolResultContent::json(serde_json::json!({
+                "stdout": "out-line\n",
+                "stderr": "",
+                "exit_code": 3
+            }))],
+        ),
+        (
+            "a missing field",
+            vec![ToolResultContent::json(
+                serde_json::json!({"stdout": "out-line\n"}),
+            )],
+        ),
+    ];
+
+    // -- Exec & Check
+    for (name, content) in cases {
+        let face = NuTool::model_face(&content);
+        assert_eq!(
+            face,
+            crate::tools::limits::blocks_face(&content).unwrap_or_default(),
+            "case '{name}': an unknown shape must fall back to the block face"
+        );
+    }
     Ok(())
 }
 
@@ -220,10 +269,15 @@ async fn nu_empty_output_handled() -> Result<()> {
     )
     .await
     .map_err(|e| format!("{e:?}"))?;
-    // An empty result is one empty text block: rig rejects an empty block
-    // list but accepts an empty string.
-    assert_eq!(result.as_text(), Some(""));
-    assert_eq!(result.as_content().len(), 1, "one block for empty output");
+    // An empty result is one JSON block holding two empty streams, and its face
+    // is empty: rig rejects an empty block list but accepts an empty string.
+    let (stdout, stderr) = success_streams(&result)?;
+    assert_eq!((stdout.as_str(), stderr.as_str()), ("", ""));
+    assert_eq!(
+        NuTool::model_face(result.as_content()),
+        "",
+        "an empty result carries an empty face"
+    );
     Ok(())
 }
 
@@ -239,9 +293,7 @@ async fn nu_handles_large_output_without_deadlock() -> Result<()> {
     )
     .await
     .map_err(|e| format!("{e:?}"))?;
-    let stdout = result
-        .as_text()
-        .ok_or("a success answer must be one text block")?;
+    let (stdout, _stderr) = success_streams(&result)?;
     assert!(
         stdout.len() > 64_000,
         "expected >64KB output, got {} bytes",
@@ -291,9 +343,7 @@ async fn nu_spawn_sets_niceness_10() -> Result<()> {
     )
     .await
     .map_err(|e| format!("{e:?}"))?;
-    let stdout = result
-        .as_text()
-        .ok_or("a success answer must be one text block")?;
+    let (stdout, _stderr) = success_streams(&result)?;
     assert_eq!(
         stdout.trim(),
         "10",
@@ -360,6 +410,36 @@ fn payload_lines(record: &ErrorRecord) -> Result<Vec<String>> {
         lines.push(line.to_string());
     }
     Ok(lines)
+}
+
+/// The zero-exit payload's two streams, read from its one JSON block. A text
+/// answer or a several-block answer fails the test that asks.
+fn success_streams(result: &ToolOutput) -> Result<(String, String)> {
+    let payload = result
+        .as_json()
+        .ok_or("a zero exit must answer with one JSON block")?;
+    assert_eq!(
+        payload["exit_code"].as_i64(),
+        Some(0),
+        "a zero exit must report exit_code 0, got: {payload}"
+    );
+    let stdout = payload["stdout"]
+        .as_str()
+        .ok_or_else(|| format!("payload must carry a string stdout, got: {payload}"))?;
+    let stderr = payload["stderr"]
+        .as_str()
+        .ok_or_else(|| format!("payload must carry a string stderr, got: {payload}"))?;
+    Ok((stdout.to_string(), stderr.to_string()))
+}
+
+/// The one JSON block the exit-0 arm answers with, built from the two streams
+/// the handler captured.
+fn success_content(stdout: &str, stderr: &str) -> Vec<ToolResultContent> {
+    vec![ToolResultContent::json(serde_json::json!({
+        "stdout": stdout,
+        "stderr": stderr,
+        "exit_code": 0
+    }))]
 }
 
 // endregion: --- Test Support

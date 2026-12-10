@@ -47,6 +47,7 @@ mod ast_query;
 mod ast_refs;
 mod ast_tree;
 mod definitions;
+mod faces;
 mod library_lookup;
 mod nix;
 mod outline;

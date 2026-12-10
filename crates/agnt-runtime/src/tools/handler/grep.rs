@@ -2,7 +2,7 @@ use serde_json::Value as JsonValue;
 use std::path::Path;
 
 use super::{ErrorRecord, ToolErrorKind, builtin_tool::BuiltinTool};
-use crate::types::ToolOutput;
+use crate::types::{ToolOutput, ToolResultContent};
 use agnt_kernel::bus::CancelTx;
 
 #[derive(Debug, serde::Deserialize)]
@@ -47,6 +47,29 @@ impl BuiltinTool for GrepTool {
             args.max_results.unwrap_or(200),
         )?;
         Ok(response.into())
+    }
+
+    /// The call's face is one `{file}:{line}: {content}` per match, then the
+    /// count line; a truncated answer names the truncation on the count line.
+    ///
+    /// The payload is read by parsing it, never by searching its text. Any shape
+    /// the handler never produces falls back to the blocks' own face.
+    fn model_face(content: &[ToolResultContent]) -> String {
+        let Some(payload) = grep_shape(content) else {
+            return crate::tools::limits::blocks_face(content).unwrap_or_default();
+        };
+        let mut lines: Vec<String> = payload
+            .matches
+            .iter()
+            .map(|hit| format!("{}:{}: {}", hit.file, hit.line, hit.content))
+            .collect();
+        let count = format!("{} matches", payload.total);
+        lines.push(if payload.truncated {
+            format!("{count}, truncated")
+        } else {
+            count
+        });
+        lines.join("\n")
     }
 }
 
@@ -129,6 +152,37 @@ fn dispatch_grep(
         "truncated": truncated,
     }))
 }
+
+// region:    --- Support
+
+/// One matched line: the file it sits in, its 1-based line number, and the line
+/// itself.
+#[derive(Debug, serde::Deserialize)]
+struct GrepHit {
+    file: String,
+    line: usize,
+    content: String,
+}
+
+/// The grep answer's payload: the matched lines, how many there are, and whether
+/// the cap stopped the walk before the search ran out.
+#[derive(Debug, serde::Deserialize)]
+struct GrepPayload {
+    matches: Vec<GrepHit>,
+    total: usize,
+    truncated: bool,
+}
+
+/// Parse the one JSON block into the handler's answer shape; any other shape is
+/// `None`.
+fn grep_shape(content: &[ToolResultContent]) -> Option<GrepPayload> {
+    let [ToolResultContent::Json { value }] = content else {
+        return None;
+    };
+    serde_json::from_value(value.clone()).ok()
+}
+
+// endregion: --- Support
 
 #[cfg(test)]
 #[path = "../../../test/tools/handler/grep.rs"]

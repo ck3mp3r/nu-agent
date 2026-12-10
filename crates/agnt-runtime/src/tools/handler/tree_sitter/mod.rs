@@ -1,6 +1,7 @@
 // region:    --- Modules
 
 mod args;
+mod face;
 mod grammar;
 mod logic;
 mod tools;
@@ -23,6 +24,10 @@ use std::path::{Path, PathBuf};
 #[cfg(test)]
 #[path = "../../../../test/tools/handler/tree_sitter.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../../../../test/tools/handler/tree_sitter/face.rs"]
+mod face_tests;
 
 #[cfg(test)]
 #[path = "../../../../test/tools/handler/tree_sitter_grammar/mod.rs"]

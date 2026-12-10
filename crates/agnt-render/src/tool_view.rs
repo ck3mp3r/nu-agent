@@ -6,7 +6,7 @@
 //! dispatch is the kind match inside those methods, so a tool that draws is one
 //! more arm there and never teaches a downstream call site a new branch.
 
-use agnt_kernel::{BuiltinKind, ToolCall, ToolKind};
+use agnt_kernel::{BuiltinKind, ToolCall, ToolKind, ToolStatus};
 
 use crate::call_line;
 use crate::tool_args::{nu_command_from_args, parse_json_string_field, summarize_tool_arguments};
@@ -56,11 +56,13 @@ pub trait ToolView {
     fn identity_rail(&self, carries_content: bool) -> Option<String>;
 
     /// The body a surface draws for the tool's result: `content` is the result
-    /// text the record carries, the one content face there is. A tool whose
-    /// result is JSON — its kind says so — has that text parsed here, because the
-    /// drawer knows the shape by knowing the tool; no producer classified the
-    /// text to tell it. `None` when the tool draws no result body.
-    fn result_body(&self, _content: Option<&str>) -> Option<Display> {
+    /// text the record carries, the one content face there is, and `status` is
+    /// the call's disposition. A tool whose result is JSON — its kind says so —
+    /// has that text parsed here, because the drawer knows the shape by knowing
+    /// the tool; no producer classified the text to tell it. `None` when the tool
+    /// draws no result body, and for a call that failed or produced no result: a
+    /// failure's text is the producer's sentence, never a result to draw.
+    fn result_body(&self, _content: Option<&str>, _status: ToolStatus) -> Option<Display> {
         None
     }
 
@@ -159,9 +161,9 @@ impl ToolView for ToolCall {
         (carries_content && !tailored).then(|| self.name.0.clone())
     }
 
-    fn result_body(&self, content: Option<&str>) -> Option<Display> {
+    fn result_body(&self, content: Option<&str>, status: ToolStatus) -> Option<Display> {
         match self.kind() {
-            ToolKind::Builtin(BuiltinKind::Edit) => edit_body(self, content),
+            ToolKind::Builtin(BuiltinKind::Edit) => edit_body(self, content, status),
             // A plugin tool answers `{ result, display }`; `display` is the
             // preformatted text its own command rendered.
             ToolKind::Other => verbatim_body(content),
@@ -187,21 +189,69 @@ impl ToolView for ToolCall {
 // region:    --- Support
 
 /// The completion body of an `edit`: the unified diff it made, with its stats
-/// row. The result is the `edit` tool's own JSON, so the drawer parses it — the
-/// tool kind says the text is JSON, and no producer had to sniff it. Every field
-/// comes out of that result.
-fn edit_body(call: &ToolCall, content: Option<&str>) -> Option<Display> {
-    let result: serde_json::Value = serde_json::from_str(content?).ok()?;
+/// row.
+///
+/// Only a `Success` draws one. A failed or cancelled call's text is the
+/// producer's sentence, not a diff, so drawing it would put prose inside a diff
+/// block under a false `files=1` row — the body answers `None` and the surface
+/// keeps the sentence on its own row.
+///
+/// A session stored before the face change carries the tool's whole JSON answer
+/// as its outcome text, so that shape is read first: the recorded card, with the
+/// path and the counters it was drawn with, replays unchanged. Otherwise the
+/// face IS the diff — the path comes from the call's own arguments, and the
+/// counters are counted from the text, because no producer stated them.
+fn edit_body(call: &ToolCall, content: Option<&str>, status: ToolStatus) -> Option<Display> {
+    if status != ToolStatus::Success {
+        return None;
+    }
+    if let Some(legacy) = legacy_edit_card(call, content?) {
+        return Some(legacy);
+    }
+    let path = parse_json_string_field(&call.arguments, "path")?;
+    let diff = content?.to_string();
+    let stats = counted_stats(&diff);
+    Some(diff_display(path, diff, Some(stats)))
+}
+
+/// The card a stored session recorded before the face change: the `edit`
+/// answer's own JSON, with the path and the stats it carried. A text that is
+/// not that shape — or carries no string `diff` — is not a recorded card.
+fn legacy_edit_card(call: &ToolCall, content: &str) -> Option<Display> {
+    let result: serde_json::Value = serde_json::from_str(content).ok()?;
+    let diff = result.get("diff").and_then(|value| value.as_str())?;
     let path = result
         .get("path")
         .and_then(|value| value.as_str())
         .map(str::to_string)
         .or_else(|| parse_json_string_field(&call.arguments, "path"))?;
-    let diff = result
-        .get("diff")
-        .and_then(|value| value.as_str())?
-        .to_string();
-    Some(diff_display(path, diff, result.get("stats")))
+    let stats = result.get("stats").and_then(parse_stats);
+    Some(diff_display(path, diff.to_string(), stats))
+}
+
+/// The counters a plain diff face implies: one file, and the lines it adds and
+/// removes. A unified diff's `+++` and `---` rows name the file, so they are not
+/// counted. Nothing else about a face is known — no truncation, no omission —
+/// and those fields stay unset.
+fn counted_stats(diff: &str) -> DisplayStats {
+    let mut insertions = 0;
+    let mut deletions = 0;
+    for line in diff.lines() {
+        if line.starts_with("+++") || line.starts_with("---") {
+            continue;
+        }
+        if line.starts_with('+') {
+            insertions += 1;
+        } else if line.starts_with('-') {
+            deletions += 1;
+        }
+    }
+    DisplayStats {
+        files_changed: Some(1),
+        insertions: Some(insertions),
+        deletions: Some(deletions),
+        ..DisplayStats::default()
+    }
 }
 
 /// The pre-run card of an `edit`: the producer's proposed diff, over the path
@@ -262,8 +312,8 @@ fn verbatim_display(text: &str) -> Display {
     }
 }
 
-/// One diff section over `path`, with the stats row the payload reported.
-fn diff_display(path: String, diff: String, stats: Option<&serde_json::Value>) -> Display {
+/// One diff section over `path`, with the stats row the drawer derived.
+fn diff_display(path: String, diff: String, stats: Option<DisplayStats>) -> Display {
     Display {
         title: None,
         sections: vec![DisplaySection {
@@ -273,7 +323,7 @@ fn diff_display(path: String, diff: String, stats: Option<&serde_json::Value>) -
                 path,
             },
             content: diff,
-            stats: stats.and_then(parse_stats),
+            stats,
         }],
     }
 }

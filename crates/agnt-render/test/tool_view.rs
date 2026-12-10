@@ -8,7 +8,14 @@
 
 use crate::tool_view::ToolView;
 use crate::transcript::ir::{ContentKind, StyleHint};
-use agnt_kernel::{ToolCall, ToolSource};
+use agnt_kernel::{ToolCall, ToolSource, ToolStatus};
+
+// region:    --- Modules
+
+#[path = "tool_view/edit.rs"]
+mod edit;
+
+// endregion: --- Modules
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -195,7 +202,19 @@ fn test_tool_view_call_text_derives_every_tools_summary() -> Result<()> {
             "read on a window",
             "read",
             r#"{"path":"a.rs","offset":10,"limit":5}"#,
-            "a.rs:10-15",
+            "a.rs:10-14",
+        ),
+        (
+            "read on an offset alone",
+            "read",
+            r#"{"path":"a.rs","offset":7}"#,
+            "a.rs:7",
+        ),
+        (
+            "read with a zero limit",
+            "read",
+            r#"{"path":"a.rs","offset":7,"limit":0}"#,
+            "a.rs:7",
         ),
         ("edit", "edit", r#"{"path":"a.rs"}"#, "a.rs (diff)"),
         ("glob at the root", "glob", r#"{"pattern":"*.rs"}"#, "*.rs"),
@@ -280,7 +299,7 @@ fn test_tool_view_call_line_draws_each_tools_own_prefix() -> Result<()> {
             "read on a window",
             "read",
             r#"{"path":"a.rs","offset":1,"limit":9}"#,
-            "→ a.rs:1-10",
+            "→ a.rs:1-9",
         ),
         ("edit", "edit", r#"{"path":"a.rs"}"#, "→ a.rs (diff)"),
         ("glob", "glob", r#"{"pattern":"*.rs"}"#, "→ *.rs"),
@@ -395,7 +414,7 @@ fn test_tool_view_plugin_result_body_carries_the_display_field() -> Result<()> {
 
     // -- Exec
     let display = call("write_diagram", r#"{"path":"diagram.md"}"#)
-        .result_body(Some(content))
+        .result_body(Some(content), ToolStatus::Success)
         .ok_or("a result carrying a display must draw a body")?;
 
     // -- Check
@@ -427,7 +446,8 @@ fn test_tool_view_plugin_result_body_silent_shapes_answer_no_body() -> Result<()
 
     // -- Exec & Check
     for (case, content) in cases {
-        let drawn = call("write_diagram", r#"{"path":"diagram.md"}"#).result_body(Some(content));
+        let drawn = call("write_diagram", r#"{"path":"diagram.md"}"#)
+            .result_body(Some(content), ToolStatus::Success);
         assert!(drawn.is_none(), "case '{case}' must draw no body");
     }
     Ok(())

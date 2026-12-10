@@ -80,7 +80,7 @@ impl EventTranslator {
                 // The drawer derives the body from the result data; ACP maps that
                 // body onto its own content blocks.
                 let mut content = call
-                    .result_body(Some(outcome.text()))
+                    .result_body(Some(outcome.text()), outcome.status())
                     .map(|display| content_from_display(&display))
                     .unwrap_or_default();
                 if content.is_empty()

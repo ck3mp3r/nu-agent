@@ -64,7 +64,7 @@ impl ToolState {
 
         // The drawer derives the completion body from the call and its result
         // data; nothing about the display travels on the event.
-        if let Some(display) = call.result_body(Some(outcome.text()))
+        if let Some(display) = call.result_body(Some(outcome.text()), outcome.status())
             && let Some(block_index) = block_index
         {
             store.set_tool_result_at(block_index, display);

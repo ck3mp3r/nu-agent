@@ -98,6 +98,12 @@ pub fn make_acp_read_tool(
                 ToolExecutionError::invalid_args(format!("Invalid read arguments: {e}"))
             })?;
 
+            if args.offset == Some(0) {
+                return Err(ToolExecutionError::invalid_args(
+                    "Invalid read arguments: offset must be 1 or greater (line numbers are 1-based); omit offset to start at the first line",
+                ));
+            }
+
             let resolved_path = resolve_fs_path_for_cwd(&args.path, &cwd);
             log::info!(
                 "ACP read tool: path={} resolved={}",
@@ -117,13 +123,22 @@ pub fn make_acp_read_tool(
             let content = response.content;
             let total_lines = split_lines_preserving_terminators(&content).len();
             let version = version_token(&content);
+            let start = args.offset.unwrap_or(1).saturating_sub(1);
             let sliced = match (args.offset, args.limit) {
-                (Some(offset), Some(limit)) => split_lines_preserving_terminators(&content)
+                (Some(_), Some(limit)) => split_lines_preserving_terminators(&content)
                     .into_iter()
-                    .skip(offset)
+                    .skip(start)
                     .take(limit)
                     .collect::<String>(),
-                _ => content.clone(),
+                (Some(_), None) => split_lines_preserving_terminators(&content)
+                    .into_iter()
+                    .skip(start)
+                    .collect::<String>(),
+                (None, Some(limit)) => split_lines_preserving_terminators(&content)
+                    .into_iter()
+                    .take(limit)
+                    .collect::<String>(),
+                (None, None) => content.clone(),
             };
 
             let result = serde_json::json!({

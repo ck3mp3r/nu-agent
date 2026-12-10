@@ -7,7 +7,7 @@ use super::{
     builtin_tool::{BuiltinTool, Previewable},
 };
 use crate::tools::fs::core::apply_search_replace_edit;
-use crate::types::ToolOutput;
+use crate::types::{ToolOutput, ToolResultContent};
 use agnt_kernel::bus::CancelTx;
 
 #[derive(Debug, serde::Deserialize)]
@@ -169,28 +169,6 @@ pub(super) fn resolve_edit_operation(
     }
 }
 
-fn map_edit_contract_error(error: &ErrorRecord) -> &'static str {
-    if let Some(class) = error
-        .details
-        .as_ref()
-        .and_then(|details| details.get("diagnostic_class"))
-        .and_then(serde_json::Value::as_str)
-    {
-        return match class {
-            "validation" => "validation",
-            "stale" => "stale",
-            "permission" => "permission",
-            "conflict" => "conflict",
-            _ => "internal",
-        };
-    }
-
-    match error.kind {
-        ToolErrorKind::InvalidArgs => "validation",
-        _ => "internal",
-    }
-}
-
 fn build_edit_contract_response(
     path: &str,
     mode: EditToolMode,
@@ -269,47 +247,11 @@ fn build_edit_contract_response(
     })
 }
 
-fn build_edit_contract_error_response(
-    path: &str,
-    mode: EditToolMode,
-    class: &str,
-    message: impl Into<String>,
-) -> JsonValue {
-    serde_json::json!({
-        "path": path,
-        "mode": mode.as_str(),
-        "proposal_id": serde_json::Value::Null,
-        "applied": false,
-        "would_change": false,
-        "diff": "",
-        "stats": {
-            "replacements": 0,
-            "previous_bytes": 0,
-            "new_bytes": 0,
-            "previous_lines": 0,
-            "new_lines": 0,
-            "files_changed": 0,
-            "insertions": 0,
-            "deletions": 0,
-            "diff_truncated": false,
-            "omitted_files": 0,
-            "omitted_hunks": 0
-        },
-        "diagnostics": [make_edit_diagnostic(class, message)],
-    })
-}
-
 /// Build the handler error for a search_replace plan that cannot be applied:
 /// a version conflict or a no-op (search string not found, or replacement
-/// identical to the search string). The contract response rides in `details`
-/// so the model sees the same envelope (path, mode, would_change, conflict,
-/// noop, diagnostics) it would see on the success path, and the message names
-/// the reason.
-fn noop_or_conflict_error(
-    path: &str,
-    mode: EditToolMode,
-    plan: crate::tools::fs::core::EditPlan,
-) -> ErrorRecord {
+/// identical to the search string). The message names the reason and the path,
+/// and is the whole face the model reads: the record carries no payload.
+fn noop_or_conflict_error(path: &str, plan: crate::tools::fs::core::EditPlan) -> ErrorRecord {
     let message = if plan.conflict {
         format!(
             "edit conflict: '{path}' was modified since it was read (expected version '{}', current '{}')",
@@ -322,48 +264,47 @@ fn noop_or_conflict_error(
     };
 
     ErrorRecord::new(ToolErrorKind::InvalidArgs, message)
-        .with_details(build_edit_contract_response(path, mode, plan, false, None))
 }
 
 /// Build the handler error for a create plan whose target file already exists.
-fn create_conflict_error(
-    path: &str,
-    mode: EditToolMode,
-    plan: crate::tools::fs::core::EditPlan,
-) -> ErrorRecord {
+fn create_conflict_error(path: &str) -> ErrorRecord {
     ErrorRecord::new(
         ToolErrorKind::InvalidArgs,
         format!("edit conflict: file already exists: '{path}'"),
     )
-    .with_details(build_edit_contract_response(path, mode, plan, false, None))
 }
 
+/// The handler error a filesystem mutation failure becomes: the record kind,
+/// and the error's own Display as the sentence. No payload rides along — the
+/// sentence is the whole face the model reads.
 pub(crate) fn map_mutate_error(error: crate::tools::fs::core::MutateError) -> ErrorRecord {
     use crate::tools::fs::core::MutateError;
 
-    match error {
-        MutateError::Io(io_error) => ErrorRecord::new(ToolErrorKind::Other, io_error.to_string())
-            .with_details(serde_json::json!({
-                "io_kind": format!("{:?}", io_error.kind()),
-                "diagnostic_class": if io_error.kind() == std::io::ErrorKind::PermissionDenied {
-                    "permission"
-                } else {
-                    "internal"
-                }
-            })),
-        MutateError::Conflict(_) => ErrorRecord::new(ToolErrorKind::InvalidArgs, error.to_string())
-            .with_details(serde_json::json!({
-                "diagnostic_class": "stale"
-            })),
-        other => ErrorRecord::new(ToolErrorKind::InvalidArgs, other.to_string()).with_details(
-            serde_json::json!({
-                "diagnostic_class": "validation"
-            }),
-        ),
-    }
+    let kind = match &error {
+        MutateError::Io(_) => ToolErrorKind::Other,
+        MutateError::MissingExpectedVersion
+        | MutateError::Conflict(_)
+        | MutateError::InvalidRegexPattern { .. } => ToolErrorKind::InvalidArgs,
+    };
+    ErrorRecord::new(kind, error.to_string())
 }
 
 pub struct EditTool;
+
+/// The edit answer's face payload: the unified diff the call made.
+#[derive(Debug, serde::Deserialize)]
+struct EditFace {
+    diff: String,
+}
+
+/// Parse the one JSON block into the handler's answer shape; any other shape is
+/// `None`.
+fn edit_shape(content: &[ToolResultContent]) -> Option<EditFace> {
+    let [ToolResultContent::Json { value }] = content else {
+        return None;
+    };
+    serde_json::from_value(value.clone()).ok()
+}
 
 impl BuiltinTool for EditTool {
     const NAME: &'static str = "edit";
@@ -381,31 +322,8 @@ impl BuiltinTool for EditTool {
         })?;
 
         let resolved_path = super::resolve_fs_path_for_cwd(&edit_args.path, cwd);
-        let mode = match parse_edit_mode(edit_args.mode.as_deref()) {
-            Ok(mode) => mode,
-            Err(err) => {
-                return Ok(build_edit_contract_error_response(
-                    &edit_args.path,
-                    EditToolMode::Apply,
-                    map_edit_contract_error(&err),
-                    err.message,
-                )
-                .into());
-            }
-        };
-
-        let operation = match resolve_edit_operation(&edit_args) {
-            Ok(operation) => operation,
-            Err(err) => {
-                return Ok(build_edit_contract_error_response(
-                    &edit_args.path,
-                    mode,
-                    map_edit_contract_error(&err),
-                    err.message,
-                )
-                .into());
-            }
-        };
+        let mode = parse_edit_mode(edit_args.mode.as_deref())?;
+        let operation = resolve_edit_operation(&edit_args)?;
 
         match operation {
             ResolvedEditOperation::SearchReplace(sr_op) => {
@@ -415,16 +333,7 @@ impl BuiltinTool for EditTool {
                     &sr_op,
                 ) {
                     Ok(plan) => plan,
-                    Err(err) => {
-                        let mapped = map_mutate_error(err);
-                        return Ok(build_edit_contract_error_response(
-                            &edit_args.path,
-                            mode,
-                            map_edit_contract_error(&mapped),
-                            mapped.message,
-                        )
-                        .into());
-                    }
+                    Err(err) => return Err(map_mutate_error(err)),
                 };
 
                 match mode {
@@ -436,7 +345,7 @@ impl BuiltinTool for EditTool {
                     }
                     EditToolMode::Apply => {
                         if plan.conflict || !plan.would_change {
-                            return Err(noop_or_conflict_error(&edit_args.path, mode, plan));
+                            return Err(noop_or_conflict_error(&edit_args.path, plan));
                         }
 
                         let preview_diff = edit_preview_diff(&edit_args.path, &plan);
@@ -455,33 +364,14 @@ impl BuiltinTool for EditTool {
                                         &sr_op,
                                     ) {
                                         Ok(refreshed_plan) => refreshed_plan,
-                                        Err(err) => {
-                                            let mapped = map_mutate_error(err);
-                                            let response = build_edit_contract_error_response(
-                                                &edit_args.path,
-                                                mode,
-                                                map_edit_contract_error(&mapped),
-                                                mapped.message,
-                                            );
-                                            return Ok(response.into());
-                                        }
+                                        Err(err) => return Err(map_mutate_error(err)),
                                     };
                                 return Err(noop_or_conflict_error(
                                     &edit_args.path,
-                                    mode,
                                     refreshed_plan,
                                 ));
                             }
-                            Err(err) => {
-                                let mapped = map_mutate_error(err);
-                                let response = build_edit_contract_error_response(
-                                    &edit_args.path,
-                                    mode,
-                                    map_edit_contract_error(&mapped),
-                                    mapped.message,
-                                );
-                                return Ok(response.into());
-                            }
+                            Err(err) => return Err(map_mutate_error(err)),
                         };
 
                         if summary.conflict {
@@ -492,22 +382,9 @@ impl BuiltinTool for EditTool {
                                     &sr_op,
                                 ) {
                                     Ok(refreshed_plan) => refreshed_plan,
-                                    Err(err) => {
-                                        let mapped = map_mutate_error(err);
-                                        let response = build_edit_contract_error_response(
-                                            &edit_args.path,
-                                            mode,
-                                            map_edit_contract_error(&mapped),
-                                            mapped.message,
-                                        );
-                                        return Ok(response.into());
-                                    }
+                                    Err(err) => return Err(map_mutate_error(err)),
                                 };
-                            return Err(noop_or_conflict_error(
-                                &edit_args.path,
-                                mode,
-                                refreshed_plan,
-                            ));
+                            return Err(noop_or_conflict_error(&edit_args.path, refreshed_plan));
                         }
 
                         let mut response = build_edit_contract_response(
@@ -524,28 +401,16 @@ impl BuiltinTool for EditTool {
             }
             ResolvedEditOperation::Create { content } => {
                 if resolved_path.parent().is_some_and(|p| !p.exists()) {
-                    return Ok(build_edit_contract_error_response(
-                        &edit_args.path,
-                        mode,
-                        "internal",
+                    return Err(ErrorRecord::new(
+                        ToolErrorKind::Other,
                         format!("Parent directory does not exist for '{}'", edit_args.path),
-                    )
-                    .into());
+                    ));
                 }
 
                 let plan = match crate::tools::fs::core::plan_create_file(&resolved_path, &content)
                 {
                     Ok(plan) => plan,
-                    Err(err) => {
-                        let mapped = map_mutate_error(err);
-                        return Ok(build_edit_contract_error_response(
-                            &edit_args.path,
-                            mode,
-                            map_edit_contract_error(&mapped),
-                            mapped.message,
-                        )
-                        .into());
-                    }
+                    Err(err) => return Err(map_mutate_error(err)),
                 };
 
                 match mode {
@@ -557,7 +422,7 @@ impl BuiltinTool for EditTool {
                     }
                     EditToolMode::Apply => {
                         if plan.conflict {
-                            return Err(create_conflict_error(&edit_args.path, mode, plan));
+                            return Err(create_conflict_error(&edit_args.path));
                         }
 
                         let preview_diff = edit_preview_diff(&edit_args.path, &plan);
@@ -567,40 +432,11 @@ impl BuiltinTool for EditTool {
                             &content,
                         ) {
                             Ok(summary) => summary,
-                            Err(err) => {
-                                let mapped = map_mutate_error(err);
-                                let response = build_edit_contract_error_response(
-                                    &edit_args.path,
-                                    mode,
-                                    map_edit_contract_error(&mapped),
-                                    mapped.message,
-                                );
-                                return Ok(response.into());
-                            }
+                            Err(err) => return Err(map_mutate_error(err)),
                         };
 
                         if summary.conflict {
-                            let refreshed_plan = match crate::tools::fs::core::plan_create_file(
-                                &resolved_path,
-                                &content,
-                            ) {
-                                Ok(refreshed_plan) => refreshed_plan,
-                                Err(err) => {
-                                    let mapped = map_mutate_error(err);
-                                    let response = build_edit_contract_error_response(
-                                        &edit_args.path,
-                                        mode,
-                                        map_edit_contract_error(&mapped),
-                                        mapped.message,
-                                    );
-                                    return Ok(response.into());
-                                }
-                            };
-                            return Err(create_conflict_error(
-                                &edit_args.path,
-                                mode,
-                                refreshed_plan,
-                            ));
+                            return Err(create_conflict_error(&edit_args.path));
                         }
 
                         let mut response = build_edit_contract_response(
@@ -616,6 +452,18 @@ impl BuiltinTool for EditTool {
                 }
             }
         }
+    }
+
+    /// The call's face is the unified diff it made, and nothing else: the answer
+    /// carries no second content face.
+    ///
+    /// The payload is read by parsing it, never by searching its text. Any shape
+    /// the handler never produces falls back to the blocks' own face.
+    fn model_face(content: &[ToolResultContent]) -> String {
+        let Some(face) = edit_shape(content) else {
+            return crate::tools::limits::blocks_face(content).unwrap_or_default();
+        };
+        face.diff
     }
 }
 

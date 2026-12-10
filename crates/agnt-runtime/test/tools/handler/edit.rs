@@ -10,6 +10,8 @@
 mod apply;
 #[path = "edit/contract_errors.rs"]
 mod contract_errors;
+#[path = "edit/face.rs"]
+mod face;
 #[path = "edit/preview.rs"]
 mod preview;
 

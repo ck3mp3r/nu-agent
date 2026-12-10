@@ -535,7 +535,7 @@ impl<W: Write> UiRenderer for StderrUiRenderer<W> {
             RenderInput::Record(SessionRecord::Tool(ToolRecord::Completed { call, outcome }))
                 if !self.policy.quiet =>
             {
-                if let Some(display) = call.result_body(Some(outcome.text())) {
+                if let Some(display) = call.result_body(Some(outcome.text()), outcome.status()) {
                     self.render_tool_display(&display);
                 }
             }

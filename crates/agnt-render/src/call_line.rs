@@ -15,8 +15,10 @@ use agnt_kernel::builtin::NU_DEFAULT_TIMEOUT_SECONDS;
 
 // region:    --- Support
 
-/// `{path}`, or `{path}:{offset}-{end}` when the call names a window. The end is
-/// the offset plus the limit, saturating like the read itself.
+/// `{path}`, or `{path}:{first}-{last}` when the call names a window. Line
+/// numbers are 1-based, so the window is inclusive: the last line is the offset
+/// plus the limit, less one. A limit of zero, or an offset with no limit, names
+/// the offset alone.
 pub(crate) fn read(arguments: &str) -> String {
     let Some(path) = parse_json_string_field(arguments, "path") else {
         return summarize_tool_arguments(arguments);
@@ -25,8 +27,11 @@ pub(crate) fn read(arguments: &str) -> String {
         parse_json_usize_field(arguments, "offset"),
         parse_json_usize_field(arguments, "limit"),
     ) {
-        (Some(offset), Some(limit)) => format!("{path}:{offset}-{}", offset.saturating_add(limit)),
-        _ => path,
+        (Some(offset), Some(limit)) if limit >= 1 => {
+            format!("{path}:{offset}-{}", offset.saturating_add(limit - 1))
+        }
+        (Some(offset), _) => format!("{path}:{offset}"),
+        (None, _) => path,
     }
 }
 

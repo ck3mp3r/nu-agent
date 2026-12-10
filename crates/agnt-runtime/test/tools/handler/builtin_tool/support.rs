@@ -5,26 +5,66 @@ use agnt_kernel::{ErrorRecord, ToolErrorKind};
 
 // -- Test Support
 
-/// Register `T` under `tool_name` with the seam's byte budget at `max_bytes`.
+/// Register `T` under `tool_name` with the seam's byte budget at `max_bytes`,
+/// running in the temp directory.
 pub(super) fn add_tool<T: super::super::BuiltinTool>(
     toolset: &mut rig::tool::ToolSet,
     tool_name: &str,
     description: &str,
     max_bytes: usize,
 ) -> Result<(), EmptyToolName> {
-    let tool_def = ToolDefinition {
-        annotations: crate::types::ToolAnnotations::default(),
-        name: ToolName::new(tool_name)?,
-        description: description.to_string(),
-        parameters: serde_json::json!({"type": "object", "properties": {}}),
-    };
+    add_tool_in::<T>(
+        toolset,
+        tool_name,
+        description,
+        &std::env::temp_dir(),
+        max_bytes,
+    )
+}
+
+/// Register `T` under `tool_name` with the seam's byte budget at `max_bytes`,
+/// running in `cwd`.
+pub(super) fn add_tool_in<T: super::super::BuiltinTool>(
+    toolset: &mut rig::tool::ToolSet,
+    tool_name: &str,
+    description: &str,
+    cwd: &Path,
+    max_bytes: usize,
+) -> Result<(), EmptyToolName> {
     toolset.add_dynamic_tool(super::super::make_dynamic_tool::<T>(
-        tool_def,
-        std::env::temp_dir(),
+        tool_def(tool_name, description)?,
+        cwd.to_path_buf(),
         max_bytes,
         &CancelTx::new("test", 8),
     ));
     Ok(())
+}
+
+/// Register grammar tool `T` under `tool_name` with the seam's byte budget at
+/// `max_bytes`, against empty grammar stores.
+pub(super) fn add_grammar_tool<T: super::super::GrammarTool>(
+    toolset: &mut rig::tool::ToolSet,
+    tool_name: &str,
+    description: &str,
+    max_bytes: usize,
+) -> Result<(), EmptyToolName> {
+    toolset.add_dynamic_tool(super::super::make_grammar_tool::<T>(
+        tool_def(tool_name, description)?,
+        std::env::temp_dir(),
+        max_bytes,
+        &CancelTx::new("test", 8),
+        std::sync::Arc::new(super::super::GrammarStores::default()),
+    ));
+    Ok(())
+}
+
+fn tool_def(tool_name: &str, description: &str) -> Result<ToolDefinition, EmptyToolName> {
+    Ok(ToolDefinition {
+        annotations: crate::types::ToolAnnotations::default(),
+        name: ToolName::new(tool_name)?,
+        description: description.to_string(),
+        parameters: serde_json::json!({"type": "object", "properties": {}}),
+    })
 }
 
 pub(super) fn add_failing_tool<T: super::super::BuiltinTool>(
@@ -52,5 +92,30 @@ impl super::super::BuiltinTool for TwoTextBlocksTool {
         ];
         ToolOutput::content(blocks)
             .map_err(|error| ErrorRecord::new(ToolErrorKind::Other, error.to_string()))
+    }
+}
+
+/// A grammar handler whose face names the call's arguments as well as the
+/// content, so a seam test can see whether the maker hands the face both.
+pub(super) struct ArgumentFaceGrammarTool;
+
+impl super::super::GrammarTool for ArgumentFaceGrammarTool {
+    const NAME: &'static str = "argument_face";
+
+    async fn run(
+        _args: &serde_json::Value,
+        _cwd: &Path,
+        _cancel: &CancelTx,
+        _stores: &super::super::GrammarStores,
+    ) -> core::result::Result<ToolOutput, ErrorRecord> {
+        Ok(serde_json::json!({"seen": true}).into())
+    }
+
+    fn model_face(args: &serde_json::Value, content: &[ToolResultContent]) -> String {
+        let mode = args["mode"].as_str().unwrap_or("no-mode");
+        format!(
+            "{mode} {}",
+            crate::tools::limits::blocks_face(content).unwrap_or_default()
+        )
     }
 }

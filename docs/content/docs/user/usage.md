@@ -520,11 +520,15 @@ The default for unmatched tools is `ask` (interactive prompt in TUI, deny in non
   "tool": "read",
   "arguments": {
     "path": "src/lib.rs",
-    "offset": 0,
+    "offset": 1,
     "limit": 120
   }
 }
 ```
+
+`offset` is a 1-based line number: `offset: 1` names the first line. Omit
+`offset` to read from the first line. `offset: 0` is rejected — there is no line
+zero.
 
 Typical response fields:
 
@@ -581,17 +585,15 @@ Diff/newline semantics:
 
 Deterministic diagnostic classes used by the edit contract:
 
-- `validation`
-- `stale`
-- `permission`
-- `conflict`
-- `internal`
+- `stale` (the conflict diagnostic of a preview or success envelope)
+
+A failed `edit` answers a plain-text sentence and carries no diagnostics.
 
 No-op and conflict results:
 
-- An apply-mode `edit` that would not change the file fails the tool call. The tool returns an error whose message names the reason (`no change` for an unmatched search or an identical replacement, `conflict` for a stale `expected_version` or an existing create target) and whose details carry the same contract envelope (`applied: false`, `would_change: false`, `noop` or `conflict: true`, `diff: ""`).
+- An apply-mode `edit` that would not change the file fails the tool call. The tool returns an error whose message names the reason and the path — `no change` for an unmatched search or an identical replacement, `conflict` for a stale `expected_version` or an existing create target — and carries no structured payload, so the model reads that sentence as plain text.
 - The permission gate shows no diff block for these plans — there is nothing to approve, so the prompt renders bare.
-- The failed disposition marks the tool row as failed in the TUI instead of done.
+- The failed disposition marks the tool row as failed (`✗`) in the TUI and the terminal instead of done, and draws no diff card: the row carries the failure sentence alone.
 
 ### `edit` with `operation.type: "create"` (new file creation)
 

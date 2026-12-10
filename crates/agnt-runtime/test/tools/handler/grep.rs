@@ -1,4 +1,5 @@
 use super::*;
+use crate::types::ToolResultContent;
 use agnt_kernel::bus::CancelTx;
 use std::io::Write;
 use tempfile::tempdir;
@@ -229,3 +230,114 @@ async fn grep_skips_binary_files_without_error() -> Result<()> {
 
     Ok(())
 }
+
+/// The face is one `{file}:{line}: {content}` per match, then the count line;
+/// a truncated answer says so on the count line.
+#[test]
+fn grep_model_face_table() -> Result<()> {
+    // -- Setup & Fixtures
+    struct Case {
+        name: &'static str,
+        matches: Vec<(&'static str, usize, &'static str)>,
+        total: usize,
+        truncated: bool,
+        expected: &'static str,
+    }
+
+    let cases = vec![
+        Case {
+            name: "one match",
+            matches: vec![("foo.rs", 12, "let needle = 1;")],
+            total: 1,
+            truncated: false,
+            expected: "foo.rs:12: let needle = 1;\n1 matches",
+        },
+        Case {
+            name: "two matches",
+            matches: vec![("foo.rs", 1, "needle a"), ("bar.rs", 7, "needle b")],
+            total: 2,
+            truncated: false,
+            expected: "foo.rs:1: needle a\nbar.rs:7: needle b\n2 matches",
+        },
+        Case {
+            name: "zero matches",
+            matches: vec![],
+            total: 0,
+            truncated: false,
+            expected: "0 matches",
+        },
+        Case {
+            name: "truncated",
+            matches: vec![("foo.rs", 1, "needle a")],
+            total: 3,
+            truncated: true,
+            expected: "foo.rs:1: needle a\n3 matches, truncated",
+        },
+    ];
+
+    // -- Exec & Check
+    for case in cases {
+        let blocks = vec![grep_payload(&case.matches, case.total, case.truncated)];
+        let face = GrepTool::model_face(&blocks);
+        assert_eq!(face, case.expected, "case '{}': face", case.name);
+    }
+    Ok(())
+}
+
+/// A shape the handler never produces falls back to the block face: the check
+/// is a parse of the whole payload, never a string search.
+#[test]
+fn grep_model_face_falls_back_for_a_foreign_shape() -> Result<()> {
+    // -- Setup & Fixtures
+    let cases: Vec<(&str, Vec<ToolResultContent>)> = vec![
+        ("plain text", vec![ToolResultContent::text("plain text")]),
+        (
+            "a missing truncated flag",
+            vec![ToolResultContent::json(
+                serde_json::json!({"matches": [], "total": 0}),
+            )],
+        ),
+        (
+            "a match without a line number",
+            vec![ToolResultContent::json(serde_json::json!({
+                "matches": [{"file": "a.rs", "content": "x"}],
+                "total": 1,
+                "truncated": false
+            }))],
+        ),
+    ];
+
+    // -- Exec & Check
+    for (name, blocks) in cases {
+        let face = GrepTool::model_face(&blocks);
+        assert_eq!(
+            face,
+            crate::tools::limits::blocks_face(&blocks).unwrap_or_default(),
+            "case '{name}': an unknown shape must fall back to the block face"
+        );
+    }
+    Ok(())
+}
+
+// region:    --- Test Support
+
+/// One structured grep result, shaped exactly as the handler answers.
+fn grep_payload(
+    matches: &[(&str, usize, &str)],
+    total: usize,
+    truncated: bool,
+) -> ToolResultContent {
+    let matches: Vec<serde_json::Value> = matches
+        .iter()
+        .map(|(file, line, content)| {
+            serde_json::json!({"file": file, "line": line, "content": content})
+        })
+        .collect();
+    ToolResultContent::json(serde_json::json!({
+        "matches": matches,
+        "total": total,
+        "truncated": truncated,
+    }))
+}
+
+// endregion: --- Test Support

@@ -4,7 +4,7 @@ use std::time::Duration;
 use serde_json::Value as JsonValue;
 
 use super::{ErrorRecord, ToolErrorKind, builtin_tool::BuiltinTool};
-use crate::types::ToolOutput;
+use crate::types::{ToolOutput, ToolResultContent};
 use agnt_kernel::bus::CancelTx;
 
 const DEFAULT_MAX_LENGTH: usize = 12000;
@@ -151,4 +151,48 @@ impl BuiltinTool for HttpTool {
         })
         .into())
     }
+
+    /// The call's face is the status line, the content-type line, a blank line,
+    /// then the body; a body cut at the length cap names how many bytes it kept.
+    ///
+    /// The payload is read by parsing it, never by searching its text. Any shape
+    /// the handler never produces falls back to the blocks' own face.
+    fn model_face(content: &[ToolResultContent]) -> String {
+        let Some(payload) = http_shape(content) else {
+            return crate::tools::limits::blocks_face(content).unwrap_or_default();
+        };
+        let mut face = format!(
+            "HTTP {} {}\ncontent-type: {}\n\n{}",
+            payload.status, payload.url, payload.content_type, payload.content
+        );
+        if payload.truncated {
+            face.push_str(&format!("\n[truncated: {} bytes shown]", payload.length));
+        }
+        face
+    }
 }
+
+// region:    --- Support
+
+/// The http answer's payload: the final URL, the status, the content type, the
+/// body it kept, and whether the length cap cut it.
+#[derive(Debug, serde::Deserialize)]
+struct HttpPayload {
+    url: String,
+    status: u16,
+    content_type: String,
+    content: String,
+    length: usize,
+    truncated: bool,
+}
+
+/// Parse the one JSON block into the handler's answer shape; any other shape is
+/// `None`.
+fn http_shape(content: &[ToolResultContent]) -> Option<HttpPayload> {
+    let [ToolResultContent::Json { value }] = content else {
+        return None;
+    };
+    serde_json::from_value(value.clone()).ok()
+}
+
+// endregion: --- Support
