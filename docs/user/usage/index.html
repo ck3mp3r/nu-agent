@@ -790,7 +790,7 @@ cancel auto-denies the pending request and closes the card.</p>
 </ul>
 <p><strong>Shell execution:</strong></p>
 <ul>
-<li><code>nu</code> — stateless Nushell command execution (NOT bash/sh/zsh). The result is a JSON object with <code>stdout</code>, <code>stderr</code>, and <code>exit_code</code>; a non-zero exit returns the same three fields as a failure. Tables render as plain space-separated columns, and a <code>| to json</code> pipe turns structured data into JSON instead of rendered text.</li>
+<li><code>nu</code> — stateless Nushell command execution (NOT bash/sh/zsh). The result is plain text: one block holding what the command wrote to stdout, and a second block only when it wrote to stderr. A non-zero exit fails the call and shows the same stream text, followed by a final <code>Exit code: N</code> line. Tables render as plain space-separated columns, and a <code>| to json</code> pipe turns structured data into JSON instead of rendered text.</li>
 </ul>
 <p><strong>Code analysis:</strong></p>
 <ul>
