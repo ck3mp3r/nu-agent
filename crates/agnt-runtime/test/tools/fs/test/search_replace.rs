@@ -90,11 +90,9 @@ fn apply_search_replace_edit_mode_table() -> Result<()> {
         let dir = tempdir()?;
         let file = dir.path().join("target.txt");
         fs::write(&file, case.content)?;
-        let expected_version = version_token(case.content);
 
         let summary = apply_search_replace_edit(
             &file,
-            Some(&expected_version),
             &EditOperation {
                 search: case.search.to_string(),
                 replacement: case.replacement.to_string(),
@@ -125,13 +123,14 @@ fn apply_search_replace_edit_mode_table() -> Result<()> {
             case.name
         );
         assert!(!summary.conflict, "case '{}': conflict", case.name);
-        assert_eq!(
-            summary.expected_version, expected_version,
-            "case '{}': expected_version",
+        assert!(
+            summary.expected_version.is_empty(),
+            "case '{}': a search_replace carries no expected version",
             case.name
         );
         assert_eq!(
-            summary.previous_version, expected_version,
+            summary.previous_version,
+            version_token(case.content),
             "case '{}': previous_version",
             case.name
         );

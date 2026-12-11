@@ -3,8 +3,11 @@
 mod args;
 mod face;
 mod grammar;
+pub(crate) mod languages;
 mod logic;
+mod page;
 mod tools;
+mod walk;
 
 pub use grammar::GrammarStores;
 pub use tools::{AstNodesTool, AstQueryTool, AstRefsTool, AstTreeTool};
@@ -24,6 +27,18 @@ use std::path::{Path, PathBuf};
 #[cfg(test)]
 #[path = "../../../../test/tools/handler/tree_sitter.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../../../../test/tools/handler/tree_sitter/errors.rs"]
+mod error_tests;
+
+#[cfg(test)]
+#[path = "../../../../test/tools/handler/tree_sitter/languages.rs"]
+mod language_tests;
+
+#[cfg(test)]
+#[path = "../../../../test/tools/handler/tree_sitter/walk.rs"]
+mod walk_tests;
 
 #[cfg(test)]
 #[path = "../../../../test/tools/handler/tree_sitter/face.rs"]

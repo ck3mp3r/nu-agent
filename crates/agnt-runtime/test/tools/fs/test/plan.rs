@@ -12,10 +12,18 @@ fn plan_search_replace_from_content_table() -> Result<()> {
     };
 
     // -- Exec
-    let changed = plan_search_replace_from_content(content, &version_token(content), &operation)
-        .map_err(|e| format!("{e:?}"))?;
-    let stale = plan_search_replace_from_content(content, "stale-version", &operation)
-        .map_err(|e| format!("{e:?}"))?;
+    let changed =
+        plan_search_replace_from_content(content, &operation).map_err(|e| format!("{e:?}"))?;
+    let missed = plan_search_replace_from_content(
+        content,
+        &EditOperation {
+            search: "absent".to_string(),
+            replacement: "rust".to_string(),
+            match_mode: EditMatchMode::Literal,
+            occurrence: EditOccurrence::First,
+        },
+    )
+    .map_err(|e| format!("{e:?}"))?;
 
     // -- Check
     assert_eq!(changed.new_content, "hello rust");
@@ -23,10 +31,10 @@ fn plan_search_replace_from_content_table() -> Result<()> {
     assert!(changed.would_change);
     assert!(!changed.conflict);
 
-    assert!(stale.conflict);
-    assert!(!stale.would_change);
-    assert_eq!(stale.replacements, 0);
-    assert_eq!(stale.new_content, content);
+    assert!(!missed.would_change);
+    assert!(missed.noop);
+    assert_eq!(missed.replacements, 0);
+    assert_eq!(missed.new_content, content);
     Ok(())
 }
 

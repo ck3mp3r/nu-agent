@@ -57,6 +57,15 @@ async fn ast_mode_faces_hold_over_real_answers() -> Result<()> {
             serde_json::json!({"mode": "definitions", "path": path, "language": "rust"}),
             "\n  function_item inner @ 2:5",
         ),
+        (
+            serde_json::json!({
+                "mode": "definitions",
+                "path": path,
+                "language": "rust",
+                "max_matches": 1
+            }),
+            "3 definitions, truncated",
+        ),
     ];
 
     // -- Exec & Check

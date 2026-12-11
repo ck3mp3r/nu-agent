@@ -698,7 +698,7 @@ required fields beside `path` and `language`.
 {"mode": "nodes", "path": "src/main.rs", "language": "rust", "node_type": "function_item", "include_text": true}
 ```
 
-**`mode: "refs"`** — find references to a named symbol in source code.
+**`mode: "refs"`** — find every identifier occurrence of a name by text equality, limited to the grammar's `identifier` and `type_identifier` nodes; the declaration's own name counts as an occurrence.
 
 - Required: `path`, `language`, `name`
 - Optional: `max_matches` (int, default 100)
@@ -728,10 +728,10 @@ required fields beside `path` and `language`.
 {"mode": "outline", "path": "src/main.rs", "language": "rust"}
 ```
 
-**`mode: "definitions"`** — list a file's definitions flat, each with its signature.
+**`mode: "definitions"`** — list a file's definitions flat, each with its declaration header.
 
 - Required: `path`, `language`
-- Each entry carries `kind`, `name`, `signature` (the declaration text up to the body, on one line), and the node position
+- Each entry carries `kind`, `name`, `header` (the declaration text up to the body, on one line), and the node position
 - A file without definitions returns an empty list
 
 ```json
@@ -768,9 +768,10 @@ Other languages:
 | `Grammar for rust found at ... but not compiled. Run tree-sitter build in the grammar directory.` | Grammar repo exists but has no compiled shared library in `build/`, the grammar root, or the cache `lib/` subdir. | `cd <grammar-dir> && tree-sitter build`. |
 | `Failed to load grammar for rust: ...` | Shared library found but could not be loaded (wrong architecture, missing deps). | Rebuild: `tree-sitter build` in the grammar dir. |
 | `Failed to load grammar for rust: symbol 'tree_sitter_rust' not found: ...` | Shared library loaded but does not export the expected symbol. | Delete and re-clone the grammar repo, then rebuild. |
-| `File not found: ...` | The `path` argument points to a non-existent file. | Verify the path relative to the working directory. |
+| `Cannot read <path>: ...` | The `path` argument could not be read: it does not exist, it is a directory, permission was denied, or the file is not valid UTF-8. | Give `path` a single text file the process can read; use `glob` to find files, not a directory path. |
 | `Invalid tree-sitter query: ...` | The `query` S-expression is malformed or uses an unknown node name. | Check node names with `mode: "tree"`; fix the query. |
-| `Invalid ast arguments: ...` | Argument JSON does not match the `mode`'s schema: an unknown `mode` value, or a required field missing or mistyped. | Check `mode`, then the mode's required fields (`query` for query, `node_type` for nodes, `name` for refs) and their types. |
+| `Invalid ast arguments for mode '<mode>': ...` | Argument JSON does not match the named mode's schema: a required field is missing or mistyped. | Check the mode's required fields (`query` for query, `node_type` for nodes, `name` for refs) and their types. |
+| `Invalid ast arguments: ...` | Argument JSON does not name a known `mode`: the field is missing, mistyped, or holds an unknown value. | Set `mode` to `query`, `nodes`, `refs`, `tree`, `outline`, or `definitions`. |
 
 ### Permission
 

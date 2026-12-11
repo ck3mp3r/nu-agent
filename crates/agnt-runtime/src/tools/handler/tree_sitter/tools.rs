@@ -8,7 +8,7 @@ use super::args::{
     parse_args,
 };
 use super::face::{
-    DefinitionsShape, MatchesShape, NodesShape, OutlineShape, TreeShape, shaped_face,
+    DefinitionsShape, MatchesShape, NodesShape, OutlineShape, RefsShape, TreeShape, shaped_face,
 };
 use super::grammar::GrammarStores;
 use super::logic::{
@@ -53,11 +53,11 @@ impl GrammarTool for AstQueryTool {
     async fn run(
         args: &JsonValue,
         cwd: &Path,
-        _cancel: &CancelTx,
+        cancel: &CancelTx,
         stores: &GrammarStores,
     ) -> Result<ToolOutput, ErrorRecord> {
         let args: QueryArgs = parse_args(args)?;
-        Ok(query_logic(stores, &args, cwd)?.into())
+        Ok(query_logic(stores, &args, cwd, cancel)?.into())
     }
 
     /// The call's face is one `match {n}:` head per match, then each capture's
@@ -76,11 +76,11 @@ impl GrammarTool for AstNodesTool {
     async fn run(
         args: &JsonValue,
         cwd: &Path,
-        _cancel: &CancelTx,
+        cancel: &CancelTx,
         stores: &GrammarStores,
     ) -> Result<ToolOutput, ErrorRecord> {
         let args: NodesArgs = parse_args(args)?;
-        Ok(nodes_logic(stores, &args, cwd)?.into())
+        Ok(nodes_logic(stores, &args, cwd, cancel)?.into())
     }
 
     /// The call's face is one `@ start_row:start_col-end_row:end_col` line per
@@ -99,17 +99,17 @@ impl GrammarTool for AstRefsTool {
     async fn run(
         args: &JsonValue,
         cwd: &Path,
-        _cancel: &CancelTx,
+        cancel: &CancelTx,
         stores: &GrammarStores,
     ) -> Result<ToolOutput, ErrorRecord> {
         let args: RefsArgs = parse_args(args)?;
-        Ok(refs_logic(stores, &args, cwd)?.into())
+        Ok(refs_logic(stores, &args, cwd, cancel)?.into())
     }
 
-    /// The refs answer carries the query answer's shape key for key, so the one
-    /// face serves both.
+    /// The call's face is one `name: text @ start_row:start_col-end_row:end_col`
+    /// line per occurrence, then the count line.
     fn model_face(_args: &JsonValue, content: &[ToolResultContent]) -> String {
-        shaped_face::<MatchesShape>(content)
+        shaped_face::<RefsShape>(content)
     }
 }
 
@@ -143,11 +143,11 @@ impl GrammarTool for AstOutlineTool {
     async fn run(
         args: &JsonValue,
         cwd: &Path,
-        _cancel: &CancelTx,
+        cancel: &CancelTx,
         stores: &GrammarStores,
     ) -> Result<ToolOutput, ErrorRecord> {
         let args: OutlineArgs = parse_args(args)?;
-        Ok(outline_logic(stores, &args, cwd)?.into())
+        Ok(outline_logic(stores, &args, cwd, cancel)?.into())
     }
 
     /// The call's face is one `kind name @ start_row:start_col` line per
@@ -167,11 +167,11 @@ impl GrammarTool for AstDefinitionsTool {
     async fn run(
         args: &JsonValue,
         cwd: &Path,
-        _cancel: &CancelTx,
+        cancel: &CancelTx,
         stores: &GrammarStores,
     ) -> Result<ToolOutput, ErrorRecord> {
         let args: DefinitionsArgs = parse_args(args)?;
-        Ok(definitions_logic(stores, &args, cwd)?.into())
+        Ok(definitions_logic(stores, &args, cwd, cancel)?.into())
     }
 
     /// The call's face is one `kind name @ start_row:start_col` line per

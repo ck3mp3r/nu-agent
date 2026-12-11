@@ -69,6 +69,15 @@ impl TestEnv {
         })
     }
 
+    /// Write a persona markdown file into the XDG config `agents/` directory the
+    /// agent resolves file personas from.
+    pub fn write_persona(&self, name: &str, contents: &str) -> Result<()> {
+        let dir = self.config_home.join(APP_DIR_NAME).join("agents");
+        std::fs::create_dir_all(&dir)?;
+        std::fs::write(dir.join(format!("{name}.md")), contents)?;
+        Ok(())
+    }
+
     /// The session working directory handed to `session/new`.
     pub fn cwd(&self) -> &Path {
         &self.cwd

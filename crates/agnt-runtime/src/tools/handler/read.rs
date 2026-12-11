@@ -2,6 +2,7 @@ use serde_json::Value as JsonValue;
 use std::path::Path;
 
 use super::{ErrorRecord, ToolErrorKind, builtin_tool::BuiltinTool};
+use crate::tools::fs::core::{numbered_lines, split_lines_preserving_terminators};
 use crate::types::{ToolOutput, ToolResultContent};
 use agnt_kernel::bus::CancelTx;
 
@@ -62,10 +63,11 @@ impl BuiltinTool for ReadTool {
     }
 
     /// The call's face is the window header — the path, the shown line range,
-    /// and the file's total lines — then a blank line and the content it read.
-    /// Line numbers are 1-based: the window runs from the offset to the offset
-    /// plus the lines shown, less one. An empty window names its cause in place
-    /// of the range.
+    /// the file's total lines, and the token of the window shown — then a blank
+    /// line and the content it read, each line numbered from the window's first
+    /// line. Line numbers are 1-based: the window runs from the offset to the
+    /// offset plus the lines shown, less one. An empty window names its cause in
+    /// place of the range.
     ///
     /// The payload is read by parsing it, never by searching its text. Any shape
     /// the handler never produces falls back to the blocks' own face.
@@ -73,29 +75,30 @@ impl BuiltinTool for ReadTool {
         let Some(payload) = read_shape(content) else {
             return crate::tools::limits::blocks_face(content).unwrap_or_default();
         };
+        let lines = split_lines_preserving_terminators(&payload.content);
         let first = payload.offset.unwrap_or(1);
-        let shown = payload.content.lines().count();
-        if shown == 0 {
+        if lines.is_empty() {
             return empty_window_face(&payload, first);
         }
-        let last = first.saturating_add(shown - 1);
+        let last = first.saturating_add(lines.len() - 1);
         let header = format!(
-            "{}: lines {first}..{last} of {}",
-            payload.path, payload.total_lines
+            "{}: lines {first}..{last} of {} (version {})",
+            payload.path, payload.total_lines, payload.version
         );
-        format!("{header}\n\n{}", payload.content)
+        format!("{header}\n\n{}", numbered_lines(&lines, first))
     }
 }
 
 // region:    --- Support
 
 /// The read answer's payload: the path the caller asked for, the window it
-/// holds, and the file's total line count.
+/// holds, the token that guards that window, and the file's total line count.
 #[derive(Debug, serde::Deserialize)]
 struct ReadPayload {
     path: String,
     content: String,
     total_lines: usize,
+    version: String,
     #[serde(default)]
     offset: Option<usize>,
     #[serde(default)]

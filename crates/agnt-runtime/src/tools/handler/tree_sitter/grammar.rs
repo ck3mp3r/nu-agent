@@ -176,12 +176,21 @@ impl GrammarStores {
         path: &Path,
         language: &str,
     ) -> Result<(Arc<String>, Tree), ErrorRecord> {
-        let metadata = std::fs::metadata(path).map_err(|_| {
+        let metadata = std::fs::metadata(path).map_err(|e| {
             ErrorRecord::new(
                 ToolErrorKind::Other,
-                format!("File not found: {}", path.display()),
+                format!("Cannot read {}: {e}", path.display()),
             )
         })?;
+        if metadata.is_dir() {
+            return Err(ErrorRecord::new(
+                ToolErrorKind::Other,
+                format!(
+                    "Cannot read {}: the path is a directory; one file was expected",
+                    path.display()
+                ),
+            ));
+        }
         let mtime = metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH);
 
         {
@@ -193,10 +202,10 @@ impl GrammarStores {
             }
         }
 
-        let source = std::fs::read_to_string(path).map_err(|_| {
+        let source = std::fs::read_to_string(path).map_err(|e| {
             ErrorRecord::new(
                 ToolErrorKind::Other,
-                format!("File not found: {}", path.display()),
+                format!("Cannot read {}: {e}", path.display()),
             )
         })?;
         let grammar = self.get_grammar(path, language)?;

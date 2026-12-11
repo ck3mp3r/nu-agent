@@ -1,4 +1,5 @@
 use super::*;
+use crate::tools::fs::core::version_token;
 use crate::types::ToolResultContent;
 use agnt_kernel::bus::CancelTx;
 
@@ -110,9 +111,11 @@ async fn read_execute_table() -> Result<()> {
                 case.name
             );
         }
-        assert!(
-            result["version"].as_str().is_some_and(|v| !v.is_empty()),
-            "case '{}': version must be non-empty",
+        let expected_version = version_token(content);
+        assert_eq!(
+            result["version"].as_str(),
+            Some(expected_version.as_str()),
+            "case '{}': version must hash the returned window",
             case.name
         );
     }
@@ -159,9 +162,10 @@ async fn read_missing_file_returns_runtime_error() -> Result<()> {
     Ok(())
 }
 
-/// The face is the window header, a blank line, then the content. The window
-/// runs from the 1-based offset to the offset plus the shown lines. An empty
-/// window names its cause instead of a range.
+/// The face is the window header, a blank line, then the content numbered from
+/// the window's first line. The window runs from the 1-based offset to the
+/// offset plus the shown lines. The header carries the token of the window it
+/// shows. An empty window names its cause instead of a range.
 #[test]
 fn read_model_face_table() -> Result<()> {
     // -- Setup & Fixtures
@@ -183,7 +187,7 @@ fn read_model_face_table() -> Result<()> {
             offset: None,
             limit: None,
             total_lines: 1,
-            expected: "src/main.rs: lines 1..1 of 1\n\nfn main() {}\n",
+            expected: "src/main.rs: lines 1..1 of 1 (version v1)\n\n1: fn main() {}\n",
         },
         Case {
             name: "the offset opens the window",
@@ -192,7 +196,7 @@ fn read_model_face_table() -> Result<()> {
             offset: Some(3),
             limit: None,
             total_lines: 5,
-            expected: "notes.txt: lines 3..4 of 5\n\nline3\nline4\n",
+            expected: "notes.txt: lines 3..4 of 5 (version v1)\n\n3: line3\n4: line4\n",
         },
         Case {
             name: "an unterminated last line still counts",
@@ -201,7 +205,7 @@ fn read_model_face_table() -> Result<()> {
             offset: None,
             limit: None,
             total_lines: 2,
-            expected: "two.txt: lines 1..2 of 2\n\nalpha\nbeta",
+            expected: "two.txt: lines 1..2 of 2 (version v1)\n\n1: alpha\n2: beta",
         },
         Case {
             name: "an offset of five shows lines five to seven",
@@ -210,7 +214,16 @@ fn read_model_face_table() -> Result<()> {
             offset: Some(5),
             limit: Some(3),
             total_lines: 20,
-            expected: "doc.txt: lines 5..7 of 20\n\nl5\nl6\nl7\n",
+            expected: "doc.txt: lines 5..7 of 20 (version v1)\n\n5: l5\n6: l6\n7: l7\n",
+        },
+        Case {
+            name: "a two-digit last line widens the gutter",
+            path: "wide.txt",
+            content: "nine\nten\neleven\n",
+            offset: Some(9),
+            limit: Some(3),
+            total_lines: 30,
+            expected: "wide.txt: lines 9..11 of 30 (version v1)\n\n 9: nine\n10: ten\n11: eleven\n",
         },
         Case {
             name: "an offset past the end names the past-end cause",

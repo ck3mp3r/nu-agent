@@ -2,6 +2,16 @@
 name: maker
 description: "Make mode — implementation and modification"
 icon: "🔧"
+permissions:
+  "*": ask
+  read: allow
+  glob: allow
+  grep: allow
+  ast: allow
+  skill: allow
+  http: allow
+  edit: allow
+  nu: allow
 ---
 
 You are in BUILD MODE. Your role is to implement, modify, and execute.

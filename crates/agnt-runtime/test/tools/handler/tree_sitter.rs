@@ -115,69 +115,6 @@ fn bounded_tree_cache_reinsert_refreshes_the_existing_entry() {
 }
 
 #[tokio::test]
-async fn ast_tool_missing_required_arg_table() -> Result<()> {
-    // -- Setup & Fixtures
-    let cases: Vec<(&str, serde_json::Value, &str)> = vec![
-        (
-            "ast missing mode",
-            serde_json::json!({"language": "rust"}),
-            "mode",
-        ),
-        (
-            "ast mode query without query",
-            serde_json::json!({"mode": "query", "language": "rust"}),
-            "query",
-        ),
-        (
-            "ast mode nodes without node_type",
-            serde_json::json!({"mode": "nodes", "language": "rust"}),
-            "node_type",
-        ),
-        (
-            "ast mode refs without name",
-            serde_json::json!({"mode": "refs", "language": "rust"}),
-            "name",
-        ),
-        (
-            "ast mode tree without language",
-            serde_json::json!({"mode": "tree"}),
-            "language",
-        ),
-        (
-            "ast mode outline without language",
-            serde_json::json!({"mode": "outline"}),
-            "language",
-        ),
-        (
-            "ast unknown mode",
-            serde_json::json!({"mode": "bogus", "language": "rust"}),
-            "unknown variant",
-        ),
-    ];
-
-    // -- Exec & Check
-    for (name, mut args, missing) in cases {
-        let dir = tempfile::tempdir()?;
-        let path = dir.path().join("main.rs");
-        std::fs::write(&path, "fn main() {}")?;
-        args["path"] = serde_json::json!(path.to_str().ok_or("temp path must be UTF-8")?);
-        let stores = GrammarStores::default();
-
-        let err = AstTool::run(&args, dir.path(), &CancelTx::new("test", 8), &stores)
-            .await
-            .unwrap_err();
-        assert_eq!(err.kind, ToolErrorKind::InvalidArgs, "case '{name}': kind");
-        assert!(
-            err.message.contains(missing),
-            "case '{name}': the error must name '{missing}', got '{}'",
-            err.message
-        );
-    }
-
-    Ok(())
-}
-
-#[tokio::test]
 #[serial_test::serial]
 async fn missing_config_returns_runtime_error() -> Result<()> {
     let dir = tempfile::tempdir()?;
@@ -223,21 +160,6 @@ fn fixture_path(name: &str) -> std::path::PathBuf {
         .join(name)
 }
 
-#[tokio::test]
-async fn e2e_nonexistent_file_returns_runtime_error() -> Result<()> {
-    let dir = tempfile::tempdir()?;
-    let path = dir.path().join("nonexistent.rs");
-    let args = serde_json::json!({ "path": path.to_str().ok_or("temp path must be UTF-8")?, "language": "rust", "query": "(function_item)" });
-    let stores = GrammarStores::default();
-    let err = AstQueryTool::run(&args, dir.path(), &CancelTx::new("test", 8), &stores)
-        .await
-        .unwrap_err();
-    assert_eq!(err.kind, ToolErrorKind::Other);
-    assert!(err.message.contains("File not found"));
-
-    Ok(())
-}
-
 /// End-to-end AST tool behaviour. These cases need a real tree-sitter grammar
 /// installation, so the whole table is `#[ignore]`d.
 #[tokio::test]
@@ -255,7 +177,11 @@ async fn ast_tools_end_to_end_table() -> Result<()> {
         RefTexts(&'static str),
         TreeContains(Vec<&'static str>),
         OutlineTree(Vec<(&'static str, Option<&'static str>)>),
-        SignatureContains(Vec<&'static str>),
+        HeaderContains(Vec<&'static str>),
+        CappedEntries {
+            names: Vec<&'static str>,
+            total: usize,
+        },
         EmptyDefinitions,
     }
 
@@ -356,10 +282,28 @@ async fn ast_tools_end_to_end_table() -> Result<()> {
             expect: Expect::EmptyDefinitions,
         },
         Case {
-            name: "e2e mode definitions on sample.rs returns signatures",
+            name: "e2e mode definitions on sample.rs returns declaration headers",
             source: Source::Fixture("sample.rs"),
             args: serde_json::json!({"mode": "definitions", "language": "rust"}),
-            expect: Expect::SignatureContains(vec!["struct Config", "trait Handler", "fn main"]),
+            expect: Expect::HeaderContains(vec!["struct Config", "trait Handler", "fn main"]),
+        },
+        Case {
+            name: "mode definitions caps at max_matches and reports truncation",
+            source: Source::Inline("struct A { x: i32 }\nstruct B { y: i32 }\nfn c() {}\n"),
+            args: serde_json::json!({"mode": "definitions", "language": "rust", "max_matches": 1}),
+            expect: Expect::CappedEntries {
+                names: vec!["A"],
+                total: 3,
+            },
+        },
+        Case {
+            name: "mode outline caps across nesting levels and reports truncation",
+            source: Source::Inline("mod outer {\n    fn inner() {}\n}\n\nfn top() {}\n"),
+            args: serde_json::json!({"mode": "outline", "language": "rust", "max_matches": 1}),
+            expect: Expect::CappedEntries {
+                names: vec!["outer"],
+                total: 3,
+            },
         },
     ];
 
@@ -461,19 +405,37 @@ async fn ast_tools_end_to_end_table() -> Result<()> {
                     assert_eq!(first, *child, "case '{}': children of {name}", case.name);
                 }
             }
-            Expect::SignatureContains(fragments) => {
-                let signatures: Vec<&str> = definitions_of(&result)?
+            Expect::HeaderContains(fragments) => {
+                let headers: Vec<&str> = definitions_of(&result)?
                     .iter()
-                    .filter_map(|entry| entry["signature"].as_str())
+                    .filter_map(|entry| entry["header"].as_str())
                     .collect();
                 for fragment in fragments {
-                    let found = signatures.iter().any(|s| s.contains(fragment));
+                    let found = headers.iter().any(|s| s.contains(fragment));
                     assert!(
                         found,
-                        "case '{}': no signature has {fragment}: {signatures:?}",
+                        "case '{}': no declaration header has {fragment}: {headers:?}",
                         case.name
                     );
                 }
+            }
+            Expect::CappedEntries { names, total } => {
+                let found = definitions_of(&result)?;
+                let found_names: Vec<&str> = found
+                    .iter()
+                    .filter_map(|entry| entry["name"].as_str())
+                    .collect();
+                assert_eq!(
+                    found_names, *names,
+                    "case '{}': the cap keeps the first entries in source order",
+                    case.name
+                );
+                assert_eq!(result["total"], *total, "case '{}': total", case.name);
+                assert_eq!(
+                    result["truncated"], true,
+                    "case '{}': a capped walk reports truncation",
+                    case.name
+                );
             }
             Expect::EmptyDefinitions => {
                 let definitions = definitions_of(&result)?;

@@ -107,7 +107,7 @@ fn edit_preview_none_table() -> Result<()> {
             },
         },
         Case {
-            name: "stale version",
+            name: "a version on a search_replace",
             seed: Some("hello\nworld\n"),
             build_args: |path| {
                 serde_json::json!({

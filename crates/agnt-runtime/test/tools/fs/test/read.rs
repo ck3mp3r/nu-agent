@@ -104,10 +104,55 @@ fn read_file_table() -> Result<()> {
         assert_eq!(response.limit, case.limit, "case '{}': limit", case.name);
         assert_eq!(
             response.version,
-            version_token(case.content),
-            "case '{}': version must be the full-content hash",
+            version_token(case.expected_content),
+            "case '{}': version must hash the returned window",
             case.name
         );
     }
+    Ok(())
+}
+
+/// The token guards the window the answer carries, not the file behind it: two
+/// ranges of one file carry two tokens, and a repeated read of one range carries
+/// the same token. A full read carries the whole file, so its token is the
+/// full-content hash.
+#[test]
+fn read_file_version_is_window_scoped() -> Result<()> {
+    // -- Setup & Fixtures
+    let dir = tempdir()?;
+    let file = dir.path().join("sample.txt");
+    let full_content = "line1\nline2\nline3\nline4\n";
+    fs::write(&file, full_content)?;
+    let request = |offset: Option<usize>, limit: Option<usize>| ReadRequest { offset, limit };
+
+    // -- Exec
+    let full = read_file(&file, request(None, None)).map_err(|e| format!("{e:?}"))?;
+    let head = read_file(&file, request(Some(1), Some(2))).map_err(|e| format!("{e:?}"))?;
+    let tail = read_file(&file, request(Some(3), Some(2))).map_err(|e| format!("{e:?}"))?;
+    let head_again = read_file(&file, request(Some(1), Some(2))).map_err(|e| format!("{e:?}"))?;
+
+    // -- Check
+    for response in [&full, &head, &tail] {
+        assert_eq!(
+            response.version,
+            version_token(&response.content),
+            "version must hash the returned window, got content {:?}",
+            response.content
+        );
+    }
+    assert_eq!(
+        full.version,
+        version_token(full_content),
+        "a full read must carry the full-content hash"
+    );
+    assert_ne!(head.version, tail.version, "different windows must differ");
+    assert_eq!(
+        head.version, head_again.version,
+        "the same window of an unchanged file must repeat its token"
+    );
+    assert_ne!(
+        head.version, full.version,
+        "a window's token must differ from the full file's token"
+    );
     Ok(())
 }

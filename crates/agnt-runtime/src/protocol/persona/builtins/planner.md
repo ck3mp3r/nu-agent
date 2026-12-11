@@ -2,6 +2,14 @@
 name: planner
 description: "Plan mode — read-only research and planning"
 icon: "🔍"
+permissions:
+  "*": ask
+  read: allow
+  glob: allow
+  grep: allow
+  ast: allow
+  skill: allow
+  http: allow
 ---
 
 You are in PLAN MODE. Your role is to research, analyze, and plan.

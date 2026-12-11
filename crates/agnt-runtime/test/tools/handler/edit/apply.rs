@@ -73,10 +73,6 @@ async fn edit_apply_and_preview_table() -> Result<()> {
         if let Some(mode) = case.mode {
             args["mode"] = serde_json::json!(mode);
         }
-        if let Some(seed) = case.seed {
-            args["expected_version"] =
-                serde_json::json!(crate::tools::fs::core::version_token(seed));
-        }
 
         let result = EditTool::execute(&args, dir.path(), &CancelTx::new("test", 8))
             .await
@@ -121,10 +117,50 @@ async fn edit_apply_and_preview_table() -> Result<()> {
 }
 
 #[tokio::test]
+async fn edit_create_preview_conflict_carries_no_diagnostic() -> Result<()> {
+    // -- Setup & Fixtures
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("target.txt");
+    std::fs::write(&path, "already here\n")?;
+    let args = serde_json::json!({
+        "path": path.to_str().ok_or("temp path must be UTF-8")?,
+        "mode": "preview",
+        "operation": {"type": "create", "content": "new content\n"}
+    });
+
+    // -- Exec
+    let result = EditTool::execute(&args, dir.path(), &CancelTx::new("test", 8))
+        .await
+        .map_err(|e| format!("{e:?}"))?;
+    let result = result
+        .as_json()
+        .ok_or("edit must answer with one JSON block")?;
+
+    // -- Check
+    assert_eq!(
+        result["conflict"], true,
+        "the plan reports that the target exists"
+    );
+    assert_eq!(result["applied"], false, "a preview applies nothing");
+    assert_eq!(
+        result["would_change"], false,
+        "the plan cannot change the file"
+    );
+    assert!(
+        result["diagnostics"]
+            .as_array()
+            .is_some_and(|entries| entries.is_empty()),
+        "the envelope carries no diagnostic, got: {:?}",
+        result["diagnostics"]
+    );
+    assert_eq!(std::fs::read_to_string(&path)?, "already here\n");
+    Ok(())
+}
+
+#[tokio::test]
 async fn edit_error_table() -> Result<()> {
     // -- Setup & Fixtures
     enum VersionSpec {
-        Computed,
         Literal(&'static str),
         Omitted,
     }
@@ -139,7 +175,7 @@ async fn edit_error_table() -> Result<()> {
 
     let cases = vec![
         Case {
-            name: "stale version conflicts",
+            name: "a version on a search_replace is rejected",
             seed: "hello world\n",
             version: VersionSpec::Literal("wrong-version"),
             operation: serde_json::json!({
@@ -147,29 +183,29 @@ async fn edit_error_table() -> Result<()> {
                 "search": "world",
                 "replacement": "there"
             }),
-            expected_message: "conflict",
+            expected_message: "expected_version applies only to operation.type = 'range'",
         },
         Case {
             name: "noop when the replacement equals the search",
             seed: "hello world\n",
-            version: VersionSpec::Computed,
+            version: VersionSpec::Omitted,
             operation: serde_json::json!({
                 "type": "search_replace",
                 "search": "world",
                 "replacement": "world"
             }),
-            expected_message: "no change",
+            expected_message: "the replacement is already present at line 1 — the edit is already applied",
         },
         Case {
-            name: "search not found is a no-op",
+            name: "search not found names the closest lines",
             seed: "hello world\n",
-            version: VersionSpec::Computed,
+            version: VersionSpec::Omitted,
             operation: serde_json::json!({
                 "type": "search_replace",
                 "search": "absent-token",
                 "replacement": "there"
             }),
-            expected_message: "no change",
+            expected_message: "search string not found; closest lines: 1: hello world",
         },
         Case {
             name: "create on an existing file conflicts",
@@ -190,10 +226,6 @@ async fn edit_error_table() -> Result<()> {
             "operation": case.operation,
         });
         match case.version {
-            VersionSpec::Computed => {
-                args["expected_version"] =
-                    serde_json::json!(crate::tools::fs::core::version_token(case.seed));
-            }
             VersionSpec::Literal(version) => {
                 args["expected_version"] = serde_json::json!(version);
             }
@@ -235,7 +267,6 @@ async fn edit_missing_file_returns_error() -> Result<()> {
     let path = dir.path().join("nonexistent.txt");
     let args = serde_json::json!({
         "path": path.to_str().ok_or("temp path must be UTF-8")?,
-        "expected_version": "some-version",
         "operation": {
             "type": "search_replace",
             "search": "foo",
@@ -269,10 +300,8 @@ async fn edit_json_shape_preserved() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("test.txt");
     std::fs::write(&path, "hello world\n")?;
-    let version = crate::tools::fs::core::version_token("hello world\n");
     let args = serde_json::json!({
         "path": path.to_str().ok_or("temp path must be UTF-8")?,
-        "expected_version": version,
         "operation": {
             "type": "search_replace",
             "search": "world",

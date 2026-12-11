@@ -263,17 +263,24 @@ fn usage_docs_describe_edit_mode_preview_apply_contract() -> Result<()> {
     assert!(docs.contains("proposal_id"));
     assert!(docs.contains("would_change"));
     assert!(docs.contains("diagnostics"));
+    assert!(
+        !docs.contains("deterministic class/message entries"),
+        "the docs must not promise diagnostics the envelope never carries"
+    );
     Ok(())
 }
 
 #[test]
-fn usage_docs_list_deterministic_edit_error_taxonomy_classes() -> Result<()> {
+fn usage_docs_describe_the_edit_refusal_sentences() -> Result<()> {
     let docs = read_usage_docs()?;
-    assert!(docs.contains("validation"));
-    assert!(docs.contains("stale"));
-    assert!(docs.contains("permission"));
-    assert!(docs.contains("conflict"));
-    assert!(docs.contains("internal"));
+    assert!(docs.contains("the replacement is already present at line"));
+    assert!(docs.contains("search string not found; closest lines:"));
+    assert!(docs.contains("invalid line range"));
+    assert!(docs.contains("already exists"));
+    assert!(docs.contains("no diff block for a refused plan"));
+    assert!(docs.contains("every current form"));
+    assert!(docs.contains("answers it empty"));
+    assert!(docs.contains("`conflict: true` and no diagnostic"));
     Ok(())
 }
 

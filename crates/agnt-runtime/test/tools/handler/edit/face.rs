@@ -65,18 +65,22 @@ fn edit_model_face_falls_back_for_a_foreign_shape() -> Result<()> {
 /// around it, and nothing else in the face.
 #[tokio::test]
 async fn edit_failures_give_the_model_the_plain_sentence() -> Result<()> {
-    // -- Setup & Fixtures: a no-op, a stale version, a create conflict, and an
-    // io failure — the four shapes the failure paths produce.
+    // -- Setup & Fixtures: a miss, a version on a search_replace, a create
+    // conflict, and an io failure — the four shapes the failure paths produce.
     enum Fixture {
-        NoOp,
-        Stale,
+        Miss,
+        VersionOnSearchReplace,
         CreateConflict,
         MissingFile,
     }
 
     let cases = [
-        ("a no-op", Fixture::NoOp, "edit no change:"),
-        ("a stale version", Fixture::Stale, "edit conflict:"),
+        ("a miss", Fixture::Miss, "search string not found"),
+        (
+            "a version on a search_replace",
+            Fixture::VersionOnSearchReplace,
+            "expected_version applies only",
+        ),
         (
             "a create conflict",
             Fixture::CreateConflict,
@@ -90,12 +94,11 @@ async fn edit_failures_give_the_model_the_plain_sentence() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let path = dir.path().join("target.txt");
         let args = match fixture {
-            Fixture::NoOp => {
+            Fixture::Miss => {
                 let seed = "hello world\n";
                 std::fs::write(&path, seed)?;
                 serde_json::json!({
                     "path": path.to_str().ok_or("temp path must be UTF-8")?,
-                    "expected_version": crate::tools::fs::core::version_token(seed),
                     "operation": {
                         "type": "search_replace",
                         "search": "absent-token",
@@ -103,7 +106,7 @@ async fn edit_failures_give_the_model_the_plain_sentence() -> Result<()> {
                     }
                 })
             }
-            Fixture::Stale => {
+            Fixture::VersionOnSearchReplace => {
                 std::fs::write(&path, "hello world\n")?;
                 serde_json::json!({
                     "path": path.to_str().ok_or("temp path must be UTF-8")?,
@@ -124,7 +127,6 @@ async fn edit_failures_give_the_model_the_plain_sentence() -> Result<()> {
             }
             Fixture::MissingFile => serde_json::json!({
                 "path": path.to_str().ok_or("temp path must be UTF-8")?,
-                "expected_version": "deadbeef",
                 "operation": {
                     "type": "search_replace",
                     "search": "world",

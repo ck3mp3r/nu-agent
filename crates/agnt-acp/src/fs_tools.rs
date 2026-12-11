@@ -194,6 +194,13 @@ pub fn make_acp_edit_tool(
             };
 
             let operation = resolve_edit_operation(&args.operation)?;
+            if matches!(operation, ResolvedEditOperation::SearchReplace(_))
+                && args.expected_version.is_some()
+            {
+                return Err(ToolExecutionError::invalid_args(
+                    "expected_version applies only to operation.type = 'range'",
+                ));
+            }
             let resolved_path = resolve_fs_path_for_cwd(&args.path, &cwd);
             log::info!("ACP edit tool: path={} mode={}", args.path, mode_str);
 
@@ -201,9 +208,7 @@ pub fn make_acp_edit_tool(
                 ResolvedEditOperation::SearchReplace(op) => {
                     let content =
                         read_client_file(&connection, &session_id, &resolved_path).await?;
-                    let current_version = version_token(&content);
-                    let expected = args.expected_version.as_deref().unwrap_or(&current_version);
-                    plan_search_replace_from_content(&content, expected, &op).map_err(|e| {
+                    plan_search_replace_from_content(&content, &op).map_err(|e| {
                         ToolExecutionError::invalid_args(format!("edit failed: {e}"))
                     })?
                 }
@@ -355,17 +360,6 @@ fn build_edit_response(path: &str, mode: &str, plan: EditPlan, applied: bool) ->
     let changed = plan.would_change;
     let wrote = applied && plan.would_change;
 
-    let mut diagnostics = Vec::new();
-    if plan.conflict {
-        diagnostics.push(serde_json::json!({
-            "class": "stale",
-            "message": format!(
-                "stale expected_version '{}' (current '{}')",
-                plan.expected_version, plan.previous_version
-            ),
-        }));
-    }
-
     serde_json::json!({
         "path": path,
         "mode": mode,
@@ -386,7 +380,7 @@ fn build_edit_response(path: &str, mode: &str, plan: EditPlan, applied: bool) ->
             "omitted_files": diff.omitted_files,
             "omitted_hunks": diff.omitted_hunks
         },
-        "diagnostics": diagnostics,
+        "diagnostics": [],
         "changed": changed,
         "replacements": plan.replacements,
         "wrote": wrote,

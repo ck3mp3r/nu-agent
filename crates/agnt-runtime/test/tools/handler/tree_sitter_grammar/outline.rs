@@ -222,3 +222,57 @@ async fn outline_excludes_a_struct_expression() -> Result<()> {
     assert_eq!(outline["total"], 2);
     Ok(())
 }
+
+/// `outer` nests `inner`, and `top` follows: three entries across two levels.
+const NESTED_SOURCE: &str = r#"mod outer {
+    fn inner() {}
+}
+
+fn top() {}
+"#;
+
+/// The cap counts entries across nesting levels: a cap of one keeps `outer`
+/// alone with no children, a cap of two keeps `outer` with `inner` under it.
+#[tokio::test]
+#[serial_test::serial]
+async fn outline_caps_entries_across_nesting_levels() -> Result<()> {
+    // -- Setup & Fixtures
+    let Some(_env) = GrammarEnv::install("rust")? else {
+        return Ok(());
+    };
+    let (dir, path) = write_fixture(NESTED_SOURCE, "rs")?;
+    let path = path.to_str().ok_or("path must be UTF-8")?;
+    let stores = GrammarStores::default();
+    let cases = [
+        (1, "  mod_item outer @ 1:1\n3 definitions, truncated"),
+        (
+            2,
+            "  mod_item outer @ 1:1\n    function_item inner @ 2:5\n3 definitions, truncated",
+        ),
+    ];
+
+    // -- Exec & Check
+    for (cap, expected_face) in cases {
+        let args = serde_json::json!({
+            "mode": "outline",
+            "path": path,
+            "language": "rust",
+            "max_matches": cap
+        });
+        let output = AstTool::run(&args, dir.path(), &CancelTx::new("test", 8), &stores)
+            .await
+            .map_err(|e| format!("outline must succeed: {e:?}"))?;
+        let face = <AstTool as GrammarTool>::model_face(&args, output.as_content());
+        let found = tool_json(output)?;
+        let entries = definitions(&found)?;
+        assert_eq!(
+            entry_names(entries)?,
+            vec!["outer"],
+            "case cap {cap}: the first entry stays and the last is cut"
+        );
+        assert_eq!(found["total"], 3, "case cap {cap}: total");
+        assert_eq!(found["truncated"], true, "case cap {cap}: truncated");
+        assert_eq!(face, expected_face, "case cap {cap}: face");
+    }
+    Ok(())
+}

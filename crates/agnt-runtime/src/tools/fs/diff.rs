@@ -56,8 +56,7 @@ pub fn compute_edit_unified_diff_bounded(
         };
     }
 
-    let old_header = format!("a/{}", normalize_path_for_diff(path));
-    let new_header = format!("b/{}", normalize_path_for_diff(path));
+    let (old_header, new_header) = diff_headers(path);
     let diff = TextDiff::configure()
         .algorithm(Algorithm::Myers)
         .diff_lines(previous, next);
@@ -88,6 +87,20 @@ pub fn compute_edit_unified_diff_bounded(
             insertions,
             deletions,
         },
+    }
+}
+
+/// The `---` and `+++` header pair for `path`.
+///
+/// A relative path takes the conventional `a/` and `b/` prefixes. An absolute path
+/// takes none: `diff -u` names an absolute file as it stands, and a prefix would
+/// read as a malformed `a//tmp/...`.
+fn diff_headers(path: &Path) -> (String, String) {
+    let normalized = normalize_path_for_diff(path);
+    if path.is_absolute() {
+        (normalized.clone(), normalized)
+    } else {
+        (format!("a/{normalized}"), format!("b/{normalized}"))
     }
 }
 

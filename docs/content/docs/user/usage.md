@@ -434,9 +434,9 @@ There is no separate key for it: `ask` is a policy action everywhere, and the no
 
 The agent exposes the following built-in tools (no MCP server required):
 
-**Filesystem (CAS-safe):**
-- `read` — read file content with optional line windowing
-- `edit` — search/replace or create files with CAS guard
+**Filesystem:**
+- `read` — read file content with optional line windowing; the face numbers the lines and names the window's version token
+- `edit` — rewrite a read window, search/replace, or create a file
 
 **Search:**
 - `grep` — recursive regex search (ripgrep-style)
@@ -452,9 +452,13 @@ The agent exposes the following built-in tools (no MCP server required):
 - `nu` — stateless Nushell command execution (NOT bash/sh/zsh). The result is plain text: one block holding what the command wrote to stdout, and a second block only when it wrote to stderr. A non-zero exit fails the call and shows the same stream text, followed by a final `Exit code: N` line. Tables render as plain space-separated columns, and a `| to json` pipe turns structured data into JSON instead of rendered text.
 
 **Code analysis:**
-- `ast` — inspect source code through a tree-sitter grammar. The `mode` field selects the walk: `query` (run an S-expression query), `nodes` (list nodes of one type), `refs` (find a symbol's references), `tree` (dump the S-expression parse tree), `outline` (list a file's definitions as a hierarchy with positions), `definitions` (list those declarations flat with their signatures)
+- `ast` — inspect source code through a tree-sitter grammar. The `mode` field selects the walk: `query` (run an S-expression query), `nodes` (list nodes of one type), `refs` (find every identifier occurrence of a name by text equality over the grammar's `identifier` and `type_identifier` nodes, the declaration's own name included), `tree` (dump the S-expression parse tree), `outline` (list a file's definitions as a hierarchy with positions), `definitions` (list those declarations flat with their declaration headers)
 
   Every mode requires `path` and `language`. `language` must match an installed tree-sitter grammar (e.g. `rust`, `python`, `go`). See [Configuration](@/docs/user/configuration.md) for full setup instructions.
+
+  `limit` caps the results a walk keeps and `offset` pages through them. `offset` is 0-based (0 = no skip = first result); result positions display 1-based. Defaults: query 100, nodes 200, refs 100, outline 1000, definitions 1000; the pre-paging name `max_matches` is accepted as `limit`. A page reports the exact total and sets `truncated` when the sequence continues past it; the count line reads `matches 101-200 of 534`, and an empty page reads `matches 0 of 534`. Result order: query matches in cursor order, refs occurrences in walk order, nodes in walk order, outline and definitions in pre-order source order. Page against an unchanged file: the sequence shifts if the file changes between calls, and each page costs a full pass.
+
+  A directory `path` is walked by `query`, `nodes`, `refs`, `outline` and `definitions`: the walk respects gitignore, parses only files whose extension maps to `language`, skips a file it cannot read or parse (counted in `unreadable`), and reports the parsed `files`. Each result line is prefixed `{file}:{row}:{col}: `. `tree` reads one file and errors on a directory.
 
   ```json
   {"mode": "query", "path": "src/main.rs", "language": "rust", "query": "(function_item name: (identifier) @name)"}
@@ -507,11 +511,15 @@ The default for unmatched tools is `ask` (interactive prompt in TUI, deny in non
 ### Contracts
 
 - `read` is non-mutating and returns file content plus metadata, including
-  `version` (content hash token).
-- `edit` is a mutating operation and **requires**
-  `expected_version`.
-- `expected_version` is compared against the current file version (CAS guard)
-  to prevent blind overwrites.
+  `version` (content hash token). The token covers exactly the lines the call
+  returned: a windowed read returns that window's token, and a full read returns
+  the whole file's.
+- `edit` is a mutating operation. `operation.type = "range"` **requires**
+  `expected_version`: the `version` the read returned for that exact window.
+- `search_replace` needs no version. The search string is the guard, so it is
+  matched against the file as it stands. A call that passes `expected_version`
+  with `search_replace` is an error: `expected_version applies only to
+  operation.type = 'range'`.
 
 ### `read` example
 
@@ -530,13 +538,32 @@ The default for unmatched tools is `ask` (interactive prompt in TUI, deny in non
 `offset` to read from the first line. `offset: 0` is rejected — there is no line
 zero.
 
-Typical response fields:
+The model reads a numbered face, not raw text:
 
-- `content`
-- `total_lines`
-- `offset`
-- `limit`
-- `version`
+```
+src/lib.rs: lines 9..11 of 120 (version <window-token>)
+
+ 9: pub fn old_name() {
+10:     todo!()
+11: }
+```
+
+The header names the path, the range shown, the file's total lines, and the
+token that guards the window. Every content line carries its 1-based number,
+right-aligned to the width of the last number, then `": "`. The bytes after the
+prefix are the file's own — terminators and trailing whitespace included. A
+window that showed no line names its cause instead of a range.
+
+`<window-token>` is a hash of exactly the lines this call returned. A windowed
+read never returns a full-file hash: to edit other lines, read that range first
+and use the token it returns.
+
+Response fields:
+
+- `content` — the window, terminators preserved
+- `total_lines` — the file's line count
+- `offset`, `limit` — the request, echoed
+- `version` — the window's token
 
 ### `edit` canonical contract (preview/apply)
 
@@ -544,9 +571,9 @@ Typical response fields:
 
 - `mode: "preview"` computes validation + planning + diff without writing.
 - `mode: "apply"` uses the exact same validation + planning semantics, then writes if allowed.
-- The `operation` block is required and supports types `search_replace` or `create`.
+- The `operation` block is required and supports types `search_replace`, `range` or `create`.
 
-Canonical request shape:
+Canonical search/replace request shape:
 
 ```json
 {
@@ -554,7 +581,6 @@ Canonical request shape:
   "arguments": {
     "path": "src/lib.rs",
     "mode": "preview",
-    "expected_version": "<version-from-read>",
     "operation": {
       "type": "search_replace",
       "search": "old_name",
@@ -566,6 +592,10 @@ Canonical request shape:
 }
 ```
 
+A search/replace needs no `expected_version`: the search string is the guard.
+The call matches it against the file as it stands, and writes only when it
+matches.
+
 Stable response envelope fields:
 
 - `proposal_id` (currently `null` in this slice)
@@ -573,7 +603,7 @@ Stable response envelope fields:
 - `would_change` (bool)
 - `diff` (deterministic diff text for this plan)
 - `stats` (deterministic counters)
-- `diagnostics` (deterministic class/message entries)
+- `diagnostics` (always empty; see below)
 
 Diff/newline semantics:
 
@@ -583,17 +613,53 @@ Diff/newline semantics:
 - EOF newline transitions use unified-diff marker `\\ No newline at end of file`.
 - Large diff output is bounded and can include a truncation marker with omitted-count metadata while preserving full summary stats.
 
-Deterministic diagnostic classes used by the edit contract:
+Diagnostics: the envelope keeps a `diagnostics` array, and every current form
+answers it empty. An edit that refuses fails the call with a plain-text
+sentence; a `create` preview that finds its target already present answers the
+envelope with `conflict: true` and no diagnostic.
 
-- `stale` (the conflict diagnostic of a preview or success envelope)
+What a refused edit says:
 
-A failed `edit` answers a plain-text sentence and carries no diagnostics.
-
-No-op and conflict results:
-
-- An apply-mode `edit` that would not change the file fails the tool call. The tool returns an error whose message names the reason and the path — `no change` for an unmatched search or an identical replacement, `conflict` for a stale `expected_version` or an existing create target — and carries no structured payload, so the model reads that sentence as plain text.
-- The permission gate shows no diff block for these plans — there is nothing to approve, so the prompt renders bare.
+- A search/replace whose search string is absent fails the tool call, and the
+  sentence tells the model what to do next. When the replacement is already in
+  the file, it names the line the change landed on:
+  `edit no change: the replacement is already present at line 84 — the edit is already applied`.
+  Otherwise it shows up to three of the closest lines, numbered as the read
+  face numbers them: `search string not found; closest lines: 42: … | 87: … | 120: …`.
+  A regular-expression miss keeps the plain sentence.
+- A `range` edit fails with the current lines of that range, numbered, when the
+  window's token does not match — or when the window changed before the write.
+- A `create` on an existing target fails with `already exists`.
+- The permission gate shows no diff block for a refused plan — there is nothing
+  to approve, so the prompt renders bare.
 - The failed disposition marks the tool row as failed (`✗`) in the TUI and the terminal instead of done, and draws no diff card: the row carries the failure sentence alone.
+
+### `edit` with `operation.type: "range"` (rewrite a read window)
+
+Read the lines first. A range edit replaces exactly the window the read
+returned, and its guard is that read's `version`.
+
+```json
+{
+  "tool": "edit",
+  "arguments": {
+    "path": "src/lib.rs",
+    "expected_version": "<version-from-read>",
+    "operation": {
+      "type": "range",
+      "range": "10-12",
+      "replacement": "fn new_name() {\n    todo!()\n}\n"
+    }
+  }
+}
+```
+
+- `range` is inclusive and 1-based: `"10-12"` names lines 10, 11 and 12. Spaces around the dash are allowed.
+- The range must equal the read window. A token from another window does not match, and the call fails with the current lines of that range, numbered.
+- `replacement` may hold fewer lines than the range — an empty string deletes it — or more.
+- The window is hashed again immediately before the write. If those lines changed in between, the write is refused with the refreshed numbered lines.
+- The answer's `new_version` is the token of the new window, so a follow-up edit of the same lines needs no read.
+- A range outside the file fails with its line count: `invalid line range 10-90: the file has 42 lines …`.
 
 ### `edit` with `operation.type: "create"` (new file creation)
 
@@ -618,19 +684,18 @@ Notes:
 - If the file already exists, the call fails with an `already exists` conflict error. Use `search_replace` instead.
 - Parent directory must exist. The tool does not create intermediate directories.
 
-### CAS conflict recovery flow (required)
+### The read -> edit loop
 
-When `edit` detects a version mismatch, do not retry with stale args.
-Use this flow:
+The pair is built for one loop, and it needs no extra pass:
 
-1. `read` the file again to get latest `content` and `version`
-2. recompute your intended change against that latest content
-3. retry `edit` with the new `expected_version`
+1. `read` the lines you intend to change. The face numbers them, and the header carries that window's `version`.
+2. `edit` with `operation.type = "range"`, the same `X-Y`, and that `version` as `expected_version`.
+3. For a change elsewhere in the file, use `search_replace` with no version. A miss says where a change already landed (`already present at line N`) or shows the closest numbered lines, so you correct the search without reading the file again.
 
-Short form: **read -> recompute change -> retry with latest version**.
+Short form: **read the window -> range-edit that window -> search/replace elsewhere without a version**.
 
-This is the required conflict recovery pattern for all mutating filesystem
-built-ins.
+When a range edit reports that its window changed, read that range again and
+retry with the fresh token.
 
 ## Sessions
 

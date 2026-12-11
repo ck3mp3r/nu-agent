@@ -8,17 +8,24 @@
 
 #[path = "edit/apply.rs"]
 mod apply;
+#[path = "edit/chain.rs"]
+mod chain;
 #[path = "edit/contract_errors.rs"]
 mod contract_errors;
 #[path = "edit/face.rs"]
 mod face;
+#[path = "edit/misses.rs"]
+mod misses;
 #[path = "edit/preview.rs"]
 mod preview;
+#[path = "edit/range.rs"]
+mod range;
 
 // endregion: --- Modules
 
 use super::*;
 use crate::tools::handler::builtin_tool::{BuiltinTool, Previewable};
+use crate::types::ToolResultContent;
 use agnt_kernel::bus::CancelTx;
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;

@@ -106,7 +106,7 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
         ARCH_8,
         &[
             "ARCH-8 agnt-acp/src/session/types.rs:63: `Bus` is a struct field",
-            "ARCH-8 agnt-runtime/src/conversation/builder.rs:395: `Bus` is a struct field",
+            "ARCH-8 agnt-runtime/src/conversation/builder.rs:397: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/conversation/compaction/compactor.rs:174: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/conversation/compaction/compactor.rs:199: `Bus` is a parameter",
             "ARCH-8 agnt-runtime/src/conversation/compaction/compactor.rs:220: `Bus` is a parameter",

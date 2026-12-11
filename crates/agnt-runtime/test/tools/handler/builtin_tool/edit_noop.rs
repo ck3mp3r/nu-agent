@@ -10,7 +10,6 @@ async fn dynamic_tool_edit_noop_surfaces_as_failed_result() -> TestResult<()> {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("test.txt");
     std::fs::write(&path, "hello world\n")?;
-    let version = crate::tools::fs::core::version_token("hello world\n");
     let tool_def = ToolDefinition {
         annotations: crate::types::ToolAnnotations::default(),
         name: ToolName::new("edit")?,
@@ -27,7 +26,6 @@ async fn dynamic_tool_edit_noop_surfaces_as_failed_result() -> TestResult<()> {
     toolset.add_dynamic_tool(dynamic_tool);
     let args = serde_json::json!({
         "path": path.to_str().ok_or("temp path must be UTF-8")?,
-        "expected_version": version,
         "operation": {
             "type": "search_replace",
             "search": "world",

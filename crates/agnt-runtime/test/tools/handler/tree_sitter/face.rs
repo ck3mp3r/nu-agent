@@ -10,17 +10,23 @@ use super::*;
 use crate::tools::limits::blocks_face;
 use crate::types::ToolResultContent;
 
+// The count-line truncation cases live in their own file: this one has reached
+// the test-file size limit.
+#[path = "face/truncation.rs"]
+mod truncation;
+
+#[path = "face/paging.rs"]
+mod paging;
+
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
 const QUERY_FACE: &str =
     "match 0:\n  fn-name: process @ 3:4-3:11\nmatch 0:\n  fn-name: main @ 7:4-7:8\n2 matches";
-const REFS_FACE: &str =
-    "match 0:\n  name: Status @ 1:8-1:14\nmatch 0:\n  name: Status @ 5:13-5:19\n2 matches";
+const REFS_FACE: &str = "  name: Status @ 1:8-1:14\n  name: Status @ 5:13-5:19\n2 matches";
 const NODES_FACE: &str = "  @ 2:5-2:16 let x = 1;\n  @ 3:5-3:11\n2 nodes";
 const TREE_FACE: &str = "(source_file (function_item name: (identifier)))";
 const OUTLINE_FACE: &str = "  mod_item outer @ 1:1\n    function_item inner @ 2:5\n  function_item top @ 6:1\n3 definitions";
-const DEFINITIONS_FACE: &str =
-    "  mod_item outer @ 1:1\n  function_item inner @ 2:5\n  function_item top @ 6:1\n3 definitions";
+const DEFINITIONS_FACE: &str = "  mod_item outer @ 1:1\n    mod_item outer\n  function_item inner @ 2:5\n    function_item inner\n  function_item top @ 6:1\n    function_item top\n3 definitions";
 
 #[test]
 fn ast_query_face_is_the_capture_lines() -> Result<()> {
@@ -45,6 +51,29 @@ fn ast_refs_face_is_the_capture_lines() -> Result<()> {
 
     // -- Check
     assert_eq!(face, REFS_FACE, "the refs face");
+    Ok(())
+}
+
+#[test]
+fn ast_refs_face_marks_truncation() -> Result<()> {
+    // -- Setup & Fixtures
+    let blocks = vec![matches_payload(
+        vec![serde_json::json!({
+            "pattern_index": 0,
+            "captures": {"name": capture(Some("Status"), (0, 7), (0, 13))}
+        })],
+        2,
+        true,
+    )];
+
+    // -- Exec
+    let face = <AstRefsTool as GrammarTool>::model_face(&serde_json::json!({}), &blocks);
+
+    // -- Check
+    assert_eq!(
+        face, "  name: Status @ 1:8-1:14\n2 matches, truncated",
+        "a truncated refs face marks the count line"
+    );
     Ok(())
 }
 
@@ -430,11 +459,12 @@ fn outline_payload() -> ToolResultContent {
             outline_entry("function_item", "top", (5, 0), vec![]),
         ],
         "total": 3,
+        "truncated": false,
     }))
 }
 
 /// One flat definition entry: its kind, its name, its position, and the
-/// signature the definitions face never reads.
+/// declaration header the definitions face shows under the entry.
 fn definition_entry(kind: &str, name: &str, position: (usize, usize)) -> serde_json::Value {
     serde_json::json!({
         "kind": kind,
@@ -445,7 +475,7 @@ fn definition_entry(kind: &str, name: &str, position: (usize, usize)) -> serde_j
         "end_col": position.1,
         "start_byte": 0,
         "end_byte": 0,
-        "signature": format!("{kind} {name}"),
+        "header": format!("{kind} {name}"),
     })
 }
 
@@ -459,6 +489,7 @@ fn definitions_payload() -> ToolResultContent {
             definition_entry("function_item", "top", (5, 0)),
         ],
         "total": 3,
+        "truncated": false,
     }))
 }
 

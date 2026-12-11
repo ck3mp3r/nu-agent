@@ -22,7 +22,14 @@ async fn test_integration_permission_request_allows_tool_call() -> Result<()> {
         "read complete",
     )
     .await?;
-    let env = TestEnv::new(&llm.uri(), "[permissions]\nread = \"ask\"\n")?;
+    let env = TestEnv::new(
+        &llm.uri(),
+        "[permissions]\nread = \"ask\"\n\n[agents]\ndefault = \"plain\"\n",
+    )?;
+    env.write_persona(
+        "plain",
+        "---\nname: plain\ndescription: \"Plain persona with no permissions block\"\n---\n\nYou are plain.\n",
+    )?;
     std::fs::write(env.cwd().join("note.txt"), "permission probe content")?;
     let recorder = Arc::new(Recorder::default());
 

@@ -288,7 +288,6 @@ async fn edit_regex_all_occurrences_replaces_every_match() -> Result<()> {
     std::fs::write(&path, seed)?;
     let args = serde_json::json!({
         "path": path.to_str().ok_or("temp path must be UTF-8")?,
-        "expected_version": crate::tools::fs::core::version_token(seed),
         "operation": {
             "type": "search_replace",
             "search": "item-[0-9]",

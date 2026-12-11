@@ -77,6 +77,62 @@ fn builtin_tool_registration_explicitly_rejects_prefixed_names() -> Result<()> {
 }
 
 #[test]
+fn builtin_read_definition_scopes_version_to_the_returned_window() -> Result<()> {
+    // -- Setup & Fixtures
+    let read = builtin_tool_definitions()?
+        .into_iter()
+        .find(|tool| tool.name == "read")
+        .ok_or("read tool definition")?;
+
+    // -- Exec & Check
+    assert!(
+        read.description.contains("returned window"),
+        "the version note must scope the token to the window the read returned, got: {}",
+        read.description
+    );
+    assert!(
+        read.description.contains("whole file"),
+        "the version note must name the full-read case, got: {}",
+        read.description
+    );
+    Ok(())
+}
+
+#[test]
+fn builtin_edit_definition_scopes_expected_version_to_range() -> Result<()> {
+    // -- Setup & Fixtures
+    let edit = builtin_tool_definitions()?
+        .into_iter()
+        .find(|tool| tool.name == "edit")
+        .ok_or("edit tool definition")?;
+
+    // -- Exec & Check
+    let types = edit.parameters["properties"]["operation"]["properties"]["type"]["enum"]
+        .as_array()
+        .ok_or("the operation type enum")?
+        .iter()
+        .filter_map(|value| value.as_str())
+        .collect::<Vec<_>>();
+    assert!(
+        types.contains(&"range"),
+        "the operation type enum must offer the range form, got: {types:?}"
+    );
+
+    let version = edit.parameters["properties"]["expected_version"]["description"]
+        .as_str()
+        .ok_or("the expected_version description")?;
+    assert!(
+        version.contains("Required for operation.type = 'range'"),
+        "the expected_version note must scope the token to range, got: {version}"
+    );
+    assert!(
+        version.contains("An error for search_replace"),
+        "the expected_version note must state the search_replace rule, got: {version}"
+    );
+    Ok(())
+}
+
+#[test]
 fn builtin_edit_definition_uses_mode_and_operation_contract_with_compat_fields() -> Result<()> {
     let edit = builtin_tool_definitions()?
         .into_iter()

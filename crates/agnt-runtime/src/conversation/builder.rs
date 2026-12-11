@@ -21,7 +21,7 @@ pub fn builtin_tool_definitions() -> Result<Vec<ToolDefinition>, EmptyToolName> 
         ToolDefinition {
             annotations: ToolAnnotations::default(),
             name: ToolName::new("read")?,
-            description: "Read file content with optional line windowing and return content/version metadata".to_string(),
+            description: "Read file content with optional line windowing and return content/version metadata. version hashes the returned window — for a full read, the whole file — so re-read when you need a different range's token.".to_string(),
             parameters: json!({
                 "type": "object",
                 "properties": {
@@ -35,19 +35,20 @@ pub fn builtin_tool_definitions() -> Result<Vec<ToolDefinition>, EmptyToolName> 
         ToolDefinition {
             annotations: ToolAnnotations::default(),
             name: ToolName::new("edit")?,
-            description: "Edit or create files. Use operation.type = 'search_replace' with 'search' and 'replacement' string fields (no line numbers needed). Or use operation.type = 'create' with 'content' field. Requires expected_version from a prior read for existing files.".to_string(),
+            description: "Edit or create files. Use operation.type = 'search_replace' with 'search' and 'replacement' string fields: the search string is matched, so no version is needed. Or use operation.type = 'create' with 'content' field. Use operation.type = 'range' with an 'X-Y' range and the read's `version` as expected_version to rewrite a read window.".to_string(),
             parameters: json!({
                 "type": "object",
                 "properties": {
                     "path": { "type": "string", "description": "File path, relative to the working directory." },
                     "mode": { "type": "string", "enum": ["preview", "apply"], "default": "apply" },
-                    "expected_version": { "type": "string", "description": "CAS version from prior read (required for search_replace on existing files)" },
+                    "expected_version": { "type": "string", "description": "Required for operation.type = 'range': the `version` read returned (hash of the read window). An error for search_replace, which matches the search string instead of a version." },
                     "operation": {
                         "type": "object",
                         "properties": {
-                            "type": { "type": "string", "enum": ["search_replace", "create"], "default": "search_replace" },
+                            "type": { "type": "string", "enum": ["search_replace", "create", "range"], "default": "search_replace" },
                             "search": { "type": "string", "description": "Required when type is 'search_replace'" },
-                            "replacement": { "type": "string", "description": "Required when type is 'search_replace'" },
+                            "replacement": { "type": "string", "description": "Required when type is 'search_replace' or 'range'" },
+                            "range": { "type": "string", "description": "Inclusive 1-based line range 'X-Y' to replace; the read window must equal this range — `expected_version` is the `version` token read returned for this exact window" },
                             "match_mode": { "type": "string", "enum": ["literal", "regex"], "default": "literal" },
                             "occurrence": { "type": "string", "enum": ["first", "all"], "default": "first" },
                             "content": { "type": "string", "description": "Full file content (required when type is 'create')" }
@@ -169,20 +170,21 @@ pub fn builtin_tool_definitions() -> Result<Vec<ToolDefinition>, EmptyToolName> 
         ToolDefinition {
             annotations: ToolAnnotations::default(),
             name: ToolName::new("ast")?,
-            description: "Inspect source code through a tree-sitter grammar. The mode selects the walk: query runs an S-expression query and returns matching captures with positions; nodes lists nodes of one type; refs finds every identifier occurrence of a name; tree dumps the S-expression parse tree; outline lists a file's definitions as a hierarchy with positions; definitions lists those declarations flat with their signatures. Requires tree-sitter grammars installed via `tree-sitter` CLI.".to_string(),
+            description: "Inspect source code through a tree-sitter grammar. The mode selects the walk: query runs an S-expression query and returns matching captures with positions; nodes lists nodes of one type; refs finds every identifier occurrence of a name; tree dumps the S-expression parse tree; outline lists a file's definitions as a hierarchy with positions; definitions lists those declarations flat with their declaration headers. Requires tree-sitter grammars installed via `tree-sitter` CLI.".to_string(),
             parameters: json!({
                 "type": "object",
                 "properties": {
                     "mode": { "type": "string", "enum": ["query", "nodes", "refs", "tree", "outline", "definitions"], "description": "Which walk to run. Each mode reads its own required field below." },
-                    "path": { "type": "string", "description": "File path, relative to the working directory." },
+                    "path": { "type": "string", "description": "File path, relative to the working directory. query, nodes, refs, outline and definitions also accept a directory and walk it: files are selected by extension for `language`, gitignore is respected, and each result carries its file." },
                     "language": { "type": "string", "description": "Language name (e.g., 'rust', 'go', 'python'). Must match a tree-sitter grammar installed via 'tree-sitter' CLI." },
                     "query": { "type": "string", "description": "Tree-sitter S-expression query string (mode query)." },
                     "captures": { "type": "array", "items": { "type": "string" }, "description": "Capture names to filter results by (mode query)." },
                     "node_type": { "type": "string", "description": "Tree-sitter node type to find, e.g. 'function_item' (mode nodes). Run mode tree to discover valid node types." },
                     "name": { "type": "string", "description": "Symbol name to search for, e.g. 'Config' (mode refs)." },
-                    "max_matches": { "type": "integer", "description": "Maximum number of results. Defaults: query 100, nodes 200, refs 100." },
+                    "limit": { "type": "integer", "minimum": 0, "description": "Maximum number of results in this page. Defaults: query 100, nodes 200, refs 100, outline 1000, definitions 1000. The pre-paging name max_matches is accepted; a call that names both keeps limit." },
+                    "offset": { "type": "integer", "minimum": 0, "description": "Number of results to skip (0-based: 0 = no skip = first result). Defaults to 0. Result positions display 1-based. Result order: query matches in cursor order, refs occurrences in walk order, nodes in walk order, outline and definitions in pre-order source order. Directory walks report global totals and ignore offset." },
                     "include_text": { "type": "boolean", "description": "Include node text in results. Defaults: query true, nodes false." },
-                    "max_depth": { "type": "integer", "description": "Maximum tree depth to dump; deeper nodes show as '...' (mode tree)." }
+                    "max_depth": { "type": "integer", "description": "Maximum tree depth to dump; deeper nodes show as '...' (mode tree). A bounded dump also shows the parent's field label on each child and the anonymous tokens the unlimited dump omits." }
                 },
                 "required": ["mode", "path", "language"]
             }),

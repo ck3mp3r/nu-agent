@@ -78,7 +78,7 @@ async fn definitions_excludes_a_loop_in_expression_position() -> Result<()> {
         "the loop must not be listed as a definition, and its variable is no entry"
     );
     assert_eq!(found["total"], 2, "only the class and the method declare");
-    assert_eq!(entries[1]["signature"], "int sum(int[] items)");
+    assert_eq!(entries[1]["header"], "int sum(int[] items)");
     Ok(())
 }
 
@@ -121,7 +121,7 @@ async fn outline_excludes_a_loop_in_expression_position() -> Result<()> {
 }
 
 /// Java's class and method declarations carry a name and a body, so both are
-/// definitions with their node's position and a one-line signature.
+/// definitions with their node's position and a one-line declaration header.
 #[tokio::test]
 #[serial_test::serial]
 async fn definitions_reports_declarations_with_positions() -> Result<()> {
@@ -160,10 +160,10 @@ async fn definitions_reports_declarations_with_positions() -> Result<()> {
         Span::of(DECLARATION_SOURCE, RENDER_TEXT_ONLY)?,
         "the method entry must carry the method node's position"
     );
-    assert_eq!(entries[0]["signature"], "class Widget");
+    assert_eq!(entries[0]["header"], "class Widget");
     assert_eq!(
-        entries[1]["signature"], "int render(int span)",
-        "the method signature must be the declaration text up to the body"
+        entries[1]["header"], "int render(int span)",
+        "the method header must be the declaration text up to the body"
     );
     Ok(())
 }

@@ -11,12 +11,10 @@ mod core_ops;
 mod create;
 #[path = "test/diff.rs"]
 mod diff;
-#[path = "test/edit_validation.rs"]
-mod edit_validation;
-#[path = "test/mutation.rs"]
-mod mutation;
 #[path = "test/plan.rs"]
 mod plan;
+#[path = "test/range.rs"]
+mod range;
 #[path = "test/read.rs"]
 mod read;
 #[path = "test/search_replace.rs"]
@@ -27,10 +25,10 @@ mod support;
 // endregion: --- Modules
 
 use super::core::{
-    ConflictError, EditMatchMode, EditOccurrence, EditOperation, FileMetadata, MutateError,
-    ReadRequest, apply_create_file, apply_full_content_mutation, apply_search_replace_edit,
-    atomic_overwrite, check_conflict, metadata_for_path, plan_create_file,
-    plan_create_from_content, plan_search_replace_from_content, read_file, version_token,
+    EditMatchMode, EditOccurrence, EditOperation, FileMetadata, LineRange, MutateError,
+    ReadRequest, apply_create_file, apply_line_range_edit, apply_search_replace_edit,
+    atomic_overwrite, metadata_for_path, plan_create_file, plan_create_from_content,
+    plan_line_range_edit, plan_search_replace_from_content, read_file, version_token,
 };
 use super::diff::{DiffBounds, compute_edit_unified_diff_bounded};
 use std::fs;

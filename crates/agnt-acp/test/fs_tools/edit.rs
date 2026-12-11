@@ -33,7 +33,6 @@ async fn test_fs_tools_make_acp_edit_tool_keeps_standard_definition() -> Result<
 async fn test_fs_tools_acp_edit_tool_search_replace_apply_writes() -> Result<()> {
     // -- Setup & Fixtures
     let content = "hello\nworld\n";
-    let expected_version = version_token(content);
     let (tool, recorder) = edit_tool(Reply::Content(content.to_string()), 20_000).await?;
 
     // -- Exec
@@ -42,7 +41,6 @@ async fn test_fs_tools_acp_edit_tool_search_replace_apply_writes() -> Result<()>
         serde_json::json!({
             "path": "test.txt",
             "mode": "apply",
-            "expected_version": expected_version,
             "operation": {
                 "type": "search_replace",
                 "search": "world",
@@ -62,7 +60,7 @@ async fn test_fs_tools_acp_edit_tool_search_replace_apply_writes() -> Result<()>
     assert_eq!(json["conflict"], false);
     assert_eq!(json["noop"], false);
     assert_eq!(json["replacements"], 1u64);
-    assert_eq!(json["expected_version"], expected_version.as_str());
+    assert_eq!(json["expected_version"], "");
     assert_eq!(json["previous_version"], version_token(content));
     assert_eq!(json["new_version"], version_token("hello\nthere\n"));
 
@@ -94,38 +92,39 @@ async fn test_fs_tools_acp_edit_tool_search_replace_apply_writes() -> Result<()>
 }
 
 #[tokio::test]
-async fn test_fs_tools_acp_edit_tool_stale_version_conflicts() -> Result<()> {
+async fn test_fs_tools_acp_edit_tool_rejects_a_version_on_search_replace() -> Result<()> {
     // -- Setup & Fixtures
     let content = "hello\n";
     let (tool, recorder) = edit_tool(Reply::Content(content.to_string()), 20_000).await?;
 
     // -- Exec
-    let json = run_edit(
-        &tool,
-        serde_json::json!({
+    let error = tool
+        .execute(serde_json::json!({
             "path": "test.txt",
             "mode": "apply",
             "expected_version": "deadbeef",
             "operation": { "type": "search_replace", "search": "hello", "replacement": "hi" }
-        }),
-    )
-    .await?;
+        }))
+        .await
+        .err()
+        .ok_or("a version on a search_replace must fail the tool")?;
 
     // -- Check
-    assert_eq!(json["conflict"], true);
-    assert_eq!(json["applied"], false);
-    assert_eq!(json["expected_version"], "deadbeef");
-    assert_eq!(json["previous_version"], version_token(content));
+    assert_eq!(
+        error.kind(),
+        rig::tool::ToolErrorKind::InvalidArgs,
+        "a version on a search_replace is an argument error"
+    );
     assert!(
-        !json["diagnostics"]
-            .as_array()
-            .ok_or("diagnostics must be an array")?
-            .is_empty(),
-        "a conflict must carry a stale diagnostic"
+        error
+            .message()
+            .contains("expected_version applies only to operation.type = 'range'"),
+        "the error must name the rule, got: {}",
+        error.message()
     );
     assert!(
         recorder.writes().is_empty(),
-        "a version conflict must not write to the client"
+        "a rejected request must not write to the client"
     );
     Ok(())
 }
@@ -142,7 +141,6 @@ async fn test_fs_tools_acp_edit_tool_preview_does_not_write() -> Result<()> {
         serde_json::json!({
             "path": "test.txt",
             "mode": "preview",
-            "expected_version": version_token(content),
             "operation": { "type": "search_replace", "search": "hello", "replacement": "hi" }
         }),
     )
@@ -169,7 +167,6 @@ async fn test_fs_tools_acp_edit_tool_read_error_returns_error() -> Result<()> {
         .execute(serde_json::json!({
             "path": "test.txt",
             "mode": "apply",
-            "expected_version": "deadbeef",
             "operation": { "type": "search_replace", "search": "a", "replacement": "b" }
         }))
         .await;
@@ -247,6 +244,13 @@ async fn test_fs_tools_acp_edit_tool_create_apply_conflicts_when_exists() -> Res
     assert_eq!(json["conflict"], true);
     assert_eq!(json["would_change"], false);
     assert!(
+        json["diagnostics"]
+            .as_array()
+            .is_some_and(|entries| entries.is_empty()),
+        "the envelope carries no diagnostic, got: {:?}",
+        json["diagnostics"]
+    );
+    assert!(
         recorder.writes().is_empty(),
         "a create conflict must not write to the client"
     );
@@ -269,7 +273,6 @@ async fn test_fs_tools_acp_edit_tool_response_has_standard_fields() -> Result<()
         serde_json::json!({
             "path": "test.txt",
             "mode": "apply",
-            "expected_version": version_token(content),
             "operation": { "type": "search_replace", "search": "world", "replacement": "there" }
         }),
     )

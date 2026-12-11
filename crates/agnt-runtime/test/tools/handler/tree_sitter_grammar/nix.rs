@@ -23,7 +23,7 @@ const GREET_TEXT: &str = r#"greet = "hello";"#;
 
 /// A binding declares through its `attrpath` and `expression` fields, so both
 /// bindings report their attribute name and carry their node's position and a
-/// one-line signature.
+/// one-line declaration header.
 #[tokio::test]
 #[serial_test::serial]
 async fn definitions_reports_bindings_through_the_field_shape_row() -> Result<()> {
@@ -67,10 +67,10 @@ async fn definitions_reports_bindings_through_the_field_shape_row() -> Result<()
         "the entry must carry the binding node's position"
     );
     assert_eq!(
-        entries[0]["signature"], "x =",
-        "the signature must be the declaration text up to the body"
+        entries[0]["header"], "x =",
+        "the header must be the declaration text up to the body"
     );
-    assert_eq!(entries[1]["signature"], "greet =");
+    assert_eq!(entries[1]["header"], "greet =");
     Ok(())
 }
 

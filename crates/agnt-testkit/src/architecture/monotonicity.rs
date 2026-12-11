@@ -151,6 +151,15 @@ pub const SANCTIONED_GROWTH: &[SanctionedGrowth] = &[
         ],
         ruling: "user-ordered identifier-binding surface, task 7ecec7c2, 2026-12-04",
     },
+    SanctionedGrowth {
+        file: "crates/agnt-testkit/test/architecture/baselines_arch6/agnt_runtime.rs",
+        keys: &[
+            "ARCH-6 agnt-runtime/src/tools/fs/core/range.rs: `plan_line_range_edit` has no consumer outside `agnt-runtime`",
+            "ARCH-6 agnt-runtime/src/tools/fs/core/range.rs: `apply_line_range_edit` has no consumer outside `agnt-runtime`",
+            "ARCH-6 agnt-runtime/src/tools/fs/core/types.rs: `LineRange` has no consumer outside `agnt-runtime`",
+        ],
+        ruling: "user-ordered line-range edit form, task 60324ae7, 2026-12-11",
+    },
 ];
 
 // endregion: --- Record

@@ -5,10 +5,7 @@ use super::*;
 // ═══════════════════════════════════════════════════════════════════════════════
 
 #[test]
-fn version_token_and_check_conflict_are_deterministic() {
-    // -- Setup & Fixtures
-    let current = "abc123".to_string();
-
+fn version_token_is_deterministic_and_content_bound() {
     // -- Exec & Check
     let a1 = version_token("hello");
     let a2 = version_token("hello");
@@ -20,24 +17,6 @@ fn version_token_and_check_conflict_are_deterministic() {
     assert_ne!(
         a1, b,
         "different content must produce different version tokens"
-    );
-
-    assert!(
-        check_conflict(None, &current).is_ok(),
-        "an absent expected version must not conflict"
-    );
-    assert!(
-        check_conflict(Some("abc123"), &current).is_ok(),
-        "a matching expected version must not conflict"
-    );
-
-    let err = check_conflict(Some("different"), &current).expect_err("expected conflict");
-    assert_eq!(
-        err,
-        ConflictError {
-            expected_version: "different".to_string(),
-            current_version: current,
-        }
     );
 }
 

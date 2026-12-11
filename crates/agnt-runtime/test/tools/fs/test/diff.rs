@@ -59,6 +59,35 @@ fn deterministic_diff_core_table() {
     assert_eq!(noop.stats.deletions, 0);
 }
 
+/// An absolute path names itself in the headers: the conventional `a/`/`b/` prefixes
+/// belong to relative paths, and prefixing an absolute path would render the
+/// malformed `a//tmp/...`.
+#[test]
+fn absolute_path_headers_name_the_path_without_a_prefix() {
+    // -- Setup & Fixtures
+    let path = Path::new("/tmp/rt.txt");
+
+    // -- Exec
+    let diff = compute_edit_unified_diff_bounded(
+        path,
+        "alpha\nbeta\n",
+        "alpha\nomega\n",
+        DiffBounds::default(),
+    );
+
+    // -- Check
+    assert!(
+        diff.text.starts_with("--- /tmp/rt.txt\n+++ /tmp/rt.txt\n"),
+        "an absolute path must name itself, got: {:?}",
+        diff.text
+    );
+    assert!(
+        !diff.text.contains("a//") && !diff.text.contains("b//"),
+        "an absolute path must not produce a double slash, got: {:?}",
+        diff.text
+    );
+}
+
 #[test]
 fn newline_and_eof_semantics_include_no_newline_markers_and_keep_line_endings() {
     let path = Path::new("src/newlines.txt");
