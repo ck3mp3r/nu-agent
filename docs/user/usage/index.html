@@ -332,9 +332,11 @@
   											
   											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#edit-canonical-contract-preview-apply">edit canonical contract (preview&#x2F;apply)</a></li>
   											
+  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#edit-with-operation-type-range-rewrite-a-read-window">edit with operation.type: &quot;range&quot; (rewrite a read window)</a></li>
+  											
   											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#edit-with-operation-type-create-new-file-creation">edit with operation.type: &quot;create&quot; (new file creation)</a></li>
   											
-  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#cas-conflict-recovery-flow-required">CAS conflict recovery flow (required)</a></li>
+  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#the-read-edit-loop">The read -&gt; edit loop</a></li>
   											
   									</ul>
   							
@@ -770,10 +772,10 @@ cancel auto-denies the pending request and closes the card.</p>
 </ul>
 <h2 id="built-in-tools">Built-in tools</h2>
 <p>The agent exposes the following built-in tools (no MCP server required):</p>
-<p><strong>Filesystem (CAS-safe):</strong></p>
+<p><strong>Filesystem:</strong></p>
 <ul>
-<li><code>read</code> — read file content with optional line windowing</li>
-<li><code>edit</code> — search/replace or create files with CAS guard</li>
+<li><code>read</code> — read file content with optional line windowing; the face numbers the lines and names the window's version token</li>
+<li><code>edit</code> — rewrite a read window, search/replace, or create a file</li>
 </ul>
 <p><strong>Search:</strong></p>
 <ul>
@@ -795,8 +797,10 @@ cancel auto-denies the pending request and closes the card.</p>
 <p><strong>Code analysis:</strong></p>
 <ul>
 <li>
-<p><code>ast</code> — inspect source code through a tree-sitter grammar. The <code>mode</code> field selects the walk: <code>query</code> (run an S-expression query), <code>nodes</code> (list nodes of one type), <code>refs</code> (find a symbol's references), <code>tree</code> (dump the S-expression parse tree), <code>outline</code> (list a file's definitions as a hierarchy with positions), <code>definitions</code> (list those declarations flat with their signatures)</p>
+<p><code>ast</code> — inspect source code through a tree-sitter grammar. The <code>mode</code> field selects the walk: <code>query</code> (run an S-expression query), <code>nodes</code> (list nodes of one type), <code>refs</code> (find every identifier occurrence of a name by text equality over the grammar's <code>identifier</code> and <code>type_identifier</code> nodes, the declaration's own name included), <code>tree</code> (dump the S-expression parse tree), <code>outline</code> (list a file's definitions as a hierarchy with positions), <code>definitions</code> (list those declarations flat with their declaration headers)</p>
 <p>Every mode requires <code>path</code> and <code>language</code>. <code>language</code> must match an installed tree-sitter grammar (e.g. <code>rust</code>, <code>python</code>, <code>go</code>). See <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/">Configuration</a> for full setup instructions.</p>
+<p><code>limit</code> caps the results a walk keeps and <code>offset</code> pages through them. <code>offset</code> is 0-based (0 = no skip = first result); result positions display 1-based. Defaults: query 100, nodes 200, refs 100, outline 1000, definitions 1000; the pre-paging name <code>max_matches</code> is accepted as <code>limit</code>. A page reports the exact total and sets <code>truncated</code> when the sequence continues past it; the count line reads <code>matches 101-200 of 534</code>, and an empty page reads <code>matches 0 of 534</code>. Result order: query matches in cursor order, refs occurrences in walk order, nodes in walk order, outline and definitions in pre-order source order. Page against an unchanged file: the sequence shifts if the file changes between calls, and each page costs a full pass.</p>
+<p>A directory <code>path</code> is walked by <code>query</code>, <code>nodes</code>, <code>refs</code>, <code>outline</code> and <code>definitions</code>: the walk respects gitignore, parses only files whose extension maps to <code>language</code>, skips a file it cannot read or parse (counted in <code>unreadable</code>), and reports the parsed <code>files</code>. Each result line is prefixed <code>{file}:{row}:{col}: </code>. <code>tree</code> reads one file and errors on a directory.</p>
 <pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="json"><span class="giallo-l"><span style="color: #9399B2;">{&quot;</span><span style="color: #89B4FA;">mode</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;"> &quot;query&quot;</span><span style="color: #9399B2;">, &quot;</span><span style="color: #89B4FA;">path</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;"> &quot;src/main.rs&quot;</span><span style="color: #9399B2;">, &quot;</span><span style="color: #89B4FA;">language</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;"> &quot;rust&quot;</span><span style="color: #9399B2;">, &quot;</span><span style="color: #89B4FA;">query</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;"> &quot;(function_item name: (identifier) @name)&quot;</span><span style="color: #9399B2;">}</span></span>
 <span class="giallo-l"><span style="color: #9399B2;">{&quot;</span><span style="color: #89B4FA;">mode</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;"> &quot;nodes&quot;</span><span style="color: #9399B2;">, &quot;</span><span style="color: #89B4FA;">path</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;"> &quot;src/main.rs&quot;</span><span style="color: #9399B2;">, &quot;</span><span style="color: #89B4FA;">language</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;"> &quot;rust&quot;</span><span style="color: #9399B2;">, &quot;</span><span style="color: #89B4FA;">node_type</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;"> &quot;function_item&quot;</span><span style="color: #9399B2;">}</span></span>
 <span class="giallo-l"><span style="color: #9399B2;">{&quot;</span><span style="color: #89B4FA;">mode</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;"> &quot;refs&quot;</span><span style="color: #9399B2;">, &quot;</span><span style="color: #89B4FA;">path</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;"> &quot;src/main.rs&quot;</span><span style="color: #9399B2;">, &quot;</span><span style="color: #89B4FA;">language</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;"> &quot;rust&quot;</span><span style="color: #9399B2;">, &quot;</span><span style="color: #89B4FA;">name</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;"> &quot;Config&quot;</span><span style="color: #9399B2;">}</span></span>
@@ -826,11 +830,14 @@ cancel auto-denies the pending request and closes the card.</p>
 <h3 id="contracts">Contracts</h3>
 <ul>
 <li><code>read</code> is non-mutating and returns file content plus metadata, including
-<code>version</code> (content hash token).</li>
-<li><code>edit</code> is a mutating operation and <strong>requires</strong>
-<code>expected_version</code>.</li>
-<li><code>expected_version</code> is compared against the current file version (CAS guard)
-to prevent blind overwrites.</li>
+<code>version</code> (content hash token). The token covers exactly the lines the call
+returned: a windowed read returns that window's token, and a full read returns
+the whole file's.</li>
+<li><code>edit</code> is a mutating operation. <code>operation.type = "range"</code> <strong>requires</strong>
+<code>expected_version</code>: the <code>version</code> the read returned for that exact window.</li>
+<li><code>search_replace</code> needs no version. The search string is the guard, so it is
+matched against the file as it stands. A call that passes <code>expected_version</code>
+with <code>search_replace</code> is an error: <code>expected_version applies only to operation.type = 'range'</code>.</li>
 </ul>
 <h3 id="read-example"><code>read</code> example</h3>
 <pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="json"><span class="giallo-l"><span style="color: #9399B2;">{</span></span>
@@ -844,28 +851,40 @@ to prevent blind overwrites.</li>
 <p><code>offset</code> is a 1-based line number: <code>offset: 1</code> names the first line. Omit
 <code>offset</code> to read from the first line. <code>offset: 0</code> is rejected — there is no line
 zero.</p>
-<p>Typical response fields:</p>
+<p>The model reads a numbered face, not raw text:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="plain"><span class="giallo-l"><span>src/lib.rs: lines 9..11 of 120 (version &lt;window-token&gt;)</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span> 9: pub fn old_name() {</span></span>
+<span class="giallo-l"><span>10:     todo!()</span></span>
+<span class="giallo-l"><span>11: }</span></span></code></pre>
+<p>The header names the path, the range shown, the file's total lines, and the
+token that guards the window. Every content line carries its 1-based number,
+right-aligned to the width of the last number, then <code>": "</code>. The bytes after the
+prefix are the file's own — terminators and trailing whitespace included. A
+window that showed no line names its cause instead of a range.</p>
+<p><code>&lt;window-token&gt;</code> is a hash of exactly the lines this call returned. A windowed
+read never returns a full-file hash: to edit other lines, read that range first
+and use the token it returns.</p>
+<p>Response fields:</p>
 <ul>
-<li><code>content</code></li>
-<li><code>total_lines</code></li>
-<li><code>offset</code></li>
-<li><code>limit</code></li>
-<li><code>version</code></li>
+<li><code>content</code> — the window, terminators preserved</li>
+<li><code>total_lines</code> — the file's line count</li>
+<li><code>offset</code>, <code>limit</code> — the request, echoed</li>
+<li><code>version</code> — the window's token</li>
 </ul>
 <h3 id="edit-canonical-contract-preview-apply"><code>edit</code> canonical contract (preview/apply)</h3>
 <p><code>edit</code> uses a single stable contract with explicit mode:</p>
 <ul>
 <li><code>mode: "preview"</code> computes validation + planning + diff without writing.</li>
 <li><code>mode: "apply"</code> uses the exact same validation + planning semantics, then writes if allowed.</li>
-<li>The <code>operation</code> block is required and supports types <code>search_replace</code> or <code>create</code>.</li>
+<li>The <code>operation</code> block is required and supports types <code>search_replace</code>, <code>range</code> or <code>create</code>.</li>
 </ul>
-<p>Canonical request shape:</p>
+<p>Canonical search/replace request shape:</p>
 <pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="json"><span class="giallo-l"><span style="color: #9399B2;">{</span></span>
 <span class="giallo-l"><span style="color: #9399B2;">  &quot;</span><span style="color: #89B4FA;">tool</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;"> &quot;edit&quot;</span><span style="color: #9399B2;">,</span></span>
 <span class="giallo-l"><span style="color: #9399B2;">  &quot;</span><span style="color: #89B4FA;">arguments</span><span style="color: #9399B2;">&quot;: {</span></span>
 <span class="giallo-l"><span style="color: #9399B2;">    &quot;</span><span style="color: #89B4FA;">path</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;"> &quot;src/lib.rs&quot;</span><span style="color: #9399B2;">,</span></span>
 <span class="giallo-l"><span style="color: #9399B2;">    &quot;</span><span style="color: #89B4FA;">mode</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;"> &quot;preview&quot;</span><span style="color: #9399B2;">,</span></span>
-<span class="giallo-l"><span style="color: #9399B2;">    &quot;</span><span style="color: #89B4FA;">expected_version</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;"> &quot;&lt;version-from-read&gt;&quot;</span><span style="color: #9399B2;">,</span></span>
 <span class="giallo-l"><span style="color: #9399B2;">    &quot;</span><span style="color: #89B4FA;">operation</span><span style="color: #9399B2;">&quot;: {</span></span>
 <span class="giallo-l"><span style="color: #9399B2;">      &quot;</span><span style="color: #89B4FA;">type</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;"> &quot;search_replace&quot;</span><span style="color: #9399B2;">,</span></span>
 <span class="giallo-l"><span style="color: #9399B2;">      &quot;</span><span style="color: #89B4FA;">search</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;"> &quot;old_name&quot;</span><span style="color: #9399B2;">,</span></span>
@@ -875,6 +894,9 @@ zero.</p>
 <span class="giallo-l"><span style="color: #9399B2;">    }</span></span>
 <span class="giallo-l"><span style="color: #9399B2;">  }</span></span>
 <span class="giallo-l"><span style="color: #9399B2;">}</span></span></code></pre>
+<p>A search/replace needs no <code>expected_version</code>: the search string is the guard.
+The call matches it against the file as it stands, and writes only when it
+matches.</p>
 <p>Stable response envelope fields:</p>
 <ul>
 <li><code>proposal_id</code> (currently <code>null</code> in this slice)</li>
@@ -882,7 +904,7 @@ zero.</p>
 <li><code>would_change</code> (bool)</li>
 <li><code>diff</code> (deterministic diff text for this plan)</li>
 <li><code>stats</code> (deterministic counters)</li>
-<li><code>diagnostics</code> (deterministic class/message entries)</li>
+<li><code>diagnostics</code> (always empty; see below)</li>
 </ul>
 <p>Diff/newline semantics:</p>
 <ul>
@@ -892,16 +914,48 @@ zero.</p>
 <li>EOF newline transitions use unified-diff marker <code>\\ No newline at end of file</code>.</li>
 <li>Large diff output is bounded and can include a truncation marker with omitted-count metadata while preserving full summary stats.</li>
 </ul>
-<p>Deterministic diagnostic classes used by the edit contract:</p>
+<p>Diagnostics: the envelope keeps a <code>diagnostics</code> array, and every current form
+answers it empty. An edit that refuses fails the call with a plain-text
+sentence; a <code>create</code> preview that finds its target already present answers the
+envelope with <code>conflict: true</code> and no diagnostic.</p>
+<p>What a refused edit says:</p>
 <ul>
-<li><code>stale</code> (the conflict diagnostic of a preview or success envelope)</li>
-</ul>
-<p>A failed <code>edit</code> answers a plain-text sentence and carries no diagnostics.</p>
-<p>No-op and conflict results:</p>
-<ul>
-<li>An apply-mode <code>edit</code> that would not change the file fails the tool call. The tool returns an error whose message names the reason and the path — <code>no change</code> for an unmatched search or an identical replacement, <code>conflict</code> for a stale <code>expected_version</code> or an existing create target — and carries no structured payload, so the model reads that sentence as plain text.</li>
-<li>The permission gate shows no diff block for these plans — there is nothing to approve, so the prompt renders bare.</li>
+<li>A search/replace whose search string is absent fails the tool call, and the
+sentence tells the model what to do next. When the replacement is already in
+the file, it names the line the change landed on:
+<code>edit no change: the replacement is already present at line 84 — the edit is already applied</code>.
+Otherwise it shows up to three of the closest lines, numbered as the read
+face numbers them: <code>search string not found; closest lines: 42: … | 87: … | 120: …</code>.
+A regular-expression miss keeps the plain sentence.</li>
+<li>A <code>range</code> edit fails with the current lines of that range, numbered, when the
+window's token does not match — or when the window changed before the write.</li>
+<li>A <code>create</code> on an existing target fails with <code>already exists</code>.</li>
+<li>The permission gate shows no diff block for a refused plan — there is nothing
+to approve, so the prompt renders bare.</li>
 <li>The failed disposition marks the tool row as failed (<code>✗</code>) in the TUI and the terminal instead of done, and draws no diff card: the row carries the failure sentence alone.</li>
+</ul>
+<h3 id="edit-with-operation-type-range-rewrite-a-read-window"><code>edit</code> with <code>operation.type: "range"</code> (rewrite a read window)</h3>
+<p>Read the lines first. A range edit replaces exactly the window the read
+returned, and its guard is that read's <code>version</code>.</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="json"><span class="giallo-l"><span style="color: #9399B2;">{</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">  &quot;</span><span style="color: #89B4FA;">tool</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;"> &quot;edit&quot;</span><span style="color: #9399B2;">,</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">  &quot;</span><span style="color: #89B4FA;">arguments</span><span style="color: #9399B2;">&quot;: {</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">    &quot;</span><span style="color: #89B4FA;">path</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;"> &quot;src/lib.rs&quot;</span><span style="color: #9399B2;">,</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">    &quot;</span><span style="color: #89B4FA;">expected_version</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;"> &quot;&lt;version-from-read&gt;&quot;</span><span style="color: #9399B2;">,</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">    &quot;</span><span style="color: #89B4FA;">operation</span><span style="color: #9399B2;">&quot;: {</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">      &quot;</span><span style="color: #89B4FA;">type</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;"> &quot;range&quot;</span><span style="color: #9399B2;">,</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">      &quot;</span><span style="color: #89B4FA;">range</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;"> &quot;10-12&quot;</span><span style="color: #9399B2;">,</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">      &quot;</span><span style="color: #89B4FA;">replacement</span><span style="color: #9399B2;">&quot;:</span><span style="color: #A6E3A1;"> &quot;fn new_name() {</span><span style="color: #F5C2E7;">\n</span><span style="color: #A6E3A1;">    todo!()</span><span style="color: #F5C2E7;">\n</span><span style="color: #A6E3A1;">}</span><span style="color: #F5C2E7;">\n</span><span style="color: #A6E3A1;">&quot;</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">    }</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">  }</span></span>
+<span class="giallo-l"><span style="color: #9399B2;">}</span></span></code></pre>
+<ul>
+<li><code>range</code> is inclusive and 1-based: <code>"10-12"</code> names lines 10, 11 and 12. Spaces around the dash are allowed.</li>
+<li>The range must equal the read window. A token from another window does not match, and the call fails with the current lines of that range, numbered.</li>
+<li><code>replacement</code> may hold fewer lines than the range — an empty string deletes it — or more.</li>
+<li>The window is hashed again immediately before the write. If those lines changed in between, the write is refused with the refreshed numbered lines.</li>
+<li>The answer's <code>new_version</code> is the token of the new window, so a follow-up edit of the same lines needs no read.</li>
+<li>A range outside the file fails with its line count: <code>invalid line range 10-90: the file has 42 lines …</code>.</li>
 </ul>
 <h3 id="edit-with-operation-type-create-new-file-creation"><code>edit</code> with <code>operation.type: "create"</code> (new file creation)</h3>
 <p>To create a new file, use <code>operation.type: "create"</code> with a <code>content</code> field:</p>
@@ -921,17 +975,16 @@ zero.</p>
 <li>If the file already exists, the call fails with an <code>already exists</code> conflict error. Use <code>search_replace</code> instead.</li>
 <li>Parent directory must exist. The tool does not create intermediate directories.</li>
 </ul>
-<h3 id="cas-conflict-recovery-flow-required">CAS conflict recovery flow (required)</h3>
-<p>When <code>edit</code> detects a version mismatch, do not retry with stale args.
-Use this flow:</p>
+<h3 id="the-read-edit-loop">The read -&gt; edit loop</h3>
+<p>The pair is built for one loop, and it needs no extra pass:</p>
 <ol>
-<li><code>read</code> the file again to get latest <code>content</code> and <code>version</code></li>
-<li>recompute your intended change against that latest content</li>
-<li>retry <code>edit</code> with the new <code>expected_version</code></li>
+<li><code>read</code> the lines you intend to change. The face numbers them, and the header carries that window's <code>version</code>.</li>
+<li><code>edit</code> with <code>operation.type = "range"</code>, the same <code>X-Y</code>, and that <code>version</code> as <code>expected_version</code>.</li>
+<li>For a change elsewhere in the file, use <code>search_replace</code> with no version. A miss says where a change already landed (<code>already present at line N</code>) or shows the closest numbered lines, so you correct the search without reading the file again.</li>
 </ol>
-<p>Short form: <strong>read -&gt; recompute change -&gt; retry with latest version</strong>.</p>
-<p>This is the required conflict recovery pattern for all mutating filesystem
-built-ins.</p>
+<p>Short form: <strong>read the window -&gt; range-edit that window -&gt; search/replace elsewhere without a version</strong>.</p>
+<p>When a range edit reports that its window changed, read that range again and
+retry with the fresh token.</p>
 <h2 id="sessions">Sessions</h2>
 <pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Continue session</span></span>
 <span class="giallo-l"><span style="color: #A6E3A1;">&quot;continue&quot;</span><span style="color: #CBA6F7;"> |</span><span style="color: #F9E2AF;font-style: italic;"> agent</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">session</span><span style="color: #A6E3A1;"> &quot;session-id&quot;</span></span></code></pre><h3 id="session-storage">Session storage</h3>
