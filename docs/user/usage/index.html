@@ -428,6 +428,13 @@
   											
   											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#examples-1">Examples</a></li>
   											
+  									</ul>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#reasoning-rail-and-inline-thinking">Reasoning rail and inline thinking</a></li>
+  							
+  									<ul>
+  											
   											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#busy-indicator-behavior">Busy indicator behavior</a></li>
   											
   									</ul>
@@ -619,6 +626,9 @@ to it. A replayed history's calls carry no price, so switching into one puts the
 <code>+</code> lower-bound marker on the figure; the marker adds no money. Switching into
 the same history repeatedly adds nothing to and removes nothing from either
 figure: the token figure re-places, the dollar figure holds.</p>
+<p>When the wire reports a reasoning-token count, the token figure carries it
+alongside: <code>12.3k · 480 thinking</code>. A call that reports none adds no segment, so
+the figure never shows an invented zero.</p>
 <h2 id="syntax-highlighting">Syntax highlighting</h2>
 <p>Code fences, edit diffs, and code cards render token channels for the languages
 on the highlight list. A language outside the list renders plain tokens.</p>
@@ -1451,7 +1461,32 @@ truecolor is not guaranteed. The codes are:</p>
 <pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #CBA6F7;">let</span><span> result</span><span style="color: #CBA6F7;"> =</span><span> (</span><span style="color: #A6E3A1;">&quot;Summarize repo&quot;</span><span style="color: #CBA6F7;"> |</span><span style="color: #F9E2AF;font-style: italic;"> agent</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">quiet</span><span>)</span></span>
 <span class="giallo-l"><span>$result._meta.usage.total_tokens</span></span></code></pre>
 <p>Interactive debugging with detailed stderr UX:</p>
-<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #A6E3A1;">&quot;Investigate failures&quot;</span><span style="color: #CBA6F7;"> |</span><span style="color: #F9E2AF;font-style: italic;"> agent</span><span style="color: #CBA6F7;"> -</span><span style="color: #EBA0AC;font-style: italic;">vv</span></span></code></pre><h3 id="busy-indicator-behavior">Busy indicator behavior</h3>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #A6E3A1;">&quot;Investigate failures&quot;</span><span style="color: #CBA6F7;"> |</span><span style="color: #F9E2AF;font-style: italic;"> agent</span><span style="color: #CBA6F7;"> -</span><span style="color: #EBA0AC;font-style: italic;">vv</span></span></code></pre><h2 id="reasoning-rail-and-inline-thinking">Reasoning rail and inline thinking</h2>
+<p>When the active model reasons before it answers, the TUI shows what it is doing
+without flooding the transcript:</p>
+<ul>
+<li>While a call thinks, one rail row spins: <code>Thinking</code>.</li>
+<li>When the call stops thinking, that row becomes a one-line summary with how long
+the call thought, for example <code>Thinking · 1.2s</code>.</li>
+<li>A block the provider withholds (redacted thinking) shows <code>Thinking · thinking withheld</code> instead of a duration.</li>
+<li><code>Ctrl-t</code> expands the current thinking element in place: the full reasoning text
+opens under the one-liner and the transcript re-flows around it. Pressing
+<code>Ctrl-t</code> again closes it. With no thinking element yet, the key does nothing.</li>
+<li>A left click on any thinking row toggles that one rail, so two rails keep their
+own state: opening one never closes another.</li>
+<li>A bare <code>t</code> is just text: it types into the prompt and never touches a rail.</li>
+<li>Selecting <code>#none</code> on the model turns reasoning off for that turn: the rail
+never appears, and the model never thinks.</li>
+<li>A retried call replaces its provisional reasoning, exactly as it replaces its
+provisional answer, so a retry leaves one settled row.</li>
+<li>A resumed session re-emits the rails the store kept, closed and without a
+duration (the store keeps no timing).</li>
+</ul>
+<p>The TTY renderer draws no reasoning rail and writes nothing for it. When the
+wire reports a reasoning-token count, both surfaces show it: the TUI status
+cells add it beside the token totals and the TTY usage line appends it. A wire
+that reports no count shows none, never a zero.</p>
+<h3 id="busy-indicator-behavior">Busy indicator behavior</h3>
 <ul>
 <li>Busy state is shown via spinner on interactive TTY stderr.</li>
 <li>Default UX does <strong>not</strong> print redundant persistent busy lines like "thinking" or "response ready".</li>
