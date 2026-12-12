@@ -414,6 +414,7 @@ fn tool_entry(path: &str, preview: Option<Display>) -> TranscriptEntry {
         preview,
         result: None,
         status: ItemStatus::Done,
+        elapsed_millis: None,
     })
 }
 

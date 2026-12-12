@@ -15,6 +15,7 @@ use rig::agent::{
 use rig::message::Message;
 use rig::wasm_compat::WasmCompatSend;
 
+use agnt_kernel::ToolCall as StreamToolCall;
 use agnt_kernel::bus::{CancelEvent, CancelRx, TryRecvError};
 
 use crate::config::defaults;
@@ -83,6 +84,7 @@ impl<P: AsyncPermissionResolver> HookChain<P> {
             inference: crate::hook::CurrentInference::default(),
             prompt: crate::hook::DispatchedPrompt::default(),
             reasoning_clock: crate::hook::reasoning_clock::ReasoningClock::default(),
+            tool_clock: crate::hook::tool_clock::ToolClock::default(),
         }
     }
 
@@ -184,6 +186,10 @@ impl<P: AsyncPermissionResolver> HookChain<P> {
         source: crate::tools::handler::ToolSource,
         arguments: &str,
     ) {
+        // The started record is already on the stream, so this call owns a clock
+        // stamp: the settle reports the time the call was held, gate wait
+        // included.
+        let call = StreamToolCall::new(tool_name, source, arguments);
         emit_not_run_dispatch(
             self.bus.stream(),
             NotRunCall {
@@ -191,6 +197,7 @@ impl<P: AsyncPermissionResolver> HookChain<P> {
                 source,
                 arguments,
                 start: NotRunStart::AlreadyPublished,
+                elapsed_millis: self.tool_clock.take(call.id()),
             },
             NotRunOutcome::Cancelled,
         )

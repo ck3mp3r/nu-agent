@@ -235,6 +235,7 @@ pub(crate) fn tool_entry(
         preview,
         result,
         status,
+        elapsed_millis: None,
     })
 }
 

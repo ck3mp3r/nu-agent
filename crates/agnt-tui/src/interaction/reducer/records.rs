@@ -144,9 +144,13 @@ pub(super) fn reduce_input(state: &mut AppState, input: RenderInput<'_>) -> bool
             // replayed.
             true
         }
-        RenderInput::Record(SessionRecord::Tool(ToolRecord::Completed { call, outcome })) => state
+        RenderInput::Record(SessionRecord::Tool(ToolRecord::Completed {
+            call,
+            outcome,
+            elapsed_millis,
+        })) => state
             .tool
-            .complete_call(&mut state.transcript, call, outcome),
+            .complete_call(&mut state.transcript, call, outcome, *elapsed_millis),
         RenderInput::Record(SessionRecord::Permission(
             record @ PermissionRecord::Requested { request_id, .. },
         )) => {

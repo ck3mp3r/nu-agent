@@ -145,6 +145,7 @@ fn complete_call(coord: &mut RuntimeCoordinator) {
         outcome: ToolOutcome::Success {
             text: format!("{{\"path\":\"a.rs\",\"diff\":\"{ALPHA}\\n{BETA}\"}}"),
         },
+        elapsed_millis: Some(5),
     });
     let changed = reduce(&mut coord.state, RenderInput::Record(&record), None);
     assert!(changed, "completing a tool call must report a change");

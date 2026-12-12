@@ -26,15 +26,16 @@ fn render_needed_gating() -> Result<()> {
     assert!(clean.render_if_needed(&mut live).is_ok());
     assert!(!clean.render_needed());
 
-    // -- Setup & Fixtures: dirty but too soon.
+    // -- Setup & Fixtures: a state change inside the frame interval.
     let mut soon = RuntimeCoordinator::new(80, 24, None);
     soon.set_render_needed(true);
     soon.set_last_render_at(Instant::now());
     let mut live: Option<&mut ratatui::Terminal<ratatui::backend::TestBackend>> = None;
 
-    // -- Exec & Check: skips when the frame interval has not elapsed.
+    // -- Exec & Check: a state change paints on the pass that marked it, even
+    // inside the interval — only the clock-only frame is paced.
     assert!(soon.render_if_needed(&mut live).is_ok());
-    assert!(soon.render_needed());
+    assert!(!soon.render_needed());
 
     // -- Setup & Fixtures: dirty and elapsed.
     let mut elapsed = RuntimeCoordinator::new(80, 24, None);

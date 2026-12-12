@@ -46,6 +46,7 @@ async fn test_records_tool_windows_narrate_started_then_completed_per_call() -> 
             outcome: ToolOutcome::Success {
                 text: "a.txt".to_string(),
             },
+            elapsed_millis: Some(12),
         }))
         .map_err(|e| format!("publish tool completed a: {e:?}"))?;
     stream
@@ -64,6 +65,7 @@ async fn test_records_tool_windows_narrate_started_then_completed_per_call() -> 
                     details: None,
                 },
             },
+            elapsed_millis: Some(34),
         }))
         .map_err(|e| format!("publish tool completed b: {e:?}"))?;
     stream
@@ -80,7 +82,7 @@ async fn test_records_tool_windows_narrate_started_then_completed_per_call() -> 
         match rx.recv().await {
             Ok(record) => match &record {
                 SessionRecord::Tool(ToolRecord::Started { .. }) => tags.push("tool_started"),
-                SessionRecord::Tool(ToolRecord::Completed { call, outcome }) => {
+                SessionRecord::Tool(ToolRecord::Completed { call, outcome, .. }) => {
                     tags.push("tool_completed");
                     completed.push((call.id().clone(), outcome.status()));
                 }
@@ -152,6 +154,7 @@ async fn test_records_denied_call_settles_cancelled_without_running() -> Result<
                     details: None,
                 },
             },
+            elapsed_millis: Some(7),
         }))
         .map_err(|e| format!("publish tool completed: {e:?}"))?;
     stream

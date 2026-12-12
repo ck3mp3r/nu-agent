@@ -92,9 +92,9 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
     (
         ARCH_4,
         &[
-            "ARCH-4 agnt-kernel/src/records.rs:444: `NoticeKind` is declared 2 times in the workspace",
+            "ARCH-4 agnt-kernel/src/records.rs:445: `NoticeKind` is declared 2 times in the workspace",
             "ARCH-4 agnt-render/src/transcript/ir.rs:59: `NoticeKind` is declared 2 times in the workspace",
-            "ARCH-4 agnt-kernel/src/records.rs:403: `PermissionDecision` is declared 2 times in the workspace",
+            "ARCH-4 agnt-kernel/src/records.rs:404: `PermissionDecision` is declared 2 times in the workspace",
             "ARCH-4 agnt-runtime/src/hook/permission_resolver/mod.rs:59: `PermissionDecision` is declared 2 times in the workspace",
             "ARCH-4 agnt-tui/src/state/app_state/types.rs:35: `ToolCallStatus` is declared 2 times in the workspace",
             "ARCH-4 agnt-storage/src/services/tool_calls.rs:20: `ToolCallStatus` is declared 2 times in the workspace",

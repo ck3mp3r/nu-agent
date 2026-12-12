@@ -49,7 +49,7 @@ impl EventTranslator {
                     ContentBlock::Text(TextContent::new(delta)),
                 )))
             }
-            TranslateInput::Record(SessionRecord::Tool(ToolRecord::Started { call })) => {
+            TranslateInput::Record(SessionRecord::Tool(ToolRecord::Started { call, .. })) => {
                 let name = call.name.0.clone();
                 let id = self.allocate_call_id(&name, &call.arguments);
                 // The call text is a derivation, not data: derive it here, once
@@ -70,6 +70,7 @@ impl EventTranslator {
             TranslateInput::Record(SessionRecord::Tool(ToolRecord::Completed {
                 call,
                 outcome,
+                ..
             })) => {
                 let id = self.take_call_id(&call.name.0, &call.arguments);
                 let status = if outcome.status() == ToolStatus::Success {

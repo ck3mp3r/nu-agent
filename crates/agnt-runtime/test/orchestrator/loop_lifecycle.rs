@@ -35,6 +35,7 @@ impl CoreRuntime for ToolDisplayOnlyRuntime {
                     text: r#"{"path":"file.txt","diff":"--- a/file.txt\n+++ b/file.txt\n"}"#
                         .to_string(),
                 },
+                elapsed_millis: Some(20),
             }));
         let _ = self.bus.lifecycle().publish(LifecycleEvent::TurnCompleted {
             task_id: None,

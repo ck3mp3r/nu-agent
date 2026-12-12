@@ -57,10 +57,10 @@ type ToolEventSummary = (
 /// error_kind, message)`, with the last three `None` for a `Started` row.
 fn tool_event_summary(event: &TurnTestObservation) -> Option<ToolEventSummary> {
     match event.record() {
-        Some(SessionRecord::Tool(ToolRecord::Started { call })) => {
+        Some(SessionRecord::Tool(ToolRecord::Started { call, .. })) => {
             Some((call.name.0.clone(), None, None, None))
         }
-        Some(SessionRecord::Tool(ToolRecord::Completed { call, outcome })) => Some((
+        Some(SessionRecord::Tool(ToolRecord::Completed { call, outcome, .. })) => Some((
             call.name.0.clone(),
             Some(outcome.status()),
             outcome.error().map(|error| error.kind),

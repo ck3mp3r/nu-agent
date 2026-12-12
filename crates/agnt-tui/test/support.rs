@@ -271,7 +271,11 @@ pub(crate) fn tool_started(call: ToolCall) -> SessionRecord {
 
 /// The record that settles a tool call.
 pub(crate) fn tool_completed(call: ToolCall, outcome: ToolOutcome) -> SessionRecord {
-    SessionRecord::Tool(ToolRecord::Completed { call, outcome })
+    SessionRecord::Tool(ToolRecord::Completed {
+        call,
+        outcome,
+        elapsed_millis: Some(5),
+    })
 }
 
 /// The record that opens a compaction sweep.

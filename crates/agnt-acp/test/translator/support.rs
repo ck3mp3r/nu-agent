@@ -59,6 +59,7 @@ pub fn tool_completed(name: &str, arguments: &str, success: bool) -> SessionReco
     SessionRecord::Tool(ToolRecord::Completed {
         call: call(name, arguments),
         outcome,
+        elapsed_millis: Some(5),
     })
 }
 

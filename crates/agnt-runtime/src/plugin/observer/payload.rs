@@ -123,12 +123,12 @@ pub(crate) fn stream_event(
     // Same contract as `session_event`: a payload never outlives its record.
     context.payload = Value::Null;
     match record {
-        SessionRecord::Tool(ToolRecord::Started { call }) => {
+        SessionRecord::Tool(ToolRecord::Started { call, .. }) => {
             turn.add_tool_call();
             context.payload = tool_started_payload(call);
             Some(LifecycleEvent::ToolStarted)
         }
-        SessionRecord::Tool(ToolRecord::Completed { call, outcome }) => {
+        SessionRecord::Tool(ToolRecord::Completed { call, outcome, .. }) => {
             context.payload = tool_completed_payload(call, outcome);
             Some(LifecycleEvent::ToolCompleted)
         }

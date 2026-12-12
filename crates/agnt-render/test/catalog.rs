@@ -301,6 +301,7 @@ fn tool_entry() -> TranscriptEntry {
         preview: None,
         result: None,
         status: ItemStatus::Done,
+        elapsed_millis: None,
     })
 }
 

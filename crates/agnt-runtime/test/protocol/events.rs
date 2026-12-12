@@ -88,6 +88,7 @@ fn test_records_stream_vocabulary_covers_every_family() -> Result<()> {
             outcome: ToolOutcome::Success {
                 text: "{}".to_string(),
             },
+            elapsed_millis: Some(5),
         }),
         SessionRecord::Permission(PermissionRecord::Requested {
             request_id: request_id.clone(),
@@ -360,6 +361,7 @@ fn test_records_payloads_carry_typed_identity() -> Result<()> {
                 details: None,
             },
         },
+        elapsed_millis: None,
     });
 
     // -- Check

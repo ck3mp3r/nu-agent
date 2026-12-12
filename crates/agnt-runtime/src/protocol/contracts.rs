@@ -369,7 +369,11 @@ pub fn project_snapshots(
                 if let Some(gate) = message.gate() {
                     records.push(SessionRecord::Permission(gate.clone()));
                 }
-                records.push(SessionRecord::Tool(ToolRecord::Completed { call, outcome }));
+                records.push(SessionRecord::Tool(ToolRecord::Completed {
+                    call,
+                    outcome,
+                    elapsed_millis: None,
+                }));
                 turn_open = true;
             }
             // A persisted display row names no call and no transcript fact: the

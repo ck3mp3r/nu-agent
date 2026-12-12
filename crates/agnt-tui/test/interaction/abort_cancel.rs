@@ -12,6 +12,9 @@ use super::*;
 #[path = "abort_cancel/arm_confirm.rs"]
 mod arm_confirm;
 
+#[path = "abort_cancel/collapse.rs"]
+mod collapse;
+
 #[path = "abort_cancel/expiry.rs"]
 mod expiry;
 

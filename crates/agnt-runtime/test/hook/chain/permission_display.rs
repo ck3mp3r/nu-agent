@@ -193,7 +193,7 @@ async fn on_dispatch_publishes_the_call_that_derives_the_fallback_line() -> Resu
             .await
             .map_err(|_| "should receive a ui_event within timeout")?
             .map_err(|_| "ui_event channel should stay open")?;
-        if let SessionRecord::Tool(ToolRecord::Started { call }) = event {
+        if let SessionRecord::Tool(ToolRecord::Started { call, .. }) = event {
             break call;
         }
     };
@@ -275,7 +275,7 @@ async fn on_dispatch_publishes_the_call_that_derives_its_line() -> Result<()> {
             .await
             .map_err(|_| "should receive a ui_event within timeout")?
             .map_err(|_| "ui_event channel should stay open")?;
-        if let SessionRecord::Tool(ToolRecord::Started { call }) = event {
+        if let SessionRecord::Tool(ToolRecord::Started { call, .. }) = event {
             break call;
         }
     };

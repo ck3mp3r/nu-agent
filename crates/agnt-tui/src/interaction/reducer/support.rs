@@ -58,6 +58,13 @@ pub(super) fn handle_escape(
         }
         let _ = state.sweep_expired_abort(Instant::now());
     }
+    // A busy turn's Esc first folds an expanded thinking rail back to its
+    // one-liner, one rail per press. The live arm confirmed above, so the collapse
+    // never swallows the second press of the cancel gesture; the idle branch
+    // returned earlier, so an idle Esc keeps its mode exits.
+    if state.transcript.collapse_latest_reasoning() {
+        return true;
+    }
     if state.request_abort_confirmation() {
         state.status.message.set_message(ESC_ABORT_CONFIRM_STATUS);
         return true;

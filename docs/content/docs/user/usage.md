@@ -388,9 +388,10 @@ Exact keybindings:
 - `d` => `deny`
 
 `Esc` is not a card key. With a card up, `Esc` behaves as usual: in insert
-mode it exits to normal mode, and in normal mode it arms the turn-cancel
-confirmation. The card stays up while the confirmation is armed; a confirmed
-cancel auto-denies the pending request and closes the card.
+mode it exits to normal mode, then an expanded thinking rail folds back to its
+one-liner, and otherwise it arms the turn-cancel confirmation. The card stays up
+while the confirmation is armed; a confirmed cancel auto-denies the pending
+request and closes the card.
 
 Safety semantics:
 
@@ -466,6 +467,15 @@ The agent exposes the following built-in tools (no MCP server required):
 
 **Shell execution:**
 - `nu` — stateless Nushell command execution (NOT bash/sh/zsh). The result is plain text: one block holding what the command wrote to stdout, and a second block only when it wrote to stderr. A non-zero exit fails the call and shows the same stream text, followed by a final `Exit code: N` line. Tables render as plain space-separated columns, and a `| to json` pipe turns structured data into JSON instead of rendered text.
+
+  The `nu` rail prints the command's time. While the command runs the rail shows
+  its static bound, `⏱ 30s` — the call's `timeout_seconds`, or the shared
+  default of 120 — and nothing else: there is no live counter and no start
+  marker. When the call settles, the rail replaces the bound with the time the
+  call took, for example `⏱ 1.2s`; a command that runs into its bound lands near
+  it. A call with no measure — a replayed session, or a call whose clock was
+  displaced — keeps the bound-only line. A call whose arguments name no command
+  keeps the arrowed JSON summary instead.
 
 **Code analysis:**
 - `ast` — inspect source code through a tree-sitter grammar. The `mode` field selects the walk: `query` (run an S-expression query), `nodes` (list nodes of one type), `refs` (find every identifier occurrence of a name by text equality over the grammar's `identifier` and `type_identifier` nodes, the declaration's own name included), `tree` (dump the S-expression parse tree), `outline` (list a file's definitions as a hierarchy with positions), `definitions` (list those declarations flat with their declaration headers)
@@ -902,13 +912,13 @@ CLI flags override config.toml, which overrides built-in defaults.
 - Pressing Enter on empty input while a turn is busy and at least one prompt is queued cancels the active turn. The queued prompts then run through the normal drain path.
 - Pressing Enter on empty input while idle, or while busy with no queued prompts, does nothing.
 - Stopping a turn shows `Turn stopped` in the status bar until the next turn starts or the surface moves to another session, and keeps the turn's completed work in the session.
-- `Esc` while a turn runs arms the cancel confirmation (`Esc again to cancel`); a second `Esc` cancels the turn. While a picker or an info panel is open, `Esc` closes it and does nothing else: the next bare `Esc` arms the confirmation. The arm lives exactly as long as its message — once the message expires, the next `Esc` arms again instead of cancelling.
+- `Esc` while a turn runs first folds an expanded thinking rail back to its one-liner — one rail per press, most recent first — and only a press with no expanded rail reaches the cancel gesture: it arms the cancel confirmation (`Esc again to cancel`), and a second `Esc` cancels the turn. While a picker or an info panel is open, `Esc` closes it and does nothing else: the next bare `Esc` arms the confirmation. The arm lives exactly as long as its message — once the message expires, the next `Esc` sweeps the expired arm and, with a rail still expanded, folds that rail instead of re-arming.
 - If the turn finishes between the two presses, the next `Esc` shows `turn already finished — nothing to cancel` instead of silently toggling the input mode. The notice appears once and expires through its own TTL.
 
 ### Ctrl-C quit guard
 
 - `Ctrl-C` is intercepted globally, before any popup or mode routing. Each press does exactly one thing.
-- A permission prompt open: `Ctrl-C` arms the quit confirmation and leaves the prompt untouched. `d` owns `deny`; with a card up, `Esc` behaves as usual (mode exit, or arms the turn-cancel confirmation). A confirmed cancel auto-denies the pending request and closes the card.
+- A permission prompt open: `Ctrl-C` arms the quit confirmation and leaves the prompt untouched. `d` owns `deny`; with a card up, `Esc` behaves as usual (mode exit; an expanded thinking rail folds first; otherwise it arms the turn-cancel confirmation). A confirmed cancel auto-denies the pending request and closes the card.
 - Any other popup open (picker, info panel, inline slash): `Ctrl-C` closes it without arming and without changing the draft.
 - No popup and a non-empty draft: `Ctrl-C` clears the draft without arming. The turn state is unchanged, so a busy turn keeps running.
 - No popup and an empty draft: `Ctrl-C` arms the quit confirmation and shows `Ctrl-C again to quit`.
@@ -1291,12 +1301,15 @@ without flooding the transcript:
 
 - While a call thinks, one rail row spins: `Thinking`.
 - When the call stops thinking, that row becomes a one-line summary with how long
-  the call thought, for example `Thinking · 1.2s`.
-- A block the provider withholds (redacted thinking) shows `Thinking · thinking
-  withheld` instead of a duration.
+  the call thought, for example `Thinking · 1.2s`. A redacted block shows
+  `Thinking · thinking withheld` instead of a duration.
 - `Ctrl-t` expands the current thinking element in place: the full reasoning text
   opens under the one-liner and the transcript re-flows around it. Pressing
   `Ctrl-t` again closes it. With no thinking element yet, the key does nothing.
+- With a turn running, `Esc` folds the most recent expanded rail back to its
+  one-liner — one rail per press, most recent first — and only a press with no
+  expanded rail moves on to the cancel gesture. A live cancel confirmation always
+  wins: `Esc` on an armed confirmation cancels the turn instead of folding a rail.
 - A left click on any thinking row toggles that one rail, so two rails keep their
   own state: opening one never closes another.
 - A bare `t` is just text: it types into the prompt and never touches a rail.
@@ -1304,6 +1317,8 @@ without flooding the transcript:
   never appears, and the model never thinks.
 - A retried call replaces its provisional reasoning, exactly as it replaces its
   provisional answer, so a retry leaves one settled row.
+- A call still thinking when its turn fails settles its rail as cancelled instead
+  of leaving the spinner running, and the next thinking call opens a fresh rail.
 - A resumed session re-emits the rails the store kept, closed and without a
   duration (the store keeps no timing).
 

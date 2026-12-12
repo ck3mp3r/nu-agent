@@ -145,6 +145,10 @@ pub struct HookChain<P: AsyncPermissionResolver> {
     /// reasoning delta and read by its settle, so the rail reports how long the
     /// model thought.
     reasoning_clock: crate::hook::reasoning_clock::ReasoningClock,
+    /// When the call now dispatched started running: stamped by its started
+    /// record and read by its settle, so the rail reports how long the call
+    /// took.
+    tool_clock: crate::hook::tool_clock::ToolClock,
 }
 
 // endregion: --- Types

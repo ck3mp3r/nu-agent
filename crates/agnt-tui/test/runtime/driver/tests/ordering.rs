@@ -301,6 +301,7 @@ async fn next_calls_chunk_pending_behind_a_tool_boundary_keeps_both_blocks() -> 
                     outcome: ToolOutcome::Success {
                         text: "ok".to_string(),
                     },
+                    elapsed_millis: Some(5),
                 }))),
                 DriveEvent::TextRecord(Box::new(streamed_chunk(next, "next answer"))),
             ])

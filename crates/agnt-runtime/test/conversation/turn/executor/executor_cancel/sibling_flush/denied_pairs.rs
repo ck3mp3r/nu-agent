@@ -276,7 +276,7 @@ async fn completed_turn_emits_no_cancelled_dispatch_pair() -> Result<()> {
     let flushed: Vec<String> = events
         .iter()
         .filter_map(|event| match event.record() {
-            Some(SessionRecord::Tool(ToolRecord::Completed { call, outcome }))
+            Some(SessionRecord::Tool(ToolRecord::Completed { call, outcome, .. }))
                 if outcome.error().map(|error| error.kind) == Some(ToolErrorKind::Cancelled)
                     || outcome.error().map(|error| error.message.as_str())
                         == Some(CANCELLED_DISPATCH_MESSAGE) =>

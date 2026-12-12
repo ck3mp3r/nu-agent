@@ -131,7 +131,7 @@ fn cancel_after_start(bus: Bus, tool_name: &'static str) -> tokio::task::JoinHan
     tokio::spawn(async move {
         let mut stream = bus.stream().subscribe();
         while let Ok(record) = stream.recv().await {
-            if let SessionRecord::Tool(ToolRecord::Started { call }) = record
+            if let SessionRecord::Tool(ToolRecord::Started { call, .. }) = record
                 && call.name.0 == tool_name
             {
                 tokio::time::sleep(CANCEL_DELAY).await;
@@ -151,10 +151,12 @@ fn tool_events(events: &[TurnTestObservation], tool_name: &str) -> Vec<ToolEvent
     events
         .iter()
         .filter_map(|event| match event.record() {
-            Some(SessionRecord::Tool(ToolRecord::Started { call })) if call.name.0 == tool_name => {
+            Some(SessionRecord::Tool(ToolRecord::Started { call, .. }))
+                if call.name.0 == tool_name =>
+            {
                 Some((None, None, None))
             }
-            Some(SessionRecord::Tool(ToolRecord::Completed { call, outcome }))
+            Some(SessionRecord::Tool(ToolRecord::Completed { call, outcome, .. }))
                 if call.name.0 == tool_name =>
             {
                 Some((
@@ -236,11 +238,11 @@ fn record_row(record: &SessionRecord) -> String {
         SessionRecord::Inference(InferenceRecord::Started { .. }) => {
             "inference:started".to_string()
         }
-        SessionRecord::Tool(ToolRecord::Started { call }) => format!(
+        SessionRecord::Tool(ToolRecord::Started { call, .. }) => format!(
             "tool:started name={} source={:?} arguments={:?}",
             call.name.0, call.source, call.arguments
         ),
-        SessionRecord::Tool(ToolRecord::Completed { call, outcome }) => format!(
+        SessionRecord::Tool(ToolRecord::Completed { call, outcome, .. }) => format!(
             "tool:completed name={} status={:?} kind={:?} message={:?} text={:?}",
             call.name.0,
             outcome.status(),

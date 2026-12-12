@@ -336,14 +336,14 @@ fn observed(rx: &mut crate::bus::Subscription<SessionRecord>) -> Vec<Observed> {
     let mut observed = Vec::new();
     while let Ok(event) = rx.try_recv() {
         match event {
-            SessionRecord::Tool(ToolRecord::Started { call }) => observed.push(Observed {
+            SessionRecord::Tool(ToolRecord::Started { call, .. }) => observed.push(Observed {
                 name: call.name.0.clone(),
                 started: true,
                 status: None,
                 text: None,
                 message: None,
             }),
-            SessionRecord::Tool(ToolRecord::Completed { call, outcome }) => {
+            SessionRecord::Tool(ToolRecord::Completed { call, outcome, .. }) => {
                 observed.push(Observed {
                     name: call.name.0.clone(),
                     started: false,

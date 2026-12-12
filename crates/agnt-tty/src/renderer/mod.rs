@@ -258,7 +258,7 @@ impl<W: Write> StderrUiRenderer<W> {
 
     fn render_input_line(&self, input: &RenderInput<'_>) -> Option<String> {
         match input {
-            RenderInput::Record(SessionRecord::Tool(ToolRecord::Started { call })) => {
+            RenderInput::Record(SessionRecord::Tool(ToolRecord::Started { call, .. })) => {
                 if self.policy.quiet || self.spinner.is_enabled() {
                     None
                 } else {
@@ -270,7 +270,11 @@ impl<W: Write> StderrUiRenderer<W> {
                     ))
                 }
             }
-            RenderInput::Record(SessionRecord::Tool(ToolRecord::Completed { call, outcome })) => {
+            RenderInput::Record(SessionRecord::Tool(ToolRecord::Completed {
+                call,
+                outcome,
+                ..
+            })) => {
                 if self.policy.quiet {
                     None
                 } else {
@@ -470,7 +474,7 @@ impl<W: Write> UiRenderer for StderrUiRenderer<W> {
                 self.spinner.start();
                 self.draw_spinner();
             }
-            RenderInput::Record(SessionRecord::Tool(ToolRecord::Started { call }))
+            RenderInput::Record(SessionRecord::Tool(ToolRecord::Started { call, .. }))
                 if self.spinner.is_enabled() && !self.policy.quiet =>
             {
                 self.tools_this_turn += 1;
@@ -526,9 +530,11 @@ impl<W: Write> UiRenderer for StderrUiRenderer<W> {
                 self.active_tool_name = None;
                 self.active_tool_args = None;
             }
-            RenderInput::Record(SessionRecord::Tool(ToolRecord::Completed { call, outcome }))
-                if !self.policy.quiet =>
-            {
+            RenderInput::Record(SessionRecord::Tool(ToolRecord::Completed {
+                call,
+                outcome,
+                ..
+            })) if !self.policy.quiet => {
                 if let Some(display) = call.result_body(Some(outcome.text()), outcome.status()) {
                     self.render_tool_display(&display);
                 }

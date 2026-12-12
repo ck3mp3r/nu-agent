@@ -195,6 +195,7 @@ pub(super) fn push_entry(coord: &mut RuntimeCoordinator, status: Option<ItemStat
         preview: None,
         result: None,
         status: status.unwrap_or(ItemStatus::Unknown),
+        elapsed_millis: None,
     });
     coord.state.transcript.push_entry(entry);
 }

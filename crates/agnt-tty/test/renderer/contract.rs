@@ -161,6 +161,7 @@ fn run_mock_flow<R: UiRenderer>(renderer: &mut R) {
             outcome: ToolOutcome::Success {
                 text: "ok".to_string(),
             },
+            elapsed_millis: Some(5),
         }),
     );
     draw(

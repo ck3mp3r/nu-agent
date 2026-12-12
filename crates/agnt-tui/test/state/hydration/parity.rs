@@ -68,6 +68,7 @@ fn completed(name: &str, arguments: &str, result: &str) -> SessionRecord {
         outcome: ToolOutcome::Success {
             text: result.to_string(),
         },
+        elapsed_millis: Some(5),
     })
 }
 

@@ -1,6 +1,45 @@
 use super::*;
 
 // ---------------------------------------------------------------------------
+// The settle measure (tool rail)
+// ---------------------------------------------------------------------------
+
+/// WHEN a `nu` call's completion carries a measure, THE ENTRY CARRIES it in
+/// place, so the settled rail prints the call's own time; a completion with no
+/// measure — a replayed row, or a displaced stamp — leaves the entry at the
+/// bound-only line.
+#[test]
+fn test_state_tool_settle_measure_lands_on_the_entry() -> Result<()> {
+    // -- Setup & Fixtures: a dispatched `nu` call.
+    let mut state = AppState::default();
+    reduce_ui(&mut state, started("nu", r#"{"command":"ls"}"#));
+    assert_eq!(
+        tool_entry_at(&state, 0)?.elapsed_millis,
+        None,
+        "a running call has no measure"
+    );
+
+    // -- Exec: the completion carries the producer's time.
+    reduce_ui(
+        &mut state,
+        completed_with(
+            "nu",
+            agnt_runtime::tools::handler::ToolSource::Builtin,
+            r#"{"command":"ls"}"#,
+            outcome_of(ToolStatus::Success, "{}"),
+        ),
+    );
+
+    // -- Check: one entry, morphed in place, carrying the measure.
+    assert_eq!(state.transcript.len(), 1, "the settle morphs in place");
+    let entry = tool_entry_at(&state, 0)?;
+    assert_eq!(entry.status, ItemStatus::Done);
+    assert_eq!(entry.elapsed_millis, Some(5));
+    assert_eq!(entry.nu_summary().as_deref(), Some("⏱ 5ms"));
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
 // In-place tool entry mutation (task 7ab65c6a)
 // ---------------------------------------------------------------------------
 

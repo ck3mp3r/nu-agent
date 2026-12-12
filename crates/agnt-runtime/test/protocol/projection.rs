@@ -220,6 +220,17 @@ fn test_protocol_projection_gate_record_rides_between_the_pair() -> Result<()> {
         Some(&gate),
         "the record is the one the snapshot carried"
     );
+
+    // -- Check: the store keeps rows, not timing, so a replayed completion
+    // carries no measure and a replayed rail keeps its bound-only line.
+    for record in &records {
+        if let SessionRecord::Tool(ToolRecord::Completed { elapsed_millis, .. }) = record {
+            assert!(
+                elapsed_millis.is_none(),
+                "a replayed settle carries no elapsed measure"
+            );
+        }
+    }
     Ok(())
 }
 

@@ -168,6 +168,7 @@ pub(super) fn tool_entry(
         preview,
         result,
         status,
+        elapsed_millis: None,
     })
 }
 
@@ -187,6 +188,7 @@ pub(super) fn plugin_entry(
         preview,
         result,
         status,
+        elapsed_millis: None,
     })
 }
 

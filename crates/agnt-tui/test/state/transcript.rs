@@ -26,6 +26,12 @@ mod markdown;
 #[path = "transcript/push_entry.rs"]
 mod push_entry;
 
+#[path = "transcript/reasoning_collapse.rs"]
+mod reasoning_collapse;
+
+#[path = "transcript/reasoning_release.rs"]
+mod reasoning_release;
+
 #[path = "transcript/shift_indices.rs"]
 mod shift_indices;
 

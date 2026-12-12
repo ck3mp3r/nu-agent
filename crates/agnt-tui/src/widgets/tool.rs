@@ -40,8 +40,14 @@ impl ToolWidget<'_> {
     /// a card, or the completion body that replaced it — prints the compact
     /// identity alone, with no summary span beside it. Every other call keeps
     /// the drawn call line, whose text is where its arguments show.
+    ///
+    /// The summary is the entry's own when the entry derives one — the `nu`
+    /// rail's timing line — and the call's drawn line otherwise.
     fn call_line(&self) -> CallLineRow {
-        let summary = self.entry.call.call_line();
+        let summary = self
+            .entry
+            .nu_summary()
+            .unwrap_or_else(|| self.entry.call.call_line());
         match self.entry.call.identity_rail(self.display().is_some()) {
             Some(identity) => CallLineRow::new(identity, String::new(), Some(self.entry.status)),
             None => CallLineRow::new(

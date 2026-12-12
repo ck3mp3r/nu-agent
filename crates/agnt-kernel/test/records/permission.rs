@@ -62,6 +62,7 @@ async fn test_records_ask_path_denial_brackets_call_and_permission() -> Result<(
                     details: None,
                 },
             },
+            elapsed_millis: Some(4),
         }))
         .map_err(|e| format!("publish tool completed: {e:?}"))?;
     stream
@@ -155,6 +156,7 @@ async fn test_records_policy_path_narrates_auto_resolution_without_request() -> 
             outcome: ToolOutcome::Success {
                 text: "a.txt".to_string(),
             },
+            elapsed_millis: Some(9),
         }))
         .map_err(|e| format!("publish tool completed: {e:?}"))?;
     stream

@@ -76,5 +76,6 @@ pub(super) fn simple_tool_entry() -> TranscriptEntry {
         preview: None,
         result: None,
         status: ItemStatus::InProgress,
+        elapsed_millis: None,
     })
 }

@@ -41,7 +41,7 @@ impl RuntimeCoordinator {
         let Some(kind) = self.pending_frame else {
             return Ok(());
         };
-        if self.last_render_at.elapsed() < Self::MIN_FRAME_INTERVAL {
+        if !self.frame_may_paint(kind) {
             return Ok(());
         }
         self.pending_frame = None;
@@ -73,6 +73,17 @@ impl RuntimeCoordinator {
     }
 
     // region:    --- Support
+
+    /// Whether the pending frame may paint on this pass.
+    ///
+    /// A state change paints on the pass that marked it: the fold that raised it
+    /// has already re-measured the entries it moved, so deferring it would deliver
+    /// the whole window's reflow late. A clock-only frame keeps the frame interval:
+    /// the spinner's patch is cheap, and a step that lands inside the interval is
+    /// repainted on the next pass either way.
+    fn frame_may_paint(&self, kind: FrameKind) -> bool {
+        kind == FrameKind::Recomposed || self.last_render_at.elapsed() >= Self::MIN_FRAME_INTERVAL
+    }
 
     /// The theme this frame paints in: the highlighted theme while the theme
     /// picker is open, the active theme otherwise.

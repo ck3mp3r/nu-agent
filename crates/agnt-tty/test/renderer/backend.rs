@@ -286,6 +286,7 @@ fn tool_entry_with_status(
         preview,
         result: None,
         status,
+        elapsed_millis: None,
     })
 }
 

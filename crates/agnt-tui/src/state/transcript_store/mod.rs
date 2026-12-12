@@ -220,6 +220,20 @@ impl TranscriptStore {
         true
     }
 
+    /// Set the producer's measure on the tool entry at `index` in place, so the
+    /// settled rail prints the call's own time. The entry keeps its identity and
+    /// the frame that paints it re-measures it. Returns whether the entry is a
+    /// tool entry.
+    pub(crate) fn set_tool_elapsed_at(&mut self, index: usize, elapsed_millis: u64) -> bool {
+        let Some(TranscriptEntry::Tool(tool)) = self.entries.get_mut(index) else {
+            return false;
+        };
+        tool.elapsed_millis = Some(elapsed_millis);
+        self.bump_revision(index);
+        self.mark_stale(index);
+        true
+    }
+
     /// Fold one streamed markdown update into the entry at `index`.
     ///
     /// The entry keeps its identity: its markdown is replaced and its cached

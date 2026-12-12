@@ -129,6 +129,7 @@ async fn test_narration_tool_call_narrates_the_started_completed_pair() -> Resul
     let agnt_kernel::ToolRecord::Completed {
         call: settled,
         outcome,
+        ..
     } = &tool[1]
     else {
         return Err(format!("the pair must close with Completed, got {:?}", tool[1]).into());
@@ -222,6 +223,7 @@ async fn test_narration_not_run_dispatch_narrates_the_pair() -> Result<()> {
             source: crate::tools::handler::ToolSource::Builtin,
             arguments,
             start: crate::hook::chain::NotRunStart::Publish,
+            elapsed_millis: None,
         },
         crate::hook::chain::NotRunOutcome::Cancelled,
     )
@@ -238,6 +240,7 @@ async fn test_narration_not_run_dispatch_narrates_the_pair() -> Result<()> {
     let agnt_kernel::ToolRecord::Completed {
         call: settled,
         outcome,
+        elapsed_millis,
     } = &tool[1]
     else {
         return Err(format!("the pair must close with Completed, got {:?}", tool[1]).into());
@@ -252,6 +255,14 @@ async fn test_narration_not_run_dispatch_narrates_the_pair() -> Result<()> {
     }
     if outcome.error().map(|error| error.kind) != Some(agnt_kernel::ToolErrorKind::Cancelled) {
         return Err(format!("the completion classifies itself, got {outcome:?}").into());
+    }
+    // -- Check: a call that never dispatched started no clock, so its settle
+    // carries no measure — the rail keeps its bound-only line.
+    if elapsed_millis.is_some() {
+        return Err(format!(
+            "a call that never dispatched measures nothing, got {elapsed_millis:?}"
+        )
+        .into());
     }
     Ok(())
 }

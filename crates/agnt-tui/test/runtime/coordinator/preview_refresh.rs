@@ -205,6 +205,7 @@ fn test_runtime_coordinator_refreshed_preview_lands_on_the_open_and_settled_card
             outcome: ToolOutcome::Success {
                 text: "{}".to_string(),
             },
+            elapsed_millis: Some(5),
         }),
     );
     coordinator.set_theme(ThemeName::Nord);
@@ -258,6 +259,7 @@ fn test_runtime_coordinator_settled_call_redraws_on_resize_from_its_entry_argume
             outcome: ToolOutcome::Success {
                 text: "{}".to_string(),
             },
+            elapsed_millis: Some(5),
         }),
     );
 
@@ -308,6 +310,7 @@ fn test_runtime_coordinator_settled_card_keeps_its_last_card_when_nothing_answer
             outcome: ToolOutcome::Success {
                 text: "{}".to_string(),
             },
+            elapsed_millis: Some(5),
         }),
     );
     let last_card = card_text(&coordinator).ok_or("the settled row must carry its card")?;

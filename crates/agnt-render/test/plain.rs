@@ -180,6 +180,7 @@ fn tool_entry(path: &str, preview: Display) -> TranscriptEntry {
         preview: Some(preview),
         result: None,
         status: ItemStatus::Done,
+        elapsed_millis: None,
     })
 }
 
@@ -195,6 +196,7 @@ fn plugin_entry(preview: Option<Display>) -> TranscriptEntry {
         preview,
         result: None,
         status: ItemStatus::Done,
+        elapsed_millis: None,
     })
 }
 

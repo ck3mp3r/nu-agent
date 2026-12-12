@@ -112,24 +112,38 @@ async fn emit_cancelled_dispatch_publishes_only_the_failed_completed() -> Result
     let completed = ui_rx
         .try_recv()
         .map_err(|_| "should receive the completed record")?;
+    let SessionRecord::Tool(ToolRecord::Completed {
+        call,
+        outcome,
+        elapsed_millis,
+    }) = completed
+    else {
+        return Err("the emission must publish a completed record".into());
+    };
     assert_eq!(
-        completed,
-        SessionRecord::Tool(ToolRecord::Completed {
-            call: ToolCall::new(
-                agnt_kernel::ToolName("read".to_string()),
-                crate::tools::handler::ToolSource::Builtin,
-                "{\"path\":\"/tmp/f\"}",
-            ),
-            outcome: ToolOutcome::Cancelled {
-                text: String::new(),
-                error: ErrorRecord {
-                    kind: agnt_kernel::ToolErrorKind::Cancelled,
-                    message: "Interrupted: the turn stopped before this call ran".to_string(),
-                    details: None,
-                },
+        call,
+        ToolCall::new(
+            agnt_kernel::ToolName("read".to_string()),
+            crate::tools::handler::ToolSource::Builtin,
+            "{\"path\":\"/tmp/f\"}",
+        ),
+        "the completion names the call it settles"
+    );
+    assert_eq!(
+        outcome,
+        ToolOutcome::Cancelled {
+            text: String::new(),
+            error: ErrorRecord {
+                kind: agnt_kernel::ToolErrorKind::Cancelled,
+                message: "Interrupted: the turn stopped before this call ran".to_string(),
+                details: None,
             },
-        }),
+        },
         "the denied call must publish a cancelled completion carrying the cancelled-dispatch message"
+    );
+    assert!(
+        elapsed_millis.is_none(),
+        "a call whose dispatch gate never ran started no clock, so nothing is measured"
     );
     assert!(
         ui_rx.try_recv().is_err(),
@@ -142,10 +156,10 @@ async fn emit_cancelled_dispatch_publishes_only_the_failed_completed() -> Result
 /// message)`, with `success` and `message` `None` for a started record.
 fn tool_event_summary(event: &SessionRecord) -> Option<(String, Option<bool>, Option<String>)> {
     match event {
-        SessionRecord::Tool(ToolRecord::Started { call }) => {
+        SessionRecord::Tool(ToolRecord::Started { call, .. }) => {
             Some((call.name.0.clone(), None, None))
         }
-        SessionRecord::Tool(ToolRecord::Completed { call, outcome }) => Some((
+        SessionRecord::Tool(ToolRecord::Completed { call, outcome, .. }) => Some((
             call.name.0.clone(),
             Some(outcome.status() == ToolStatus::Success),
             outcome.error().map(|error| error.message.clone()),
@@ -191,12 +205,11 @@ async fn on_dispatch_cancel_arm_emits_pair_for_the_denied_call() -> Result<()> {
     }
 
     // -- Check: tc1's pair precedes tc2's, and tc2's pair is the failed one.
-    let mut tool_events = Vec::new();
+    let mut records = Vec::new();
     while let Ok(event) = ui_rx.try_recv() {
-        if let Some(summary) = tool_event_summary(&event) {
-            tool_events.push(summary);
-        }
+        records.push(event);
     }
+    let tool_events: Vec<_> = records.iter().filter_map(tool_event_summary).collect();
     assert_eq!(
         tool_events,
         vec![
@@ -210,6 +223,22 @@ async fn on_dispatch_cancel_arm_emits_pair_for_the_denied_call() -> Result<()> {
             ),
         ],
         "the denied call must publish its Started+Completed pair after the call that ran"
+    );
+
+    // -- Check: the cancel arm's completion is measured. The gate started the
+    // call's clock with its started record, so the settle reports how long the
+    // call was held — a measured value, never a forged zero.
+    let elapsed = records.iter().find_map(|record| match record {
+        SessionRecord::Tool(ToolRecord::Completed {
+            call,
+            elapsed_millis,
+            ..
+        }) if call.name.0 == "add" => *elapsed_millis,
+        _ => None,
+    });
+    assert!(
+        elapsed.is_some(),
+        "a dispatched call's cancelled pair carries the time it was held"
     );
 
     // -- Check: the run ends with the cancel error.

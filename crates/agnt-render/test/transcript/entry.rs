@@ -25,6 +25,7 @@ fn test_entry_tool_entry_carries_call_preview_result_and_status() -> Result<()> 
         preview: None,
         result: None,
         status: ItemStatus::InProgress,
+        elapsed_millis: None,
     });
 
     // -- Exec & Check
@@ -78,6 +79,7 @@ fn test_entry_padding_belongs_to_the_entry() -> Result<()> {
                 preview: None,
                 result: None,
                 status: ItemStatus::Done,
+                elapsed_millis: None,
             }),
             (0, 0),
         ),
@@ -97,6 +99,7 @@ fn test_entry_padding_belongs_to_the_entry() -> Result<()> {
                     }],
                 }),
                 status: ItemStatus::Done,
+                elapsed_millis: None,
             }),
             (0, 0),
         ),
@@ -116,6 +119,7 @@ fn test_entry_padding_belongs_to_the_entry() -> Result<()> {
                 }),
                 result: None,
                 status: ItemStatus::InProgress,
+                elapsed_millis: None,
             }),
             (0, 1),
         ),
@@ -136,6 +140,7 @@ fn test_entry_padding_belongs_to_the_entry() -> Result<()> {
                     }],
                 }),
                 status: ItemStatus::Done,
+                elapsed_millis: None,
             }),
             (0, 1),
         ),
@@ -209,6 +214,69 @@ fn test_entry_message_task_notice_banner_payloads() -> Result<()> {
         return Err("entry must be a banner entry".into());
     };
     assert_eq!(banner.text, "logo");
+    Ok(())
+}
+
+/// The `nu` rail's timing line is a settle-time fact: a call that carries a
+/// measure prints the measured time alone, and one that carries none — the call
+/// still running, or a replayed session — prints the bound it was given. A `nu`
+/// call that names no command, and every other tool, has no timing line here.
+#[test]
+fn test_entry_nu_summary_prints_the_measure_or_the_bound() -> Result<()> {
+    // -- Setup & Fixtures: one `nu` entry per measure the drawer can see.
+    let nu = |arguments: &str, elapsed_millis: Option<u64>| ToolEntry {
+        call: ToolCall::new(ToolName("nu".to_string()), ToolSource::Builtin, arguments),
+        preview: None,
+        result: None,
+        status: ItemStatus::Done,
+        elapsed_millis,
+    };
+    let cases = [
+        (
+            nu(r#"{"command":"ls","timeout_seconds":30}"#, Some(1_200)),
+            Some("⏱ 1.2s".to_string()),
+            "a settled call prints the producer's measure alone",
+        ),
+        (
+            nu(r#"{"command":"ls","timeout_seconds":30}"#, None),
+            Some("⏱ 30s".to_string()),
+            "a call with no measure prints the bound it was given",
+        ),
+        (
+            nu(r#"{"command":"ls"}"#, Some(2_500)),
+            Some("⏱ 2.5s".to_string()),
+            "a call naming no bound still prints its own measure",
+        ),
+        (
+            nu(r#"{"command":"ls"}"#, None),
+            Some("⏱ 120s".to_string()),
+            "the shared default bounds a call that names none",
+        ),
+        (
+            nu(r#"{"script":"ls"}"#, Some(1_200)),
+            None,
+            "a call naming no command keeps the arrowed summary",
+        ),
+    ];
+
+    // -- Exec & Check
+    for (entry, expected, case) in cases {
+        assert_eq!(entry.nu_summary(), expected, "{case}");
+    }
+
+    // -- Exec & Check: another tool's entry derives no `nu` timing line.
+    let read = ToolEntry {
+        call: ToolCall::new(
+            ToolName("read".to_string()),
+            ToolSource::Unknown,
+            r#"{"path":"a.rs"}"#,
+        ),
+        preview: None,
+        result: None,
+        status: ItemStatus::Done,
+        elapsed_millis: Some(1_200),
+    };
+    assert_eq!(read.nu_summary(), None);
     Ok(())
 }
 

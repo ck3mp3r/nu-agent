@@ -1,6 +1,9 @@
 use super::support::*;
+use agnt_render::transcript::entry::{ToolEntry, TranscriptEntry};
+use agnt_render::transcript::ir::ToolName;
 use agnt_render::transcript::renderer::ItemStatus;
 use agnt_runtime::protocol::contracts::UiMessageSnapshot;
+use agnt_runtime::protocol::events::ToolCall;
 use agnt_runtime::session::tool_status::ToolStatus;
 
 use crate::interaction::reducer::apply_permission_request_display;
@@ -34,6 +37,58 @@ fn test_widgets_tool_call_line_is_untinted() -> Result<()> {
     assert!(is_untinted(cell_bg(&backend, WIDTH - 1, 0)));
     assert_eq!(cell_fg(&backend, 6, 0), Some(terminal(theme.text)));
     assert_eq!(cell_fg(&backend, 11, 0), Some(terminal(theme.muted)));
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// `nu` rail timing line
+// ---------------------------------------------------------------------------
+
+/// WHEN a `nu` call is still running, THE rail SHALL read the bound it was given,
+/// exactly as it did before the measure existed; WHEN the call settles with a
+/// measure, THE rail SHALL read the time it took.
+#[test]
+fn test_widgets_tool_nu_rail_reads_the_bound_then_the_measure() -> Result<()> {
+    // -- Setup & Fixtures: the same call, before and after its measure lands.
+    let nu_entry = |elapsed_millis: Option<u64>| {
+        TranscriptEntry::Tool(ToolEntry {
+            call: ToolCall::new(
+                ToolName("nu".to_string()),
+                agnt_runtime::tools::handler::ToolSource::Builtin,
+                r#"{"command":"ls","timeout_seconds":30}"#,
+            ),
+            preview: None,
+            result: None,
+            status: ItemStatus::Done,
+            elapsed_millis,
+        })
+    };
+
+    // -- Exec
+    let (running, _) = render_at(&nu_entry(None), 0)?;
+    let (settled, _) = render_at(&nu_entry(Some(1_200)), 0)?;
+
+    // -- Check: the running row is main's row, byte for byte.
+    let running_line = row_text(&running, 0);
+    assert!(
+        running_line.contains("nu ⏱ 30s"),
+        "the running rail reads its bound: {running_line:?}"
+    );
+    assert!(
+        !running_line.contains('/'),
+        "the running rail carries no live counter: {running_line:?}"
+    );
+
+    // -- Check: the settle replaces the bound with the call's own time.
+    let settled_line = row_text(&settled, 0);
+    assert!(
+        settled_line.contains("nu ⏱ 1.2s"),
+        "the settled rail reads its measure: {settled_line:?}"
+    );
+    assert!(
+        !settled_line.contains("30s"),
+        "the settled rail drops the bound: {settled_line:?}"
+    );
     Ok(())
 }
 

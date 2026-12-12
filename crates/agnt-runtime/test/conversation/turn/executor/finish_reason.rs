@@ -60,10 +60,12 @@ fn tool_events(events: &[TurnTestObservation], tool_name: &str) -> Vec<ToolEvent
     events
         .iter()
         .filter_map(|event| match event.record() {
-            Some(SessionRecord::Tool(ToolRecord::Started { call })) if call.name.0 == tool_name => {
+            Some(SessionRecord::Tool(ToolRecord::Started { call, .. }))
+                if call.name.0 == tool_name =>
+            {
                 Some((None, None))
             }
-            Some(SessionRecord::Tool(ToolRecord::Completed { call, outcome }))
+            Some(SessionRecord::Tool(ToolRecord::Completed { call, outcome, .. }))
                 if call.name.0 == tool_name =>
             {
                 Some((

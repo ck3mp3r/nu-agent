@@ -47,7 +47,7 @@ pub(crate) fn record_payload_bytes(record: &SessionRecord) -> u128 {
         }
         SessionRecord::Compaction(CompactionRecord::Completed { summary, .. }) => summary.len(),
         SessionRecord::Compaction(CompactionRecord::Failed { message, .. }) => message.len(),
-        SessionRecord::Tool(ToolRecord::Started { call }) => call.arguments.len(),
+        SessionRecord::Tool(ToolRecord::Started { call, .. }) => call.arguments.len(),
         SessionRecord::Tool(ToolRecord::Completed { call, .. }) => call.arguments.len(),
         _ => 0,
     };

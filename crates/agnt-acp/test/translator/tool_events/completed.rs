@@ -68,6 +68,7 @@ fn test_translator_tool_completed_message_becomes_content_when_no_display() -> R
                 details: None,
             },
         },
+        elapsed_millis: Some(4),
     });
 
     // -- Exec
@@ -109,6 +110,7 @@ fn test_translator_tool_completed_failed_message_becomes_content_when_no_display
                 details: None,
             },
         },
+        elapsed_millis: Some(4),
     });
 
     // -- Exec
@@ -156,6 +158,7 @@ fn test_translator_tool_completed_failed_edit_carries_the_sentence() -> Result<(
                 details: None,
             },
         },
+        elapsed_millis: Some(4),
     });
 
     // -- Exec
@@ -197,6 +200,7 @@ fn test_translator_tool_completed_diff_display_becomes_diff_content() -> Result<
                 diff.replace('\n', "\\n")
             ),
         },
+        elapsed_millis: Some(4),
     });
 
     // -- Exec
@@ -235,6 +239,7 @@ fn test_translator_tool_completed_diff_without_old_side_has_no_old_text() -> Res
                 diff.replace('\n', "\\n")
             ),
         },
+        elapsed_millis: Some(4),
     });
 
     // -- Exec

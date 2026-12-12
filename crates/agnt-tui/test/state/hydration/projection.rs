@@ -73,6 +73,7 @@ fn test_state_hydration_projection_maps_tool_row_to_its_records() {
     let Some(SessionRecord::Tool(ToolRecord::Completed {
         call: first_end,
         outcome,
+        elapsed_millis,
     })) = log.get(1)
     else {
         panic!("expected the first completion");
@@ -82,6 +83,10 @@ fn test_state_hydration_projection_maps_tool_row_to_its_records() {
         outcome.text(),
         result,
         "the completion carries the persisted result text"
+    );
+    assert!(
+        elapsed_millis.is_none(),
+        "a replayed pair carries no measure: the store keeps no timing"
     );
     let Some(SessionRecord::Tool(ToolRecord::Started { call: second_start })) = log.get(2) else {
         panic!("expected the second start");
@@ -121,6 +126,7 @@ fn test_state_hydration_projection_routes_every_tool_row_to_a_completed_outcome(
         let Some(SessionRecord::Tool(ToolRecord::Completed {
             call: ended,
             outcome,
+            elapsed_millis,
         })) = log.get(1)
         else {
             return Err("expected the completion".into());
@@ -129,6 +135,10 @@ fn test_state_hydration_projection_routes_every_tool_row_to_a_completed_outcome(
             ended.id(),
             started.id(),
             "{label}: the completion names the call"
+        );
+        assert!(
+            elapsed_millis.is_none(),
+            "{label}: a replayed completion carries no measure"
         );
         assert_eq!(
             outcome.status(),

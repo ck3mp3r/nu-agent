@@ -280,6 +280,10 @@ mod theme_preview_test;
 mod display_context_test;
 
 #[cfg(test)]
+#[path = "../../../test/runtime/coordinator/frame_pacing.rs"]
+mod frame_pacing_test;
+
+#[cfg(test)]
 #[path = "../../../test/runtime/coordinator/preview_refresh.rs"]
 mod preview_refresh_test;
 

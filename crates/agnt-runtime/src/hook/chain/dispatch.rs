@@ -73,11 +73,14 @@ impl<P: AsyncPermissionResolver> HookChain<P> {
             // is settled by rig's own skipped outcome, which needs a started
             // record to close, and an arm that stops the run pairs this record
             // itself because the stop fails the dispatch before `on_outcome`.
+            let call = StreamToolCall::new(tool_name.clone(), source, args.clone());
+            // The clock measures the call's record lifetime, so it starts with
+            // the record. The gate wait is part of it: the call is bounded by
+            // the two records, not by the tool body alone.
+            self.tool_clock.start(call.id());
             let _ = bus
                 .stream()
-                .publish(SessionRecord::Tool(ToolRecord::Started {
-                    call: StreamToolCall::new(tool_name.clone(), source, args.clone()),
-                }));
+                .publish(SessionRecord::Tool(ToolRecord::Started { call }));
 
             if cancelled {
                 // The stop fails the dispatch before `on_outcome`, so the

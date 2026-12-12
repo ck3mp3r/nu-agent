@@ -7,6 +7,7 @@
 use super::ir::{Display, MessageRole, NoticeKind};
 use super::renderer::ItemStatus;
 use agnt_kernel::ToolCall;
+use agnt_kernel::builtin::{BuiltinKind, ToolKind};
 
 // region:    --- Types
 
@@ -17,6 +18,10 @@ use agnt_kernel::ToolCall;
 /// draws, is derived from the call on use ([`agnt_kernel::ToolCall::kind`]), the
 /// same way the call line and the card are. A stored copy could drift from the
 /// name it was classified from.
+///
+/// The timing slot is the producer's fact, never a render: how long the call
+/// took, set when the completion record lands. Nothing derives a reading while
+/// the call runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ToolEntry {
     pub call: ToolCall,
@@ -26,6 +31,9 @@ pub struct ToolEntry {
     /// The completion display, set in place when the call finishes.
     pub result: Option<Display>,
     pub status: ItemStatus,
+    /// How long the call took, as the producer measured it. `None` while the call
+    /// runs, and on a replayed session.
+    pub elapsed_millis: Option<u64>,
 }
 
 /// User or assistant prose — raw markdown, projected at render width, plus the
@@ -145,7 +153,9 @@ impl ReasoningEntry {
         if self.thinking.is_none() && self.redacted {
             return "thinking withheld".to_string();
         }
-        self.elapsed_millis.map(format_elapsed).unwrap_or_default()
+        self.elapsed_millis
+            .map(ToolEntry::format_elapsed)
+            .unwrap_or_default()
     }
 }
 
@@ -192,21 +202,45 @@ impl TranscriptEntry {
 
 // region:    --- Support
 
-/// One elapsed measure as the rail shows it: milliseconds under a second,
-/// tenths of a second under a minute, then whole minutes and seconds.
-///
-/// The unit is chosen by magnitude, never by a caller's hint: a reader compares
-/// two rails by their numbers, so one spelling per magnitude keeps that
-/// comparison honest.
-fn format_elapsed(millis: u64) -> String {
-    if millis < 1_000 {
-        return format!("{millis}ms");
+impl ToolEntry {
+    /// The `nu` rail's summary: the time the command took, or the bound it was
+    /// given.
+    ///
+    /// The elapsed is a settle-time fact: a call that carries a measure prints it
+    /// alone, and one that carries none — the call still running, or a replayed
+    /// session, which keeps no timing — prints the bound it was given. Nothing is
+    /// derived while the call runs.
+    ///
+    /// `None` when the entry is not a `nu` call that names a command: that rail
+    /// has no timing line to draw, so its row keeps the drawer's own summary.
+    pub fn nu_summary(&self) -> Option<String> {
+        if self.call.kind() != ToolKind::Builtin(BuiltinKind::Nu) {
+            return None;
+        }
+        let bound = crate::call_line::nu_bound(&self.call.arguments)?;
+        Some(match self.elapsed_millis {
+            Some(elapsed) => format!("⏱ {}", Self::format_elapsed(elapsed)),
+            None => format!("⏱ {bound}s"),
+        })
     }
-    if millis < 60_000 {
-        return format!("{}.{:01}s", millis / 1_000, (millis % 1_000) / 100);
+
+    /// One elapsed measure as the rail shows it: milliseconds under a second,
+    /// tenths of a second under a minute, then whole minutes and seconds.
+    ///
+    /// The unit is chosen by magnitude, never by a caller's hint: a reader
+    /// compares two rails by their numbers, so one spelling per magnitude keeps
+    /// that comparison honest. The measure's owner formats it; no free function
+    /// spells a rail's time.
+    pub(crate) fn format_elapsed(millis: u64) -> String {
+        if millis < 1_000 {
+            return format!("{millis}ms");
+        }
+        if millis < 60_000 {
+            return format!("{}.{:01}s", millis / 1_000, (millis % 1_000) / 100);
+        }
+        let seconds = millis / 1_000;
+        format!("{}m{:02}s", seconds / 60, seconds % 60)
     }
-    let seconds = millis / 1_000;
-    format!("{}m{:02}s", seconds / 60, seconds % 60)
 }
 
 // endregion: --- Support

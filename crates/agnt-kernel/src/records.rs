@@ -205,11 +205,11 @@ pub enum TurnRecord {
     },
 }
 
-/// The tool-call pipeline. Every dispatched call narrates a started record and
-/// exactly one completed record — including calls the permission gate denies:
-/// they dispatch, are decided against, and settle as [`ToolStatus::Cancelled`]
-/// without running. The started record is published before the permission
-/// decision is requested, so the pair brackets the whole call lifecycle.
+/// The tool-call pipeline: a started record and exactly one completed record
+/// per dispatched call, a denied one included, so the pair brackets the whole
+/// lifecycle. The measure is the one stamp and it is data only — the time the
+/// call took, `None` on a replayed record, which keeps no timing, and on a
+/// settle whose stamp was displaced.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ToolRecord {
     /// The call was dispatched.
@@ -218,6 +218,7 @@ pub enum ToolRecord {
     Completed {
         call: ToolCall,
         outcome: ToolOutcome,
+        elapsed_millis: Option<u64>,
     },
 }
 

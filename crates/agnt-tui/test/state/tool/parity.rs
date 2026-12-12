@@ -146,6 +146,7 @@ fn live_entries(
     coordinator.fold_record(&SessionRecord::Tool(ToolRecord::Completed {
         call: call(),
         outcome: outcome_of_with(status, "", message.map(str::to_string)),
+        elapsed_millis: Some(5),
     }));
     Ok(coordinator.state().transcript.entries().to_vec())
 }

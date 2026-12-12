@@ -108,6 +108,7 @@ fn test_transcript_preview_diff_tint_wins_over_code_surface() -> Result<()> {
         }),
         result: None,
         status: ItemStatus::Done,
+        elapsed_millis: None,
     };
     coord
         .state

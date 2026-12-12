@@ -137,6 +137,7 @@ async fn test_plugin_observer_turn_records_carry_the_persona_in_flight() -> Resu
         outcome: ToolOutcome::Success {
             text: "a.txt".to_string(),
         },
+        elapsed_millis: Some(8),
     }))?;
     fixture.permission(PermissionRecord::TimedOut {
         request_id: RequestId::mint(),

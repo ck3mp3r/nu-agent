@@ -27,6 +27,7 @@ pub mod permission_resolver;
 pub(crate) mod prompt_anchor;
 pub(crate) mod reasoning_clock;
 pub mod subturn_cap;
+pub(crate) mod tool_clock;
 pub mod turn_tools;
 pub mod turn_usage;
 pub mod unpriced_warnings;

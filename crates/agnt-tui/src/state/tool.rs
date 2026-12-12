@@ -59,6 +59,7 @@ impl ToolState {
         store: &mut TranscriptStore,
         call: &ToolCall,
         outcome: &ToolOutcome,
+        elapsed_millis: Option<u64>,
     ) -> bool {
         let block_index = self.finish_tool_call(store, call.id(), Some(outcome.status()));
 
@@ -68,6 +69,13 @@ impl ToolState {
             && let Some(block_index) = block_index
         {
             store.set_tool_result_at(block_index, display);
+        }
+        // The producer's measure lands on the entry it measured, so the settled
+        // rail prints the call's own time rather than its bound.
+        if let Some(elapsed_millis) = elapsed_millis
+            && let Some(block_index) = block_index
+        {
+            store.set_tool_elapsed_at(block_index, elapsed_millis);
         }
 
         true
@@ -97,6 +105,7 @@ impl ToolState {
             preview: None,
             result: None,
             status,
+            elapsed_millis: None,
         };
         let evicted = store.push_entry(TranscriptEntry::Tool(entry));
         // Pre-compensate for this push's evictions: the store shifts the

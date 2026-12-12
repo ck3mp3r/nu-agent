@@ -43,6 +43,7 @@ fn default_tool_lifecycle_is_single_completion_line_with_result_block()
             outcome: ToolOutcome::Success {
                 text: "[]".to_string(),
             },
+            elapsed_millis: Some(9),
         }),
     );
     renderer.flush();
@@ -90,6 +91,7 @@ fn default_tool_lifecycle_prints_non_empty_payloads()
                 outcome: ToolOutcome::Success {
                     text: payload.to_string(),
                 },
+                elapsed_millis: Some(5),
             }),
         );
         renderer.flush();
@@ -164,7 +166,11 @@ fn very_verbose_tool_settle_prints_the_error_kind_and_message()
         );
         draw(
             &mut renderer,
-            SessionRecord::Tool(ToolRecord::Completed { call, outcome }),
+            SessionRecord::Tool(ToolRecord::Completed {
+                call,
+                outcome,
+                elapsed_millis: Some(5),
+            }),
         );
         renderer.flush();
 
@@ -218,6 +224,7 @@ fn failed_edit_shows_the_cross_and_the_sentence_with_no_card()
                     details: None,
                 },
             },
+            elapsed_millis: Some(3),
         }),
     );
     renderer.flush();

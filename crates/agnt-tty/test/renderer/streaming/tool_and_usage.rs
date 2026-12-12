@@ -31,6 +31,7 @@ fn tool_display_renders_diff_with_stats() -> core::result::Result<(), Box<dyn st
             outcome: ToolOutcome::Success {
                 text: result.to_string(),
             },
+            elapsed_millis: Some(5),
         }),
     );
     renderer.flush();

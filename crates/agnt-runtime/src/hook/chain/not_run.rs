@@ -54,6 +54,9 @@ pub struct NotRunCall<'a> {
     pub arguments: &'a str,
     /// How `ToolStarted` reaches the bus.
     pub start: NotRunStart,
+    /// How long the call took, as the caller's clock measured it. `None` for a
+    /// call that never dispatched: it started no clock, so nothing measured it.
+    pub elapsed_millis: Option<u64>,
 }
 
 /// Publish the live sequence for a call that never ran: `ToolStarted` (unless
@@ -79,6 +82,7 @@ pub async fn emit_not_run_dispatch(stream: &Stream, call: NotRunCall<'_>, outcom
         source,
         arguments,
         start,
+        elapsed_millis,
     } = call;
     let publish_start = matches!(start, NotRunStart::Publish);
     if publish_start {
@@ -99,5 +103,6 @@ pub async fn emit_not_run_dispatch(stream: &Stream, call: NotRunCall<'_>, outcom
                 details: None,
             },
         },
+        elapsed_millis,
     }));
 }

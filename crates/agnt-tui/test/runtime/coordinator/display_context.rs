@@ -228,6 +228,7 @@ fn plugin_card(row_width: u16) -> TranscriptEntry {
         }),
         result: None,
         status: ItemStatus::Done,
+        elapsed_millis: None,
     })
 }
 

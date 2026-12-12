@@ -55,6 +55,7 @@ pub(super) fn tool_entry(name: &str, arguments: &str) -> TranscriptEntry {
         preview: None,
         result: None,
         status: ItemStatus::InProgress,
+        elapsed_millis: None,
     })
 }
 
@@ -80,6 +81,7 @@ pub(super) fn nu_tool_entry(code: &str) -> TranscriptEntry {
         }),
         result: None,
         status: ItemStatus::InProgress,
+        elapsed_millis: None,
     })
 }
 

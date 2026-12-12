@@ -228,6 +228,7 @@ where
                         source,
                         arguments: &arguments,
                         start: NotRunStart::Publish,
+                        elapsed_millis: None,
                     },
                     NotRunOutcome::Cancelled,
                 )

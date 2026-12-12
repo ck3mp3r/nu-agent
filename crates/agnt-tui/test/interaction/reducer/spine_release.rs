@@ -7,7 +7,45 @@
 
 use super::*;
 
-use agnt_runtime::protocol::events::NoticeKind;
+use agnt_render::transcript::entry::ReasoningEntry;
+use agnt_render::transcript::renderer::ItemStatus;
+use agnt_runtime::protocol::events::{InferenceId, InferenceRecord, NoticeKind};
+
+// region:    --- Test Support
+
+/// One streamed reasoning delta of the named call, on the record lane.
+fn reasoning_chunk(inference: InferenceId, aggregated: &str) -> SessionRecord {
+    SessionRecord::Inference(InferenceRecord::ReasoningChunk {
+        inference,
+        delta: aggregated.to_string(),
+        aggregated: aggregated.to_string(),
+    })
+}
+
+/// One settled reasoning block of the named call.
+fn reasoning_settled(inference: InferenceId, thinking: &str, elapsed_millis: u64) -> SessionRecord {
+    SessionRecord::Inference(InferenceRecord::ReasoningSettled {
+        inference,
+        thinking: Some(thinking.to_string()),
+        redacted: false,
+        elapsed_millis: Some(elapsed_millis),
+    })
+}
+
+/// Every reasoning rail the transcript holds, in order.
+fn rails(state: &AppState) -> Vec<&ReasoningEntry> {
+    state
+        .transcript
+        .entries()
+        .iter()
+        .filter_map(|entry| match entry {
+            TranscriptEntry::Reasoning(reasoning) => Some(reasoning),
+            _ => None,
+        })
+        .collect()
+}
+
+// endregion: --- Test Support
 
 #[test]
 fn test_spine_turn_completed_releases_locked_input() -> Result<()> {
@@ -150,5 +188,165 @@ fn test_failed_turn_spine_step_releases_with_narration_silent() -> Result<()> {
     );
     assert_eq!(state.phase, UiPhase::Idle);
     assert_reducer_invariants(&state);
+    Ok(())
+}
+
+/// A failed turn's release stops the rail it left streaming.
+///
+/// The error path publishes no stop record, so the release is the only close: a
+/// still-streaming rail becomes `Cancelled`, and its boundary is consumed so the
+/// next call opens a fresh rail instead of re-keying the stale one.
+#[test]
+fn test_failed_turn_release_cancels_the_open_rail() -> Result<()> {
+    // -- Setup & Fixtures: a turn whose call streamed thinking and then failed.
+    let mut state = busy_state_with_clean_transcript();
+    reduce_ui(&mut state, inference_started());
+    let call = InferenceId::mint();
+    reduce_ui(&mut state, reasoning_chunk(call, "still thinking"));
+    assert_eq!(rails(&state).len(), 1, "the chunk opens the rail");
+    assert_eq!(rails(&state)[0].status, ItemStatus::InProgress);
+    assert!(state.transcript.reasoning_stream_start.is_some());
+
+    // -- Exec: the failed turn's spine step releases the turn.
+    let changed = fold_turn_completed(&mut state);
+
+    // -- Check: the rail morphs in place and its boundary closes.
+    assert!(changed);
+    assert_eq!(rails(&state).len(), 1, "the release morphs, never pushes");
+    assert_eq!(
+        rails(&state)[0].status,
+        ItemStatus::Cancelled,
+        "the spinner must not outlive the failed turn"
+    );
+    assert!(
+        state.transcript.reasoning_stream_start.is_none(),
+        "the boundary is consumed, so no later fold morphs this rail"
+    );
+    assert_reducer_invariants(&state);
+
+    // -- Exec: the next turn's call streams its own thinking.
+    let before = state.transcript.len();
+    let next = InferenceId::mint();
+    let changed = reduce_ui(&mut state, reasoning_chunk(next, "a fresh thought"));
+
+    // -- Check: a fresh rail opens; the cancelled one is untouched.
+    assert!(changed, "the new call opens a fresh rail");
+    assert_eq!(state.transcript.len(), before + 1, "a new rail is pushed");
+    let rails = rails(&state);
+    assert_eq!(rails.len(), 2);
+    assert_eq!(rails[0].status, ItemStatus::Cancelled);
+    assert_eq!(rails[1].status, ItemStatus::InProgress);
+    Ok(())
+}
+
+/// A settled rail is never relabelled by the release: `Cancelled` describes a
+/// turn interrupted mid-thought, never content that already settled.
+#[test]
+fn test_failed_turn_release_leaves_a_settled_rail_done() -> Result<()> {
+    // -- Setup & Fixtures: the call settled its rail before the turn failed.
+    let mut state = busy_state_with_clean_transcript();
+    reduce_ui(&mut state, inference_started());
+    let call = InferenceId::mint();
+    reduce_ui(&mut state, reasoning_chunk(call, "a settled thought"));
+    reduce_ui(
+        &mut state,
+        reasoning_settled(call, "a settled thought", 1_200),
+    );
+    assert_eq!(rails(&state)[0].status, ItemStatus::Done);
+
+    // -- Exec
+    fold_turn_completed(&mut state);
+
+    // -- Check
+    let rails = rails(&state);
+    assert_eq!(rails.len(), 1);
+    assert_eq!(
+        rails[0].status,
+        ItemStatus::Done,
+        "settled content keeps its status"
+    );
+    assert_eq!(rails[0].summary(), "1.2s", "the one-liner survives");
+    Ok(())
+}
+
+/// A turn with no rail open releases without touching the transcript.
+#[test]
+fn test_failed_turn_release_without_a_rail_is_a_noop() -> Result<()> {
+    // -- Setup & Fixtures: a running turn that streamed no reasoning.
+    let mut state = busy_state_with_clean_transcript();
+    reduce_ui(&mut state, inference_started());
+    let before = state.transcript.entries().to_vec();
+    assert!(state.transcript.reasoning_stream_start.is_none());
+
+    // -- Exec
+    fold_turn_completed(&mut state);
+
+    // -- Check: no entry moved and no boundary appeared.
+    assert_eq!(state.transcript.entries(), before.as_slice());
+    assert!(state.transcript.reasoning_stream_start.is_none());
+    assert!(rails(&state).is_empty());
+    Ok(())
+}
+
+/// A turn that completes normally after its rail settled releases without
+/// changing the rail: the boundary outliving the settle is intentional, so the
+/// release finds a `Done` rail and leaves it alone.
+#[test]
+fn test_completed_turn_release_leaves_the_settled_rail_alone() -> Result<()> {
+    // -- Setup & Fixtures: the rail settles and the call completes.
+    let mut state = busy_state_with_clean_transcript();
+    reduce_ui(&mut state, inference_started());
+    let call = InferenceId::mint();
+    reduce_ui(&mut state, reasoning_chunk(call, "a thought"));
+    reduce_ui(&mut state, reasoning_settled(call, "a thought", 2_400));
+    reduce_ui(
+        &mut state,
+        inference_completed(10, 20, Some(30), None, false),
+    );
+    let settled = rails(&state)[0].clone();
+    assert_eq!(settled.status, ItemStatus::Done);
+
+    // -- Exec
+    fold_turn_completed(&mut state);
+
+    // -- Check
+    let rails = rails(&state);
+    assert_eq!(rails.len(), 1);
+    assert_eq!(rails[0].status, settled.status);
+    assert_eq!(rails[0].summary(), settled.summary());
+    assert_eq!(rails[0].thinking, settled.thinking);
+    Ok(())
+}
+
+/// The replay boundary runs the same release, and a replayed rail is always
+/// settled: the restore never relabels history as cancelled.
+#[test]
+fn test_replayed_turn_boundary_leaves_replayed_rails_done() -> Result<()> {
+    // -- Setup & Fixtures: the log the drawer replays.
+    let mut state = AppState::default();
+    let call = InferenceId::mint();
+
+    // -- Exec
+    crate::state::replay_records(
+        &mut state,
+        [
+            reasoning_chunk(call, "a replayed thought"),
+            reasoning_settled(call, "a replayed thought", 0),
+            turn_completed(0),
+        ],
+    );
+
+    // -- Check
+    let rails = rails(&state);
+    assert_eq!(rails.len(), 1, "the replay restores one rail");
+    assert_eq!(
+        rails[0].status,
+        ItemStatus::Done,
+        "the release never relabels a replayed rail"
+    );
+    assert!(
+        state.transcript.reasoning_stream_start.is_none(),
+        "a replayed boundary leaves no live cursor"
+    );
     Ok(())
 }

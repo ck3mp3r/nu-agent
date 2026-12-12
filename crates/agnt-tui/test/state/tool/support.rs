@@ -156,6 +156,7 @@ pub(super) fn completed_with(
     SessionRecord::Tool(ToolRecord::Completed {
         call: ToolCall::new(ToolName(name.to_string()), source, arguments),
         outcome,
+        elapsed_millis: Some(5),
     })
 }
 

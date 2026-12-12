@@ -146,6 +146,26 @@ impl TranscriptStore {
         self.toggle_reasoning_at(index)
     }
 
+    /// Collapse the most recent expanded rail, one rail per call.
+    ///
+    /// The most recent expanded rail is the one the eye is on. Only a rail the
+    /// user opened changes: no expanded rail at all is a silent no-op. Nothing is
+    /// settled and no status moves — collapsing is selection state alone.
+    /// Returns whether a rail changed.
+    pub(crate) fn collapse_latest_reasoning(&mut self) -> bool {
+        let Some((index, version)) = (0..self.entries.len())
+            .rev()
+            .filter(|&index| matches!(self.entries.get(index), Some(TranscriptEntry::Reasoning(_))))
+            .filter_map(|index| self.entry_version(index).map(|version| (index, version)))
+            .find(|(_, version)| self.expanded_rails.contains(&version.id))
+        else {
+            return false;
+        };
+        self.expanded_rails.remove(&version.id);
+        self.remeasure_entry_at(index);
+        true
+    }
+
     /// Toggle the rail at `index` inline: its text expands in place, or closes
     /// back to the one-liner, and only that rail changes.
     ///

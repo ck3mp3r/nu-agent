@@ -112,12 +112,17 @@ impl<P: AsyncPermissionResolver> HookChain<P> {
                 // the enum the settle site built, and the result text is the one
                 // content face the record carries. What that content is stays
                 // the tool kind's answer, which the drawer reads — not this
-                // producer's guess about the text.
+                // producer's guess about the text. The elapsed comes from the
+                // clock this call started, and is `None` when the slot no longer
+                // holds it.
+                let call = StreamToolCall::new(tool_name.to_string(), source, args.to_string());
+                let elapsed_millis = self.tool_clock.take(call.id());
                 let _ = bus
                     .stream()
                     .publish(SessionRecord::Tool(ToolRecord::Completed {
-                        call: StreamToolCall::new(tool_name.to_string(), source, args.to_string()),
+                        call,
                         outcome: settled_outcome(result, result_text.clone()),
+                        elapsed_millis,
                     }));
 
                 // 6. Circuit breaker — track transport failures per server

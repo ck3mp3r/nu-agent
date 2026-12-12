@@ -79,7 +79,7 @@ fn denial_settlement(events: &[SessionRecord]) -> Result<Settled> {
     let [record] = settled.as_slice() else {
         return Err(format!("a denied call must settle exactly once, got {settled:?}").into());
     };
-    let ToolRecord::Completed { call, outcome } = record else {
+    let ToolRecord::Completed { call, outcome, .. } = record else {
         return Err(format!("the settlement must be a completion, got {record:?}").into());
     };
     Ok((
@@ -173,6 +173,17 @@ async fn on_dispatch_deny_arm_settles_the_call_once() -> Result<()> {
             Some("cancelled".to_string()),
         ),
         "the skipped outcome carries the reason as the result text, an empty sentence, and the cancelled classification"
+    );
+
+    // -- Check: the settle carries the time the call was held. The clock starts
+    // with the call's started record, so the gate wait is inside the measure.
+    let elapsed_millis = events.iter().find_map(|event| match event {
+        SessionRecord::Tool(ToolRecord::Completed { elapsed_millis, .. }) => *elapsed_millis,
+        _ => None,
+    });
+    assert!(
+        elapsed_millis.is_some(),
+        "the settle carries the time the call took"
     );
     Ok(())
 }

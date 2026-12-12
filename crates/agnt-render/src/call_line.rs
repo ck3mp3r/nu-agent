@@ -90,12 +90,23 @@ pub(crate) fn http(arguments: &str) -> String {
 /// `⏱ {timeout}s`: the command renders in the preview block, so the call text
 /// carries only the time the command is allowed to run for.
 pub(crate) fn nu(arguments: &str) -> String {
-    if nu_command_from_args(arguments).is_none() {
+    let Some(bound) = nu_bound(arguments) else {
         return summarize_tool_arguments(arguments);
-    }
-    let timeout = parse_json_usize_field(arguments, "timeout_seconds")
-        .unwrap_or(NU_DEFAULT_TIMEOUT_SECONDS as usize);
-    format!("⏱ {timeout}s")
+    };
+    format!("⏱ {bound}s")
+}
+
+/// The bound a `nu` call gave itself, in seconds: the call's own
+/// `timeout_seconds`, or the shared default.
+///
+/// `None` when the call names no command: that call has no clock to bound, so
+/// its rail keeps the generic arguments summary.
+pub(crate) fn nu_bound(arguments: &str) -> Option<usize> {
+    nu_command_from_args(arguments)?;
+    Some(
+        parse_json_usize_field(arguments, "timeout_seconds")
+            .unwrap_or(NU_DEFAULT_TIMEOUT_SECONDS as usize),
+    )
 }
 
 // endregion: --- Support
