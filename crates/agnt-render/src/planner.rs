@@ -36,6 +36,7 @@ impl EntryFamily {
             },
             TranscriptEntry::Tool(_) => Self::Tool,
             TranscriptEntry::Task(_) => Self::Task,
+            TranscriptEntry::Reasoning(_) => Self::Task,
             TranscriptEntry::Notice(_) => Self::Notice,
             TranscriptEntry::Banner(_) => Self::Banner,
         }

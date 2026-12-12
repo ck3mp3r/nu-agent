@@ -280,6 +280,17 @@ impl ScrollState {
         self.transcript_area.contains(Position::new(column, row))
     }
 
+    /// The transcript row a frame row covers, as the last render placed it.
+    ///
+    /// `None` for a row outside the pane: a click elsewhere names no entry.
+    pub(crate) fn transcript_visual_row(&self, row: u16) -> Option<usize> {
+        let top = self.transcript_area.y;
+        if row < top || row >= self.transcript_area.bottom() {
+            return None;
+        }
+        Some(self.scroll_offset + usize::from(row - top))
+    }
+
     pub fn scroll_transcript_line_up(&mut self) {
         self.following_tail = false;
         self.scroll_offset = self.scroll_offset.saturating_sub(1);

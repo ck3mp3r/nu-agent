@@ -83,6 +83,10 @@ impl RenderBackend for TtyBackend {
 
 // region:    --- Support
 
+/// The label this backend gives a reasoning rail row. Display vocabulary lives
+/// in the backend that draws it.
+const REASONING_NAME: &str = "Thinking";
+
 impl TtyBackend {
     /// One entry's decorated content rows at `width`. Only the entry's first
     /// content row carries the family prefix and, for a tool, the status
@@ -130,6 +134,10 @@ impl TtyBackend {
                 // under the system family prefix.
                 NoticeKind::System => "[system] ".to_string(),
             },
+            // The stream renders no reasoning rail: reasoning records fold
+            // silently, so this arm exists for completeness only and adds no
+            // invented prefix.
+            TranscriptEntry::Reasoning(_) => String::new(),
             TranscriptEntry::Banner(_) => String::new(),
         }
     }
@@ -166,6 +174,14 @@ fn content_lines(entry: &TranscriptEntry, width: usize) -> Vec<ContentLine> {
             Span::new(task.name.clone(), StyleHint::Emphasis),
             Span::new(format!(" · {}", task.summary), StyleHint::Muted),
         ])],
+        TranscriptEntry::Reasoning(reasoning) => {
+            let summary = reasoning.summary();
+            let mut spans = vec![Span::new(REASONING_NAME.to_string(), StyleHint::Emphasis)];
+            if !summary.is_empty() {
+                spans.push(Span::new(format!(" · {summary}"), StyleHint::Muted));
+            }
+            vec![ContentLine::from_spans(spans)]
+        }
         TranscriptEntry::Notice(notice) => text_lines(&notice.text),
         TranscriptEntry::Banner(banner) => text_lines(&banner.text),
     }

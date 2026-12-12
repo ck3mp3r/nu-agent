@@ -12,6 +12,7 @@ use ratatui::layout::Rect;
 use super::banner::BannerWidget;
 use super::message::MessageWidget;
 use super::notice::NoticeWidget;
+use super::reasoning::ReasoningWidget;
 use super::task::TaskWidget;
 use super::tool::ToolWidget;
 use super::{PaintCtx, PaneWidget};
@@ -24,6 +25,11 @@ use super::{PaintCtx, PaneWidget};
 pub struct RatatuiBackend {
     buffer: Buffer,
     now_millis: u128,
+    /// Whether the one entry this paint or measure covers is a reasoning rail
+    /// the surface has open. The trait carries one entry at a time, so the
+    /// drawer's selection state for it travels here: a rail measures and paints
+    /// its full text under this flag and its one-liner without it.
+    rail_expanded: bool,
 }
 
 // endregion: --- Types
@@ -36,7 +42,15 @@ impl RatatuiBackend {
         Self {
             buffer: Buffer::empty(Rect::new(0, 0, width, height)),
             now_millis: 0,
+            rail_expanded: false,
         }
+    }
+
+    /// State that the entry about to be measured or painted is a reasoning rail
+    /// the surface has open.
+    pub(crate) fn with_rail_expanded(mut self, expanded: bool) -> Self {
+        self.rail_expanded = expanded;
+        self
     }
 
     /// The painted surface.
@@ -76,6 +90,11 @@ impl RenderBackend for RatatuiBackend {
             TranscriptEntry::Task(task) => {
                 TaskWidget { entry: task }.paint(area, &mut self.buffer, ctx)
             }
+            TranscriptEntry::Reasoning(reasoning) => ReasoningWidget {
+                entry: reasoning,
+                expanded: self.rail_expanded,
+            }
+            .paint(area, &mut self.buffer, ctx),
             TranscriptEntry::Notice(notice) => {
                 NoticeWidget { entry: notice }.paint(area, &mut self.buffer, ctx)
             }
@@ -94,6 +113,11 @@ impl RenderBackend for RatatuiBackend {
             .measure(width),
             TranscriptEntry::Tool(tool) => ToolWidget { entry: tool }.measure(width),
             TranscriptEntry::Task(task) => TaskWidget { entry: task }.measure(width),
+            TranscriptEntry::Reasoning(reasoning) => ReasoningWidget {
+                entry: reasoning,
+                expanded: self.rail_expanded,
+            }
+            .measure(width),
             TranscriptEntry::Notice(notice) => NoticeWidget { entry: notice }.measure(width),
             TranscriptEntry::Banner(banner) => BannerWidget { entry: banner }.measure(width),
         }

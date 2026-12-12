@@ -7,6 +7,51 @@ use agnt_runtime::protocol::events::{NoticeKind, Usage};
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
+/// WHEN a completion reports reasoning tokens, THE status footer SHOWS the
+/// count beside the totals; an absent count stays absent.
+#[test]
+fn status_string_shows_reported_reasoning_tokens() -> Result<()> {
+    // -- Setup & Fixtures: a completion whose wire reported the count.
+    let mut state = AppState::default();
+    state
+        .status
+        .tokens
+        .record_token_usage(10, 20, Some(30), Some(7));
+
+    // -- Exec
+    let reported = state
+        .status
+        .tokens
+        .status_string()
+        .ok_or("the footer must render a token segment")?;
+
+    // -- Check
+    assert!(
+        reported.contains("7 thinking"),
+        "the footer shows the reported count: {reported:?}"
+    );
+
+    // -- Setup & Fixtures: a call that reported none.
+    state
+        .status
+        .tokens
+        .record_token_usage(11, 21, Some(32), None);
+
+    // -- Exec
+    let absent = state
+        .status
+        .tokens
+        .status_string()
+        .ok_or("the footer must render a token segment")?;
+
+    // -- Check
+    assert!(
+        !absent.contains("thinking"),
+        "an absent count stays absent: {absent:?}"
+    );
+    Ok(())
+}
+
 #[test]
 fn reduce_fact_record_updates_status_fields() -> Result<()> {
     // -- Setup & Fixtures
@@ -142,6 +187,7 @@ fn reduce_fact_record_updates_status_fields() -> Result<()> {
                 input_tokens: 0,
                 output_tokens: 0,
                 total_tokens: None,
+                reasoning_tokens: None,
                 cost: None,
                 cost_complete: true,
             }))

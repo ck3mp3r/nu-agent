@@ -25,6 +25,7 @@ pub mod history_snapshot;
 pub mod output_repetition;
 pub mod permission_resolver;
 pub(crate) mod prompt_anchor;
+pub(crate) mod reasoning_clock;
 pub mod subturn_cap;
 pub mod turn_tools;
 pub mod turn_usage;

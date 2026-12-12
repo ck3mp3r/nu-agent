@@ -197,6 +197,7 @@ impl<P: AsyncPermissionResolver> HookChain<P> {
                         input_tokens: usage.input_tokens.unwrap_or(0),
                         output_tokens: usage.output_tokens.unwrap_or(0),
                         total_tokens,
+                        reasoning_tokens: usage.reasoning_tokens,
                         cost,
                         cost_complete,
                     }));
@@ -210,6 +211,7 @@ impl<P: AsyncPermissionResolver> HookChain<P> {
                             input_tokens: usage.input_tokens.unwrap_or(0),
                             output_tokens: usage.output_tokens.unwrap_or(0),
                             total_tokens: usage.total_tokens,
+                            reasoning_tokens: usage.reasoning_tokens,
                             cost,
                             cost_complete,
                         },
@@ -220,6 +222,7 @@ impl<P: AsyncPermissionResolver> HookChain<P> {
                                 input_tokens: usage.input_tokens.unwrap_or(0),
                                 output_tokens: usage.output_tokens.unwrap_or(0),
                                 total_tokens,
+                                reasoning_tokens: usage.reasoning_tokens,
                                 cost,
                                 cost_complete,
                             },

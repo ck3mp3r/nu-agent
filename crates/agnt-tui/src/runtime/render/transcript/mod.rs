@@ -15,7 +15,7 @@
 
 mod entry_paint;
 
-use entry_paint::{animated_indicator_cell, paint_entry_rows};
+use entry_paint::{EntryPaint, animated_indicator_cell, paint_entry_rows};
 
 // endregion: --- Modules
 
@@ -238,8 +238,11 @@ pub(crate) fn paint_transcript_rows(
         paint_entry_rows(
             buf,
             planned,
-            entry,
-            store.entry_version(planned.index),
+            EntryPaint {
+                entry,
+                version: store.entry_version(planned.index),
+                rail_expanded: store.is_reasoning_expanded(planned.index),
+            },
             window,
             ctx,
             cache,

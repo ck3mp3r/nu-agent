@@ -72,6 +72,10 @@ impl RenderBackend for PlainBackend {
 
 // region:    --- Support
 
+/// The label the plain backend gives a reasoning rail. Display vocabulary
+/// belongs to the backend that draws it, so each backend owns its own word.
+const REASONING_NAME: &str = "Thinking";
+
 /// One catalog component's flat text rows. The code surface keeps its padding
 /// rows as blank rows; every other component contributes content only.
 fn component_rows(component: &CatalogComponent) -> Vec<String> {
@@ -162,6 +166,14 @@ fn content_lines(entry: &TranscriptEntry, width: usize) -> Vec<ContentLine> {
             Span::new(task.name.clone(), StyleHint::Emphasis),
             Span::new(format!(" · {}", task.summary), StyleHint::Muted),
         ])],
+        TranscriptEntry::Reasoning(reasoning) => {
+            let summary = reasoning.summary();
+            let mut spans = vec![Span::new(REASONING_NAME.to_string(), StyleHint::Emphasis)];
+            if !summary.is_empty() {
+                spans.push(Span::new(format!(" · {summary}"), StyleHint::Muted));
+            }
+            vec![ContentLine::from_spans(spans)]
+        }
         TranscriptEntry::Notice(notice) => text_lines(&notice.text),
         TranscriptEntry::Banner(banner) => text_lines(&banner.text),
     }

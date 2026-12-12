@@ -5,6 +5,7 @@
 use agnt_render::transcript::entry::{MessageEntry, TranscriptEntry};
 use agnt_render::transcript::ir::{ContentLine, DiffLineKind, MessageRole, raw_unidiff_header};
 use agnt_render::transcript::markdown::render_markdown_lines;
+use agnt_render::transcript::renderer::ItemStatus;
 use agnt_runtime::protocol::events::{InferenceId, StopCause, Usage};
 
 use super::transcript_store::TranscriptStore;
@@ -30,13 +31,25 @@ impl LlmState {
         self.handle_start(store, status, phase, input_locked, inference)
     }
 
-    /// Fold an `InferenceCompleted` event: record the call's usage.
-    pub fn completed(&mut self, status: &mut StatusState, usage: &Usage) -> bool {
+    /// Fold an `InferenceCompleted` event: record the call's usage and stop the
+    /// call's rail.
+    ///
+    /// A call whose canonical content carried no reasoning block publishes no
+    /// settle, so this is where that rail stops. The boundary stays open: a
+    /// retried attempt's reset still cuts the rail this call opened.
+    pub fn completed(
+        &mut self,
+        store: &mut TranscriptStore,
+        status: &mut StatusState,
+        usage: &Usage,
+    ) -> bool {
+        store.finish_open_reasoning_rail(ItemStatus::Done);
         handle_llm_end(
             status,
             usage.input_tokens,
             usage.output_tokens,
             usage.total_tokens,
+            usage.reasoning_tokens,
             usage.cost,
             usage.cost_complete,
         )
@@ -59,18 +72,65 @@ impl LlmState {
         self.assistant_message(store, scroll, inference, aggregated)
     }
 
+    /// Fold a `ReasoningChunk` event: the rail of the call the event names.
+    ///
+    /// The rail is a one-line marker, not a text block: the first chunk of a call
+    /// opens it and every later chunk only keeps its spinner turning, so the fold
+    /// pushes once per call and never re-projects text.
+    pub(crate) fn reasoning_chunk(
+        &mut self,
+        store: &mut TranscriptStore,
+        scroll: &mut ScrollState,
+        inference: InferenceId,
+        aggregated: &str,
+    ) -> bool {
+        if aggregated.trim().is_empty() {
+            return false;
+        }
+        let pushed = store.open_reasoning_rail(inference);
+        if pushed {
+            scroll.scroll_transcript_to_bottom();
+        }
+        pushed
+    }
+
+    /// Fold a `ReasoningSettled` record: the rail stops and shows what the call
+    /// settled with.
+    ///
+    /// A call whose blocks were all redacted streamed no delta, so this is where
+    /// its rail is born — already settled, with the withheld placeholder.
+    pub(crate) fn reasoning_settled(
+        &mut self,
+        store: &mut TranscriptStore,
+        scroll: &mut ScrollState,
+        inference: InferenceId,
+        thinking: Option<String>,
+        redacted: bool,
+        elapsed_millis: Option<u64>,
+    ) -> bool {
+        store.settle_reasoning_rail(inference, thinking, redacted, elapsed_millis);
+        scroll.scroll_transcript_to_bottom();
+        true
+    }
+
     /// Discard the block the active call streamed so far.
     ///
-    /// A retried call's output was provisional: the retry replaces it, so the
-    /// block is cut back to where the call opened and the stream cursor closes.
-    /// Nothing is pushed and the scroll is left alone. Returns whether a block
-    /// was open, so the surface repaints only when something changed.
+    /// A retried call's output was provisional: the retry replaces it, so both
+    /// lanes are cut back to where the call opened — the answer block and the
+    /// reasoning rail — and both cursors close. Nothing is pushed and the scroll
+    /// is left alone. Returns whether a lane was open, so the surface repaints
+    /// only when something changed.
     pub(crate) fn discard_streamed(&mut self, store: &mut TranscriptStore) -> bool {
-        let Some(start) = store.assistant_stream_start else {
+        let start = match (store.assistant_stream_start, store.reasoning_stream_start) {
+            (Some(answer), Some(reasoning)) => Some(answer.min(reasoning)),
+            (answer, reasoning) => answer.or(reasoning),
+        };
+        let Some(start) = start else {
             return false;
         };
         store.truncate(start);
         store.close_assistant_stream();
+        store.close_reasoning_stream();
         true
     }
 
@@ -94,6 +154,10 @@ impl LlmState {
         cause: StopCause,
     ) -> bool {
         let trimmed = reason.trim();
+        // The call that was thinking is over, so its rail must not keep a spinner:
+        // the reasoning it streamed is not settled content, and a stopped call
+        // shows it as cancelled.
+        store.close_open_reasoning_rail(ItemStatus::Cancelled);
         if matches!(cause, StopCause::UserCancelled) {
             // The user-cancel notice belongs in the status bar, not the
             // transcript: keep the streamed blocks, push nothing, and leave
@@ -198,12 +262,13 @@ fn handle_llm_end(
     input_tokens: u64,
     output_tokens: u64,
     total_tokens: Option<u64>,
+    reasoning_tokens: Option<u64>,
     cost: Option<f64>,
     cost_complete: bool,
 ) -> bool {
     status
         .tokens
-        .record_token_usage(input_tokens, output_tokens, total_tokens);
+        .record_token_usage(input_tokens, output_tokens, total_tokens, reasoning_tokens);
     status.tokens.session_cost.record(cost, cost_complete);
     true
 }

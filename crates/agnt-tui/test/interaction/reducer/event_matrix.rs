@@ -106,6 +106,7 @@ fn table_driven_ui_event_matrix_covers_all_variants() {
                         input_tokens: 4,
                         output_tokens: 8,
                         total_tokens: Some(12),
+                        reasoning_tokens: None,
                         cost: None,
                         cost_complete: false,
                     },

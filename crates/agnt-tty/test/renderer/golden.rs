@@ -202,6 +202,9 @@ fn strip_decoration(entry: &TranscriptEntry, rows: &[String]) -> Result<Vec<Stri
         TranscriptEntry::Notice(notice) => match notice.kind {
             NoticeKind::System => strip_prefix(first, "[system] ")?,
         },
+        // The stream draws no reasoning rail: the TTY backend adds no prefix for
+        // it, so its row is content as it stands.
+        TranscriptEntry::Reasoning(_) => first.clone(),
         TranscriptEntry::Banner(_) => first.clone(),
     };
     *first = content;

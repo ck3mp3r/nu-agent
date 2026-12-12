@@ -44,11 +44,11 @@ fn enqueue_and_activate_prompt_transcript_bookkeeping() -> Result<()> {
     let mut state = AppState::default();
 
     // -- Exec & Check: latest values.
-    state.status.tokens.record_token_usage(7, 5, Some(12));
+    state.status.tokens.record_token_usage(7, 5, Some(12), None);
     assert_eq!(state.status.tokens.latest_input_tokens, Some(7));
     assert_eq!(state.status.tokens.latest_output_tokens, Some(5));
     assert_eq!(state.status.tokens.latest_total_tokens, Some(12));
-    state.status.tokens.record_token_usage(2, 3, Some(5));
+    state.status.tokens.record_token_usage(2, 3, Some(5), None);
     assert_eq!(state.status.tokens.latest_input_tokens, Some(2));
     assert_eq!(state.status.tokens.latest_output_tokens, Some(3));
     assert_eq!(state.status.tokens.latest_total_tokens, Some(5));

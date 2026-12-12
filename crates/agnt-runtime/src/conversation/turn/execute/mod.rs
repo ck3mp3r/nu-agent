@@ -247,6 +247,12 @@ where
             doom_state: ctx.tool_infra.doom_state.clone(),
             output_repetition: ctx.tool_infra.output_repetition.clone(),
             repetition_guard: ctx.tool_infra.repetition_guard,
+            // `none` on the model spec selects reasoning off: the chain then
+            // publishes no reasoning record for this turn at all.
+            reasoning_enabled: !matches!(
+                ctx.config.reasoning,
+                Some(rig::completion::Reasoning::Off)
+            ),
             memory: ctx.conversation.memory.memory(),
             conversation_id: ctx.conversation.conversation_id.clone(),
             compaction: ctx.conversation.compaction.clone(),

@@ -58,6 +58,7 @@ fn test_records_stream_vocabulary_covers_every_family() -> Result<()> {
         input_tokens: 10,
         output_tokens: 2,
         total_tokens: Some(12),
+        reasoning_tokens: None,
         cost: Some(0.001),
         cost_complete: true,
     };
@@ -186,6 +187,7 @@ fn test_events_spine_narration_and_control_cover_every_family() -> Result<()> {
         input_tokens: 1,
         output_tokens: 1,
         total_tokens: Some(2),
+        reasoning_tokens: None,
         cost: None,
         cost_complete: false,
     };
@@ -296,6 +298,7 @@ fn test_events_spine_narration_and_control_cover_every_family() -> Result<()> {
             input_tokens: 0,
             output_tokens: 0,
             total_tokens: None,
+            reasoning_tokens: None,
             cost: None,
             cost_complete: true,
         }),

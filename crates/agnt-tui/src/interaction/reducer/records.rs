@@ -85,8 +85,46 @@ pub(super) fn reduce_input(state: &mut AppState, input: RenderInput<'_>) -> bool
             *inference,
             aggregated,
         ),
+        // The reasoning lane mirrors the text lane: the narrated copy keeps a
+        // live surface's rail turning, the record copy is what a replay folds,
+        // and both name the call they belong to.
+        RenderInput::Narration(NarrationEvent::ReasoningChunk {
+            inference,
+            aggregated,
+            ..
+        }) => state.llm.reasoning_chunk(
+            &mut state.transcript,
+            &mut state.scroll,
+            *inference,
+            aggregated,
+        ),
+        RenderInput::Record(SessionRecord::Inference(InferenceRecord::ReasoningChunk {
+            inference,
+            aggregated,
+            ..
+        })) => state.llm.reasoning_chunk(
+            &mut state.transcript,
+            &mut state.scroll,
+            *inference,
+            aggregated,
+        ),
+        RenderInput::Record(SessionRecord::Inference(InferenceRecord::ReasoningSettled {
+            inference,
+            thinking,
+            redacted,
+            elapsed_millis,
+        })) => state.llm.reasoning_settled(
+            &mut state.transcript,
+            &mut state.scroll,
+            *inference,
+            thinking.clone(),
+            *redacted,
+            *elapsed_millis,
+        ),
         RenderInput::Record(SessionRecord::Inference(InferenceRecord::Completed { usage })) => {
-            state.llm.completed(&mut state.status, usage)
+            state
+                .llm
+                .completed(&mut state.transcript, &mut state.status, usage)
         }
         RenderInput::Record(SessionRecord::Inference(InferenceRecord::Stopped {
             cause,

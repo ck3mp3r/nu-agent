@@ -5,7 +5,8 @@ use std::sync::Arc;
 
 use rig::agent::{
     CompletionCallAction, CompletionCallEvent, HookContext, InvalidToolCallAction,
-    InvalidToolCallContext, ModelTurnAction, ModelTurnFinished, ObservationAction, TextDelta,
+    InvalidToolCallContext, ModelTurnAction, ModelTurnFinished, ObservationAction, ReasoningDelta,
+    TextDelta,
 };
 use rig::message::Message;
 use rig::wasm_compat::WasmCompatSend;
@@ -21,6 +22,23 @@ use agnt_kernel::bus::NarrationEvent;
 use super::HookChain;
 use super::compaction::{CompactionPath, decide_compaction};
 use super::not_run::CANCELLED_STOP_REASON;
+
+// region:    --- Types
+
+/// The reasoning one accepted model turn settled with.
+///
+/// It is the record's payload before the record exists: the settle is published
+/// by the arm that accepts the turn, so the data is computed once, up front.
+struct SettledReasoning {
+    /// The text the blocks carried, `None` when every block was withheld.
+    thinking: Option<String>,
+    /// Whether the provider withheld a block.
+    redacted: bool,
+    /// How long the call spent thinking, when it streamed a delta.
+    elapsed_millis: Option<u64>,
+}
+
+// endregion: --- Types
 
 impl<P: AsyncPermissionResolver> HookChain<P> {
     /// Store the history and prompt, reset the sub-turn cap, and decide whether
@@ -186,6 +204,101 @@ impl<P: AsyncPermissionResolver> HookChain<P> {
         }
     }
 
+    /// Publish the streamed reasoning delta on both lanes.
+    ///
+    /// The reasoning lane mirrors the text lane exactly: the narration copy is
+    /// what a live surface folds, and the record copy is what a replay and a
+    /// record-driven surface fold. A turn whose config selects `Reasoning::Off`
+    /// publishes neither — the gate is read once when the chain is built, so an
+    /// `Off` turn never opens an empty rail.
+    pub(super) fn stream_reasoning_delta(
+        &self,
+        _ctx: &HookContext,
+        event: ReasoningDelta<'_>,
+    ) -> impl std::future::Future<Output = ObservationAction> + WasmCompatSend {
+        let enabled = self.reasoning_enabled;
+        let cancelled = self.is_cancelled();
+        let bus = self.bus.clone();
+        let stop = self.stop.clone();
+        // Every delta of one call names that call, on both lanes.
+        let inference = self.inference.streaming();
+        // The first delta of the call starts its thinking clock: the settle
+        // measures from here, which is what the rail's one-liner reports.
+        if enabled {
+            self.reasoning_clock.start(inference);
+        }
+        let delta = event.delta.to_string();
+        let aggregated = event.aggregated.to_string();
+
+        async move {
+            if !enabled {
+                return ObservationAction::continue_run();
+            }
+            if cancelled {
+                stop.narrate(
+                    bus.stream(),
+                    StopCause::UserCancelled,
+                    CANCELLED_STOP_REASON,
+                );
+                return ObservationAction::stop(CANCELLED_STOP_REASON);
+            }
+            let _ = bus.narration().publish(NarrationEvent::ReasoningChunk {
+                inference,
+                delta: delta.clone(),
+                aggregated: aggregated.clone(),
+            });
+            // The record twin rides the text lane for the same reason the answer
+            // does: a long reasoning stream never displaces a tool event.
+            let _ = bus.stream().publish_text(SessionRecord::Inference(
+                InferenceRecord::ReasoningChunk {
+                    inference,
+                    delta,
+                    aggregated,
+                },
+            ));
+            ObservationAction::continue_run()
+        }
+    }
+
+    /// The reasoning the turn settled with: its text, its disposition, and how
+    /// long the call spent thinking.
+    ///
+    /// The blocks are the canonical content of the turn, so this is the only
+    /// honest source of a redacted placeholder: a redacted block streams no
+    /// delta. `None` means the turn publishes no settle — it carried no
+    /// reasoning block at all, or its config selects `Reasoning::Off`.
+    ///
+    /// The caller decides whether the turn is accepted, and only an accepted
+    /// turn's payload is published.
+    fn settled_reasoning(
+        &self,
+        inference: InferenceId,
+        content: &[rig::message::AssistantContent],
+    ) -> Option<SettledReasoning> {
+        if !self.reasoning_enabled {
+            return None;
+        }
+        let mut text = String::new();
+        let mut redacted = false;
+        for block in content {
+            let rig::message::AssistantContent::Reasoning(reasoning) = block else {
+                continue;
+            };
+            redacted |= reasoning.redacted;
+            if !reasoning.redacted {
+                text.push_str(&reasoning.text);
+            }
+        }
+        if text.is_empty() && !redacted {
+            return None;
+        }
+        Some(SettledReasoning {
+            thinking: (!text.is_empty()).then_some(text),
+            redacted,
+            elapsed_millis: self.reasoning_clock.take_elapsed(inference),
+        })
+    }
+
     /// Advance or stop the repetition ladder at the turn boundary.
     pub(super) fn check_turn_repetition(
         &self,
@@ -203,6 +316,12 @@ impl<P: AsyncPermissionResolver> HookChain<P> {
         } else {
             None
         };
+        // The attempt's settled reasoning, as data. It is published only by the
+        // arm that ACCEPTS the turn: rig settles a model turn before it reports
+        // the retry, so a settle published ahead of the retry decision would
+        // describe an attempt the run replaces.
+        let inference = self.inference.streaming();
+        let settled = self.settled_reasoning(inference, event.content);
         let bus = self.bus.clone();
         let stop = self.stop.clone();
         async move {
@@ -224,6 +343,19 @@ impl<P: AsyncPermissionResolver> HookChain<P> {
                         return ModelTurnAction::stop(message);
                     }
                 }
+            }
+            // The turn is accepted: its reasoning is the settled content, so this
+            // is where the record is published. A rejected attempt publishes
+            // none, which is what leaves a retried call exactly one settled rail.
+            if let Some(settled) = settled {
+                let _ = bus.stream().publish(SessionRecord::Inference(
+                    InferenceRecord::ReasoningSettled {
+                        inference,
+                        thinking: settled.thinking,
+                        redacted: settled.redacted,
+                        elapsed_millis: settled.elapsed_millis,
+                    },
+                ));
             }
             ModelTurnAction::continue_run()
         }

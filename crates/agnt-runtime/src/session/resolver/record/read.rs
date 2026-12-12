@@ -12,8 +12,8 @@ use crate::session::RigStoreConfig;
 use crate::session::settle::SessionFacts;
 use crate::session::tool_status::{ToolErrorKindMap, ToolStatusMap};
 use crate::types::{
-    AssistantContent, AssistantMessage, CallId, Message, Text, ToolCall, ToolFunction, ToolName,
-    ToolResult, ToolResultContent, UserContent,
+    AssistantContent, AssistantMessage, CallId, Message, Reasoning, Text, ToolCall, ToolFunction,
+    ToolName, ToolResult, ToolResultContent, UserContent,
 };
 use agnt_storage::{TranscriptRecord, TranscriptRow, TurnFacts};
 
@@ -131,6 +131,21 @@ fn entries_from_records(
                 author: None,
                 turn_seq,
             }),
+            // The stored thinking block: re-materialized as the canonical block it
+            // was folded from, so the hydration projects the same reasoning the
+            // live turn narrated. A withheld block keeps its flag and its empty
+            // text; a replayed rail shows the placeholder, never a spinner.
+            TranscriptRow::Reasoning { text, redacted } => entries.push(StoredEntry {
+                message: Message::Assistant(AssistantMessage::new(vec![
+                    AssistantContent::Reasoning(Reasoning {
+                        text: text.clone(),
+                        redacted: *redacted,
+                        ..Default::default()
+                    }),
+                ])),
+                author: None,
+                turn_seq,
+            }),
             TranscriptRow::System { content } => entries.push(StoredEntry {
                 message: Message::System {
                     content: content.clone(),
@@ -190,9 +205,7 @@ fn entries_from_records(
                     turn_seq,
                 });
             }
-            TranscriptRow::Media { .. }
-            | TranscriptRow::Reasoning { .. }
-            | TranscriptRow::Opaque { .. } => {}
+            TranscriptRow::Media { .. } | TranscriptRow::Opaque { .. } => {}
         }
     }
     Ok((

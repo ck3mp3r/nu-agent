@@ -51,6 +51,12 @@ impl UiRenderer for FakeRenderer {
                 "stopped"
             }
             RenderInput::Record(SessionRecord::Inference(InferenceRecord::Chunk { .. })) => "chunk",
+            RenderInput::Record(SessionRecord::Inference(InferenceRecord::ReasoningChunk {
+                ..
+            })) => "reasoning_chunk",
+            RenderInput::Record(SessionRecord::Inference(InferenceRecord::ReasoningSettled {
+                ..
+            })) => "reasoning_settled",
             RenderInput::Record(SessionRecord::Tool(ToolRecord::Started { .. })) => "tool_start",
             RenderInput::Record(SessionRecord::Tool(ToolRecord::Completed { .. })) => "tool_end",
             RenderInput::Record(SessionRecord::Permission(PermissionRecord::Requested {
@@ -136,6 +142,7 @@ fn run_mock_flow<R: UiRenderer>(renderer: &mut R) {
                 input_tokens: 2,
                 output_tokens: 1,
                 total_tokens: Some(3),
+                reasoning_tokens: None,
                 cost: None,
                 cost_complete: false,
             },

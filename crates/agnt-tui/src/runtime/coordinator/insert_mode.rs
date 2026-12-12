@@ -174,6 +174,7 @@ impl RuntimeCoordinator {
             | TerminalKey::CtrlN
             | TerminalKey::CtrlJ
             | TerminalKey::CtrlK
+            | TerminalKey::CtrlT
             | TerminalKey::Tab
             | TerminalKey::BackTab
             | TerminalKey::CtrlC => false,

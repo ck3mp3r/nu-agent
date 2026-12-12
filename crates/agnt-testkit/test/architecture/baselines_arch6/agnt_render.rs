@@ -1,7 +1,7 @@
 //! The ARCH-6 rows recorded for `agnt-render`.
 
 pub const ROWS: &[&str] = &[
-    "ARCH-6 agnt-render/src/catalog.rs:266: `CatalogComponent` has no consumer outside `agnt-render`",
+    "ARCH-6 agnt-render/src/catalog.rs:269: `CatalogComponent` has no consumer outside `agnt-render`",
     "ARCH-6 agnt-render/src/gallery.rs:29: `GallerySample` has no consumer outside `agnt-render`",
     "ARCH-6 agnt-render/src/gallery.rs:38: `GallerySnapshot` has no consumer outside `agnt-render`",
     "ARCH-6 agnt-render/src/gallery.rs:46: `GalleryComponentSample` has no consumer outside `agnt-render`",
@@ -26,14 +26,14 @@ pub const ROWS: &[&str] = &[
 /// The impl-member rows: a `pub` member on a type this crate surfaces, with no
 /// consumer outside it.
 pub const MEMBER_ROWS: &[&str] = &[
-    "ARCH-6 agnt-render/src/catalog.rs:34: `CURSOR_SLOT_WIDTH` has no consumer outside `agnt-render`",
-    "ARCH-6 agnt-render/src/catalog.rs:63: `marker` has no consumer outside `agnt-render`",
-    "ARCH-6 agnt-render/src/catalog.rs:76: `continuation_marker` has no consumer outside `agnt-render`",
-    "ARCH-6 agnt-render/src/catalog.rs:86: `cursor_slot` has no consumer outside `agnt-render`",
-    "ARCH-6 agnt-render/src/catalog.rs:121: `with_cursor` has no consumer outside `agnt-render`",
-    "ARCH-6 agnt-render/src/catalog.rs:196: `plain_text` has no consumer outside `agnt-render`",
-    "ARCH-6 agnt-render/src/catalog.rs:226: `tint` has no consumer outside `agnt-render`",
-    "ARCH-6 agnt-render/src/catalog.rs:248: `MARGIN_ROWS` has no consumer outside `agnt-render`",
+    "ARCH-6 agnt-render/src/catalog.rs:35: `CURSOR_SLOT_WIDTH` has no consumer outside `agnt-render`",
+    "ARCH-6 agnt-render/src/catalog.rs:65: `marker` has no consumer outside `agnt-render`",
+    "ARCH-6 agnt-render/src/catalog.rs:79: `continuation_marker` has no consumer outside `agnt-render`",
+    "ARCH-6 agnt-render/src/catalog.rs:89: `cursor_slot` has no consumer outside `agnt-render`",
+    "ARCH-6 agnt-render/src/catalog.rs:124: `with_cursor` has no consumer outside `agnt-render`",
+    "ARCH-6 agnt-render/src/catalog.rs:199: `plain_text` has no consumer outside `agnt-render`",
+    "ARCH-6 agnt-render/src/catalog.rs:229: `tint` has no consumer outside `agnt-render`",
+    "ARCH-6 agnt-render/src/catalog.rs:251: `MARGIN_ROWS` has no consumer outside `agnt-render`",
     "ARCH-6 agnt-render/src/gallery.rs:69: `WIDTH` has no consumer outside `agnt-render`",
     "ARCH-6 agnt-render/src/gallery.rs:72: `samples` has no consumer outside `agnt-render`",
     "ARCH-6 agnt-render/src/gallery.rs:231: `snapshots` has no consumer outside `agnt-render`",
@@ -42,7 +42,7 @@ pub const MEMBER_ROWS: &[&str] = &[
     "ARCH-6 agnt-render/src/plain.rs:31: `line_count` has no consumer outside `agnt-render`",
     "ARCH-6 agnt-render/src/plain.rs:36: `to_text` has no consumer outside `agnt-render`",
     "ARCH-6 agnt-render/src/plain.rs:48: `render_component` has no consumer outside `agnt-render`",
-    "ARCH-6 agnt-render/src/transcript/entry.rs:112: `has_footer` has no consumer outside `agnt-render`",
+    "ARCH-6 agnt-render/src/transcript/entry.rs:155: `has_footer` has no consumer outside `agnt-render`",
     "ARCH-6 agnt-render/src/transcript/ir.rs:26: `language` has no consumer outside `agnt-render`",
     "ARCH-6 agnt-render/src/transcript/ir.rs:124: `has_diff` has no consumer outside `agnt-render`",
     "ARCH-6 agnt-render/src/transcript/ir.rs:232: `emphasis` has no consumer outside `agnt-render`",

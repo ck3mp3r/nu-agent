@@ -86,7 +86,7 @@ impl TranscriptStore {
             return;
         };
         let started = Instant::now();
-        let metrics = entry_metrics(entry, width);
+        let metrics = entry_metrics(entry, width, self.is_reasoning_expanded(index));
         self.remeasure_millis = self
             .remeasure_millis
             .saturating_add(started.elapsed().as_millis());
@@ -108,9 +108,12 @@ impl TranscriptStore {
     }
 
     /// Rebuild the height index from the backend's `measure(entry, width)` for
-    /// every entry.
+    /// every entry, at the expansion each entry's rail carries.
     pub(crate) fn rebuild_height_index(&mut self, width: usize) {
-        self.height_index = HeightIndex::rebuild(&self.entries, width);
+        let expanded: Vec<bool> = (0..self.entries.len())
+            .map(|index| self.is_reasoning_expanded(index))
+            .collect();
+        self.height_index = HeightIndex::rebuild(&self.entries, width, &expanded);
         self.height_index_width = Some(width);
         self.stale_entries.clear();
     }

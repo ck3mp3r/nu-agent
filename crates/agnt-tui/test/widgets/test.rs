@@ -18,6 +18,9 @@ mod message;
 #[path = "notice.rs"]
 mod notice;
 
+#[path = "reasoning.rs"]
+mod reasoning;
+
 #[path = "support.rs"]
 mod support;
 

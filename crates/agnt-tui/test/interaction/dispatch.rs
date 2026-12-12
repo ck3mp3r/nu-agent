@@ -18,6 +18,7 @@ mod model_picker;
 mod models_launcher;
 mod permission_prompt;
 mod plugin_panel;
+mod reasoning_rail;
 mod submit_flow;
 mod visual_mode;
 

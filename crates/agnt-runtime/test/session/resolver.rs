@@ -20,6 +20,9 @@ mod hydration;
 #[path = "resolver/rehydration.rs"]
 mod rehydration;
 
+#[path = "resolver/reasoning_hydration.rs"]
+mod reasoning_hydration;
+
 #[path = "resolver/resolve_attach.rs"]
 mod resolve_attach;
 

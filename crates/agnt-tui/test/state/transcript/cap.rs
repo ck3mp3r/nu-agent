@@ -59,6 +59,7 @@ fn message_text(entry: &TranscriptEntry) -> String {
         TranscriptEntry::Message(message) => message.markdown.clone(),
         TranscriptEntry::Tool(_)
         | TranscriptEntry::Task(_)
+        | TranscriptEntry::Reasoning(_)
         | TranscriptEntry::Notice(_)
         | TranscriptEntry::Banner(_) => String::new(),
     }

@@ -271,9 +271,9 @@ fn test_map_crossterm_event_mouse_non_wheel_kinds_are_dropped() {
     // -- Setup & Fixtures
     let kinds = [
         crossterm::event::MouseEventKind::Moved,
-        crossterm::event::MouseEventKind::Down(crossterm::event::MouseButton::Left),
         crossterm::event::MouseEventKind::Up(crossterm::event::MouseButton::Left),
         crossterm::event::MouseEventKind::Drag(crossterm::event::MouseButton::Left),
+        crossterm::event::MouseEventKind::Down(crossterm::event::MouseButton::Right),
         crossterm::event::MouseEventKind::ScrollLeft,
         crossterm::event::MouseEventKind::ScrollRight,
     ];

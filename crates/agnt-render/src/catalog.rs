@@ -27,6 +27,7 @@ pub enum LaneKind {
     System,
     Assistant,
     Banner,
+    Reasoning,
 }
 
 impl LaneKind {
@@ -39,6 +40,7 @@ impl LaneKind {
             TranscriptEntry::Message(message) => Self::of_message(message.role),
             TranscriptEntry::Tool(_) => Self::Tool,
             TranscriptEntry::Task(_) => Self::Compaction,
+            TranscriptEntry::Reasoning(_) => Self::Reasoning,
             TranscriptEntry::Notice(notice) => Self::of_notice(notice.kind),
             TranscriptEntry::Banner(_) => Self::Banner,
         }
@@ -65,6 +67,7 @@ impl LaneKind {
             Self::User => "╎ ",
             Self::Tool => "⚙ ",
             Self::Compaction => "≡ ",
+            Self::Reasoning => "✻ ",
             Self::System => "· ",
             Self::Assistant | Self::Banner => "  ",
         }
@@ -77,7 +80,7 @@ impl LaneKind {
         match self {
             Self::User => "╎ ",
             Self::Assistant | Self::Banner => "  ",
-            Self::Tool | Self::Compaction | Self::System => "  ",
+            Self::Tool | Self::Compaction | Self::Reasoning | Self::System => "  ",
         }
     }
 
@@ -86,7 +89,7 @@ impl LaneKind {
     pub fn cursor_slot(self) -> bool {
         match self {
             Self::User | Self::Assistant => false,
-            Self::Tool | Self::Compaction | Self::System | Self::Banner => true,
+            Self::Tool | Self::Compaction | Self::Reasoning | Self::System | Self::Banner => true,
         }
     }
 

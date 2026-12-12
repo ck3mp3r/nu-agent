@@ -21,6 +21,7 @@
 - `h` / `l` move pane focus.
 - `v` starts visual selection; `y` copies selection.
 - `gg` jumps to top; `G` jumps to bottom.
+- `Ctrl-t` expands or closes the newest thinking rail in place; a left click on a rail toggles that one. A bare `t` types.
 
 # Command palette (Ctrl-P)
 

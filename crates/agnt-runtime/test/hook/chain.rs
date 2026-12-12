@@ -23,6 +23,9 @@ mod inference_chunks;
 #[path = "chain/narration.rs"]
 mod narration;
 
+#[path = "chain/reasoning.rs"]
+mod reasoning;
+
 #[path = "chain/output_repetition.rs"]
 mod output_repetition;
 

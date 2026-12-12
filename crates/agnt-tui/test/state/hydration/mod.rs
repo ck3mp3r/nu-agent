@@ -153,6 +153,7 @@ fn entry_roles(state: &AppState) -> Vec<&'static str> {
             TranscriptEntry::Message(_) => "assistant",
             TranscriptEntry::Tool(_) => "tool",
             TranscriptEntry::Task(_) => "task",
+            TranscriptEntry::Reasoning(_) => "reasoning",
             TranscriptEntry::Notice(_) => "notice",
             TranscriptEntry::Banner(_) => "banner",
         })

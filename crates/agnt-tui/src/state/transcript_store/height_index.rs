@@ -69,10 +69,24 @@ impl HeightIndex {
     ///
     /// The plan measures each entry exactly once through its stateless backend
     /// parameter, so this path costs one measurement per entry.
-    pub(super) fn rebuild(entries: &[TranscriptEntry], width: usize) -> Self {
+    pub(super) fn rebuild(entries: &[TranscriptEntry], width: usize, expanded: &[bool]) -> Self {
         let probe = RatatuiBackend::new(u16::try_from(width).unwrap_or(u16::MAX), 0);
         let plan = LayoutPlanner::plan(entries, width, &probe);
-        Self::from_plan(&plan, entries)
+        let mut index = Self::from_plan(&plan, entries);
+        let mut opened = false;
+        for (position, entry) in entries.iter().enumerate() {
+            if !expanded.get(position).copied().unwrap_or(false) {
+                continue;
+            }
+            if let Some(metrics) = index.metrics.get_mut(position) {
+                metrics.content_rows = entry_metrics(entry, width, true).content_rows;
+                opened = true;
+            }
+        }
+        if opened {
+            index.derive();
+        }
+        index
     }
 
     /// Convert a [`FramePlan`] into the index.
@@ -213,8 +227,13 @@ pub(super) fn pending_metrics(entry: &TranscriptEntry) -> EntryMetrics {
 
 /// Measure one entry through the backend the render loop paints with, and
 /// cache the separator-walk inputs.
-pub(super) fn entry_metrics(entry: &TranscriptEntry, width: usize) -> EntryMetrics {
-    let probe = RatatuiBackend::new(u16::try_from(width).unwrap_or(u16::MAX), 0);
+///
+/// `expanded` is the surface's selection state for this entry: a rail the user
+/// opened measures taller than its one-liner, which is what makes the transcript
+/// re-flow in place.
+pub(super) fn entry_metrics(entry: &TranscriptEntry, width: usize, expanded: bool) -> EntryMetrics {
+    let probe = RatatuiBackend::new(u16::try_from(width).unwrap_or(u16::MAX), 0)
+        .with_rail_expanded(expanded);
     EntryMetrics {
         content_rows: probe.measure(entry, width),
         family: EntryFamily::of(entry),

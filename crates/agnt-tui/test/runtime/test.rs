@@ -32,6 +32,7 @@ mod status_bar;
 mod submit_cancel;
 mod support;
 mod terminal_restore;
+mod thinking_rail;
 mod transcript_hydration;
 
 use support::*;

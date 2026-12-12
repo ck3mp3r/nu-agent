@@ -198,7 +198,9 @@ impl TerminalEventSource for HybridTerminalEvents {
 }
 
 pub(crate) fn map_crossterm_event(event: crossterm::event::Event) -> Option<TerminalEvent> {
-    use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers, MouseEventKind};
+    use crossterm::event::{
+        Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind,
+    };
 
     match event {
         Event::Resize(columns, rows) => Some(TerminalEvent::Resize(
@@ -216,6 +218,10 @@ pub(crate) fn map_crossterm_event(event: crossterm::event::Event) -> Option<Term
                 column: mouse_event.column,
                 row: mouse_event.row,
             })),
+            MouseEventKind::Down(MouseButton::Left) => Some(TerminalEvent::Click {
+                column: mouse_event.column,
+                row: mouse_event.row,
+            }),
             MouseEventKind::Down(_)
             | MouseEventKind::Up(_)
             | MouseEventKind::Drag(_)
@@ -249,6 +255,9 @@ pub(crate) fn map_crossterm_event(event: crossterm::event::Event) -> Option<Term
                 }
                 KeyCode::Char('k') if key_event.modifiers.contains(KeyModifiers::CONTROL) => {
                     TerminalKey::CtrlK
+                }
+                KeyCode::Char('t') if key_event.modifiers.contains(KeyModifiers::CONTROL) => {
+                    TerminalKey::CtrlT
                 }
                 KeyCode::Char(_)
                     if key_event.modifiers.intersects(

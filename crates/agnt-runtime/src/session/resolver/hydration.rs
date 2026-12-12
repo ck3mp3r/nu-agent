@@ -314,7 +314,17 @@ pub(crate) fn hydrate_single_message(
                         snapshot.gate = gates.get(&tool_call.id.to_string()).cloned();
                         snapshots.push(snapshot);
                     }
-                    _ => {} // Reasoning, Image, etc.
+                    // The stored thinking block, as the facts the replay
+                    // projects: its text (empty when withheld) and the flag. The
+                    // rail is the row, so a withheld or text-less block still
+                    // yields a snapshot — the surface draws the placeholder.
+                    AssistantContent::Reasoning(reasoning) => {
+                        snapshots.push(
+                            UiMessageSnapshot::new("assistant", String::new())
+                                .with_reasoning(reasoning.text.clone(), reasoning.redacted),
+                        );
+                    }
+                    _ => {} // Image and other opaque parts
                 }
             }
         }

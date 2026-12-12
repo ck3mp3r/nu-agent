@@ -251,6 +251,10 @@ to it. A replayed history's calls carry no price, so switching into one puts the
 the same history repeatedly adds nothing to and removes nothing from either
 figure: the token figure re-places, the dollar figure holds.
 
+When the wire reports a reasoning-token count, the token figure carries it
+alongside: `12.3k · 480 thinking`. A call that reports none adds no segment, so
+the figure never shows an invented zero.
+
 ## Syntax highlighting
 
 Code fences, edit diffs, and code cards render token channels for the languages
@@ -1279,6 +1283,34 @@ Interactive debugging with detailed stderr UX:
 ```nu
 "Investigate failures" | agent -vv
 ```
+
+## Reasoning rail and inline thinking
+
+When the active model reasons before it answers, the TUI shows what it is doing
+without flooding the transcript:
+
+- While a call thinks, one rail row spins: `Thinking`.
+- When the call stops thinking, that row becomes a one-line summary with how long
+  the call thought, for example `Thinking · 1.2s`.
+- A block the provider withholds (redacted thinking) shows `Thinking · thinking
+  withheld` instead of a duration.
+- `Ctrl-t` expands the current thinking element in place: the full reasoning text
+  opens under the one-liner and the transcript re-flows around it. Pressing
+  `Ctrl-t` again closes it. With no thinking element yet, the key does nothing.
+- A left click on any thinking row toggles that one rail, so two rails keep their
+  own state: opening one never closes another.
+- A bare `t` is just text: it types into the prompt and never touches a rail.
+- Selecting `#none` on the model turns reasoning off for that turn: the rail
+  never appears, and the model never thinks.
+- A retried call replaces its provisional reasoning, exactly as it replaces its
+  provisional answer, so a retry leaves one settled row.
+- A resumed session re-emits the rails the store kept, closed and without a
+  duration (the store keeps no timing).
+
+The TTY renderer draws no reasoning rail and writes nothing for it. When the
+wire reports a reasoning-token count, both surfaces show it: the TUI status
+cells add it beside the token totals and the TTY usage line appends it. A wire
+that reports no count shows none, never a zero.
 
 ### Busy indicator behavior
 

@@ -42,6 +42,7 @@ fn entry_display_lines(entry: &TranscriptEntry) -> Vec<agnt_render::transcript::
             .unwrap_or_default(),
         TranscriptEntry::Message(_)
         | TranscriptEntry::Task(_)
+        | TranscriptEntry::Reasoning(_)
         | TranscriptEntry::Notice(_)
         | TranscriptEntry::Banner(_) => Vec::new(),
     }
@@ -109,6 +110,14 @@ pub(super) fn extract_all_text_from_entry(entry: &TranscriptEntry) -> Vec<String
         }
         TranscriptEntry::Message(message) => vec![message.markdown.clone()],
         TranscriptEntry::Task(task) => vec![format!("{} · {}", task.name, task.summary)],
+        TranscriptEntry::Reasoning(reasoning) => {
+            let summary = reasoning.summary();
+            if summary.is_empty() {
+                vec!["Thinking".to_string()]
+            } else {
+                vec![format!("Thinking · {summary}")]
+            }
+        }
         TranscriptEntry::Notice(notice) => vec![notice.text.clone()],
         TranscriptEntry::Banner(banner) => vec![banner.text.clone()],
     }

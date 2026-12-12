@@ -93,6 +93,7 @@ async fn test_plugin_events_payload_carries_the_tool_and_turn_data() -> Result<(
                     input_tokens: 11,
                     output_tokens: 5,
                     total_tokens: Some(16),
+                    reasoning_tokens: None,
                     cost: Some(0.0025),
                     cost_complete: true,
                 },

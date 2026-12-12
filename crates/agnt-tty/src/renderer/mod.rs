@@ -544,8 +544,14 @@ impl<W: Write> UiRenderer for StderrUiRenderer<W> {
                 if !self.policy.quiet
                     && let Some(total_tokens) = usage.total_tokens.filter(|total| *total > 0)
                 {
+                    // The reasoning count joins the line only when the wire
+                    // reported one: an absent count stays absent.
+                    let thinking = usage
+                        .reasoning_tokens
+                        .map(|tokens| format!(" + {tokens} thinking"))
+                        .unwrap_or_default();
                     let line = format!(
-                        "  {total_tokens} tokens ({} in + {} out)",
+                        "  {total_tokens} tokens ({} in + {} out){thinking}",
                         usage.input_tokens, usage.output_tokens
                     );
                     let styled = style_text(&line, &StyleHint::Muted, &self.theme, self.use_color);

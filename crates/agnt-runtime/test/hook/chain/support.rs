@@ -20,7 +20,7 @@ pub(super) use agnt_kernel::bus::NarrationEvent;
 pub(super) use futures::StreamExt;
 pub(super) use rig::DynModel;
 pub(super) use rig::operation::Completion;
-pub(super) use rig::test_utils::{MockCompletionModel, MockStreamEvent};
+pub(super) use rig::test_utils::{MockCompletionModel, MockStreamEvent, MockTurn};
 pub(super) use tempfile::TempDir;
 
 pub(super) type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
@@ -142,6 +142,7 @@ impl Default for HookStateFixture {
                 doom_state: Arc::new(Mutex::new(DoomLoopState::default())),
                 output_repetition: Arc::new(Mutex::new(RepetitionState::default())),
                 repetition_guard: true,
+                reasoning_enabled: true,
                 memory: Arc::new(CachedMemory::new(
                     crate::session::RigStoreConfig::in_memory(),
                 )),
@@ -175,6 +176,13 @@ impl HookStateFixture {
     /// Whether the doom-loop and output-repetition detectors run.
     pub(super) fn with_repetition_guard(mut self, on: bool) -> Self {
         self.state.repetition_guard = on;
+        self
+    }
+
+    /// Whether this turn's reasoning reaches the hook at all: `false` is the
+    /// `Reasoning::Off` turn, which publishes no reasoning record.
+    pub(super) fn with_reasoning_enabled(mut self, on: bool) -> Self {
+        self.state.reasoning_enabled = on;
         self
     }
 
@@ -336,6 +344,12 @@ impl RepetitionTurnFixture {
         })
     }
 
+    /// The same fixture with this turn's reasoning gate open or closed.
+    pub(super) fn with_reasoning_enabled(mut self, on: bool) -> Self {
+        self.session = self.session.with_reasoning_enabled(on);
+        self
+    }
+
     /// Queue a script of one or more streaming turns on the shared model.
     /// A tool-call turn needs TWO model calls in the same script:
     /// the tool call, then the post-tool-result final text.
@@ -389,6 +403,45 @@ impl RepetitionTurnFixture {
             items.push(item);
         }
         Ok(items)
+    }
+
+    /// Queue one scripted NON-streaming turn on the shared model.
+    ///
+    /// The unary path is how a canonical reply the stream cannot express reaches
+    /// the hook: a provider's withheld (redacted) reasoning block is one.
+    pub(super) fn queue_unary_turn(&self, turn: MockTurn) {
+        *self.dyn_model.lock().unwrap_or_else(|e| e.into_inner()) =
+            MockCompletionModel::from_turns([turn]).erase();
+    }
+
+    /// Drive one NON-streaming turn: the same chain, asked for a whole reply
+    /// instead of a stream. Returns whether the reply arrived; the records are
+    /// the assertions.
+    pub(super) async fn turn_unary(
+        &self,
+    ) -> core::result::Result<bool, Box<dyn std::error::Error>> {
+        let model = self
+            .dyn_model
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        let mut session = self.session.clone();
+        session.state.model = model.clone();
+        let hook = build_chain(
+            self.bus.clone(),
+            PolicyPermissionResolver {
+                permissions: Arc::new(crate::tools::authz::PermissionsConfig::safe_defaults(false)),
+                session_grants: Arc::new(std::sync::Mutex::new(
+                    crate::tools::authz::SessionGrantCache::default(),
+                )),
+                closure_registry: Arc::new(crate::tools::closure::ClosureRegistry::default()),
+                mcp_registry: Arc::new(crate::tools::handler::McpToolRegistry::empty()),
+                turn_tools: None,
+            },
+            session,
+        );
+        let agent = rig::agent::AgentBuilder::new(model).add_hook(hook).build();
+        Ok(agent.prompt("run").max_turns(4).await.is_ok())
     }
 }
 

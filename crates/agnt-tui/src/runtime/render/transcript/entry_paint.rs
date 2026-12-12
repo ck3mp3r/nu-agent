@@ -22,6 +22,17 @@ use crate::runtime::render::transcript::PaintWindow;
 use crate::state::EntryVersion;
 use crate::widgets::{PaintCtx, RatatuiBackend, status_style};
 
+/// One entry's paint inputs beyond the frame's window and cache: the entry
+/// itself, its cache identity, and whether the surface has its reasoning rail
+/// open.
+pub(super) struct EntryPaint<'a> {
+    pub entry: &'a TranscriptEntry,
+    pub version: Option<EntryVersion>,
+    /// Selection state for this entry's rail: the row count already accounts for
+    /// it, so the paint must draw the same shape the measure counted.
+    pub rail_expanded: bool,
+}
+
 /// Paint one planned entry's visible rows. The entry renders into a backend
 /// sized to its own row rect at row 0, so a partially scrolled entry copies the
 /// rows the window shows rather than the rows above it.
@@ -36,12 +47,16 @@ use crate::widgets::{PaintCtx, RatatuiBackend, status_style};
 pub(super) fn paint_entry_rows(
     buf: &mut Buffer,
     planned: &PlannedEntry,
-    entry: &TranscriptEntry,
-    version: Option<EntryVersion>,
+    paint: EntryPaint<'_>,
     window: &PaintWindow<'_>,
     ctx: PaintCtx<'_>,
     cache: &mut RowCache,
 ) {
+    let EntryPaint {
+        entry,
+        version,
+        rail_expanded,
+    } = paint;
     if planned.rect.rows == 0 {
         return;
     }
@@ -73,7 +88,8 @@ pub(super) fn paint_entry_rows(
         return;
     }
 
-    let mut backend = RatatuiBackend::new(u16::try_from(window.width).unwrap_or(u16::MAX), rows);
+    let mut backend = RatatuiBackend::new(u16::try_from(window.width).unwrap_or(u16::MAX), rows)
+        .with_rail_expanded(rail_expanded);
     backend.set_now_millis(ctx.now_millis);
     backend.render(
         entry,
@@ -170,8 +186,12 @@ fn entry_clock_status(entry: &TranscriptEntry) -> Option<ItemStatus> {
     match entry {
         TranscriptEntry::Tool(tool) if tool.status == ItemStatus::InProgress => Some(tool.status),
         TranscriptEntry::Task(task) if task.status == ItemStatus::InProgress => Some(task.status),
+        TranscriptEntry::Reasoning(reasoning) if reasoning.status == ItemStatus::InProgress => {
+            Some(reasoning.status)
+        }
         TranscriptEntry::Tool(_)
         | TranscriptEntry::Task(_)
+        | TranscriptEntry::Reasoning(_)
         | TranscriptEntry::Message(_)
         | TranscriptEntry::Notice(_)
         | TranscriptEntry::Banner(_) => None,

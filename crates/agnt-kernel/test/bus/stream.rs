@@ -37,6 +37,7 @@ async fn test_stream_delivers_records_in_publish_order() -> Result<()> {
                 input_tokens: 1,
                 output_tokens: 2,
                 total_tokens: Some(3),
+                reasoning_tokens: None,
                 cost: None,
                 cost_complete: false,
             },
@@ -286,6 +287,7 @@ async fn test_stream_vocabulary_orders_usage_before_turn_completion() -> Result<
                 input_tokens: 1,
                 output_tokens: 2,
                 total_tokens: Some(3),
+                reasoning_tokens: None,
                 cost: None,
                 cost_complete: false,
             },
@@ -337,6 +339,8 @@ async fn test_stream_vocabulary_orders_usage_before_turn_completion() -> Result<
                 match record {
                     SessionRecord::Inference(InferenceRecord::Started { .. }) => {}
                     SessionRecord::Inference(InferenceRecord::Stopped { .. }) => {}
+                    SessionRecord::Inference(InferenceRecord::ReasoningChunk { .. }) => {}
+                    SessionRecord::Inference(InferenceRecord::ReasoningSettled { .. }) => {}
                     SessionRecord::Tool(_) => {}
                     SessionRecord::Permission(_) => {}
                     SessionRecord::Prompt(_) => {}

@@ -92,9 +92,9 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
     (
         ARCH_4,
         &[
-            "ARCH-4 agnt-kernel/src/records.rs:406: `NoticeKind` is declared 2 times in the workspace",
+            "ARCH-4 agnt-kernel/src/records.rs:444: `NoticeKind` is declared 2 times in the workspace",
             "ARCH-4 agnt-render/src/transcript/ir.rs:59: `NoticeKind` is declared 2 times in the workspace",
-            "ARCH-4 agnt-kernel/src/records.rs:365: `PermissionDecision` is declared 2 times in the workspace",
+            "ARCH-4 agnt-kernel/src/records.rs:403: `PermissionDecision` is declared 2 times in the workspace",
             "ARCH-4 agnt-runtime/src/hook/permission_resolver/mod.rs:59: `PermissionDecision` is declared 2 times in the workspace",
             "ARCH-4 agnt-tui/src/state/app_state/types.rs:35: `ToolCallStatus` is declared 2 times in the workspace",
             "ARCH-4 agnt-storage/src/services/tool_calls.rs:20: `ToolCallStatus` is declared 2 times in the workspace",
@@ -122,7 +122,7 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
             "ARCH-8 agnt-runtime/src/conversation/turn/executor/core.rs:138: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/conversation/turn/proxy.rs:18: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/hook/chain/mod.rs:67: `Bus` is a struct field",
-            "ARCH-8 agnt-runtime/src/hook/chain/mod.rs:93: `Bus` is a struct field",
+            "ARCH-8 agnt-runtime/src/hook/chain/mod.rs:97: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/orchestrator/config.rs:137: `Bus` is a parameter",
             "ARCH-8 agnt-runtime/src/orchestrator/config.rs:237: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/orchestrator/config.rs:37: `Bus` is a struct field",

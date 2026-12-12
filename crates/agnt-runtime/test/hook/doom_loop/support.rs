@@ -65,6 +65,7 @@ pub(super) fn doom_loop_chain(bus: &Bus) -> HookChain<AllowAllResolver> {
             doom_state: Arc::new(Mutex::new(DoomLoopState::default())),
             output_repetition: Arc::new(Mutex::new(RepetitionState::default())),
             repetition_guard: true,
+            reasoning_enabled: true,
             memory: Arc::new(CachedMemory::new(RigStoreConfig::in_memory())),
             conversation_id: "doom-loop-conv".to_string(),
             compaction: NuCompactor::new(

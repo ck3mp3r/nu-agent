@@ -29,6 +29,7 @@ pub enum Key {
     CtrlN,
     CtrlJ,
     CtrlK,
+    CtrlT,
     Tab,
     BackTab,
     Esc,
@@ -38,9 +39,24 @@ pub enum Key {
 /// One input the surface interprets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UiInput {
-    KeyPressed { key: Key },
-    WheelScrolled { up: bool, column: u16, row: u16 },
-    Resized { width: u16, height: u16 },
+    KeyPressed {
+        key: Key,
+    },
+    WheelScrolled {
+        up: bool,
+        column: u16,
+        row: u16,
+    },
+    /// A left click at a frame cell: the surface resolves the row to the entry it
+    /// covers, and only a rail responds to it.
+    Clicked {
+        column: u16,
+        row: u16,
+    },
+    Resized {
+        width: u16,
+        height: u16,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,6 +81,7 @@ pub enum TerminalKey {
     CtrlN,
     CtrlJ,
     CtrlK,
+    CtrlT,
     Tab,
     BackTab,
     Esc,
@@ -90,6 +107,11 @@ pub enum TerminalEvent {
     Resize(TerminalResize),
     Paste(String),
     Mouse(TerminalMouse),
+    /// A left click, in frame cells: a press, never a drag or a release.
+    Click {
+        column: u16,
+        row: u16,
+    },
 }
 
 /// One terminal event with the instant the input thread read it.
@@ -125,6 +147,12 @@ pub fn map_terminal_event(event: &TerminalEvent) -> Option<UiInput> {
             column: mouse.column,
             row: mouse.row,
         }),
+        // A left click names a frame cell: the row→entry walk is the reducer's,
+        // because it owns the scroll offset and the height index.
+        TerminalEvent::Click { column, row } => Some(UiInput::Clicked {
+            column: *column,
+            row: *row,
+        }),
     }
 }
 
@@ -152,6 +180,7 @@ impl TerminalKey {
             TerminalKey::CtrlN => Key::CtrlN,
             TerminalKey::CtrlJ => Key::CtrlJ,
             TerminalKey::CtrlK => Key::CtrlK,
+            TerminalKey::CtrlT => Key::CtrlT,
             TerminalKey::Tab => Key::Tab,
             TerminalKey::BackTab => Key::BackTab,
             TerminalKey::Esc => Key::Esc,

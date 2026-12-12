@@ -287,6 +287,7 @@ async fn next_calls_chunk_pending_behind_a_tool_boundary_keeps_both_blocks() -> 
                             input_tokens: 0,
                             output_tokens: 0,
                             total_tokens: None,
+                            reasoning_tokens: None,
                             cost: None,
                             cost_complete: false,
                         },

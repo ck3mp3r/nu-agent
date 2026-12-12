@@ -131,7 +131,8 @@ where
                         }) => {
                             log::trace!("Stream part started");
                         }
-                        // REASONING fragment — ignore for now
+                        // REASONING fragment — the hook's `on_reasoning_delta`
+                        // publishes it on both lanes; the drain needs no copy.
                         rig::streaming::Item::Event(rig::streaming::StreamEvent::Reasoning {
                             ..
                         }) => {}

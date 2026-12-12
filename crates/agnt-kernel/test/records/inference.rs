@@ -41,6 +41,7 @@ async fn test_records_single_call_orders_usage_before_turn_completion() -> Resul
                 input_tokens: 1,
                 output_tokens: 2,
                 total_tokens: Some(3),
+                reasoning_tokens: None,
                 cost: None,
                 cost_complete: false,
             },
@@ -64,6 +65,8 @@ async fn test_records_single_call_orders_usage_before_turn_completion() -> Resul
                 match record {
                     SessionRecord::Inference(InferenceRecord::Started { .. }) => {}
                     SessionRecord::Inference(InferenceRecord::Stopped { .. }) => {}
+                    SessionRecord::Inference(InferenceRecord::ReasoningChunk { .. }) => {}
+                    SessionRecord::Inference(InferenceRecord::ReasoningSettled { .. }) => {}
                     SessionRecord::Tool(_) => {}
                     SessionRecord::Permission(_) => {}
                     SessionRecord::Prompt(_) => {}
@@ -144,6 +147,7 @@ async fn test_records_streaming_turn_pins_full_narration_sequence() -> Result<()
                 input_tokens: 2,
                 output_tokens: 3,
                 total_tokens: Some(5),
+                reasoning_tokens: None,
                 cost: None,
                 cost_complete: false,
             },
@@ -171,6 +175,12 @@ async fn test_records_streaming_turn_pins_full_narration_sequence() -> Result<()
                     tags.push("completed")
                 }
                 SessionRecord::Inference(InferenceRecord::Stopped { .. }) => tags.push("stopped"),
+                SessionRecord::Inference(InferenceRecord::ReasoningChunk { .. }) => {
+                    tags.push("reasoning_chunk")
+                }
+                SessionRecord::Inference(InferenceRecord::ReasoningSettled { .. }) => {
+                    tags.push("reasoning_settled")
+                }
                 SessionRecord::Tool(_) => tags.push("tool"),
                 SessionRecord::Permission(_) => tags.push("permission"),
                 SessionRecord::Prompt(_) => tags.push("prompt"),
@@ -245,6 +255,12 @@ async fn test_records_stopped_call_narrates_stop_before_turn_completion() -> Res
             Ok(record) => match &record {
                 SessionRecord::Inference(InferenceRecord::Started { .. }) => tags.push("started"),
                 SessionRecord::Inference(InferenceRecord::Chunk { .. }) => tags.push("chunk"),
+                SessionRecord::Inference(InferenceRecord::ReasoningChunk { .. }) => {
+                    tags.push("reasoning_chunk")
+                }
+                SessionRecord::Inference(InferenceRecord::ReasoningSettled { .. }) => {
+                    tags.push("reasoning_settled")
+                }
                 SessionRecord::Inference(InferenceRecord::Completed { .. }) => {
                     tags.push("completed")
                 }

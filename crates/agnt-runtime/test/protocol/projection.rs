@@ -222,3 +222,71 @@ fn test_protocol_projection_gate_record_rides_between_the_pair() -> Result<()> {
     );
     Ok(())
 }
+
+/// WHEN a snapshot carries a stored thinking block, THE projection SHALL emit a
+/// replayed `ReasoningSettled` under the call's own inference id, with no
+/// elapsed measure; a reasoning-only snapshot SHALL still project rather than be
+/// dropped for its empty text.
+#[test]
+fn test_protocol_projection_replays_a_thinking_block_without_its_timing() -> Result<()> {
+    // -- Setup & Fixtures: a thinking-only block, then its answer.
+    let messages = vec![
+        UiMessageSnapshot::new("user", "think about it"),
+        UiMessageSnapshot::new("assistant", String::new())
+            .with_reasoning("first thought\nsecond thought", false),
+        UiMessageSnapshot::new("assistant", "the answer"),
+    ];
+
+    // -- Exec
+    let (records, _total) = project_snapshots(messages);
+
+    // -- Check: the reasoning-only snapshot still projects its rail.
+    let settled: Vec<(
+        &agnt_kernel::InferenceId,
+        &Option<String>,
+        bool,
+        Option<u64>,
+    )> = records
+        .iter()
+        .filter_map(|record| match record {
+            SessionRecord::Inference(agnt_kernel::InferenceRecord::ReasoningSettled {
+                inference,
+                thinking,
+                redacted,
+                elapsed_millis,
+            }) => Some((inference, thinking, *redacted, *elapsed_millis)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(settled.len(), 1, "one rail per stored block: {settled:?}");
+    let (inference, thinking, redacted, elapsed) = settled[0];
+    assert_eq!(thinking.as_deref(), Some("first thought\nsecond thought"));
+    assert!(!redacted);
+    assert_eq!(elapsed, None, "the store keeps no timing");
+
+    // -- Check: the settle rides the call's own id, ahead of the answer chunk.
+    let call: Vec<&str> = records
+        .iter()
+        .filter_map(|record| match record {
+            SessionRecord::Inference(agnt_kernel::InferenceRecord::Started { inference: id })
+                if id == inference =>
+            {
+                Some("started")
+            }
+            SessionRecord::Inference(agnt_kernel::InferenceRecord::ReasoningSettled {
+                inference: id,
+                ..
+            }) if id == inference => Some("settled"),
+            SessionRecord::Inference(agnt_kernel::InferenceRecord::Chunk {
+                inference: id, ..
+            }) if id == inference => Some("chunk"),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        call,
+        ["started", "settled"],
+        "the settle rides the reasoning-only call, which streams no answer text"
+    );
+    Ok(())
+}

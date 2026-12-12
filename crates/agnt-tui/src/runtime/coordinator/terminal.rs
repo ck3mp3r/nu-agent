@@ -25,7 +25,10 @@ impl RuntimeCoordinator {
         // draft's size.
         self.pickup_restored_input_text(!matches!(
             event,
-            TerminalEvent::Key(_) | TerminalEvent::Paste(_) | TerminalEvent::Resize(_)
+            TerminalEvent::Key(_)
+                | TerminalEvent::Paste(_)
+                | TerminalEvent::Resize(_)
+                | TerminalEvent::Click { .. }
         ));
 
         if self.handle_ctrl_c_guard(&event) {
@@ -138,7 +141,7 @@ impl RuntimeCoordinator {
                 }
                 false
             }
-            TerminalEvent::Mouse(_) => {
+            TerminalEvent::Mouse(_) | TerminalEvent::Click { .. } => {
                 if self.state.disarm_quit_confirmation() {
                     self.mark_render_needed();
                 }

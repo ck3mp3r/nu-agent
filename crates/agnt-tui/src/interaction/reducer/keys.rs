@@ -74,6 +74,12 @@ fn reduce_keymap(
     key: Key,
     cancel_controller: Option<&CancelController>,
 ) -> bool {
+    // The rail toggle is a surface gesture, not a mode key: `Ctrl-t` reaches the
+    // same thinking element from insert, normal, and visual mode, and no bare
+    // letter is bound to it — a bare `t` still types.
+    if key == Key::CtrlT {
+        return state.transcript.toggle_current_reasoning();
+    }
     let idle = state.phase == UiPhase::Idle;
     match state.input.mode {
         InputMode::Insert => reduce_insert_key(state, key, idle, cancel_controller),
@@ -344,6 +350,35 @@ fn reduce_common_key(
         // they are no-ops. History and query cycling are coordinator-side too.
         _ => false,
     }
+}
+
+/// A click's rail arm: the entry covering the clicked cell toggles inline.
+///
+/// Only a reasoning rail responds. A click on any other row, outside the
+/// transcript, or under an open surface changes nothing at all — it is not a
+/// fallback selection gesture, so it must not disturb the scroll, the draft, or
+/// the mode.
+pub(super) fn reduce_click(state: &mut AppState, column: u16, row: u16) -> bool {
+    if state.info_panel.is_some() {
+        return false;
+    }
+    if state.picker.active().is_some() && state.picker.active() != Some(ActivePicker::InlineSlash) {
+        return false;
+    }
+    if state.permission.has_prompt() {
+        return false;
+    }
+    if !state.scroll.contains_transcript_point(column, row) {
+        return false;
+    }
+    let Some(index) = state
+        .scroll
+        .transcript_visual_row(row)
+        .and_then(|visual| state.transcript.entry_at_visual_row(visual))
+    else {
+        return false;
+    };
+    state.transcript.toggle_reasoning_at(index)
 }
 
 /// A wheel notch goes through the same modal gates as a key: an open info

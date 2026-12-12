@@ -10,7 +10,7 @@ use rig::agent::{
     AgentHook, CompletionCallAction, CompletionCallEvent, DispatchAction, DispatchEvent,
     HookContext, InvalidToolCallAction, InvalidToolCallContext, ModelSelection,
     ModelSelectionAction, ModelTurnAction, ModelTurnFinished, ObservationAction, OutcomeAction,
-    OutcomeEvent, RunStart, RunStartAction, TextDelta,
+    OutcomeEvent, ReasoningDelta, RunStart, RunStartAction, TextDelta,
 };
 use rig::message::Message;
 use rig::wasm_compat::WasmCompatSend;
@@ -59,6 +59,7 @@ impl<P: AsyncPermissionResolver> HookChain<P> {
             },
             output_repetition: hook_state.output_repetition,
             repetition_guard: hook_state.repetition_guard,
+            reasoning_enabled: hook_state.reasoning_enabled,
             circuit: CircuitBreakerGuard {
                 breaker: hook_state.circuit_breaker,
             },
@@ -81,6 +82,7 @@ impl<P: AsyncPermissionResolver> HookChain<P> {
             pending_summary: hook_state.pending_summary,
             inference: crate::hook::CurrentInference::default(),
             prompt: crate::hook::DispatchedPrompt::default(),
+            reasoning_clock: crate::hook::reasoning_clock::ReasoningClock::default(),
         }
     }
 
@@ -265,6 +267,14 @@ impl<P: AsyncPermissionResolver> AgentHook for HookChain<P> {
         event: TextDelta<'_>,
     ) -> impl std::future::Future<Output = ObservationAction> + WasmCompatSend {
         self.stream_delta(ctx, event)
+    }
+
+    fn on_reasoning_delta(
+        &self,
+        ctx: &HookContext,
+        event: ReasoningDelta<'_>,
+    ) -> impl std::future::Future<Output = ObservationAction> + WasmCompatSend {
+        self.stream_reasoning_delta(ctx, event)
     }
 
     fn on_dispatch(

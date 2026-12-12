@@ -17,6 +17,9 @@ mod markdown;
 #[path = "llm/reset.rs"]
 mod reset;
 
+#[path = "llm/reasoning.rs"]
+mod reasoning;
+
 #[path = "llm/stopped.rs"]
 mod stopped;
 

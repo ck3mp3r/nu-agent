@@ -120,6 +120,9 @@ pub struct TokenUsage {
     pub(crate) latest_input_tokens: Option<u64>,
     pub(crate) latest_output_tokens: Option<u64>,
     pub(crate) latest_total_tokens: Option<u64>,
+    /// What the newest call reported as its reasoning tokens, when it reported
+    /// any. Absent stays absent: the footer invents no zero.
+    pub(crate) latest_reasoning_tokens: Option<u64>,
     pub(crate) session_cost: SessionCost,
     pub(crate) context_window_max_tokens: Option<u64>,
 }
@@ -130,6 +133,7 @@ impl TokenUsage {
         input_tokens: u64,
         output_tokens: u64,
         total_tokens: Option<u64>,
+        reasoning_tokens: Option<u64>,
     ) {
         self.latest_input_tokens = Some(input_tokens);
         self.latest_output_tokens = Some(output_tokens);
@@ -138,6 +142,7 @@ impl TokenUsage {
         if let Some(total_tokens) = total_tokens {
             self.latest_total_tokens = Some(total_tokens);
         }
+        self.latest_reasoning_tokens = reasoning_tokens;
     }
 
     pub fn set_context_window_max_tokens(&mut self, max_tokens: Option<u64>) {
@@ -149,8 +154,8 @@ impl TokenUsage {
     }
 
     /// The token segment the status footer paints: the latest total, the share of
-    /// the context window it fills when the window is known, and the session cost
-    /// when one was priced.
+    /// the context window it fills when the window is known, the reasoning count
+    /// when the call reported one, and the session cost when one was priced.
     pub(crate) fn status_string(&self) -> Option<String> {
         let current = self.latest_total_tokens.unwrap_or(0);
         let tokens = match self.context_window_max_tokens() {
@@ -160,10 +165,16 @@ impl TokenUsage {
             }
             _ => compact_token_count(current),
         };
-        Some(match self.session_cost.label() {
-            Some(cost) => format!("{tokens} · {cost}"),
-            None => tokens,
-        })
+        let mut segments = vec![tokens];
+        // An absent reasoning count joins no segment: the footer shows what the
+        // wire reported and nothing else.
+        if let Some(reasoning) = self.latest_reasoning_tokens {
+            segments.push(format!("{reasoning} thinking"));
+        }
+        if let Some(cost) = self.session_cost.label() {
+            segments.push(cost);
+        }
+        Some(segments.join(" · "))
     }
 }
 

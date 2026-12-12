@@ -82,6 +82,10 @@ pub struct HookChain<P: AsyncPermissionResolver> {
     /// Enable/disable the repetition guard (doom-loop + output-repetition
     /// detection). When `false`, the detector call sites are skipped.
     repetition_guard: bool,
+    /// Whether this turn's reasoning reaches the hook at all: `false` when the
+    /// turn selected `Reasoning::Off`, and then no reasoning delta or settle is
+    /// published.
+    reasoning_enabled: bool,
     circuit: CircuitBreakerGuard,
     history: HistorySnapshot,
     /// Every tool call this turn dispatched and the result each call settled
@@ -137,6 +141,10 @@ pub struct HookChain<P: AsyncPermissionResolver> {
     /// stamped when the run starts. Shared with the turn executor, which
     /// anchors a stopped turn's recovery on it.
     prompt: crate::hook::DispatchedPrompt,
+    /// When the call now streaming started thinking: stamped by its first
+    /// reasoning delta and read by its settle, so the rail reports how long the
+    /// model thought.
+    reasoning_clock: crate::hook::reasoning_clock::ReasoningClock,
 }
 
 // endregion: --- Types

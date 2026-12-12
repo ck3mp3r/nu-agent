@@ -19,6 +19,8 @@
 
 mod height_index;
 mod measure;
+mod reasoning;
+mod rows;
 mod version;
 
 use height_index::{HeightIndex, entry_metrics, pending_metrics};
@@ -28,8 +30,6 @@ pub(crate) use version::EntryVersion;
 
 // endregion: --- Modules
 
-use agnt_render::backend::RowRect;
-use agnt_render::planner::{FramePlan, LayoutPlanner, PlannedEntry};
 use agnt_render::transcript::entry::{MessageEntry, TranscriptEntry};
 use agnt_render::transcript::ir::{ContentKind, Display, MessageRole, replay_line_text};
 use agnt_runtime::protocol::events::InferenceId;
@@ -52,6 +52,16 @@ pub struct TranscriptStore {
     /// The completion call the open streamed block belongs to. Set whenever a
     /// chunk or a start record names a call, and cleared when the block closes.
     pub(crate) assistant_stream_inference: Option<InferenceId>,
+    /// Where the open reasoning rail sits in `entries`, and the call it belongs
+    /// to. The rail is one entry for a call's whole reasoning, so the settle
+    /// morphs it in place; the cursor is what a retry's discard truncates back
+    /// to.
+    pub(crate) reasoning_stream_start: Option<usize>,
+    pub(crate) reasoning_stream_inference: Option<InferenceId>,
+    /// The ids of the rails the user opened. Selection state, keyed by entry
+    /// identity: a rail the user never touched stays collapsed, and no toggle
+    /// touches another rail.
+    pub(super) expanded_rails: std::collections::HashSet<u64>,
     pub(crate) summary_stream_start: Option<usize>,
     /// Lifetime count of entries dropped by the transcript cap. The reducer
     /// takes the delta across one event to shift the domain `block_index`
@@ -109,20 +119,30 @@ impl TranscriptStore {
     /// later chunk of this call must not truncate it. A matching key keeps the
     /// block, so a chunk that folded ahead of its own `Started` keeps the entry
     /// it opened.
+    ///
+    /// The reasoning rail is scoped to the same call: a chunk of another call
+    /// closes the rail's boundary, so a later discard cannot truncate back over a
+    /// rail a previous call legitimately settled.
     pub(crate) fn key_assistant_stream(&mut self, inference: InferenceId) {
         if self.assistant_stream_inference != Some(inference) {
             self.assistant_stream_start = None;
             self.assistant_stream_inference = Some(inference);
             self.diff_gate = None;
         }
+        if self.reasoning_stream_inference != Some(inference) {
+            self.close_reasoning_stream();
+        }
     }
 
     /// Close the streamed assistant block: the caller owns the entry it left,
-    /// and the next chunk opens a new one.
+    /// and the next chunk opens a new one. The reasoning rail's boundary closes
+    /// with it: the two lanes describe one call, and a boundary that outlived the
+    /// block would cut rows the call no longer owns.
     pub(crate) fn close_assistant_stream(&mut self) {
         self.assistant_stream_start = None;
         self.assistant_stream_inference = None;
         self.diff_gate = None;
+        self.close_reasoning_stream();
     }
 
     /// The diff matcher's answer for the open block in the current paint window.
@@ -259,73 +279,21 @@ impl TranscriptStore {
             && self.height_index.entries.len() == self.entries.len()
     }
 
-    /// Cumulative start row of entry `index` in the height index. The row
-    /// includes the separator rows the entry's own span carries.
-    pub(crate) fn start_row_of(&self, index: usize) -> usize {
-        self.height_index.starts.get(index).copied().unwrap_or(0)
-    }
-
-    /// Total visual rows across all entries at the indexed width.
-    pub(crate) fn total_visual_rows(&self) -> usize {
-        self.height_index.total_rows
-    }
-
-    /// Entry index range covering visual rows `offset..offset + viewport`
-    /// (exclusive end), via binary search over the height index.
-    pub(crate) fn visible_window(&self, offset: usize, viewport: usize) -> (usize, usize) {
-        self.height_index.visible_window(offset, viewport)
-    }
-
-    /// The frame plan for entries `first..last`: each entry's family, the gap
-    /// rows before it, and its absolute row rect, from the cached
-    /// measurements. `total_rows` is the whole transcript's row count — every
-    /// rect is an absolute frame row, so a window's plan and the scroll math
-    /// cannot disagree.
-    pub(crate) fn frame_plan(&self, first: usize, last: usize, width: usize) -> FramePlan {
-        let end = last.min(self.entries.len());
-        let start = first.min(end);
-        let mut planned = Vec::with_capacity(end - start);
-        for index in start..end {
-            let Some(height) = self.height_index.entries.get(index) else {
-                break;
-            };
-            let Some(metrics) = self.height_index.metrics.get(index) else {
-                break;
-            };
-            planned.push(PlannedEntry {
-                index,
-                family: metrics.family,
-                gap_before: height.gap,
-                rect: RowRect::new(
-                    self.start_row_of(index) + height.gap,
-                    width,
-                    height.rows.saturating_sub(height.gap),
-                )
-                .with_content_offset(height.padding_top),
-            });
-        }
-        let trailing_gap = if end == self.entries.len() {
-            self.height_index
-                .metrics
-                .last()
-                .map_or(0, |metrics| LayoutPlanner::trailing_gap(metrics.family))
-        } else {
-            0
-        };
-        FramePlan {
-            entries: planned,
-            trailing_gap,
-            total_rows: self.height_index.total_rows,
-        }
-    }
-
-    /// Enforce the transcript entry cap: drain the oldest overflow entries and
-    /// shift the streaming cursors. Returns the evicted count.
+    /// Enforce the transcript entry cap: drain the oldest overflow entries,
+    /// prune their expansion ids, and shift the streaming cursors. Returns the
+    /// evicted count.
     pub(crate) fn enforce_transcript_cap(&mut self) -> usize {
         let overflow = self.entries.len().saturating_sub(MAX_TRANSCRIPT_ENTRIES);
         if overflow > 0 {
+            let dropped: Vec<u64> = (0..overflow)
+                .filter_map(|index| self.versions.get(index))
+                .map(|version| version.id)
+                .collect();
             self.entries.drain(..overflow);
             self.versions.drain(overflow);
+            for id in dropped {
+                self.expanded_rails.remove(&id);
+            }
             self.evicted_total = self.evicted_total.saturating_add(overflow);
             self.shift_indices_after_eviction(overflow);
             if self.height_index_width.is_some() {
@@ -358,6 +326,14 @@ impl TranscriptStore {
             }
         });
 
+        self.reasoning_stream_start = self.reasoning_stream_start.and_then(|n| {
+            if n >= evicted_count {
+                Some(n - evicted_count)
+            } else {
+                None
+            }
+        });
+
         // The pending marks address entries by index, so each follows the entry
         // it names — and drops when that entry was evicted.
         self.stale_entries = self
@@ -379,18 +355,12 @@ impl TranscriptStore {
         self.measure_epoch = 0;
         self.stale_entries.clear();
         self.close_assistant_stream();
+        self.close_reasoning_stream();
+        self.expanded_rails.clear();
         self.summary_stream_start = None;
     }
 
     // region:    --- Accessors
-
-    pub(crate) fn entries(&self) -> &[TranscriptEntry] {
-        &self.entries
-    }
-
-    pub(crate) fn entries_mut(&mut self) -> &mut [TranscriptEntry] {
-        &mut self.entries
-    }
 
     /// Lifetime count of entries dropped by the transcript cap.
     pub(crate) fn evicted_total(&self) -> usize {
@@ -404,13 +374,16 @@ impl TranscriptStore {
         self.remeasured_total
     }
 
-    pub(crate) fn len(&self) -> usize {
-        self.entries.len()
-    }
-
     pub(crate) fn truncate(&mut self, len: usize) {
+        let dropped: Vec<u64> = (len..self.entries.len())
+            .filter_map(|index| self.versions.get(index))
+            .map(|version| version.id)
+            .collect();
         self.entries.truncate(len);
         self.versions.truncate(len);
+        for id in dropped {
+            self.expanded_rails.remove(&id);
+        }
         self.stale_entries.retain(|&marked| marked < len);
         if self.height_index_width.is_some() {
             self.height_index.metrics.truncate(len);

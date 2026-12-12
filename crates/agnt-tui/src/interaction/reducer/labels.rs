@@ -35,6 +35,12 @@ pub(crate) fn record_payload_bytes(record: &SessionRecord) -> u128 {
     let bytes = match record {
         SessionRecord::Prompt(prompt) => prompt.text.len(),
         SessionRecord::Inference(InferenceRecord::Chunk { aggregated, .. }) => aggregated.len(),
+        SessionRecord::Inference(InferenceRecord::ReasoningChunk { aggregated, .. }) => {
+            aggregated.len()
+        }
+        SessionRecord::Inference(InferenceRecord::ReasoningSettled { thinking, .. }) => {
+            thinking.as_ref().map_or(0, String::len)
+        }
         SessionRecord::Inference(InferenceRecord::Stopped { reason, .. }) => reason.len(),
         SessionRecord::Compaction(CompactionRecord::SummaryChunk { aggregated, .. }) => {
             aggregated.len()
@@ -52,6 +58,7 @@ pub(crate) fn record_payload_bytes(record: &SessionRecord) -> u128 {
 pub(crate) fn narration_kind_label(event: &NarrationEvent) -> &'static str {
     match event {
         NarrationEvent::InferenceChunk { .. } => "inference-chunk",
+        NarrationEvent::ReasoningChunk { .. } => "reasoning-chunk",
         NarrationEvent::InferenceStarted => "inference-started",
         NarrationEvent::InferenceCompleted { .. } => "inference-completed",
         NarrationEvent::InferenceStopped { .. } => "inference-stopped",
@@ -65,6 +72,7 @@ pub(crate) fn narration_kind_label(event: &NarrationEvent) -> &'static str {
 pub(crate) fn narration_payload_bytes(event: &NarrationEvent) -> u128 {
     let bytes = match event {
         NarrationEvent::InferenceChunk { aggregated, .. } => aggregated.len(),
+        NarrationEvent::ReasoningChunk { aggregated, .. } => aggregated.len(),
         NarrationEvent::CompactionSummaryChunk { aggregated, .. } => aggregated.len(),
         NarrationEvent::InferenceStopped { reason } => reason.len(),
         NarrationEvent::SystemMessage { text, .. } => text.len(),

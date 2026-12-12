@@ -32,6 +32,7 @@ fn inference_completed_record() -> SessionRecord {
             input_tokens: 0,
             output_tokens: 0,
             total_tokens: None,
+            reasoning_tokens: None,
             cost: None,
             cost_complete: true,
         },

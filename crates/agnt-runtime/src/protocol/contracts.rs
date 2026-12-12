@@ -71,6 +71,15 @@ pub struct UiMessageSnapshot {
     /// Public like `usage`: the load joins the record to the row, and a fold test
     /// needs no second entry point to build one.
     pub gate: Option<PermissionRecord>,
+    /// The thinking block the store kept for this assistant part, when the part
+    /// is one: its text (empty when the provider withheld it) and the flag.
+    ///
+    /// Presence is the row's reasoning fact: the snapshot projects a replayed
+    /// `ReasoningSettled` before the assistant content it belongs to, so a
+    /// resumed session draws the rail the live turn drew. Read the pair through
+    /// [`Self::reasoning`] so the two fields cannot be read apart.
+    reasoning_text: Option<String>,
+    reasoning_redacted: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -98,7 +107,26 @@ impl UiMessageSnapshot {
             a2a_task: None,
             usage: None,
             gate: None,
+            reasoning_text: None,
+            reasoning_redacted: false,
         }
+    }
+
+    /// Mark the snapshot as a persisted thinking block: the text the provider
+    /// showed, and whether it withheld it.
+    pub(crate) fn with_reasoning(mut self, text: impl Into<String>, redacted: bool) -> Self {
+        self.reasoning_text = Some(text.into());
+        self.reasoning_redacted = redacted;
+        self
+    }
+
+    /// The thinking block this snapshot carries: its text (empty when withheld)
+    /// and whether the provider withheld it. `None` for a part that is no
+    /// thinking block.
+    pub(crate) fn reasoning(&self) -> Option<(&str, bool)> {
+        self.reasoning_text
+            .as_deref()
+            .map(|text| (text, self.reasoning_redacted))
     }
 
     /// Mark the snapshot with the footer facts its entry carries: the submit
@@ -287,22 +315,42 @@ pub fn project_snapshots(
             }
             "assistant" => {
                 let text = message.content();
-                if text.trim().is_empty() {
+                let reasoning = message
+                    .reasoning()
+                    .map(|(reasoning, redacted)| (reasoning.to_string(), redacted));
+                // A withheld block carries no text, and a reasoning-only message
+                // carries none either: the rail is the row, so neither is dropped.
+                if text.trim().is_empty() && reasoning.is_none() {
                     continue;
                 }
                 let usage = usage_of(message.usage());
                 last_total_tokens = usage.total_tokens.or(last_total_tokens);
                 // One replayed assistant message is one completion call: its own
-                // id keeps its block apart from the message before and after it.
+                // id keeps its block apart from the message before and after it,
+                // and the reasoning it settled with rides that same id.
                 let inference = InferenceId::mint();
                 records.push(SessionRecord::Inference(InferenceRecord::Started {
                     inference,
                 }));
-                records.push(SessionRecord::Inference(InferenceRecord::Chunk {
-                    inference,
-                    delta: text.to_string(),
-                    aggregated: text.to_string(),
-                }));
+                if let Some((reasoning, redacted)) = reasoning {
+                    // The store keeps the block, not its timing: a replayed rail
+                    // shows no elapsed.
+                    records.push(SessionRecord::Inference(
+                        InferenceRecord::ReasoningSettled {
+                            inference,
+                            thinking: (!reasoning.is_empty()).then_some(reasoning),
+                            redacted,
+                            elapsed_millis: None,
+                        },
+                    ));
+                }
+                if !text.trim().is_empty() {
+                    records.push(SessionRecord::Inference(InferenceRecord::Chunk {
+                        inference,
+                        delta: text.to_string(),
+                        aggregated: text.to_string(),
+                    }));
+                }
                 records.push(SessionRecord::Inference(InferenceRecord::Completed {
                     usage,
                 }));
@@ -387,6 +435,9 @@ fn usage_of(persisted: Option<UiMessageUsageSnapshot>) -> Usage {
             .and_then(|usage| usage.output_tokens())
             .unwrap_or(0),
         total_tokens: persisted.and_then(|usage| usage.total_tokens()),
+        // A persisted row carries no reasoning count either: the store records
+        // the totals it joined, and an absent count stays absent.
+        reasoning_tokens: None,
         // A persisted row carries no price: the log recorded the totals, not
         // what the call cost.
         cost: None,

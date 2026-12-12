@@ -7,7 +7,7 @@ use crate::state::AppState;
 use agnt_runtime::bus::{ControlCommand, LifecycleEvent};
 use agnt_runtime::protocol::events::{NarrationEvent, SessionRecord};
 
-use super::keys::{reduce_key, reduce_wheel_event};
+use super::keys::{reduce_click, reduce_key, reduce_wheel_event};
 use super::records::reduce_input;
 
 /// One fold input at the surface boundary: a bus record or a surface input.
@@ -42,6 +42,7 @@ impl Fold for UiInput {
             UiInput::WheelScrolled { up, column, row } => {
                 reduce_wheel_event(state, up, column, row)
             }
+            UiInput::Clicked { column, row } => reduce_click(state, column, row),
             // A resize performs no state mutation; the coordinator owns the
             // layout.
             UiInput::Resized { .. } => false,

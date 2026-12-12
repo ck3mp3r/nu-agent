@@ -80,6 +80,33 @@ pub struct BannerEntry {
     pub text: String,
 }
 
+/// A model's reasoning rail: the live spinner while the call thinks, then the
+/// settled one-liner.
+///
+/// One entry for a call's whole reasoning, like [`ToolEntry`]: the settle morphs
+/// its `status` and fills `thinking` in place, so no companion row is pushed and
+/// the spinner never outlives the call. The entry carries no expansion flag and
+/// no timing of its own beyond the producer's measure: whether the full text
+/// shows is the surface's selection state, and the one-liner reads the call's
+/// own elapsed time.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReasoningEntry {
+    /// Where the reasoning stands. The glyph animates from `InProgress`; the
+    /// settle moves it to a terminal status.
+    pub status: ItemStatus,
+    /// The reasoning text the blocks carried, or `None` while the call streams
+    /// and when every block was redacted. The collapsed line's elapsed measure
+    /// sits beside it, and the expansion draws this text.
+    pub thinking: Option<String>,
+    /// Whether the provider withheld the text: the settled line then reads the
+    /// withheld placeholder instead of an elapsed measure.
+    pub redacted: bool,
+    /// How long the call spent thinking, as the producer measured it from its
+    /// first reasoning delta to its settle. `None` while the call streams, when
+    /// it streamed no delta, and on a replayed session.
+    pub elapsed_millis: Option<u64>,
+}
+
 impl ToolEntry {
     /// The display the entry renders, if it has one: the completion result
     /// takes over at completion; the preview shows while the call is pending
@@ -106,6 +133,22 @@ impl ToolEntry {
     }
 }
 
+impl ReasoningEntry {
+    /// The text a settled line shows after the name: the call's elapsed thinking
+    /// time, or the withheld placeholder for a redacted block.
+    ///
+    /// The elapsed measure is the producer's; formatting it is the drawer's. A
+    /// rail that measured nothing — still streaming, or replayed from a store
+    /// that keeps no timing — carries no summary at all, so the line is the name
+    /// alone.
+    pub fn summary(&self) -> String {
+        if self.thinking.is_none() && self.redacted {
+            return "thinking withheld".to_string();
+        }
+        self.elapsed_millis.map(format_elapsed).unwrap_or_default()
+    }
+}
+
 impl MessageEntry {
     /// Whether the entry has any footer fact to show. False only when all three
     /// slots are absent: the entry then renders footerless.
@@ -121,6 +164,7 @@ pub enum TranscriptEntry {
     Message(MessageEntry),
     Tool(ToolEntry),
     Task(TaskEntry),
+    Reasoning(ReasoningEntry),
     Notice(NoticeEntry),
     Banner(BannerEntry),
 }
@@ -135,12 +179,37 @@ impl TranscriptEntry {
     pub fn padding(&self) -> (usize, usize) {
         match self {
             Self::Tool(tool) => tool.padding(),
-            Self::Message(_) | Self::Task(_) | Self::Notice(_) | Self::Banner(_) => (0, 0),
+            Self::Message(_)
+            | Self::Task(_)
+            | Self::Reasoning(_)
+            | Self::Notice(_)
+            | Self::Banner(_) => (0, 0),
         }
     }
 }
 
 // endregion: --- Types
+
+// region:    --- Support
+
+/// One elapsed measure as the rail shows it: milliseconds under a second,
+/// tenths of a second under a minute, then whole minutes and seconds.
+///
+/// The unit is chosen by magnitude, never by a caller's hint: a reader compares
+/// two rails by their numbers, so one spelling per magnitude keeps that
+/// comparison honest.
+fn format_elapsed(millis: u64) -> String {
+    if millis < 1_000 {
+        return format!("{millis}ms");
+    }
+    if millis < 60_000 {
+        return format!("{}.{:01}s", millis / 1_000, (millis % 1_000) / 100);
+    }
+    let seconds = millis / 1_000;
+    format!("{}m{:02}s", seconds / 60, seconds % 60)
+}
+
+// endregion: --- Support
 
 // region:    --- Tests
 

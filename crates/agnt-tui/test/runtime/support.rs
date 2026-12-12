@@ -47,6 +47,9 @@ pub(super) fn entry_to_role(entry: &TranscriptEntry) -> TranscriptRole {
         },
         TranscriptEntry::Tool(_) => TranscriptRole::Tool,
         TranscriptEntry::Task(_) => TranscriptRole::Compaction,
+        // The reasoning rail is a tool-lane-style rail; the role map only
+        // classifies the families the transcript roles name.
+        TranscriptEntry::Reasoning(_) => TranscriptRole::Tool,
         TranscriptEntry::Notice(notice) => match notice.kind {
             NoticeKind::System => TranscriptRole::System,
         },
@@ -117,6 +120,7 @@ pub(super) fn llm_completed(
             input_tokens,
             output_tokens,
             total_tokens,
+            reasoning_tokens: None,
             cost,
             cost_complete,
         },

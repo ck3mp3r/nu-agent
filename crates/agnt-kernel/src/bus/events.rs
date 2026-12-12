@@ -185,6 +185,14 @@ pub enum NarrationEvent {
         delta: String,
         aggregated: String,
     },
+    /// One streamed reasoning delta of the same call: the live half of the pair
+    /// whose record twin is [`InferenceRecord::ReasoningChunk`].
+    ReasoningChunk {
+        /// The call this delta belongs to; the record twin carries the same id.
+        inference: InferenceId,
+        delta: String,
+        aggregated: String,
+    },
     /// The inference call finished; `usage` carries every reported total.
     InferenceCompleted { usage: Usage },
     /// A hook or the user stopped the run.

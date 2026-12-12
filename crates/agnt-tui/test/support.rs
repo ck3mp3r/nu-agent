@@ -163,6 +163,7 @@ pub(crate) fn inference_completed(
             input_tokens,
             output_tokens,
             total_tokens,
+            reasoning_tokens: None,
             cost,
             cost_complete,
         },
@@ -331,6 +332,14 @@ pub(crate) fn entry_text(entry: &TranscriptEntry) -> String {
         TranscriptEntry::Message(message) => message.markdown.clone(),
         TranscriptEntry::Tool(tool) => tool.call.call_line(),
         TranscriptEntry::Task(task) => format!("{} · {}", task.name, task.summary),
+        TranscriptEntry::Reasoning(reasoning) => {
+            let summary = reasoning.summary();
+            if summary.is_empty() {
+                "Thinking".to_string()
+            } else {
+                format!("Thinking · {summary}")
+            }
+        }
         TranscriptEntry::Notice(notice) => notice.text.clone(),
         TranscriptEntry::Banner(banner) => banner.text.clone(),
     }

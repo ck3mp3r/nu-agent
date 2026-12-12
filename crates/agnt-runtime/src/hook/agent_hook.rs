@@ -84,6 +84,11 @@ pub struct HookState {
     /// Enable/disable the repetition guard (doom-loop + output-repetition
     /// detection). When `false`, the hook chain skips all detector calls.
     pub repetition_guard: bool,
+    /// Whether this turn's reasoning reaches the hook at all. `false` when the
+    /// turn's config selects `Reasoning::Off`: the chain then drops every
+    /// reasoning delta and publishes no reasoning record, so a surface shows
+    /// nothing rather than an empty rail.
+    pub reasoning_enabled: bool,
     /// Memory backing the conversation (shared with the turn executor).
     pub memory: MemoryOf,
     /// The session/conversation id this hook compacts.

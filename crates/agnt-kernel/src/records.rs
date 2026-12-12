@@ -92,6 +92,41 @@ pub enum InferenceRecord {
         /// The accumulated response text so far.
         aggregated: String,
     },
+    /// One streamed reasoning delta of the call. `aggregated` accumulates the
+    /// call's reasoning text from the call start, exactly as [`Self::Chunk`]
+    /// does for the answer.
+    ///
+    /// A block the provider redacted streams no delta at all, so this record is
+    /// absent for it; [`Self::ReasoningSettled`] is that block's only source.
+    ReasoningChunk {
+        /// The call this delta belongs to.
+        inference: InferenceId,
+        /// The newly received reasoning text.
+        delta: String,
+        /// The accumulated reasoning text so far.
+        aggregated: String,
+    },
+    /// The call's reasoning blocks settled: what the response canonically held.
+    ///
+    /// One record per call that reasoned. The blocks carry no display: the
+    /// elapsed one-liner a settled rail shows and the placeholder a redacted
+    /// block shows both derive on use.
+    ReasoningSettled {
+        /// The call whose reasoning settled.
+        inference: InferenceId,
+        /// The reasoning text the blocks carried, or `None` when every block was
+        /// redacted and no text was ever shown.
+        thinking: Option<String>,
+        /// Whether any settled block was redacted by the provider.
+        redacted: bool,
+        /// Wall-clock time the call spent thinking, from its first reasoning
+        /// delta to this settle, when it streamed one.
+        ///
+        /// A call that streamed no delta — a withheld block, or a provider that
+        /// answers in one piece — measures nothing, and so does a replayed log:
+        /// the store keeps no timing. Absent stays absent.
+        elapsed_millis: Option<u64>,
+    },
     /// The completion finished and the totals attached to it arrived.
     Completed { usage: Usage },
     /// The completion was stopped before it finished: a hook, a guard, or the
@@ -147,6 +182,9 @@ pub struct Usage {
     pub output_tokens: u64,
     /// The total the wire reported, when it reported one.
     pub total_tokens: Option<u64>,
+    /// What the wire reported as the call's reasoning tokens, when it reported
+    /// any. Absent stays absent: a reader never renders an invented zero.
+    pub reasoning_tokens: Option<u64>,
     /// What the call cost in USD, when anything priced it.
     pub cost: Option<f64>,
     /// Whether `cost` is the whole charge rather than a lower bound.
