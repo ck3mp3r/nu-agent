@@ -56,7 +56,10 @@ pub(crate) fn rewrite_action(state: &mut AppState, key: Key) -> KeyLens {
         // never reaches the reducer's escape coupling, so a surface-close press
         // cannot arm or confirm the abort. The reducer repaints when the picker
         // reports a change.
-        match state.picker.handle_key(key) {
+        match state
+            .picker
+            .handle_key(key, &state.status.identity.active_model)
+        {
             PickerKeyOutcome::Consumed(changed) => return KeyLens::Consumed(changed),
             PickerKeyOutcome::Submit(submit) => return KeyLens::PickerSubmit(submit),
             PickerKeyOutcome::Quit => return KeyLens::Quit,

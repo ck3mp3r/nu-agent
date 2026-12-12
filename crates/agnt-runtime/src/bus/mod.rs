@@ -7,13 +7,13 @@ mod domain;
 mod hub;
 
 pub use agnt_kernel::bus::{
-    AgentEvent, AgentRx, AgentTx, BroadcastRx, BroadcastTx, CancelEvent, CancelRx, CancelTx,
-    ChannelError, ChannelResult, CommandFacts, CompactionAvailability, Control, ControlCommand,
-    ControlRx, ControlTx, Dispositions, DispositionsRx, DispositionsTx, FactRecord, Facts, FactsRx,
-    FactsTx, Lifecycle, LifecycleEvent, LifecycleRx, LifecycleTx, McpServerUsability, MpscRx,
-    MpscTx, Narration, NarrationEvent, NarrationRx, NarrationTx, OneshotRx, OneshotTx,
-    PublishError, ReceiveError, SharedUiAction, Stream, StrictSubscription, Subscription,
-    TryReceiveError, TryRecvError,
+    ActiveModel, AgentEvent, AgentRx, AgentTx, BroadcastRx, BroadcastTx, CancelEvent, CancelRx,
+    CancelTx, ChannelError, ChannelResult, CommandFacts, CompactionAvailability, Control,
+    ControlCommand, ControlRx, ControlTx, Dispositions, DispositionsRx, DispositionsTx, FactRecord,
+    Facts, FactsRx, FactsTx, Lifecycle, LifecycleEvent, LifecycleRx, LifecycleTx,
+    McpServerUsability, MpscRx, MpscTx, Narration, NarrationEvent, NarrationRx, NarrationTx,
+    OneshotRx, OneshotTx, PublishError, ReceiveError, SharedUiAction, Stream, StrictSubscription,
+    Subscription, TryReceiveError, TryRecvError,
 };
 pub use domain::{
     PermissionCard, RequestCancel, auto_resolve_permission, request_permission, settle_permission,

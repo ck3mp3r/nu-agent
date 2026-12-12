@@ -2,7 +2,8 @@ use nu_plugin::{EngineInterface, EvaluatedCall, PluginCommand, SimplePluginComma
 use nu_protocol::{Category, Example, LabeledError, Signature, Value};
 
 use agnt_runtime::config::copilot_tokens::read_copilot_token_record;
-use agnt_runtime::config::vault::{CredentialType, Vault};
+use agnt_runtime::config::vault::{CredentialType, Vault, VaultProbes};
+use agnt_runtime::utils::process_env;
 
 use crate::command::logging::{environment_level, install_logging};
 use crate::plugin::AgentPlugin;
@@ -67,8 +68,12 @@ impl SimplePluginCommand for AgentProviderAuthStatus {
                 .map_err(|e| {
                 LabeledError::new(format!("Failed to resolve application paths: {e}"))
             })?;
-            let vault = Vault::auto_detect(&application_paths.secrets_path)
-                .map_err(|e| LabeledError::new(e.to_string()))?;
+            let vault = Vault::auto_select(
+                &process_env(),
+                &application_paths.secrets_path,
+                VaultProbes::default(),
+            )
+            .map_err(|e| LabeledError::new(e.to_string()))?;
             let entries = vault
                 .list_providers()
                 .map_err(|e| LabeledError::new(format!("Failed to list credentials: {e}")))?;

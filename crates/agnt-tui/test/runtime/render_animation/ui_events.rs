@@ -56,12 +56,13 @@ fn reduce_fact_record_routing() -> Result<()> {
 
     // -- Exec & Check: the kernel-state families.
     assert!(
-        coordinator
-            .reduce_fact_record(FactRecord::ActiveModelIdentity("openai/gpt-4o".to_string(),))
+        coordinator.reduce_fact_record(FactRecord::ActiveModelIdentity(
+            agnt_kernel::ActiveModel::new("openai/gpt-4o"),
+        ))
     );
     coordinator.mark_render_needed();
     assert_eq!(
-        coordinator.state.status.identity.active_model_identity,
+        coordinator.state.status.identity.active_model.identity(),
         "openai/gpt-4o"
     );
     assert!(coordinator.render_needed());

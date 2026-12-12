@@ -14,6 +14,7 @@ fn provider_dispatch_unsupported_provider_returns_error() {
         provider_kind: None,
         catalog: None,
         model: "some-model".to_string(),
+        reasoning: None,
         api_key: Some("test-key".to_string()),
         base_url: None,
         temperature: None,
@@ -64,6 +65,7 @@ fn client_cache_key_contains_provider_and_model() {
         provider_kind: None,
         catalog: None,
         model: "test-model".to_string(),
+        reasoning: None,
         api_key: Some("test-key".to_string()),
         base_url: None,
         temperature: None,
@@ -122,6 +124,7 @@ fn client_cache_key_includes_base_url_when_set() {
         provider_kind: None,
         catalog: None,
         model: "test-model".to_string(),
+        reasoning: None,
         api_key: Some("test-key".to_string()),
         base_url: Some("https://custom.example.com".to_string()),
         temperature: None,
@@ -180,6 +183,7 @@ fn active_model_identity_returns_provider_slash_model() {
         provider_kind: None,
         catalog: None,
         model: "claude-sonnet-4".to_string(),
+        reasoning: None,
         api_key: None,
         base_url: None,
         temperature: None,
@@ -268,6 +272,7 @@ fn provider_state_client_cache_key_contains_provider_and_api_key() {
         provider_kind: None,
         catalog: None,
         model: "test-model".to_string(),
+        reasoning: None,
         api_key: Some("fake-key".to_string()),
         base_url: None,
         temperature: None,
@@ -309,4 +314,76 @@ fn provider_state_client_cache_key_contains_provider_and_api_key() {
     assert_eq!(key.1, Some("fake-key".to_string()));
     assert_eq!(key.2, None);
     assert_eq!(key.3, None);
+}
+
+/// A switch reports the identity the spec's level renders, and the resolved
+/// config carries the reasoning the level selected.
+#[test]
+fn test_provider_switch_model_reports_the_derived_identity() -> Result<()> {
+    // -- Setup & Fixtures: a cache row that lists `none` and two levels.
+    use std::collections::HashMap;
+
+    use rig::completion::{Effort, Reasoning};
+
+    use crate::config::models_cache::{ModelLimit, ModelSpec, ModelsCache, ProviderSpec};
+    use crate::config::{Config, PluginConfig};
+    use crate::conversation::state::provider::ProviderState;
+
+    let row = ModelSpec {
+        id: "gpt-5.4".to_string(),
+        name: "GPT-5.4".to_string(),
+        tool_call: true,
+        limit: ModelLimit {
+            context: 400_000,
+            output: 128_000,
+            input: None,
+        },
+        cost: None,
+        modalities: None,
+        reasoning_options: ["none", "low", "high"]
+            .iter()
+            .map(|level| (*level).to_string())
+            .collect(),
+    };
+    let plugin_config = PluginConfig {
+        models_cache: Some(ModelsCache {
+            providers: HashMap::from([(
+                "openai".to_string(),
+                ProviderSpec {
+                    id: "openai".to_string(),
+                    name: "OpenAI".to_string(),
+                    env: Vec::new(),
+                    api: None,
+                    models: HashMap::from([("gpt-5.4".to_string(), row)]),
+                },
+            )]),
+        }),
+        ..PluginConfig::default()
+    };
+    let mut state = ProviderState::new(Config::default(), Some(plugin_config));
+
+    // -- Exec & Check
+    let leveled = state.switch_model("openai/gpt-5.4#high")?;
+    assert_eq!(
+        leveled, "openai/gpt-5.4#high",
+        "a switched model reports its level in the identity"
+    );
+    assert_eq!(state.config().model, "gpt-5.4");
+    assert_eq!(
+        state.config().reasoning,
+        Some(Reasoning::Effort(Effort::High)),
+        "the resolved config carries the selected effort"
+    );
+
+    let bare = state.switch_model("openai/gpt-5.4")?;
+    assert_eq!(
+        bare, "openai/gpt-5.4",
+        "a bare spec reports the bare identity"
+    );
+    assert_eq!(
+        state.config().reasoning,
+        None,
+        "the second switch clears the previous switch's reasoning"
+    );
+    Ok(())
 }

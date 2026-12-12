@@ -28,6 +28,7 @@ impl From<ModelPickerOption> for PickerOption {
                 configured: opt.configured,
                 context_window: opt.context_window,
                 cost: opt.cost,
+                levels: opt.levels,
             },
         }
     }

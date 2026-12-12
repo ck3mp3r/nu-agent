@@ -190,6 +190,48 @@ impl TranscriptRecord {
     }
 }
 
+impl TranscriptRow {
+    /// The `kind` column value this row kind stores.
+    pub(crate) fn kind(&self) -> &'static str {
+        match self {
+            Self::User { .. } => "user",
+            Self::Assistant { .. } => "assistant",
+            Self::System { .. } => "system",
+            Self::Tool { .. } => "tool",
+            Self::Compaction { .. } => "compaction",
+            Self::Media { .. } => "media",
+            Self::Reasoning { .. } => "reasoning",
+            Self::Opaque { .. } => "opaque",
+        }
+    }
+}
+
+impl TranscriptStamp {
+    /// The stamp the optional stamp columns carry, refused when an identity
+    /// outlives its instant.
+    ///
+    /// A stamp exists only for a turn that recorded an instant, so identities
+    /// with no instant are refused rather than folded into a stamp the write
+    /// never produces.
+    pub(crate) fn from_columns(
+        millis: Option<i64>,
+        model: Option<String>,
+        agent: Option<String>,
+    ) -> crate::error::Result<Option<Self>> {
+        match millis {
+            Some(millis) => Ok(Some(Self {
+                millis,
+                model,
+                agent,
+            })),
+            None if model.is_none() && agent.is_none() => Ok(None),
+            None => Err(crate::error::StorageError::Custom(
+                "the transcript stores a stamp identity with no instant".to_owned(),
+            )),
+        }
+    }
+}
+
 impl MediaOwner {
     /// The value the `media_owner` column's CHECK accepts.
     pub(crate) fn as_str(self) -> &'static str {

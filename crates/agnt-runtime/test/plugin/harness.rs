@@ -19,7 +19,8 @@ use super::fixtures;
 use crate::agent_context::AgentContext;
 use crate::bus::{AgentEvent, AgentTx, Bus};
 use crate::config::Config;
-use crate::config::toml_config;
+use crate::config::cmd_refs::ProcessCmdRunner;
+use crate::config::plugin_load::resolve_cmd_timeout;
 use crate::conversation::compaction::compactor::NuCompactor;
 use crate::conversation::providers::CachedProviderClient;
 use crate::conversation::runtime::{AgentConversationRuntime, AgentRuntime};
@@ -111,7 +112,9 @@ impl PluginHarness {
         load_plugins: bool,
     ) -> Result<Self> {
         let config_path = fixtures::config(scenario);
-        let plugin_config = toml_config::load_from(&config_path)?;
+        let timeout = resolve_cmd_timeout(&config_path, &crate::utils::env_map::process_env())?;
+        let plugin_config =
+            crate::config::PluginConfig::load_from(&config_path, &ProcessCmdRunner::new(timeout))?;
 
         let bus = Bus::default();
         let tool_server_handle = ToolServer::new().run();

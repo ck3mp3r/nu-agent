@@ -8,6 +8,9 @@ mod config_pricing;
 #[path = "picker/declared_models.rs"]
 mod declared_models;
 
+#[path = "picker/identity.rs"]
+mod identity;
+
 // endregion: --- Modules
 
 use std::collections::HashMap;
@@ -76,6 +79,7 @@ fn provider_spec(id: &str, name: &str, models: &[(&str, &str, u32, u32)]) -> Pro
                 },
                 cost: None,
                 modalities: None,
+                reasoning_options: Vec::new(),
             },
         );
     }
@@ -113,6 +117,7 @@ fn provider_spec_with_cost(
                     cache_write: None,
                 }),
                 modalities: None,
+                reasoning_options: Vec::new(),
             },
         );
     }
@@ -143,35 +148,35 @@ fn persona_summary(name: &str, description: Option<&str>, builtin: bool) -> Pers
 
 // endregion: --- Test Support
 
-// region:    --- format_active_model_identity
+// region:    --- format_model_identity
 
 #[test]
-fn test_picker_format_active_model_identity_prefixes_bare_model() {
+fn test_picker_format_model_identity_prefixes_bare_model() {
     // -- Setup & Fixtures
     let provider = "ollama";
     let model = "llama3";
 
     // -- Exec
-    let identity = format_active_model_identity(provider, model);
+    let identity = format_model_identity(provider, model, None);
 
     // -- Check
     assert_eq!(identity, "ollama/llama3");
 }
 
 #[test]
-fn test_picker_format_active_model_identity_keeps_prefixed_model() {
+fn test_picker_format_model_identity_keeps_prefixed_model() {
     // -- Setup & Fixtures
     let provider = "ollama";
     let model = "ollama/llama3";
 
     // -- Exec
-    let identity = format_active_model_identity(provider, model);
+    let identity = format_model_identity(provider, model, None);
 
     // -- Check
     assert_eq!(identity, "ollama/llama3");
 }
 
-// endregion: --- format_active_model_identity
+// endregion: --- format_model_identity
 
 // region:    --- build_model_picker_catalog
 
@@ -181,7 +186,8 @@ fn test_picker_build_model_picker_catalog_without_cache_lists_configured_models(
     let config = plugin_config(&[("zeta", &["b", "a"]), ("alpha", &["m"])]);
 
     // -- Exec
-    let options = build_model_picker_catalog(None, &config, "alpha/m");
+    let options =
+        build_model_picker_catalog(None, &config, &agnt_kernel::ActiveModel::new("alpha/m"));
 
     // -- Check
     let identities: Vec<&str> = options.iter().map(|o| o.identity.as_str()).collect();
@@ -218,7 +224,11 @@ fn test_picker_build_model_picker_catalog_with_cache_lists_declared_models_and_l
     let config = plugin_config_with_catalog("ollama", "ollama-cloud", &["llama3"]);
 
     // -- Exec
-    let options = build_model_picker_catalog(Some(&cache), &config, "ollama/llama3");
+    let options = build_model_picker_catalog(
+        Some(&cache),
+        &config,
+        &agnt_kernel::ActiveModel::new("ollama/llama3"),
+    );
 
     // -- Check
     assert_eq!(
@@ -254,7 +264,11 @@ fn test_picker_build_model_picker_catalog_cache_missing_provider_falls_back() ->
     let config = plugin_config(&[("ollama", &["llama3"])]);
 
     // -- Exec
-    let options = build_model_picker_catalog(Some(&cache), &config, "ollama/llama3");
+    let options = build_model_picker_catalog(
+        Some(&cache),
+        &config,
+        &agnt_kernel::ActiveModel::new("ollama/llama3"),
+    );
 
     // -- Check
     assert_eq!(options.len(), 1);
@@ -279,7 +293,11 @@ fn test_picker_build_model_picker_catalog_sorts_configured_first() -> Result<()>
     let config = plugin_config(&[("ollama-cloud", &["zzz"])]);
 
     // -- Exec
-    let options = build_model_picker_catalog(Some(&cache), &config, "ollama-cloud/zzz");
+    let options = build_model_picker_catalog(
+        Some(&cache),
+        &config,
+        &agnt_kernel::ActiveModel::new("ollama-cloud/zzz"),
+    );
 
     // -- Check
     let models: Vec<&str> = options.iter().map(|o| o.model.as_str()).collect();
@@ -306,7 +324,11 @@ fn test_picker_build_model_picker_catalog_with_cost_formats_price() -> Result<()
     let config = plugin_config_with_catalog("ollama", "ollama-cloud", &["llama3"]);
 
     // -- Exec
-    let options = build_model_picker_catalog(Some(&cache), &config, "ollama/llama3");
+    let options = build_model_picker_catalog(
+        Some(&cache),
+        &config,
+        &agnt_kernel::ActiveModel::new("ollama/llama3"),
+    );
 
     // -- Check
     let option = options.first().ok_or("catalog must hold llama3")?;
@@ -325,7 +347,11 @@ fn test_picker_build_model_picker_catalog_without_cost_is_none() -> Result<()> {
     let config = plugin_config(&[("ollama", &["llama3"])]);
 
     // -- Exec
-    let options = build_model_picker_catalog(Some(&cache), &config, "ollama/llama3");
+    let options = build_model_picker_catalog(
+        Some(&cache),
+        &config,
+        &agnt_kernel::ActiveModel::new("ollama/llama3"),
+    );
 
     // -- Check
     let option = options.first().ok_or("catalog must hold llama3")?;
@@ -354,7 +380,11 @@ fn test_picker_build_model_picker_catalog_cost_column_does_not_borrow_another_ve
     let config = plugin_config_with_catalog("copilot", "github-copilot", &["gpt-4o"]);
 
     // -- Exec
-    let options = build_model_picker_catalog(Some(&cache), &config, "copilot/gpt-4o");
+    let options = build_model_picker_catalog(
+        Some(&cache),
+        &config,
+        &agnt_kernel::ActiveModel::new("copilot/gpt-4o"),
+    );
 
     // -- Check
     let option = options.first().ok_or("catalog must hold copilot gpt-4o")?;
@@ -388,7 +418,11 @@ fn test_picker_build_model_picker_catalog_undeclared_catalog_lists_declared_mode
     let config = plugin_config(&[("copilot", &["claude-sonnet-4.6"])]);
 
     // -- Exec
-    let options = build_model_picker_catalog(Some(&cache), &config, "copilot/claude-sonnet-4.6");
+    let options = build_model_picker_catalog(
+        Some(&cache),
+        &config,
+        &agnt_kernel::ActiveModel::new("copilot/claude-sonnet-4.6"),
+    );
 
     // -- Check
     assert_eq!(
@@ -421,7 +455,7 @@ fn test_picker_model_picker_catalog_from_cached_startup_plugin_config_none_is_em
     // -- Exec
     let options = model_picker_catalog_from_cached_startup_plugin_config(
         startup_plugin_config,
-        "ollama/llama3",
+        &agnt_kernel::ActiveModel::new("ollama/llama3"),
     );
 
     // -- Check
@@ -435,8 +469,10 @@ fn test_picker_model_picker_catalog_from_cached_startup_plugin_config_some_deleg
     let config = plugin_config(&[("ollama", &["llama3"])]);
 
     // -- Exec
-    let options =
-        model_picker_catalog_from_cached_startup_plugin_config(Some(&config), "ollama/llama3");
+    let options = model_picker_catalog_from_cached_startup_plugin_config(
+        Some(&config),
+        &agnt_kernel::ActiveModel::new("ollama/llama3"),
+    );
 
     // -- Check
     assert_eq!(options.len(), 1);

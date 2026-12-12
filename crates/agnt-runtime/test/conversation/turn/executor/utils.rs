@@ -326,6 +326,7 @@ pub(super) fn test_config() -> Config {
         provider_kind: None,
         catalog: None,
         model: "gpt-4o".to_string(),
+        reasoning: None,
         api_key: None,
         base_url: None,
         preamble: None,

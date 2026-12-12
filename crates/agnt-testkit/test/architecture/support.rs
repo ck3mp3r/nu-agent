@@ -86,7 +86,7 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
     (
         ARCH_5,
         &[
-            "ARCH-5 agnt-runtime/src/conversation/providers.rs:343: `rig::test_utils::MockCompletionModel` is a rig test double",
+            "ARCH-5 agnt-runtime/src/conversation/providers/cache.rs:21: `rig::test_utils::MockCompletionModel` is a rig test double",
         ],
     ),
     (
@@ -107,9 +107,9 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
         &[
             "ARCH-8 agnt-acp/src/session/types.rs:63: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/conversation/builder.rs:397: `Bus` is a struct field",
-            "ARCH-8 agnt-runtime/src/conversation/compaction/compactor.rs:174: `Bus` is a struct field",
-            "ARCH-8 agnt-runtime/src/conversation/compaction/compactor.rs:199: `Bus` is a parameter",
-            "ARCH-8 agnt-runtime/src/conversation/compaction/compactor.rs:220: `Bus` is a parameter",
+            "ARCH-8 agnt-runtime/src/conversation/compaction/compactor.rs:102: `Bus` is a struct field",
+            "ARCH-8 agnt-runtime/src/conversation/compaction/compactor.rs:127: `Bus` is a parameter",
+            "ARCH-8 agnt-runtime/src/conversation/compaction/compactor.rs:148: `Bus` is a parameter",
             "ARCH-8 agnt-runtime/src/conversation/contracts.rs:93: `Bus` is a return type",
             // The runtime split put the bus handle's getter and its trait
             // forwarder outside the exempt hub, where the old file-level
@@ -117,8 +117,8 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
             "ARCH-8 agnt-runtime/src/conversation/runtime/accessors.rs:172: `Bus` is a return type",
             "ARCH-8 agnt-runtime/src/conversation/runtime/seams.rs:49: `Bus` is a return type",
             "ARCH-8 agnt-runtime/src/conversation/runtime_build.rs:57: `Bus` is a struct field",
-            "ARCH-8 agnt-runtime/src/conversation/turn/execute.rs:420: `Bus` is a struct field",
-            "ARCH-8 agnt-runtime/src/conversation/turn/execute.rs:669: `Bus` is a parameter",
+            "ARCH-8 agnt-runtime/src/conversation/turn/execute/prompt_config.rs:37: `Bus` is a struct field",
+            "ARCH-8 agnt-runtime/src/conversation/turn/execute/drain.rs:50: `Bus` is a parameter",
             "ARCH-8 agnt-runtime/src/conversation/turn/executor/core.rs:138: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/conversation/turn/proxy.rs:18: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/hook/chain/mod.rs:67: `Bus` is a struct field",
@@ -132,7 +132,7 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
             // retention, not new composition-root authority.
             "ARCH-8 agnt-runtime/src/plugin/loader/construct.rs:31: `Bus` is a parameter",
             "ARCH-8 agnt-runtime/src/plugin/loader/mod.rs:104: `Bus` is a struct field",
-            "ARCH-8 agnt-tui/src/interactive.rs:222: `Bus` is a parameter",
+            "ARCH-8 agnt-tui/src/interactive.rs:219: `Bus` is a parameter",
         ],
     ),
     (ARCH_11A, &[]),
@@ -143,9 +143,9 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
             "ARCH-9.b agnt-cli/src/dispatch/a2a.rs:171: reqwest::Client::builder",
             "ARCH-9.b agnt-cli/src/main.rs:309: rustls::crypto::aws_lc_rs::default_provider::install_default",
             "ARCH-9.b agnt-plugin/src/main.rs:9: rustls::crypto::aws_lc_rs::default_provider::install_default",
-            "ARCH-9.b agnt-runtime/src/config/models_cache.rs:109: reqwest::blocking::Client::new",
-            "ARCH-9.b agnt-runtime/src/conversation/providers.rs:29: ensure_crypto_provider",
-            "ARCH-9.b agnt-runtime/src/conversation/providers.rs:31: reqwest::Client::builder",
+            "ARCH-9.b agnt-runtime/src/config/models_cache.rs:128: reqwest::blocking::Client::new",
+            "ARCH-9.b agnt-runtime/src/conversation/providers/clients.rs:25: ensure_crypto_provider",
+            "ARCH-9.b agnt-runtime/src/conversation/providers/clients.rs:27: reqwest::Client::builder",
             "ARCH-9.b agnt-runtime/src/tools/handler/http.rs:63: reqwest::Client::builder",
             "ARCH-9.b agnt-runtime/src/tools/mcp/runtime/http.rs:89: ensure_crypto_provider",
             "ARCH-9.b agnt-runtime/src/tools/mcp/runtime/http.rs:90: reqwest::Client::builder",

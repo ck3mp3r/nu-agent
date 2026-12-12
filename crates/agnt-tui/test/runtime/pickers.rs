@@ -17,6 +17,9 @@ mod models;
 #[path = "pickers/popup_bounds.rs"]
 mod popup_bounds;
 
+#[path = "pickers/reasoning.rs"]
+mod reasoning;
+
 #[path = "pickers/sessions.rs"]
 mod sessions;
 

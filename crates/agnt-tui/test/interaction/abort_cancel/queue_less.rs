@@ -241,7 +241,7 @@ fn test_interaction_abort_cancel_queue_less_slash_immediate_arms_and_cancels() -
 
 /// WHEN a prompt-queue turn runs, THE escape coupling SHALL CONTINUE TO arm on
 /// the first Esc press (the arm_confirm.rs contract) and cancel on the second,
-/// and the confirm's `cancel_and_restore_pending_to_input` (state/lifecycle.rs:
+/// and the confirm's `cancel_pending_to_input` (state/lifecycle.rs:
 /// 251-277) SHALL restore `input.restored_input_text` to the submitted text.
 #[test]
 fn test_interaction_abort_cancel_queue_less_queue_cycle_arms_confirms_and_restores_input()
@@ -313,7 +313,7 @@ fn test_interaction_abort_cancel_queue_less_queue_cycle_arms_confirms_and_restor
 }
 
 /// WHEN the confirm runs on a queue-less busy turn, THE
-/// `cancel_and_restore_pending_to_input` call SHALL leave
+/// `cancel_pending_to_input` call SHALL leave
 /// `input.restored_input_text` `None`: the queue holds nothing to drain, so
 /// the coordinator's pickup performs no textarea write.
 #[test]

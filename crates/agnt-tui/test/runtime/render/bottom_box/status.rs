@@ -63,12 +63,8 @@ async fn test_bottom_box_status_content_aligns_with_input_box_interior() -> Resu
     driver
         .coordinator_mut()
         .set_repo_branch_caller_cwd(Some(repo));
-    driver
-        .coordinator_mut()
-        .state
-        .status
-        .identity
-        .active_model_identity = "gpt-5".to_string();
+    driver.coordinator_mut().state.status.identity.active_model =
+        agnt_kernel::ActiveModel::new("gpt-5");
 
     // -- Exec
     driver.advance_with_frame(&[]).await?;

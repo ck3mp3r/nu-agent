@@ -29,7 +29,7 @@ impl BuiltinTool for GlobTool {
             )
         })?;
         let search_path = if let Some(p) = args.path {
-            super::resolve_fs_path_for_cwd(&p, cwd)
+            super::resolve_fs_path(&p, cwd)
         } else {
             cwd.to_path_buf()
         };

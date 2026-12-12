@@ -41,12 +41,8 @@ async fn test_render_stats_band_sits_under_the_info_row_at_the_screen_bottom() -
     // -- Setup & Fixtures
     let mut driver = RenderLoopDriver::new(COLUMNS, ROWS);
     driver.coordinator_mut().state.render_stats_visible = true;
-    driver
-        .coordinator_mut()
-        .state
-        .status
-        .identity
-        .active_model_identity = "gpt-5".to_string();
+    driver.coordinator_mut().state.status.identity.active_model =
+        agnt_kernel::ActiveModel::new("gpt-5");
 
     // -- Exec
     driver.advance_with_frame(&[]).await?;
@@ -195,12 +191,8 @@ async fn test_render_stats_band_drops_the_frame_count_first_when_narrow() -> Res
 async fn test_render_stats_band_hidden_frame_keeps_the_status_row_last() -> Result<()> {
     // -- Setup & Fixtures
     let mut driver = RenderLoopDriver::new(COLUMNS, ROWS);
-    driver
-        .coordinator_mut()
-        .state
-        .status
-        .identity
-        .active_model_identity = "gpt-5".to_string();
+    driver.coordinator_mut().state.status.identity.active_model =
+        agnt_kernel::ActiveModel::new("gpt-5");
 
     // -- Exec
     driver.advance_with_frame(&[]).await?;

@@ -270,8 +270,8 @@ impl UiRequestHandler for UiRequestStage {
         ctx: &mut OrchestrationContext<'_>,
     ) {
         match response {
-            UiRequestResponse::ModelSwitch(Ok((identity, max_tokens))) => {
-                let _ = ctx.facts.publish(FactRecord::ActiveModelIdentity(identity));
+            UiRequestResponse::ModelSwitch(Ok((model, max_tokens))) => {
+                let _ = ctx.facts.publish(FactRecord::ActiveModelIdentity(model));
                 let _ = ctx
                     .facts
                     .publish(FactRecord::ContextWindowMaxTokens(max_tokens));
@@ -282,19 +282,12 @@ impl UiRequestHandler for UiRequestStage {
                     text: msg,
                 });
             }
-            UiRequestResponse::AgentSwitch(Ok((
-                agent_identity,
-                model_identity,
-                max_tokens,
-                icon,
-            ))) => {
+            UiRequestResponse::AgentSwitch(Ok((agent_identity, model, max_tokens, icon))) => {
                 let _ = ctx
                     .facts
                     .publish(FactRecord::ActiveAgentIdentity(agent_identity));
                 let _ = ctx.facts.publish(FactRecord::ActivePersonaIcon(icon));
-                let _ = ctx
-                    .facts
-                    .publish(FactRecord::ActiveModelIdentity(model_identity));
+                let _ = ctx.facts.publish(FactRecord::ActiveModelIdentity(model));
                 let _ = ctx
                     .facts
                     .publish(FactRecord::ContextWindowMaxTokens(max_tokens));

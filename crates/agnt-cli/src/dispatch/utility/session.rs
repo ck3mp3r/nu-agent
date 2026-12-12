@@ -154,7 +154,7 @@ fn compaction_display(settings: &CompactionSettings) -> Vec<String> {
 /// The `[compaction]` block of the user's config, rig's defaults when it cannot
 /// be read or is absent.
 fn load_compaction_settings() -> CompactionSettings {
-    agnt_runtime::config::toml_config::load()
+    agnt_runtime::config::PluginConfig::load_bootstrap()
         .unwrap_or_default()
         .compaction
         .unwrap_or_default()
@@ -167,7 +167,7 @@ fn current_dir() -> Result<PathBuf> {
 
 fn open_rig(args: &AgentArgs) -> Result<RigStoreConfig> {
     let store_type = resolve_store_type_from_clap(args, resolve_session_store_type_from_config())?;
-    let config = agnt_runtime::config::toml_config::load().unwrap_or_default();
+    let config = agnt_runtime::config::PluginConfig::load_bootstrap().unwrap_or_default();
     let paths = agnt_runtime::config::Paths::resolve_for_process(config.paths.as_ref())
         .map_err(|e| Error::Custom(format!("Failed to resolve application paths: {e}")))?;
     Ok(RigStoreConfig::new(store_type).with_store_path(paths.store_path))

@@ -1,5 +1,11 @@
+use rig::catalog::{Catalog, ReasoningSupport};
+use rig::completion::{Effort, Reasoning};
+use serde::Deserialize;
+use serde::de::value::{Error as DeError, StrDeserializer};
+
 use crate::utils::env_map::{EnvMap, process_env};
 
+use super::models_cache::ModelSpec;
 use super::{Config, ModelRoleConfig, PluginConfig};
 
 impl PluginConfig {
@@ -27,6 +33,11 @@ impl PluginConfig {
     /// # Examples
     /// - `"openai/gpt-4"` → provider: `"openai"`, model: `"gpt-4"`
     /// - `"github-copilot/anthropic/claude-sonnet-4-20250514"` → provider: `"github-copilot"`, model: `"anthropic/claude-sonnet-4-20250514"`
+    ///
+    /// The model half may carry a `#<level>` suffix (`"openai/gpt-5.4#high"`):
+    /// the first `#` starts the level, `none` selects reasoning off, and every
+    /// other level word selects that effort. The suffix never reaches
+    /// `Config.model`; it lands on `Config.reasoning`.
     ///
     /// # Resolution order (last wins)
     /// 1. `Config::from_env(provider_name, model_name)` — env vars (lowest priority)
@@ -59,9 +70,15 @@ impl PluginConfig {
         let model_spec = &role_config.model;
 
         // Split on first '/' only - provider is first part, model is everything after
-        let (provider_name, model_name) = model_spec.split_once('/').ok_or_else(|| {
+        let (provider_name, model_and_level) = model_spec.split_once('/').ok_or_else(|| {
             format!("Invalid model specification '{model_spec}'. Expected 'provider/model' format")
         })?;
+
+        // The first '#' in the model half starts the reasoning level.
+        let (model_name, level_word) = match model_and_level.split_once('#') {
+            Some((model, word)) => (model, Some(word)),
+            None => (model_and_level, None),
+        };
 
         // Validate non-empty parts
         if provider_name.is_empty() {
@@ -70,6 +87,12 @@ impl PluginConfig {
         if model_name.is_empty() {
             return Err("Model name cannot be empty".to_string());
         }
+
+        // The level the suffix names, checked against the model's cache row.
+        let reasoning = match level_word {
+            Some(word) => Some(self.reasoning_for_level(provider_name, model_name, word)?),
+            None => None,
+        };
 
         // Look up provider configuration (optional — provider block not required)
         let provider_config = self.providers.get(provider_name);
@@ -82,6 +105,7 @@ impl PluginConfig {
 
         // Step 1: Start with env-based config for this provider/model (lowest priority)
         let mut config = Config::from_env(env, provider_name, model_name);
+        config.reasoning = reasoning;
 
         // The cache section this block serves: its declared `catalog`, else its
         // name. Resolved once here so every consumer reads the same key.
@@ -259,7 +283,146 @@ impl PluginConfig {
 
         Ok(config)
     }
+
+    /// The reasoning the spec's level `word` selects for `provider`/`model`.
+    ///
+    /// `none` means reasoning off; every other level word maps to
+    /// [`Reasoning::Effort`]. The facts the resolver holds narrow the answer, so
+    /// resolve and rig's encode agree: the models cache row first, else rig's
+    /// builtin catalog row for the same `provider/model`. A row that lists the
+    /// level takes it; a row that does not refuses, with a message saying what
+    /// the row does take; `none` passes only where the row can disable
+    /// reasoning. A model neither source describes refuses every level word —
+    /// its encode would refuse it mid-turn — and the message names the fix.
+    fn reasoning_for_level(
+        &self,
+        provider: &str,
+        model: &str,
+        word: &str,
+    ) -> Result<Reasoning, String> {
+        let reasoning = parse_level_word(provider, model, word)?;
+        let is_off = word == LEVEL_OFF;
+
+        if let Some(row) = self
+            .models_cache
+            .as_ref()
+            .and_then(|cache| cache.get_spec(self.cache_section(provider), model))
+        {
+            if is_off && !lists_level(row, LEVEL_OFF) {
+                return Err(cannot_disable_message(model));
+            }
+            if let Reasoning::Effort(effort) = &reasoning
+                && !lists_level(row, effort.as_str())
+            {
+                return Err(format!(
+                    "Model '{model}' does not offer reasoning level '{word}': its catalog row \
+                     lists {}",
+                    listed_levels(row)
+                ));
+            }
+            return Ok(reasoning);
+        }
+
+        // No cache row: rig's own row for the same reference decides, so the
+        // answer here is the one its encode would give.
+        let Ok(resolved) = Catalog::builtin().resolve(&format!("{provider}/{model}")) else {
+            return Err(format!(
+                "Model '{model}' has no reasoning facts: neither the models cache nor rig's \
+                 catalog describes it. Remove the '#{word}' suffix."
+            ));
+        };
+        let support = &resolved.spec.reasoning;
+        if support.refusal(&reasoning).is_none() {
+            return Ok(reasoning);
+        }
+        if is_off {
+            return Err(cannot_disable_message(model));
+        }
+        Err(format!(
+            "Model '{model}' does not offer reasoning level '{word}': its catalog row {}",
+            rig_row_takes(support)
+        ))
+    }
 }
+
+// region:    --- Support
+
+/// The level word that disables reasoning, as the spec and the catalog spell it.
+///
+/// The copilot fork relays the same word as the raw `reasoning_effort` value,
+/// and the picker renders it as the identity suffix.
+pub(crate) const LEVEL_OFF: &str = "none";
+
+/// rig's effort words, lowest first: every level word besides [`LEVEL_OFF`].
+const EFFORT_WORDS: [Effort; 6] = [
+    Effort::Minimal,
+    Effort::Low,
+    Effort::Medium,
+    Effort::High,
+    Effort::XHigh,
+    Effort::Max,
+];
+
+/// The effort `word` names, by the serde name rig spells its variants with.
+pub(crate) fn parse_effort(word: &str) -> Option<Effort> {
+    Effort::deserialize(StrDeserializer::<DeError>::new(word)).ok()
+}
+
+/// The level `word` names, or the error listing the words a level may use.
+fn parse_level_word(provider: &str, model: &str, word: &str) -> Result<Reasoning, String> {
+    if word == LEVEL_OFF {
+        return Ok(Reasoning::Off);
+    }
+    parse_effort(word).map(Reasoning::Effort).ok_or_else(|| {
+        format!(
+            "Invalid reasoning level '{word}' in model specification \
+             '{provider}/{model}#{word}'. Expected '{LEVEL_OFF}' (reasoning off) or one of: {}",
+            EFFORT_WORDS.map(|effort| effort.as_str()).join(", ")
+        )
+    })
+}
+
+/// The refusal of every level word on a model that cannot disable reasoning.
+fn cannot_disable_message(model: &str) -> String {
+    format!(
+        "Model '{model}' cannot disable reasoning: its catalog row does not list the level \
+         '{LEVEL_OFF}'"
+    )
+}
+
+/// What rig's catalog row takes, as an error message names it.
+fn rig_row_takes(support: &ReasoningSupport) -> String {
+    match support.levels() {
+        Some(levels) if !levels.is_empty() => format!(
+            "lists {}",
+            levels
+                .iter()
+                .map(|effort| effort.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        _ if support.budget().is_some() => {
+            "takes a reasoning budget, not an effort level".to_string()
+        }
+        _ => "takes no effort level".to_string(),
+    }
+}
+
+/// Whether the catalog row lists `word` among its reasoning levels.
+fn lists_level(row: &ModelSpec, word: &str) -> bool {
+    row.reasoning_options.iter().any(|level| level == word)
+}
+
+/// The levels `row` lists, as an error message names them.
+fn listed_levels(row: &ModelSpec) -> String {
+    if row.reasoning_options.is_empty() {
+        "no reasoning levels".to_string()
+    } else {
+        row.reasoning_options.join(", ")
+    }
+}
+
+// endregion: --- Support
 
 // region:    --- Tests
 

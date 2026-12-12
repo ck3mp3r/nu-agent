@@ -28,7 +28,11 @@ fn test_picker_build_model_picker_catalog_cost_column_shows_the_config_price() -
     });
 
     // -- Exec
-    let options = build_model_picker_catalog(Some(&cache), &config, "ollama/llama3.3");
+    let options = build_model_picker_catalog(
+        Some(&cache),
+        &config,
+        &agnt_kernel::ActiveModel::new("ollama/llama3.3"),
+    );
 
     // -- Check
     let option = options.first().ok_or("catalog must hold llama3.3")?;
@@ -59,7 +63,11 @@ fn test_picker_build_model_picker_catalog_without_cache_shows_the_config_price()
     });
 
     // -- Exec
-    let options = build_model_picker_catalog(None, &config, "ollama/llama3.3");
+    let options = build_model_picker_catalog(
+        None,
+        &config,
+        &agnt_kernel::ActiveModel::new("ollama/llama3.3"),
+    );
 
     // -- Check
     let option = options.first().ok_or("catalog must hold llama3.3")?;

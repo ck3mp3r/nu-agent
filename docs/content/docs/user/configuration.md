@@ -247,7 +247,7 @@ max_context_tokens = 200000
 
 | Field | Type | Description | Default |
 |-------|------|-------------|---------|
-| `model` | String (required) | Provider/model identifier (e.g. `"openai/gpt-4o"`) | — |
+| `model` | String (required) | Provider/model identifier (e.g. `"openai/gpt-4o"`), optionally with a `#<word>` reasoning suffix (see [Reasoning effort](#reasoning-effort)) | — |
 | `temperature` | float | Response randomness, 0.0–2.0 | env / model block, else the provider default |
 | `max_tokens` | int | Maximum tokens to generate | env, else the provider default |
 | `max_context_tokens` | int | Context window size in tokens; drives compaction threshold | from `models.json` / 128,000 |
@@ -269,6 +269,44 @@ max_context_tokens = 200000
 | `repetition_guard` | bool | Enable/disable repetition guard (tool-call + output repetition detection) | `true` |
 
 All fields except `model` are optional. When omitted, the value is inherited from the next level in the [resolution priority](#resolution-priority).
+
+### Reasoning effort
+
+A model spec may name a reasoning effort level as a suffix: `provider/model#<word>`. The first `#` starts the level, and the grammar is the same on every surface.
+
+```toml
+[models.heavy]
+model = "anthropic/claude-sonnet-4-6#high"
+```
+
+```yaml
+---
+model: openai/gpt-5.4#low
+---
+```
+
+```sh
+agent --model "copilot/gemini-4-hydrogen#high" "summarise this"
+```
+
+In the TUI model picker (`/models`, or Ctrl-P → `Models`), confirming a model whose cache row lists levels opens a second popup: `Default` first, then the model's listed levels. `Default` switches to `provider/model` with no suffix; a level switches to `provider/model#<word>`. `Esc` returns to the model list. A model with no listed levels switches straight away.
+
+`none` is not an effort level. It is the off-setting, and `provider/model#none` turns reasoning off — the picker offers it wherever the model's row lists it. Every other word selects an effort level. Internally the two are different values: `none` is carried as reasoning-off, the other words as an effort level.
+
+| Level word | OpenAI Chat / Responses | Anthropic | Gemini native | Ollama | Copilot /chat | Default when omitted |
+| --- | --- | --- | --- | --- | --- | --- |
+| minimal | accepted, validated per row | not in any Claude row | accepted on flash-lite rows | rejected | typed rejected; raw `reasoning_effort` only | never a default |
+| low | accepted (row-validated) | accepted | accepted | accepted (`think:"low"`) | raw only | — |
+| medium | accepted; API default | accepted; default for Claude Opus 5.5 and Haiku 5.5 | accepted; default for gemini-4-carbon, gemini-4-argon, gemini-3.8-flash, gemini-3.6-flash | accepted (`think:"medium"`) | raw only | — |
+| high | accepted | accepted; default for most Claude models | accepted; default for gemini-4-hydrogen and gemini-4-neon | accepted (`think:"high"`) | raw only | — |
+| xhigh | accepted on 5.4+ and gemini-4/grok-4.6+ rows | accepted on Claude 4.7+ rows | accepted; rejected on the gRPC route | rejected | raw only | — |
+| max | accepted on 5.6+/6+ rows; rejected on Azure Chat | accepted on 5.x and Claude 4.6+ rows | rejected unless the row lists it | accepted (`think:"max"`) | raw only | — |
+| none (off, not a level) | `reasoning_effort:"none"`, rejected where the row or model cannot disable reasoning | `thinking:{type:"disabled"/"between_tools"}` | `thinkingLevel:"minimal"` (levels models) or `thinkingBudget:0` (budget models) | `think:false` | raw `reasoning_effort:"none"` only (same unverified relay) | — |
+| (nothing sent) | | | | | | `medium` (OpenAI), per model (Gemini), `high` or `medium` (Anthropic), undocumented (Ollama), backing model's (Copilot, presumed) |
+
+The words and their encodings are rig's. A model's listed levels come from the models cache: after `agent models sync`, a model shows the levels its row lists, and a switch refuses a word the row does not list. A model the cache does not list is decided by rig's builtin catalog row for the same `provider/model`: the switch applies that row's rule, so a listed level passes and an unlisted one is refused with the levels the row lists. A model **neither** the models cache **nor** rig's catalog describes refuses the suffix at resolve, naming the reason — no suffix on such a model resolves as before, so **drop the suffix for local-server models** the catalogs do not cover. `none` is accepted only where the row can switch reasoning off: a model that cannot rejects the off-setting.
+
+On the copilot Chat route rig refuses the typed option, so nu-agent sends `reasoning_effort` under the provider passthrough parameters instead; the key reaches the request body unmodified, and reasoning-off sends the same key with `"none"`. The relay is observed behaviour, not a published API contract — treat it as an unverified pass-through until a live request confirms it. A copilot model whose id contains `codex` routes to the OpenAI Responses wire, where rig's typed option applies.
 
 ### Providers
 
@@ -1018,7 +1056,7 @@ agent models list                       # all models in the cache
 agent models list --provider openai     # only openai models
 ```
 
-The plugin command returns one record per model with `provider`, `model`, `name`, `context`, `output`, `tool_call`, `input_cost`, and `output_cost`. The cost fields hold the price in USD per million tokens, or null when the cache has no price for the model. The CLI table prints the same rows with `PROVIDER`, `MODEL`, `CONTEXT`, `OUTPUT`, `TOOLS`, and `COST` columns, the price in `COST` formatted as `$3.00/$15.00` (input/output) or `-` when no price is cached. If the cache does not exist, it instructs you to run `agent models sync` first.
+The plugin command returns one record per model with `provider`, `model`, `name`, `context`, `output`, `tool_call`, `reasoning`, `input_cost`, and `output_cost`. `reasoning` lists the reasoning levels the model's row records, in catalog order (`none` included where the row lists it), and is null when the cache lists none. The cost fields hold the price in USD per million tokens, or null when the cache has no price for the model. The CLI table prints the same rows with `PROVIDER`, `MODEL`, `CONTEXT`, `OUTPUT`, `TOOLS`, and `COST` columns, the price in `COST` formatted as `$3.00/$15.00` (input/output) or `-` when no price is cached. If the cache does not exist, it instructs you to run `agent models sync` first.
 
 When a models cache is present, the model picker and `resolve_model()` use its context/output limits to fill missing `max_context_tokens` / `max_output_tokens` values (see [resolution priority](#resolution-priority)).
 
@@ -1042,7 +1080,7 @@ Except for `api_key`, a value set at a higher priority is never overridden by a 
 ### Persona `model:` resolution rules
 
 1. `model: heavy` (no slash, matches a role in `[models]`) → resolves to that role's `ModelRoleConfig`
-2. `model: provider/model` (contains a slash) → used as-is as a literal model identifier, with no role-level overrides; the provider block, the models cache, and the environment still apply
+2. `model: provider/model` (contains a slash) → used as-is as a literal model identifier, with no role-level overrides; the provider block, the models cache, and the environment still apply. A `#<word>` suffix rides the literal and selects the model's reasoning effort (see [Reasoning effort](#reasoning-effort))
 3. `model: foo` (no slash, not a role) → **error** at startup
 4. No `model:` field → falls back to `models.default`
 5. CLI `--model provider/model` → overrides everything

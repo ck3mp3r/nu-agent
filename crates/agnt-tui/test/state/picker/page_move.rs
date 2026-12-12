@@ -28,37 +28,37 @@ fn picker_page_moves_clamp_in_every_kind() -> Result<()> {
         state.picker.open(kind);
 
         // -- Exec & Check: pages step eight rows down from the top.
-        let outcome = state.picker.handle_key(Key::PageDown);
+        let outcome = state.picker.handle_key(Key::PageDown, &Default::default());
         assert!(
             matches!(outcome, PickerKeyOutcome::Consumed(true)),
             "{kind:?}"
         );
         assert_eq!(picker_selection(&state)?, 8, "{kind:?}");
 
-        state.picker.handle_key(Key::PageDown);
+        state.picker.handle_key(Key::PageDown, &Default::default());
         assert_eq!(picker_selection(&state)?, 16, "{kind:?}");
 
         // -- Exec & Check: the last page clamps to the last row, never past it.
-        state.picker.handle_key(Key::PageDown);
+        state.picker.handle_key(Key::PageDown, &Default::default());
         assert_eq!(picker_selection(&state)?, 19, "{kind:?}");
-        state.picker.handle_key(Key::PageDown);
+        state.picker.handle_key(Key::PageDown, &Default::default());
         assert_eq!(picker_selection(&state)?, 19, "{kind:?}");
 
         // -- Exec & Check: pages walk back up and clamp at the first row.
-        state.picker.handle_key(Key::PageUp);
+        state.picker.handle_key(Key::PageUp, &Default::default());
         assert_eq!(picker_selection(&state)?, 11, "{kind:?}");
-        state.picker.handle_key(Key::PageUp);
+        state.picker.handle_key(Key::PageUp, &Default::default());
         assert_eq!(picker_selection(&state)?, 3, "{kind:?}");
-        state.picker.handle_key(Key::PageUp);
+        state.picker.handle_key(Key::PageUp, &Default::default());
         assert_eq!(picker_selection(&state)?, 0, "{kind:?}");
-        state.picker.handle_key(Key::PageUp);
+        state.picker.handle_key(Key::PageUp, &Default::default());
         assert_eq!(picker_selection(&state)?, 0, "{kind:?}");
 
         // -- Exec & Check: a line move still moves exactly one row. The inline
         // slash popup routes arrows through its own History* arms, so the check
         // stays on the query-picker kinds.
         if kind != ActivePicker::InlineSlash {
-            state.picker.handle_key(Key::Down);
+            state.picker.handle_key(Key::Down, &Default::default());
             assert_eq!(picker_selection(&state)?, 1, "{kind:?}");
         }
     }
@@ -80,13 +80,13 @@ fn picker_page_moves_clamp_on_short_and_filtered_lists() -> Result<()> {
     state.picker.open(ActivePicker::Model);
 
     // -- Exec & Check: fewer than eight rows clamps to the last row.
-    state.picker.handle_key(Key::PageDown);
+    state.picker.handle_key(Key::PageDown, &Default::default());
     assert_eq!(picker_selection(&state)?, 2);
-    state.picker.handle_key(Key::PageDown);
+    state.picker.handle_key(Key::PageDown, &Default::default());
     assert_eq!(picker_selection(&state)?, 2);
-    state.picker.handle_key(Key::PageUp);
+    state.picker.handle_key(Key::PageUp, &Default::default());
     assert_eq!(picker_selection(&state)?, 0);
-    state.picker.handle_key(Key::PageUp);
+    state.picker.handle_key(Key::PageUp, &Default::default());
     assert_eq!(picker_selection(&state)?, 0);
 
     // -- Setup & Fixtures: an empty list.
@@ -95,7 +95,7 @@ fn picker_page_moves_clamp_on_short_and_filtered_lists() -> Result<()> {
     empty.picker.open(ActivePicker::Agent);
 
     // -- Exec & Check: pages stay at the top of an empty list.
-    empty.picker.handle_key(Key::PageDown);
+    empty.picker.handle_key(Key::PageDown, &Default::default());
     assert_eq!(picker_selection(&empty)?, 0);
 
     // -- Setup & Fixtures: twenty rows narrowed to one by a query.
@@ -110,7 +110,9 @@ fn picker_page_moves_clamp_on_short_and_filtered_lists() -> Result<()> {
     type_query(&mut filtered, "opt-19")?;
 
     // -- Exec & Check: the page clamps to the single filtered row.
-    filtered.picker.handle_key(Key::PageDown);
+    filtered
+        .picker
+        .handle_key(Key::PageDown, &Default::default());
     assert_eq!(picker_selection(&filtered)?, 0);
 
     // -- Exec & Check: widening the query restores the full page step.
@@ -121,7 +123,9 @@ fn picker_page_moves_clamp_on_short_and_filtered_lists() -> Result<()> {
             .ok_or("picker should be open")?
             .backspace_query_char();
     }
-    filtered.picker.handle_key(Key::PageDown);
+    filtered
+        .picker
+        .handle_key(Key::PageDown, &Default::default());
     assert_eq!(picker_selection(&filtered)?, 8);
     Ok(())
 }
@@ -162,7 +166,7 @@ fn inline_slash_line_moves_share_the_picker_key_set() -> Result<()> {
         (Key::CtrlN, 1),
         (Key::CtrlK, 0),
     ] {
-        let outcome = state.picker.handle_key(key);
+        let outcome = state.picker.handle_key(key, &Default::default());
         assert!(
             matches!(outcome, PickerKeyOutcome::Consumed(true)),
             "{key:?} must not leak and must repaint"
@@ -171,10 +175,10 @@ fn inline_slash_line_moves_share_the_picker_key_set() -> Result<()> {
     }
 
     // -- Check: the page moves the page-scroll task pinned still work.
-    let outcome = state.picker.handle_key(Key::PageDown);
+    let outcome = state.picker.handle_key(Key::PageDown, &Default::default());
     assert!(matches!(outcome, PickerKeyOutcome::Consumed(true)));
     assert_eq!(picker_selection(&state)?, 8, "eight rows down");
-    state.picker.handle_key(Key::PageUp);
+    state.picker.handle_key(Key::PageUp, &Default::default());
     assert_eq!(picker_selection(&state)?, 0, "eight rows back up");
     Ok(())
 }

@@ -96,6 +96,7 @@ fn model_picker_lifecycle() -> Result<()> {
                 max_output: None,
                 configured: false,
                 provider_display_name: String::new(),
+                levels: Vec::new(),
                 cost: None,
             },
             ModelPickerOption {
@@ -108,6 +109,7 @@ fn model_picker_lifecycle() -> Result<()> {
                 max_output: None,
                 configured: false,
                 provider_display_name: String::new(),
+                levels: Vec::new(),
                 cost: None,
             },
         ],

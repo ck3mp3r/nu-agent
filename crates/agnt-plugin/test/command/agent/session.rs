@@ -66,7 +66,7 @@ mod session_flags_tests {
 #[cfg(test)]
 mod session_validation_tests {
     use super::*;
-    use crate::command::agent::extract_and_validate_session_flags;
+    use crate::command::agent::session_flags;
 
     /// Helper to create a mock EvaluatedCall for testing
     fn create_mock_call_with_session_flags(session: Option<&str>) -> EvaluatedCall {
@@ -93,7 +93,7 @@ mod session_validation_tests {
     fn validate_session_flags_accepts_session_id_only() -> Result<()> {
         // RED: Test that --session <id> alone is valid
         let call = create_mock_call_with_session_flags(Some("my-session"));
-        let result = extract_and_validate_session_flags(&call);
+        let result = session_flags(&call);
 
         let session_id = result.map_err(|e| format!("{e:?}"))?;
         assert_eq!(session_id, Some("my-session".to_string()));
@@ -104,7 +104,7 @@ mod session_validation_tests {
     fn validate_session_flags_accepts_no_flags() -> Result<()> {
         // RED: Test that no session flags is valid (default behavior)
         let call = create_mock_call_with_session_flags(None);
-        let result = extract_and_validate_session_flags(&call);
+        let result = session_flags(&call);
 
         let session_id = result.map_err(|e| format!("{e:?}"))?;
         assert!(session_id.is_none());
@@ -172,7 +172,7 @@ mod tui_session_resolution_tests {
 #[cfg(test)]
 mod session_integration_tests {
     use super::*;
-    use crate::command::agent::extract_and_validate_session_flags;
+    use crate::command::agent::session_flags;
 
     #[test]
     fn auto_generated_session_id_format() {
@@ -204,7 +204,7 @@ mod session_integration_tests {
     fn extract_session_flags_with_session_id() -> Result<()> {
         // Test extracting --session flag
         let call = create_mock_call_with_session_flags(Some("my-session"));
-        let result = extract_and_validate_session_flags(&call);
+        let result = session_flags(&call);
 
         let session_id = result.map_err(|e| format!("{e:?}"))?;
         assert_eq!(session_id, Some("my-session".to_string()));
@@ -215,7 +215,7 @@ mod session_integration_tests {
     fn extract_session_flags_default_no_flags() -> Result<()> {
         // Test default behavior (no session flags)
         let call = create_mock_call_with_session_flags(None);
-        let result = extract_and_validate_session_flags(&call);
+        let result = session_flags(&call);
 
         let session_id = result.map_err(|e| format!("{e:?}"))?;
         assert!(session_id.is_none());

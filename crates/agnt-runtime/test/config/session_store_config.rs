@@ -2,9 +2,11 @@
 
 use tempfile::TempDir;
 
-use crate::config::toml_config::load_from;
-use crate::config::{ModelRoleConfig, StoreType, TomlConfigError};
+use crate::config::toml_config::TomlConfigError;
+use crate::config::{ModelRoleConfig, StoreType};
 use crate::utils::env_map::EnvMap;
+
+use super::support::load_config;
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -16,7 +18,7 @@ fn session_store_config_forwards_store_type() -> Result<()> {
     let (_dir, path) = write_config("[session_store]\nstore_type = \"memory\"\n")?;
 
     // -- Exec
-    let plugin_config = load_from(&path).map_err(|e| format!("load should succeed: {e}"))?;
+    let plugin_config = load_config(&path).map_err(|e| format!("load should succeed: {e}"))?;
     let resolved = plugin_config
         .resolve_model_with(&role("openai/gpt-4"), &EnvMap::new())
         .map_err(|e| format!("resolve should succeed: {e}"))?;
@@ -47,7 +49,7 @@ fn session_store_config_refuses_the_removed_path_key() -> Result<()> {
     let (_dir, path) = write_config("[session_store]\npath = \"/x\"\n")?;
 
     // -- Exec
-    let error = match load_from(&path) {
+    let error = match load_config(&path) {
         Ok(_) => return Err("load must refuse the removed `path` key".into()),
         Err(e) => e,
     };

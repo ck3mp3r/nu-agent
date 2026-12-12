@@ -201,3 +201,65 @@ fn apply_persona_model_clears_provider_kind() -> Result<()> {
     );
     Ok(())
 }
+
+/// WHEN the persona's model value carries the level suffix, THE per-model
+/// preamble SHALL still apply: the lookup runs on the resolved bare model
+/// name, not on the raw spec the suffix rides.
+#[test]
+fn apply_persona_model_levelled_spec_keeps_the_model_preamble() -> Result<()> {
+    use std::collections::HashMap;
+
+    // -- Setup & Fixtures: a per-model preamble and a `#low` persona value.
+    // `claude-sonnet-4-6` reasons and rig lists `low`; a model that does not
+    // reason refuses the suffix at resolve.
+    let mut config = Config::default();
+    let mut models = HashMap::new();
+    models.insert(
+        "default".to_string(),
+        agnt_runtime::config::ModelRoleConfig {
+            model: "anthropic/claude-sonnet-4-6".to_string(),
+            ..Default::default()
+        },
+    );
+    let mut providers = HashMap::new();
+    providers.insert(
+        "anthropic".to_string(),
+        agnt_runtime::config::ProviderConfig {
+            models: HashMap::from([(
+                "claude-sonnet-4-6".to_string(),
+                agnt_runtime::config::ModelConfig {
+                    preamble: Some("You are Claude Sonnet.".to_string()),
+                    ..Default::default()
+                },
+            )]),
+            ..Default::default()
+        },
+    );
+    let plugin_config = agnt_runtime::config::PluginConfig {
+        models,
+        providers,
+        ..Default::default()
+    };
+
+    // -- Exec
+    let applied = runtime_build::apply_persona_model(
+        &mut config,
+        Some(&plugin_config),
+        Some("anthropic/claude-sonnet-4-6#low"),
+        false,
+    );
+
+    // -- Check
+    let applied = applied.map_err(|e| format!("{e:?}"))?;
+    assert!(applied, "the levelled persona model should apply");
+    assert_eq!(
+        config.model, "claude-sonnet-4-6",
+        "the suffix never reaches the model"
+    );
+    assert_eq!(
+        config.preamble,
+        Some("You are Claude Sonnet.".to_string()),
+        "a levelled spec must still find its per-model preamble"
+    );
+    Ok(())
+}

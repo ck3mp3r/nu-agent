@@ -38,8 +38,8 @@ pub use channel::{
 pub use control::Control;
 pub use dispositions::Dispositions;
 pub use events::{
-    AgentEvent, CancelEvent, CommandFacts, CompactionAvailability, ControlCommand, FactRecord,
-    LifecycleEvent, McpServerUsability, NarrationEvent, PermissionGate, PromptStamps,
+    ActiveModel, AgentEvent, CancelEvent, CommandFacts, CompactionAvailability, ControlCommand,
+    FactRecord, LifecycleEvent, McpServerUsability, NarrationEvent, PermissionGate, PromptStamps,
     SharedUiAction, WorkerPhase,
 };
 pub use facts::Facts;

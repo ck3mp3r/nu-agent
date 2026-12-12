@@ -12,7 +12,8 @@ use agnt_render::transcript::entry::TranscriptEntry;
 fn test_lifecycle_submit_facts_stamps_the_boundary() -> Result<()> {
     // -- Setup & Fixtures
     let mut state = AppState::default();
-    state.status.identity.active_model_identity = "anthropic/claude-sonnet-4-5".to_string();
+    state.status.identity.active_model =
+        agnt_kernel::ActiveModel::new("anthropic/claude-sonnet-4-5");
     state.status.identity.active_agent_identity = Some("coder".to_string());
     let before = chrono::Utc::now().timestamp_millis();
 

@@ -294,6 +294,9 @@ impl RuntimeCoordinator {
             Some(PickerRenderKind::Model) => {
                 self.render_model_picker(frame, transcript_content_area)
             }
+            Some(PickerRenderKind::ModelLevel) => {
+                self.render_model_level_picker(frame, transcript_content_area)
+            }
             Some(PickerRenderKind::Agent) => {
                 self.render_agent_picker(frame, transcript_content_area)
             }

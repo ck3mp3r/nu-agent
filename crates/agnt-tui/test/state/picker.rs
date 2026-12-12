@@ -26,6 +26,9 @@ mod fuzzy;
 #[path = "picker/inline_slash.rs"]
 mod inline_slash;
 
+#[path = "picker/levels.rs"]
+mod levels;
+
 #[path = "picker/models.rs"]
 mod models;
 

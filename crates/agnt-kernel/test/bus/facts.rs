@@ -3,9 +3,17 @@
 use std::collections::BTreeMap;
 
 use crate::bus::{
-    CommandFacts, CompactionAvailability, FactRecord, Facts, McpServerUsability, ReceiveError,
-    TryReceiveError, WorkerPhase,
+    ActiveModel, CommandFacts, CompactionAvailability, FactRecord, Facts, McpServerUsability,
+    ReceiveError, TryReceiveError, WorkerPhase,
 };
+
+/// A model fact for a bare identity, with no level selected.
+fn model_fact(model: impl Into<String>) -> FactRecord {
+    FactRecord::ActiveModelIdentity(ActiveModel {
+        model: model.into(),
+        level: None,
+    })
+}
 
 use crate::test_support::Result;
 
@@ -21,7 +29,7 @@ async fn test_facts_lagged_prefix_folds_to_latest_state() -> Result<()> {
 
     // -- Exec
     for i in 0..FLOOD {
-        let _ = facts.publish(FactRecord::ActiveModelIdentity(format!("model-{i}")));
+        let _ = facts.publish(model_fact(format!("model-{i}")));
         let _ = facts.publish(FactRecord::McpServerState {
             server: "files".to_string(),
             state: if i % 2 == 0 {
@@ -46,7 +54,7 @@ async fn test_facts_lagged_prefix_folds_to_latest_state() -> Result<()> {
     loop {
         match rx.recv().await {
             Ok(fact) => match fact {
-                FactRecord::ActiveModelIdentity(model) => models.push(model),
+                FactRecord::ActiveModelIdentity(model) => models.push(model.model),
                 FactRecord::McpServerState { state, .. } => mcp = Some(state),
                 FactRecord::WorkerPhase(next) => phase = Some(next),
                 other => panic!("unexpected fact while draining: {other:?}"),
@@ -104,7 +112,7 @@ async fn test_facts_under_capacity_arrive_complete() -> Result<()> {
     // -- Exec
     for i in 0..8 {
         facts
-            .publish(FactRecord::ActiveModelIdentity(format!("model-{i}")))
+            .publish(model_fact(format!("model-{i}")))
             .map_err(|e| format!("facts should accept with a subscriber: {e:?}"))?;
     }
     drop(facts);
@@ -113,7 +121,7 @@ async fn test_facts_under_capacity_arrive_complete() -> Result<()> {
     let mut seen: Vec<String> = Vec::new();
     loop {
         match rx.recv().await {
-            Ok(FactRecord::ActiveModelIdentity(model)) => seen.push(model),
+            Ok(FactRecord::ActiveModelIdentity(model)) => seen.push(model.model),
             Ok(other) => panic!("unexpected fact: {other:?}"),
             Err(ReceiveError::Lagged(dropped)) => {
                 panic!("under capacity, {dropped} dropped is a contract violation")
@@ -183,7 +191,7 @@ async fn test_facts_attach_replays_the_latest_of_every_published_family() -> Res
     let facts = Facts::new();
     for i in 0..3 {
         // No subscriber yet: the ring refuses the record, the retention keeps it.
-        let _ = facts.publish(FactRecord::ActiveModelIdentity(format!("model-{i}")));
+        let _ = facts.publish(model_fact(format!("model-{i}")));
     }
     // No subscriber yet: the ring refuses these, the retention keeps them.
     let _ = facts.publish(FactRecord::WorkerPhase(WorkerPhase::Busy));
@@ -222,7 +230,7 @@ async fn test_facts_attach_replays_no_placeholder_for_an_unpublished_family() ->
 
     // -- Exec
     facts
-        .publish(FactRecord::ActiveModelIdentity("model-1".to_string()))
+        .publish(model_fact("model-1"))
         .map_err(|e| format!("the live publish needs the new subscriber: {e:?}"))?;
     drop(facts);
 
@@ -244,7 +252,7 @@ async fn test_facts_reattach_after_lag_replays_the_retained_latest() -> Result<(
     let facts = Facts::new();
     let mut lagged = facts.subscribe();
     for i in 0..(Facts::capacity() + 8) {
-        let _ = facts.publish(FactRecord::ActiveModelIdentity(format!("model-{i}")));
+        let _ = facts.publish(model_fact(format!("model-{i}")));
     }
 
     // -- Exec: the lagged consumer lags, and a fresh attach reads the state.
@@ -269,7 +277,7 @@ async fn test_facts_reattach_after_lag_replays_the_retained_latest() -> Result<(
 fn fact_tag(fact: &FactRecord) -> String {
     match fact {
         FactRecord::WorkerPhase(phase) => format!("worker:{phase:?}"),
-        FactRecord::ActiveModelIdentity(model) => format!("model:{model}"),
+        FactRecord::ActiveModelIdentity(model) => format!("model:{}", model.identity()),
         FactRecord::ActiveAgentIdentity(agent) => format!("agent:{agent}"),
         other => format!("other:{other:?}"),
     }

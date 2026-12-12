@@ -4,7 +4,9 @@ use std::path::Path;
 
 use crate::config::PluginConfig;
 use crate::config::plugin::PluginsConfig;
-use crate::config::toml_config::{TomlConfigError, load_from};
+use crate::config::toml_config::TomlConfigError;
+
+use crate::config::test::support::load_config;
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -26,7 +28,7 @@ exec_timeout = 2500
     )?;
 
     // -- Exec
-    let config = load_from(&path)?;
+    let config = load_config(&path)?;
 
     // -- Check
     assert_eq!(config.plugins.path.as_deref(), Some("my-plugins"));
@@ -42,7 +44,7 @@ fn test_config_plugin_absent_table_sets_no_override() -> Result<()> {
     std::fs::write(&path, "theme = \"dracula\"\n")?;
 
     // -- Exec
-    let config = load_from(&path)?;
+    let config = load_config(&path)?;
 
     // -- Check
     assert_eq!(
@@ -61,7 +63,7 @@ fn test_config_plugin_rejects_an_unknown_key() -> Result<()> {
     std::fs::write(&path, "[plugins]\nexec_timeout_ms = 2500\n")?;
 
     // -- Exec
-    let error = match load_from(&path) {
+    let error = match load_config(&path) {
         Ok(_) => return Err("an unknown [plugins] key must not load".into()),
         Err(error) => error,
     };
@@ -89,7 +91,7 @@ fn test_config_plugin_rejects_the_retired_entry_array() -> Result<()> {
     )?;
 
     // -- Exec
-    let error = match load_from(&path) {
+    let error = match load_config(&path) {
         Ok(_) => return Err("the retired [[plugins]] array must not load".into()),
         Err(error) => error,
     };

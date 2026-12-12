@@ -260,43 +260,46 @@ impl Default for AgentCard {
     }
 }
 
-/// Rebuild an AgentCard for an agent switch, preserving server-bound fields
-/// (url, supported_interfaces, version, security_schemes, extensions, metadata,
-/// default_input_modes, default_output_modes) and updating persona-derived fields
-/// (name, description, skills).
-pub fn rebuild_card_for_switch(
-    old: &AgentCard,
-    new_name: &str,
-    new_description: Option<&str>,
-    new_skills: Vec<Skill>,
-) -> AgentCard {
-    AgentCard {
-        name: new_name.to_string(),
-        description: new_description.map(|s| s.to_string()),
-        url: old.url.clone(),
-        provider: old.provider.clone(),
-        icon_url: old.icon_url.clone(),
-        documentation_url: old.documentation_url.clone(),
-        supported_interfaces: old.supported_interfaces.clone(),
-        version: old.version.clone(),
-        capabilities: old.capabilities.clone(),
-        skills: new_skills,
-        security_schemes: old.security_schemes.clone(),
-        extensions: old.extensions.clone(),
-        metadata: old.metadata.clone(),
-        default_input_modes: old.default_input_modes.clone(),
-        default_output_modes: old.default_output_modes.clone(),
+impl AgentCard {
+    /// This card rebuilt for an agent switch: the server-bound fields (url,
+    /// supported_interfaces, version, security_schemes, extensions, metadata,
+    /// default_input_modes, default_output_modes) are preserved, and the
+    /// persona-derived fields (name, description, skills) take the new values.
+    pub fn rebuilt_with(
+        &self,
+        new_name: &str,
+        new_description: Option<&str>,
+        new_skills: Vec<Skill>,
+    ) -> AgentCard {
+        AgentCard {
+            name: new_name.to_string(),
+            description: new_description.map(|s| s.to_string()),
+            url: self.url.clone(),
+            provider: self.provider.clone(),
+            icon_url: self.icon_url.clone(),
+            documentation_url: self.documentation_url.clone(),
+            supported_interfaces: self.supported_interfaces.clone(),
+            version: self.version.clone(),
+            capabilities: self.capabilities.clone(),
+            skills: new_skills,
+            security_schemes: self.security_schemes.clone(),
+            extensions: self.extensions.clone(),
+            metadata: self.metadata.clone(),
+            default_input_modes: self.default_input_modes.clone(),
+            default_output_modes: self.default_output_modes.clone(),
+        }
     }
 }
 
-/// Synthesize a single Skill from a persona's name and description.
-/// Mirrors the inline logic at run_command.rs:261-267.
-pub fn skill_from_persona(name: &str, description: Option<&str>) -> Skill {
-    Skill {
-        id: name.to_string(),
-        name: name.to_string(),
-        description: description.unwrap_or_default().to_string(),
-        inputs: None,
-        outputs: None,
+impl Skill {
+    /// The single skill a persona's name and description synthesize.
+    pub fn from_persona(name: &str, description: Option<&str>) -> Skill {
+        Skill {
+            id: name.to_string(),
+            name: name.to_string(),
+            description: description.unwrap_or_default().to_string(),
+            inputs: None,
+            outputs: None,
+        }
     }
 }

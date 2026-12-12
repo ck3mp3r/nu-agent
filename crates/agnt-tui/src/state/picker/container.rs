@@ -4,6 +4,7 @@
 use crate::interaction::input::Key;
 use crate::state::CommandPaletteAction;
 
+use super::levels::{level_selection, model_level_options};
 use super::types::{
     ActivePicker, PickerContainer, PickerEntry, PickerItem, PickerKeyOutcome, PickerOption,
     PickerPayload, PickerRenderKind, PickerState, SubmitAction, SwitchRequest,
@@ -26,6 +27,12 @@ impl PickerContainer {
             },
             PickerEntry {
                 kind: ActivePicker::Model,
+                state: PickerState::default(),
+                edit_query: true,
+                submit: SubmitAction::Switch(SwitchRequest::Model(String::new())),
+            },
+            PickerEntry {
+                kind: ActivePicker::ModelLevel,
                 state: PickerState::default(),
                 edit_query: true,
                 submit: SubmitAction::Switch(SwitchRequest::Model(String::new())),
@@ -62,10 +69,11 @@ impl PickerContainer {
         match kind {
             ActivePicker::CommandPalette => 0,
             ActivePicker::Model => 1,
-            ActivePicker::Agent => 2,
-            ActivePicker::Session => 3,
-            ActivePicker::Theme => 4,
-            ActivePicker::InlineSlash => 5,
+            ActivePicker::ModelLevel => 2,
+            ActivePicker::Agent => 3,
+            ActivePicker::Session => 4,
+            ActivePicker::Theme => 5,
+            ActivePicker::InlineSlash => 6,
             ActivePicker::None => 0,
         }
     }
@@ -93,6 +101,7 @@ impl PickerContainer {
         match self.active() {
             Some(ActivePicker::CommandPalette) => Some(PickerRenderKind::CommandPalette),
             Some(ActivePicker::Model) => Some(PickerRenderKind::Model),
+            Some(ActivePicker::ModelLevel) => Some(PickerRenderKind::ModelLevel),
             Some(ActivePicker::Agent) => Some(PickerRenderKind::Agent),
             Some(ActivePicker::Session) => Some(PickerRenderKind::Session),
             Some(ActivePicker::Theme) => Some(PickerRenderKind::Theme),
@@ -114,7 +123,7 @@ impl PickerContainer {
 
     /// Positions the active picker's selection on the option whose id matches
     /// `id`. No-op when no option matches or no entry is active.
-    pub fn position_selection_on(&mut self, id: &str) {
+    pub fn position_selection(&mut self, id: &str) {
         let Some(state) = self.active_state_mut() else {
             return;
         };
@@ -161,7 +170,22 @@ impl PickerContainer {
         }
     }
 
-    pub fn handle_key(&mut self, key: Key) -> PickerKeyOutcome {
+    pub fn handle_key(
+        &mut self,
+        key: Key,
+        active_model: &agnt_kernel::ActiveModel,
+    ) -> PickerKeyOutcome {
+        let Some(kind) = self.active() else {
+            return PickerKeyOutcome::Pass;
+        };
+        // The model picker's Enter either opens the level popup or dispatches,
+        // and the popup's Esc steps back to it: both need the container, not
+        // just the entry.
+        match kind {
+            ActivePicker::Model => return self.handle_model_key(key, active_model),
+            ActivePicker::ModelLevel => return self.handle_level_key(key),
+            _ => {}
+        }
         let Some(entry) = self.active_entry_mut() else {
             return PickerKeyOutcome::Pass;
         };
@@ -170,10 +194,9 @@ impl PickerContainer {
                 Key::CtrlC => PickerKeyOutcome::Quit,
                 other => Self::query_picker(entry, other, true),
             },
-            ActivePicker::Model
-            | ActivePicker::Agent
-            | ActivePicker::Session
-            | ActivePicker::Theme => Self::query_picker(entry, key, true),
+            ActivePicker::Agent | ActivePicker::Session | ActivePicker::Theme => {
+                Self::query_picker(entry, key, true)
+            }
             ActivePicker::InlineSlash => match key {
                 Key::Enter | Key::Tab => Self::accept_slash(entry),
                 Key::Esc => {
@@ -198,8 +221,66 @@ impl PickerContainer {
                 }
                 _ => PickerKeyOutcome::Pass,
             },
-            ActivePicker::None => PickerKeyOutcome::Pass,
+            ActivePicker::Model | ActivePicker::ModelLevel | ActivePicker::None => {
+                PickerKeyOutcome::Pass
+            }
         }
+    }
+
+    /// The model list's keys.
+    ///
+    /// One press is the query picker's alone to intercept: Enter on a row that
+    /// lists levels opens the level popup instead of dispatching. Every other
+    /// press — Enter on a row without levels, Enter with no selection,
+    /// navigation, type-ahead, Esc — is the query picker's, whose Enter routes
+    /// through [`Self::resolve_submit`].
+    fn handle_model_key(
+        &mut self,
+        key: Key,
+        active_model: &agnt_kernel::ActiveModel,
+    ) -> PickerKeyOutcome {
+        let levelled = if key == Key::Enter {
+            self.entry_mut(ActivePicker::Model)
+                .and_then(|entry| entry.state.selected())
+                .and_then(|option| match option.payload {
+                    PickerPayload::Model {
+                        identity, levels, ..
+                    } if !levels.is_empty() => Some((identity, levels)),
+                    _ => None,
+                })
+        } else {
+            None
+        };
+        if let Some((identity, levels)) = levelled {
+            let options = model_level_options(&identity, &levels);
+            let selection = level_selection(&options, active_model);
+            let entry = self.open(ActivePicker::ModelLevel);
+            entry.state.options = options;
+            entry.state.query.clear();
+            entry.state.selection = selection;
+            return PickerKeyOutcome::Consumed(true);
+        }
+        let Some(entry) = self.entry_mut(ActivePicker::Model) else {
+            return PickerKeyOutcome::Pass;
+        };
+        Self::query_picker(entry, key, true)
+    }
+
+    /// The level popup's keys: the query picker's, except that Esc steps back
+    /// to the model list, whose selection the open left untouched.
+    fn handle_level_key(&mut self, key: Key) -> PickerKeyOutcome {
+        if key == Key::Esc {
+            self.open(ActivePicker::Model);
+            return PickerKeyOutcome::Consumed(true);
+        }
+        let Some(entry) = self.entry_mut(ActivePicker::ModelLevel) else {
+            return PickerKeyOutcome::Pass;
+        };
+        Self::query_picker(entry, key, true)
+    }
+
+    fn entry_mut(&mut self, kind: ActivePicker) -> Option<&mut PickerEntry> {
+        self.entries.iter_mut().find(|entry| entry.kind == kind)
     }
 
     fn query_picker(entry: &mut PickerEntry, key: Key, edit_query: bool) -> PickerKeyOutcome {
@@ -268,6 +349,14 @@ impl PickerContainer {
             SubmitAction::Switch(SwitchRequest::Model(_)) => match &opt.payload {
                 PickerPayload::Model { identity, .. } => {
                     SubmitAction::Switch(SwitchRequest::Model(identity.clone()))
+                }
+                PickerPayload::ModelLevel { model, level } => {
+                    let identity = agnt_kernel::ActiveModel {
+                        model: model.clone(),
+                        level: level.clone(),
+                    }
+                    .identity();
+                    SubmitAction::Switch(SwitchRequest::Model(identity))
                 }
                 _ => entry.submit.clone(),
             },

@@ -6,14 +6,14 @@ use unicode_width::UnicodeWidthStr;
 use crate::{rendering::theme::TuiTheme, state::AppState};
 
 use super::format::{
-    compact_token_count, ellipsize, format_pwd, single_line_sanitized, status_indicator,
-    tail_ellipsize,
+    ellipsize, format_pwd, single_line_sanitized, status_indicator, tail_ellipsize,
 };
 
 pub(crate) fn build_status_lines(state: &AppState) -> Vec<String> {
     let (configured, enabled, disabled, failed) = state.status.mcp.mcp_counts();
     let model_phase = model_activity(state).label();
-    let active_model_identity = state.status.identity.active_model_identity.as_str();
+    let active_model_identity = state.status.identity.active_model.identity();
+    let active_model_identity = active_model_identity.as_str();
 
     let failure_line = format_mcp_failure_line(state, 64, 48, 100);
 
@@ -45,28 +45,14 @@ pub(crate) fn build_status_lines(state: &AppState) -> Vec<String> {
     lines
 }
 
-fn token_string_for_state(state: &AppState) -> Option<String> {
-    let current = state.status.tokens.latest_total_tokens.unwrap_or(0);
-    let tokens = match state.status.tokens.context_window_max_tokens() {
-        Some(max) if max > 0 => {
-            let pct = ((current as u128).saturating_mul(100) / (max as u128)).min(100) as u64;
-            format!("{} ({pct}%)", compact_token_count(current))
-        }
-        _ => compact_token_count(current),
-    };
-    Some(match state.status.tokens.session_cost.label() {
-        Some(cost) => format!("{tokens} · {cost}"),
-        None => tokens,
-    })
-}
-
 pub(crate) fn status_left_content(
     busy_millis: Option<u128>,
     state: &AppState,
     theme: &TuiTheme,
     available_width: usize,
 ) -> Line<'static> {
-    let model = state.status.identity.active_model_identity.as_str();
+    let model = state.status.identity.active_model.identity();
+    let model = model.as_str();
     const SEP: &str = " ┃ ";
     const SEP_WIDTH: usize = 3;
 
@@ -93,7 +79,7 @@ pub(crate) fn status_left_content(
         }
     });
 
-    let token_str = token_string_for_state(state).unwrap_or_default();
+    let token_str = state.status.tokens.status_string().unwrap_or_default();
     let token_segment_width = SEP_WIDTH + UnicodeWidthStr::width(token_str.as_str());
 
     let after_tokens = budget.saturating_sub(token_segment_width);

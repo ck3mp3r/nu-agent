@@ -5,6 +5,8 @@
 
 use super::*;
 
+use super::clients::build_copilot_client;
+
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
 use crate::config::Config;
@@ -53,7 +55,7 @@ async fn build_dyn_model_erases_every_cached_variant() -> Result<()> {
         ..Config::default()
     };
 
-    let copilot = build_copilot_client_on(
+    let copilot = build_copilot_client(
         &Config {
             api_key: Some("tid=static-copilot-key".to_string()),
             ..Config::default()
@@ -143,14 +145,14 @@ async fn copilot_non_credential_auth_failure_is_reported_as_authentication_error
     )]);
 
     // -- Exec
-    let error = build_copilot_client_on(
+    let error = build_copilot_client(
         &Config {
             provider: "copilot".to_string(),
             model: "gpt-4o".to_string(),
             ..Config::default()
         },
         &env,
-        Some(token_dir.path().to_path_buf()),
+        Some(token_dir.path()),
         http.clone(),
     )
     .await

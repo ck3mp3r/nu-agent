@@ -299,7 +299,7 @@ fn test_events_spine_narration_and_control_cover_every_family() -> Result<()> {
             cost: None,
             cost_complete: true,
         }),
-        FactRecord::ActiveModelIdentity("a/b".to_string()),
+        FactRecord::ActiveModelIdentity(agnt_kernel::ActiveModel::new("a/b")),
         FactRecord::ActiveAgentIdentity("reviewer".to_string()),
         FactRecord::ActivePersonaIcon(None),
         FactRecord::ContextWindowMaxTokens(Some(200_000)),

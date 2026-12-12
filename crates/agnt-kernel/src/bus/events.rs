@@ -205,6 +205,40 @@ pub enum NarrationEvent {
     SystemMessage { kind: NoticeKind, text: String },
 }
 
+/// A model a session runs, with the reasoning level its spec selected.
+///
+/// The two travel as data: a consumer marks the catalog row whose identity is
+/// `model`, and preselects the level popup's row from `level`, so no consumer
+/// re-parses an identity string to find either.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ActiveModel {
+    /// `provider/model`, with no level suffix: the identity the model
+    /// catalog's rows carry.
+    pub model: String,
+    /// The reasoning level the spec selected, as its wire word; `None` when
+    /// the spec carried no suffix. `none` is the off-setting, spelled like
+    /// the other words.
+    pub level: Option<String>,
+}
+
+impl ActiveModel {
+    /// The bare model `model`, with no level selected.
+    pub fn new(model: impl Into<String>) -> Self {
+        Self {
+            model: model.into(),
+            level: None,
+        }
+    }
+
+    /// The full identity: `model`, with `#<word>` when a level is selected.
+    pub fn identity(&self) -> String {
+        match &self.level {
+            Some(level) => format!("{}#{level}", self.model),
+            None => self.model.clone(),
+        }
+    }
+}
+
 /// A latest-wins snapshot of kernel state.
 ///
 /// Every record is a whole value for its field family, never a delta: a
@@ -223,7 +257,7 @@ pub enum FactRecord {
     /// A reset publishes a zeroed snapshot.
     SessionUsage(Usage),
     /// The model identity now active.
-    ActiveModelIdentity(String),
+    ActiveModelIdentity(ActiveModel),
     /// The agent identity now active.
     ActiveAgentIdentity(String),
     /// The persona icon now active.

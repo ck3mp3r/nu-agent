@@ -164,9 +164,11 @@ pub fn apply_persona_model(
         .resolve_model(&role_config)
         .map_err(|msg| LabeledError::new(format!("Failed to resolve persona model: {msg}")))?;
 
-    // Re-resolve preamble for the new model.
-    if let Some((provider_name, model_name)) = role_config.model.split_once('/') {
-        config.preamble = crate::config::resolve_preamble_for_model(pc, provider_name, model_name);
+    // Re-resolve preamble for the new model. The key is the resolved bare
+    // model: the spec's level suffix is parsed once, in `resolve_model`, and
+    // never flows past it.
+    if role_config.model.contains('/') {
+        config.preamble = crate::config::resolve_preamble(pc, &config.provider, &config.model);
     }
 
     log::debug!(

@@ -143,6 +143,18 @@ model: openai/gpt-4o-mini
 
 CLI `--model provider/model` overrides all resolution and is used as-is.
 
+Any of these values may carry a reasoning effort suffix: `provider/model#<word>`. It works the same on the `--model` flag, in a `[models.<role>]` value, and in persona front matter; the model picker's second popup produces the same suffix.
+
+```yaml
+---
+model: openai/gpt-5.4#low
+---
+```
+
+`none` is the off-setting, not an effort level: `model: openai/gpt-5.4#none` turns reasoning off. The level words, their per-provider behaviour, and each provider's default when no effort is sent are in [Configuration → Reasoning effort](@/docs/user/configuration.md#reasoning-effort).
+
+A model neither the models cache nor rig's built-in catalog describes — most local-server models — is refused at startup when a `#` suffix rides it, with an error naming the fix: use the bare `provider/model` there.
+
 Resolution rules:
 1. **Role name** (e.g. `model: heavy`, no slash, matches a key in `models`) → resolves to that key's value
 2. **Literal** (e.g. `model: provider/model`, contains slash) → used as-is
@@ -904,9 +916,10 @@ CLI flags override config.toml, which overrides built-in defaults.
 
 - `/models` opens an inline model picker in TUI.
 - Ctrl-P `Models` opens the same picker path (launcher parity with slash).
+- Confirming a model whose cache row lists reasoning levels opens a second popup: `Default` first, then the model's listed levels, `none` included where the row lists it. `Default` switches to `provider/model`, a level to `provider/model#<word>`, and `#none` turns reasoning off. `Esc` returns to the model list with the selection kept; a model with no listed levels switches straight away.
 - Model switch resolution uses cached startup `PluginConfig` for session lifetime (no plugin-config re-read per switch).
 - Successful switch applies full resolved model configuration for next turn execution.
-- Footer/status active model identity updates immediately after successful switch.
+- Footer/status active model identity updates immediately after successful switch, including any level suffix.
 
 ### Consolidated modal system
 

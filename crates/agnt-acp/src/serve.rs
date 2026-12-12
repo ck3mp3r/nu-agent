@@ -13,7 +13,7 @@ use agent_client_protocol::schema::v1::{
 };
 use agent_client_protocol::{Agent, Stdio, on_receive_notification, on_receive_request};
 use agnt_runtime::bus::{AgentEvent, AgentTx};
-use agnt_runtime::config::{ModelsCache, toml_config};
+use agnt_runtime::config::{ModelsCache, PluginConfig};
 
 use crate::{
     AcpError, AcpSessionManager, ClientFsState, DefaultRuntimeBuilder, Result, agent_capabilities,
@@ -43,7 +43,7 @@ pub async fn serve(agent: Option<String>) -> Result<()> {
     // One ladder, one resolution: the config file the environment selects, then
     // every application path derived from it. The load below reads the file the
     // resolution names, so this entry point never re-derives a base.
-    let loaded = toml_config::load();
+    let loaded = PluginConfig::load_bootstrap();
     let paths = agnt_runtime::config::Paths::resolve_for_process(
         loaded
             .as_ref()

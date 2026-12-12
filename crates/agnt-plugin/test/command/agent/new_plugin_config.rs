@@ -16,7 +16,7 @@ type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
 mod new_plugin_config_tests {
     use super::*;
-    use agnt_runtime::protocol::picker::format_active_model_identity;
+    use agnt_runtime::protocol::picker::format_model_identity;
 
     #[test]
     fn signature_has_model_flag_for_provider_model_format() -> Result<()> {
@@ -216,7 +216,7 @@ GIT_PAGER = ""
         assert_eq!(config.provider, "openai");
         assert_eq!(config.model, "gpt-4o-mini");
         assert_eq!(
-            format_active_model_identity(&config.provider, &config.model),
+            format_model_identity(&config.provider, &config.model, None),
             "openai/gpt-4o-mini"
         );
         Ok(())

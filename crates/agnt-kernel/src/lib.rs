@@ -24,6 +24,8 @@ pub use plugin::{
 };
 pub use vocabulary::ToolName;
 
+pub use bus::ActiveModel;
+
 pub use records::{
     AutoResolution, CompactionRecord, CompactionSource, ErrorRecord, InferenceId, InferenceRecord,
     NoticeKind, NoticeRecord, PermissionDecision, PermissionRecord, PromptRecord, PromptStamps,

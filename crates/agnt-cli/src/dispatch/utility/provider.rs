@@ -3,7 +3,8 @@
 use agnt_runtime::config::copilot_tokens::{
     read_copilot_token_record, verify_copilot_login_persistence,
 };
-use agnt_runtime::config::vault::{CredentialType, Vault};
+use agnt_runtime::config::vault::{CredentialType, Vault, VaultProbes};
+use agnt_runtime::utils::process_env;
 
 use crate::ProviderAuthCommand;
 use crate::ProviderCommand;
@@ -51,8 +52,12 @@ async fn run_provider_login(args: &ProviderLoginArgs) -> Result<()> {
 
     let application_paths = agnt_runtime::config::Paths::resolve_from_config_or_default()
         .map_err(|e| Error::Custom(format!("Failed to resolve application paths: {e}")))?;
-    let vault = Vault::auto_detect(&application_paths.secrets_path)
-        .map_err(|e| Error::Custom(e.to_string()))?;
+    let vault = Vault::auto_select(
+        &process_env(),
+        &application_paths.secrets_path,
+        VaultProbes::default(),
+    )
+    .map_err(|e| Error::Custom(e.to_string()))?;
     vault
         .store_api_key(name, &key)
         .map_err(|e| Error::Custom(format!("Failed to store API key: {e}")))?;
@@ -104,8 +109,12 @@ fn run_provider_logout(args: &ProviderLogoutArgs) -> Result<()> {
         return Ok(());
     }
 
-    let vault = Vault::auto_detect(&application_paths.secrets_path)
-        .map_err(|e| Error::Custom(e.to_string()))?;
+    let vault = Vault::auto_select(
+        &process_env(),
+        &application_paths.secrets_path,
+        VaultProbes::default(),
+    )
+    .map_err(|e| Error::Custom(e.to_string()))?;
     let removed = vault
         .remove_provider(name)
         .map_err(|e| Error::Custom(format!("Failed to remove credentials: {e}")))?;
@@ -122,8 +131,12 @@ fn run_provider_logout(args: &ProviderLogoutArgs) -> Result<()> {
 fn run_provider_status() -> Result<()> {
     let application_paths = agnt_runtime::config::Paths::resolve_from_config_or_default()
         .map_err(|e| Error::Custom(format!("Failed to resolve application paths: {e}")))?;
-    let vault = Vault::auto_detect(&application_paths.secrets_path)
-        .map_err(|e| Error::Custom(e.to_string()))?;
+    let vault = Vault::auto_select(
+        &process_env(),
+        &application_paths.secrets_path,
+        VaultProbes::default(),
+    )
+    .map_err(|e| Error::Custom(e.to_string()))?;
     let entries = vault
         .list_providers()
         .map_err(|e| Error::Custom(format!("Failed to list credentials: {e}")))?;

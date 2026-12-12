@@ -93,9 +93,25 @@ fn model_record(provider: &str, model: &str, spec: &ModelSpec, span: Span) -> Va
             "context" => Value::int(spec.limit.context as i64, span),
             "output" => Value::int(spec.limit.output as i64, span),
             "tool_call" => Value::bool(spec.tool_call, span),
+            "reasoning" => reasoning_levels(spec, span),
             "input_cost" => input_cost,
             "output_cost" => output_cost,
         },
+        span,
+    )
+}
+
+/// The reasoning levels the row lists, in catalog order, or nothing when it
+/// lists none. `none` is a level like the others: it selects reasoning off.
+fn reasoning_levels(spec: &ModelSpec, span: Span) -> Value {
+    if spec.reasoning_options.is_empty() {
+        return Value::nothing(span);
+    }
+    Value::list(
+        spec.reasoning_options
+            .iter()
+            .map(|level| Value::string(level, span))
+            .collect(),
         span,
     )
 }

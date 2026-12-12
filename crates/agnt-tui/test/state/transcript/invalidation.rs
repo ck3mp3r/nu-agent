@@ -12,7 +12,7 @@ fn test_transcript_store_set_tool_result_at_keeps_the_height_index_valid() -> Re
     push_user(&mut state, "run the edit");
     state.transcript.push_entry(tool_entry());
     state.transcript.rebuild_height_index(width);
-    assert!(state.transcript.height_index_valid_for(width));
+    assert!(state.transcript.height_index_valid(width));
 
     // -- Exec: complete the tool with a tall diff display.
     let index = state.transcript.len() - 1;
@@ -23,7 +23,7 @@ fn test_transcript_store_set_tool_result_at_keeps_the_height_index_valid() -> Re
 
     // -- Check: the index is still valid, and the frame's flush matches.
     assert!(
-        state.transcript.height_index_valid_for(width),
+        state.transcript.height_index_valid(width),
         "an in-place result must not invalidate the height index"
     );
     state.transcript.ensure_height_index(width);
@@ -41,7 +41,7 @@ fn test_transcript_store_set_tool_preview_at_keeps_the_height_index_valid() -> R
     push_user(&mut state, "write the file");
     state.transcript.push_entry(tool_entry());
     state.transcript.rebuild_height_index(width);
-    assert!(state.transcript.height_index_valid_for(width));
+    assert!(state.transcript.height_index_valid(width));
 
     // -- Exec: attach a multi-row code preview.
     let index = state.transcript.len() - 1;
@@ -52,7 +52,7 @@ fn test_transcript_store_set_tool_preview_at_keeps_the_height_index_valid() -> R
 
     // -- Check
     assert!(
-        state.transcript.height_index_valid_for(width),
+        state.transcript.height_index_valid(width),
         "an in-place preview must not invalidate the height index"
     );
     state.transcript.ensure_height_index(width);
@@ -122,7 +122,7 @@ fn test_transcript_store_in_place_mutation_does_not_fake_validity() -> Result<()
     let mut state = AppState::default();
     push_user(&mut state, "run the edit");
     state.transcript.push_entry(tool_entry());
-    assert!(!state.transcript.height_index_valid_for(width));
+    assert!(!state.transcript.height_index_valid(width));
 
     // -- Exec
     let index = state.transcript.len() - 1;
@@ -131,7 +131,7 @@ fn test_transcript_store_in_place_mutation_does_not_fake_validity() -> Result<()
     // -- Check: the mutation does not invent validity — and the next rebuild
     // yields the wholesale geometry.
     assert!(
-        !state.transcript.height_index_valid_for(width),
+        !state.transcript.height_index_valid(width),
         "a mutation must not report an index it never built"
     );
     state.transcript.rebuild_height_index(width);
@@ -149,7 +149,7 @@ fn test_transcript_store_compaction_finish_block_keeps_the_height_index_valid() 
     push_user(&mut state, "compact please");
     state.compaction.start_block(&mut state.transcript, "auto");
     state.transcript.rebuild_height_index(width);
-    assert!(state.transcript.height_index_valid_for(width));
+    assert!(state.transcript.height_index_valid(width));
 
     // -- Exec
     state
@@ -158,7 +158,7 @@ fn test_transcript_store_compaction_finish_block_keeps_the_height_index_valid() 
 
     // -- Check: the task line moved to Done and the index stayed valid.
     assert!(
-        state.transcript.height_index_valid_for(width),
+        state.transcript.height_index_valid(width),
         "an in-place task-status mutation must not invalidate the height index"
     );
     assert_matches_wholesale(&state, width, "after finish_block")?;
@@ -172,7 +172,7 @@ fn test_transcript_store_compaction_finish_block_keeps_the_height_index_valid() 
 /// entries.
 fn assert_matches_wholesale(state: &AppState, width: usize, context: &str) -> Result<()> {
     assert!(
-        state.transcript.height_index_valid_for(width),
+        state.transcript.height_index_valid(width),
         "index must stay valid {context}"
     );
     let mut wholesale = state.transcript.clone();

@@ -22,7 +22,7 @@ fn test_state_picker_inline_slash_moves_skip_unavailable_rows() -> Result<()> {
         .selection = 1;
 
     // -- Exec: one step up from /uncompact, whose neighbour is the gated row.
-    state.picker.handle_key(Key::Up);
+    state.picker.handle_key(Key::Up, &Default::default());
 
     // -- Check: the walk skips /compact and wraps onto the last option.
     assert_eq!(
@@ -33,7 +33,7 @@ fn test_state_picker_inline_slash_moves_skip_unavailable_rows() -> Result<()> {
 
     // -- Exec & Check: one step down from the last option wraps to the first
     // option that can act.
-    state.picker.handle_key(Key::Down);
+    state.picker.handle_key(Key::Down, &Default::default());
     assert_eq!(
         inline_slash_selection(&state)?,
         1,
@@ -45,13 +45,13 @@ fn test_state_picker_inline_slash_moves_skip_unavailable_rows() -> Result<()> {
     assert_eq!(inline_slash_selection(&state)?, 0);
 
     // -- Exec & Check: nothing is selectable, so both moves keep the selection.
-    state.picker.handle_key(Key::Down);
+    state.picker.handle_key(Key::Down, &Default::default());
     assert_eq!(
         inline_slash_selection(&state)?,
         0,
         "an all-unavailable list keeps its selection"
     );
-    state.picker.handle_key(Key::Up);
+    state.picker.handle_key(Key::Up, &Default::default());
     assert_eq!(
         inline_slash_selection(&state)?,
         0,

@@ -64,17 +64,18 @@ async fn blocking_response_model_switch_success() {
     );
     p.stage
         .handle_blocking_response(
-            UiRequestResponse::ModelSwitch(Ok(("test-model".to_string(), Some(128000)))),
+            UiRequestResponse::ModelSwitch(Ok((
+                agnt_kernel::ActiveModel::new("test-model"),
+                Some(128000),
+            ))),
             &mut ctx,
         )
         .await;
 
     let facts = take_facts(p.facts_rx);
-    assert!(
-        facts
-            .iter()
-            .any(|f| matches!(f, FactRecord::ActiveModelIdentity(id) if id == "test-model"))
-    );
+    assert!(facts.iter().any(
+        |f| matches!(f, FactRecord::ActiveModelIdentity(model) if model.model == "test-model")
+    ));
     assert!(
         facts
             .iter()
@@ -155,7 +156,7 @@ async fn blocking_response_agent_switch_success() {
         .handle_blocking_response(
             UiRequestResponse::AgentSwitch(Ok((
                 "research-agent".to_string(),
-                "openai/gpt-4o".to_string(),
+                agnt_kernel::ActiveModel::new("openai/gpt-4o"),
                 Some(200000),
                 Some("icon".to_string()),
             ))),
@@ -174,11 +175,9 @@ async fn blocking_response_agent_switch_success() {
             .iter()
             .any(|f| matches!(f, FactRecord::ActivePersonaIcon(Some(icon)) if icon == "icon"))
     );
-    assert!(
-        facts
-            .iter()
-            .any(|f| matches!(f, FactRecord::ActiveModelIdentity(id) if id == "openai/gpt-4o"))
-    );
+    assert!(facts.iter().any(
+        |f| matches!(f, FactRecord::ActiveModelIdentity(model) if model.model == "openai/gpt-4o")
+    ));
     assert!(
         facts
             .iter()

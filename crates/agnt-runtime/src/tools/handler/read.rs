@@ -39,7 +39,7 @@ impl BuiltinTool for ReadTool {
             ));
         }
 
-        let resolved_path = super::resolve_fs_path_for_cwd(&args.path, cwd);
+        let resolved_path = super::resolve_fs_path(&args.path, cwd);
 
         use crate::tools::fs::core::{ReadRequest, read_file};
         let response = read_file(

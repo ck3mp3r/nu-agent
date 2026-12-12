@@ -38,6 +38,7 @@ fn cache_row(
                 input: input.into_iter().map(str::to_string).collect(),
                 output: vec!["text".to_string()],
             }),
+            reasoning_options: Vec::new(),
         },
     )
 }

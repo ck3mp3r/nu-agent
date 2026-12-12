@@ -1,7 +1,7 @@
-//! Integration tests for `load_and_resolve_config`.
+//! Integration tests for `resolve_startup_config`.
 //!
 //! These tests load a real config.toml and resolve it through
-//! `Vault::auto_detect`, so they are gated behind the `integration` feature.
+//! `Vault::auto_select`, so they are gated behind the `integration` feature.
 //! Each test forces the env-only vault backend, so config load never probes
 //! the OS keychain.
 
@@ -9,14 +9,14 @@ use std::path::{Path, PathBuf};
 
 use tempfile::TempDir;
 
-use super::load_and_resolve_config;
+use super::resolve_startup_config;
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
 // region:    --- Tests
 
 #[test]
-fn test_loader_load_and_resolve_config_resolves_default_role() -> Result<()> {
+fn test_loader_resolve_startup_config_resolves_default_role() -> Result<()> {
     // -- Setup & Fixtures
     force_env_only_vault();
     let dir = TempDir::new()?;
@@ -24,7 +24,7 @@ fn test_loader_load_and_resolve_config_resolves_default_role() -> Result<()> {
 
     // -- Exec
     let (config, plugin_config) =
-        load_and_resolve_config(&path, None).map_err(|e| format!("should resolve config: {e}"))?;
+        resolve_startup_config(&path, None).map_err(|e| format!("should resolve config: {e}"))?;
 
     // -- Check
     assert_eq!(config.provider, "ollama");
@@ -38,14 +38,14 @@ fn test_loader_load_and_resolve_config_resolves_default_role() -> Result<()> {
 }
 
 #[test]
-fn test_loader_load_and_resolve_config_literal_override_wins_over_default() -> Result<()> {
+fn test_loader_resolve_startup_config_literal_override_wins_over_default() -> Result<()> {
     // -- Setup & Fixtures
     force_env_only_vault();
     let dir = TempDir::new()?;
     let path = write_config(dir.path(), MULTI_ROLE_CONFIG)?;
 
     // -- Exec
-    let (config, _) = load_and_resolve_config(&path, Some("ollama/llama3:70b"))
+    let (config, _) = resolve_startup_config(&path, Some("ollama/llama3:70b"))
         .map_err(|e| format!("should resolve config: {e}"))?;
 
     // -- Check
@@ -55,19 +55,48 @@ fn test_loader_load_and_resolve_config_literal_override_wins_over_default() -> R
 }
 
 #[test]
-fn test_loader_load_and_resolve_config_role_label_override() -> Result<()> {
+fn test_loader_resolve_startup_config_role_label_override() -> Result<()> {
     // -- Setup & Fixtures
     force_env_only_vault();
     let dir = TempDir::new()?;
     let path = write_config(dir.path(), MULTI_ROLE_CONFIG)?;
 
     // -- Exec
-    let (config, _) = load_and_resolve_config(&path, Some("heavy"))
+    let (config, _) = resolve_startup_config(&path, Some("heavy"))
         .map_err(|e| format!("should resolve config: {e}"))?;
 
     // -- Check
     assert_eq!(config.provider, "ollama");
     assert_eq!(config.model, "llama3:70b");
+    Ok(())
+}
+
+/// WHEN a config.toml role's model value carries the level suffix, THE loaded
+/// config SHALL resolve the level and keep the bare model name.
+#[test]
+fn test_loader_config_toml_role_model_carries_the_level_suffix() -> Result<()> {
+    // -- Setup & Fixtures
+    force_env_only_vault();
+    let dir = TempDir::new()?;
+    let path = write_config(dir.path(), LEVELLED_ROLE_CONFIG)?;
+
+    // -- Exec
+    let (config, _) = resolve_startup_config(&path, Some("default"))
+        .map_err(|e| format!("should resolve config: {e}"))?;
+
+    // -- Check
+    assert_eq!(config.provider, "openai");
+    assert_eq!(
+        config.model, "gpt-5.4",
+        "the suffix never reaches the model name"
+    );
+    assert_eq!(
+        config.reasoning,
+        Some(rig::completion::Reasoning::Effort(
+            rig::completion::Effort::Low
+        )),
+        "the role's model value resolves its level"
+    );
     Ok(())
 }
 
@@ -92,6 +121,12 @@ model = "ollama/llama3:70b"
 
 [providers.ollama]
 base_url = "http://localhost:11434"
+"#;
+
+/// A role whose model value carries the reasoning level suffix.
+const LEVELLED_ROLE_CONFIG: &str = r#"
+[models.default]
+model = "openai/gpt-5.4#low"
 "#;
 
 fn write_config(dir: &Path, contents: &str) -> Result<PathBuf> {

@@ -146,7 +146,7 @@ impl ToolState {
     ///
     /// Returns whether a card was set. A call with no card, and a call the
     /// surface is not tracking, both leave it unchanged.
-    pub(crate) fn set_preview_for_call(
+    pub(crate) fn set_preview(
         &mut self,
         store: &mut TranscriptStore,
         call: &ToolCall,

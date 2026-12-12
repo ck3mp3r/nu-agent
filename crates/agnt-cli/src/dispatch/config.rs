@@ -35,7 +35,7 @@ pub fn resolve_config_from_clap(
     a2a_session: bool,
 ) -> Result<(Config, PluginConfig)> {
     let (mut config, mut plugin_config) =
-        config::load_and_resolve_config(config_path, args.model.as_deref())
+        config::resolve_startup_config(config_path, args.model.as_deref())
             .map_err(map_config_load_error)?;
 
     apply_cli_flags_from_clap(&mut config, args);
@@ -214,7 +214,7 @@ pub fn resolve_session_store_type_from_config() -> Option<StoreType> {
     if let Some(store_type) = config::env::session_store_type_from_env(&process_env()) {
         return Some(store_type);
     }
-    session_store_type_from_config_load(config::toml_config::load())
+    session_store_type_from_config_load(PluginConfig::load_bootstrap())
 }
 
 /// Resolve the session store type from a config load result.

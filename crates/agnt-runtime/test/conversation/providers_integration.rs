@@ -1,5 +1,9 @@
 use super::*;
 
+use super::clients::{build_copilot_client, build_http_client};
+use crate::utils::env_map::EnvMap;
+use rig::http_client::ReqwestClient;
+
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
 /// Write a live cached Copilot session key into `dir`, as a completed login would.
@@ -29,6 +33,7 @@ async fn build_copilot_client_no_auth_returns_ok() -> Result<()> {
         provider_kind: None,
         catalog: None,
         model: "gpt-4".to_string(),
+        reasoning: None,
         api_key: None,
         base_url: None,
         temperature: None,
@@ -58,7 +63,13 @@ async fn build_copilot_client_no_auth_returns_ok() -> Result<()> {
         pricing: None,
     };
 
-    let result = build_copilot_client_with(&config, &EnvMap::new(), Some(token_dir.path())).await;
+    let result = build_copilot_client(
+        &config,
+        &EnvMap::new(),
+        Some(token_dir.path()),
+        ReqwestClient::from(build_http_client(None)?),
+    )
+    .await;
 
     assert!(
         result.is_ok(),
@@ -84,6 +95,7 @@ async fn build_copilot_client_oauth_path_succeeds_at_build_time() -> Result<()> 
         provider_kind: None,
         catalog: None,
         model: "gpt-4".to_string(),
+        reasoning: None,
         api_key: None,
         base_url: None,
         temperature: None,
@@ -113,7 +125,13 @@ async fn build_copilot_client_oauth_path_succeeds_at_build_time() -> Result<()> 
         pricing: None,
     };
 
-    let result = build_copilot_client_with(&config, &EnvMap::new(), Some(token_dir.path())).await;
+    let result = build_copilot_client(
+        &config,
+        &EnvMap::new(),
+        Some(token_dir.path()),
+        ReqwestClient::from(build_http_client(None)?),
+    )
+    .await;
 
     assert!(
         result.is_ok(),
@@ -130,7 +148,7 @@ async fn build_copilot_client_oauth_path_succeeds_at_build_time() -> Result<()> 
 #[test]
 fn build_http_client_returns_configured_client()
 -> std::result::Result<(), Box<dyn std::error::Error>> {
-    let client = super::build_http_client(None)?;
+    let client = super::clients::build_http_client(None)?;
     drop(client);
     Ok(())
 }
@@ -312,9 +330,14 @@ async fn build_copilot_client_sets_base_url_on_config() -> Result<()> {
     };
 
     // -- Exec
-    let client = build_copilot_client(&config, None)
-        .await
-        .map_err(|e| format!("{e:?}"))?;
+    let client = build_copilot_client(
+        &config,
+        &EnvMap::new(),
+        None,
+        ReqwestClient::from(build_http_client(None)?),
+    )
+    .await
+    .map_err(|e| format!("{e:?}"))?;
 
     // -- Check
     assert_eq!(client.config().base_url, "http://localhost:9999");
@@ -335,9 +358,14 @@ async fn cached_provider_client_copilot_variant_holds_client() -> Result<()> {
         api_key: Some("fake-token".to_string()),
         ..Config::default()
     };
-    let client = build_copilot_client(&config, None)
-        .await
-        .map_err(|e| format!("{e:?}"))?;
+    let client = build_copilot_client(
+        &config,
+        &EnvMap::new(),
+        None,
+        ReqwestClient::from(build_http_client(None)?),
+    )
+    .await
+    .map_err(|e| format!("{e:?}"))?;
     let c = CachedProviderClient::Copilot(client);
     assert!(matches!(c, CachedProviderClient::Copilot(_)));
     Ok(())

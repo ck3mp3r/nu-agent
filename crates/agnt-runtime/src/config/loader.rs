@@ -9,17 +9,17 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use crate::protocol::preamble::{
-    PreambleDefaults, UserPreambleInput, classify_model_family, resolve_preamble,
-};
+use crate::protocol::preamble::{PreambleDefaults, UserPreambleInput, classify_model_family};
 use crate::utils::env_map::{EnvMap, process_env};
 
+use super::cmd_refs::ProcessCmdRunner;
 use super::dotenv;
 use super::models_cache::{ModelsCache, ModelsCacheError};
 use super::paths::{Paths, PathsError};
-use super::toml_config::{self, TomlConfigError};
+use super::plugin_load::resolve_cmd_timeout;
+use super::toml_config::TomlConfigError;
 use super::types::{Config, ModelRoleConfig, PluginConfig};
-use super::vault::{Vault, VaultError};
+use super::vault::{Vault, VaultError, VaultProbes};
 
 // endregion: --- Modules
 
@@ -64,8 +64,8 @@ impl std::error::Error for ConfigLoadError {}
 
 // region:    --- Public Functions
 
-/// Load config.toml, .env files, vault, and models cache, then resolve a model
-/// role into a runtime `Config`.
+/// Load config.toml, .env files, vault, and models cache, then resolve the
+/// startup model role into a runtime `Config`.
 ///
 /// `model_override` selects the model role:
 /// - `None` — the `models.default` role
@@ -82,14 +82,17 @@ impl std::error::Error for ConfigLoadError {}
 ///   when the selected role is not configured
 /// - [`ConfigLoadError::Resolve`] when the role cannot be resolved
 /// - [`ConfigLoadError::Vault`] when the vault backend cannot be selected
-pub fn load_and_resolve_config(
+pub fn resolve_startup_config(
     config_path: &Path,
     model_override: Option<&str>,
 ) -> Result<(Config, PluginConfig), ConfigLoadError> {
     if !config_path.exists() {
         return Err(ConfigLoadError::NotFound(config_path.to_path_buf()));
     }
-    let mut plugin_config = toml_config::load_from(config_path).map_err(ConfigLoadError::Toml)?;
+    let timeout =
+        resolve_cmd_timeout(config_path, &process_env()).map_err(ConfigLoadError::Toml)?;
+    let mut plugin_config = PluginConfig::load_from(config_path, &ProcessCmdRunner::new(timeout))
+        .map_err(ConfigLoadError::Toml)?;
     // The `[paths]` values in the config decide where the vault and the models
     // cache live, so the paths resolve before either is read.
     let config_dir = config_path.parent().unwrap_or_else(|| Path::new("."));
@@ -100,7 +103,8 @@ pub fn load_and_resolve_config(
     dotenv::load_env_files();
     // Probe keychain, then file, then env-only. The first available wins.
     plugin_config.vault = Some(Arc::new(
-        Vault::auto_detect(&paths.secrets_path).map_err(ConfigLoadError::Vault)?,
+        Vault::auto_select(&process_env(), &paths.secrets_path, VaultProbes::default())
+            .map_err(ConfigLoadError::Vault)?,
     ));
     match ModelsCache::load_from(&paths.models_cache_path) {
         Ok(cache) => plugin_config.models_cache = Some(cache),
@@ -113,7 +117,7 @@ pub fn load_and_resolve_config(
 
 /// Resolve a model role against an already-loaded `PluginConfig`.
 ///
-/// Same role selection as [`load_and_resolve_config`], but the caller owns the
+/// Same role selection as [`resolve_startup_config`], but the caller owns the
 /// `PluginConfig` and the environment map.
 ///
 /// # Errors
@@ -129,8 +133,10 @@ pub fn resolve_role_config(
     let mut config = plugin_config
         .resolve_model_with(&role_config, env)
         .map_err(ConfigLoadError::Resolve)?;
-    if let Some((provider_name, model_name)) = role_config.model.split_once('/') {
-        config.preamble = resolve_preamble_for_model(plugin_config, provider_name, model_name);
+    // The preamble key is the resolved bare model: the spec's level suffix is
+    // parsed once, in `resolve_model_with`, and never flows past it.
+    if role_config.model.contains('/') {
+        config.preamble = resolve_preamble(plugin_config, &config.provider, &config.model);
     }
     // The on_prompt budget is a top-level key, not a per-role override: it
     // applies to the session. Env outranks the file, so the file only fills a
@@ -141,12 +147,12 @@ pub fn resolve_role_config(
     Ok(config)
 }
 
-/// Resolve the preamble for a specific provider/model pair.
+/// Resolve the preamble a provider/model pair runs under.
 ///
 /// Looks up the provider config and model config from `plugin_config` and
-/// resolves the preamble using the canonical `resolve_preamble` function.
-/// Returns `None` if the provider is not found in the plugin config.
-pub fn resolve_preamble_for_model(
+/// resolves the preamble through the canonical preamble resolver. Returns
+/// `None` if the provider is not found in the plugin config.
+pub fn resolve_preamble(
     plugin_config: &PluginConfig,
     provider_name: &str,
     model_name: &str,
@@ -154,7 +160,7 @@ pub fn resolve_preamble_for_model(
     let provider_cfg = plugin_config.providers.get(provider_name)?;
     let model_cfg = provider_cfg.models.get(model_name);
     let defaults = PreambleDefaults::builtin();
-    resolve_preamble(
+    crate::protocol::preamble::resolve_preamble(
         UserPreambleInput {
             provider: provider_name.to_string(),
             model_family: Some(classify_model_family(provider_name, model_name)),

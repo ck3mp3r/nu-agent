@@ -12,6 +12,8 @@
 
 use super::*;
 
+use super::super::clients::copilot_auth_error;
+
 /// The sentence rig's Copilot authenticator writes when it holds no credential
 /// and the device flow is not allowed. Written out here rather than imported, so
 /// a reword on either side breaks this pin.

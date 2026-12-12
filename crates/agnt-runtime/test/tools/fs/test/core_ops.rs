@@ -29,7 +29,7 @@ fn atomic_overwrite_and_metadata_helpers() -> Result<()> {
 
     // -- Exec
     atomic_overwrite(&file, b"after").map_err(|e| format!("{e:?}"))?;
-    let metadata = metadata_for_path(&file).map_err(|e| format!("{e:?}"))?;
+    let metadata = file_metadata(&file).map_err(|e| format!("{e:?}"))?;
 
     // -- Check
     assert_eq!(fs::read_to_string(&file)?, "after");

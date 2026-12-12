@@ -3,10 +3,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, RwLock, RwLockWriteGuard};
 
-use agnt_a2a::{
-    AgentCard, Peer, PeerCache, PeerDiscovery, mdns_name_for_switch, rebuild_card_for_switch,
-    skill_from_persona,
-};
+use agnt_a2a::{AgentCard, Peer, PeerCache, PeerDiscovery, Skill, mdns_instance_name};
 use agnt_runtime::bus::{AgentTx, OneshotTx};
 use agnt_runtime::catalog::PickerCatalogSource;
 use agnt_runtime::conversation::contracts::{DecisionSource, PluginSession, RuntimeAccess};
@@ -16,8 +13,7 @@ use agnt_runtime::protocol::contracts::CoreRuntime;
 use agnt_runtime::protocol::event::PermissionDecision;
 use agnt_runtime::protocol::model_switching::ModelSwitching;
 use agnt_runtime::protocol::picker::{
-    build_agent_picker_catalog, format_active_model_identity,
-    model_picker_catalog_from_cached_startup_plugin_config,
+    build_agent_picker_catalog, model_picker_catalog_from_cached_startup_plugin_config,
 };
 use agnt_runtime::session::management::{SessionPersistence, SessionState};
 use agnt_tty::policy::UiPolicy;
@@ -55,8 +51,8 @@ impl AgentSwitchHook for TuiAgentSwitchHook {
         };
         let mut card = lock_card(card_handle);
         let old_name = card.name.clone();
-        let skill = skill_from_persona(&name, description.as_deref());
-        let new_card = rebuild_card_for_switch(&card, &name, description.as_deref(), vec![skill]);
+        let skill = Skill::from_persona(&name, description.as_deref());
+        let new_card = card.rebuilt_with(&name, description.as_deref(), vec![skill]);
         *card = new_card.clone();
         // Update the peer cache self-entry so agent_list reflects the new name.
         if let (Some(cache), Some(port)) = (self.cache.as_ref(), self.self_port) {
@@ -78,7 +74,7 @@ impl AgentSwitchHook for TuiAgentSwitchHook {
             if let Some(old_fullname) = &old_fullname
                 && let Some(port) = self.self_port
             {
-                let new_mdns_name = mdns_name_for_switch(&old_name, &name, port);
+                let new_mdns_name = mdns_instance_name(&old_name, &name, port);
                 d.rename(old_fullname, &new_mdns_name, port, &card, mesh_key);
             }
         }
@@ -192,13 +188,18 @@ where
             }
         }
     });
-    let active_model_identity =
-        format_active_model_identity(runtime.provider_name(), runtime.model());
-    tui_ui.set_active_model_identity(active_model_identity.clone());
+    let active_model = runtime.active_model();
+    let provider_name = runtime.provider_name();
+    let model_name = runtime.model();
+    log::info!(
+        "tui: starting on {} (model {model_name}, provider {provider_name})",
+        active_model.identity()
+    );
+    tui_ui.set_active_model(active_model.clone());
     tui_ui.set_instance_log_path(agnt_runtime::logging::LogStore::instance_path());
     let model_picker_catalog = model_picker_catalog_from_cached_startup_plugin_config(
         runtime.startup_plugin_config(),
-        active_model_identity.as_str(),
+        &active_model,
     );
     tui_ui.set_picker_options(ActivePicker::Model, model_picker_catalog);
     let agent_picker_catalog = build_agent_picker_catalog(runtime.available_agent_summaries());

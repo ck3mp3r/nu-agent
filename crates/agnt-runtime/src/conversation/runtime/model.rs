@@ -47,9 +47,10 @@ where
     /// The provider is the one the built wire reports ([`ProviderManager::wire_vendor`]),
     /// so a config spelling rig does not register cannot disable the session.
     fn compaction_spec(&self) -> Option<rig::catalog::ModelSpec> {
-        crate::conversation::compaction::compactor::resolve_model_spec_for(
-            self.provider.provider_config(),
-            self.provider.startup_plugin_config(),
+        self.provider.provider_config().compaction_spec(
+            self.provider
+                .startup_plugin_config()
+                .and_then(|plugin_config| plugin_config.models_cache.as_ref()),
             self.provider.wire_vendor(),
         )
     }
@@ -265,9 +266,20 @@ where
         Ok(result.identity)
     }
 
+    fn active_model(&self) -> agnt_kernel::ActiveModel {
+        let config = self.provider.provider_config();
+        agnt_kernel::ActiveModel {
+            model: crate::protocol::picker::format_model_identity(
+                &config.provider,
+                &config.model,
+                None,
+            ),
+            level: config.reasoning_level().map(str::to_string),
+        }
+    }
+
     fn active_model_identity(&self) -> String {
-        self.persona
-            .active_model_identity(self.provider.provider_config())
+        self.active_model().identity()
     }
 
     fn active_agent_identity(&self) -> Option<&str> {

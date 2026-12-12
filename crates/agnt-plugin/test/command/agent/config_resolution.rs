@@ -26,6 +26,7 @@ fn create_minimal_flag_config() -> Config {
         provider_kind: None,
         catalog: None,
         model: "gpt-4".to_string(),
+        reasoning: None,
         api_key: None,
         base_url: None,
         temperature: None,

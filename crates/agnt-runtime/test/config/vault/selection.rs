@@ -5,7 +5,7 @@ use crate::utils::env_map::EnvMap;
 
 use super::{
     BackendChoice, BackendKind, EnvOnlyBackend, Vault, VaultBackend, VaultBackendKind, VaultError,
-    auto_chain_with, backend_choice,
+    VaultProbes, backend_choice,
 };
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
@@ -45,13 +45,17 @@ fn test_vault_new_uses_given_backend() -> Result<()> {
 }
 
 #[test]
-fn test_vault_auto_detect_with_env_selects_env_only() -> Result<()> {
+fn test_vault_auto_select_env_selects_env_only() -> Result<()> {
     // -- Setup & Fixtures
     let env = EnvMap::from([("AGENT_VAULT_BACKEND".to_string(), "env".to_string())]);
 
     // -- Exec
-    let vault = Vault::auto_detect_with(&env, std::path::Path::new("/nonexistent/secrets.json"))
-        .map_err(|e| format!("env choice must not probe: {e}"))?;
+    let vault = Vault::auto_select(
+        &env,
+        std::path::Path::new("/nonexistent/secrets.json"),
+        VaultProbes::default(),
+    )
+    .map_err(|e| format!("env choice must not probe: {e}"))?;
 
     // -- Check
     assert_eq!(
@@ -148,7 +152,7 @@ fn test_vault_backend_choice_maps_each_value() -> Result<()> {
 /// carries no marker, and there a missing variable is a documented
 /// precondition: the check steps aside.
 #[test]
-fn test_vault_auto_detect_uses_the_harness_env_var() -> Result<()> {
+fn test_vault_auto_select_uses_the_harness_env_var() -> Result<()> {
     // -- Setup & Fixtures
     let nextest_run = std::env::var_os("NEXTEST").is_some();
     let Some(value) = std::env::var_os("AGENT_VAULT_BACKEND") else {
@@ -162,8 +166,12 @@ fn test_vault_auto_detect_uses_the_harness_env_var() -> Result<()> {
     };
 
     // -- Exec
-    let vault = Vault::auto_detect(std::path::Path::new("/nonexistent/secrets.json"))
-        .map_err(|e| format!("auto_detect must not probe: {e}"))?;
+    let vault = Vault::auto_select(
+        &crate::utils::env_map::process_env(),
+        std::path::Path::new("/nonexistent/secrets.json"),
+        VaultProbes::default(),
+    )
+    .map_err(|e| format!("auto_select must not probe: {e}"))?;
 
     // -- Check
     assert_eq!(
@@ -184,14 +192,21 @@ fn test_vault_auto_chain_bounds_a_parked_keychain_probe() -> Result<()> {
     // -- Setup & Fixtures
     // (the probes are the fixtures — the keychain probe never returns)
     let deadline = std::time::Duration::from_millis(150);
+    let probes = VaultProbes {
+        keychain_deadline: deadline,
+        keychain: Box::new(|| {
+            loop {
+                std::thread::park();
+            }
+        }),
+        file: Box::new(|_| Ok(FileBackend::new("/nonexistent"))),
+    };
 
     // -- Exec
-    let result = auto_chain_with(
-        deadline,
-        || loop {
-            std::thread::park();
-        },
-        || Ok(FileBackend::new("/nonexistent")),
+    let result = Vault::auto_select(
+        &EnvMap::new(),
+        std::path::Path::new("/nonexistent/secrets.json"),
+        probes,
     );
 
     // -- Check

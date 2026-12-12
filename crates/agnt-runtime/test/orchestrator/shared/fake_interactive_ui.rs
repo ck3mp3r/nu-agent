@@ -161,8 +161,8 @@ impl FakeInteractiveUi {
                             crate::bus::FactRecord::McpVisibleToolCount { server, count } => {
                                 mcp_visible_tool_count_updates.lock().unwrap_or_else(|e| e.into_inner()).push((server, count));
                             }
-                            crate::bus::FactRecord::ActiveModelIdentity(identity) => {
-                                *active_model_identity.lock().unwrap_or_else(|e| e.into_inner()) = Some(identity);
+                            crate::bus::FactRecord::ActiveModelIdentity(model) => {
+                                *active_model_identity.lock().unwrap_or_else(|e| e.into_inner()) = Some(model.identity());
                             }
                             _ => {}
                         }

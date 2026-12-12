@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use agnt_kernel::{BuiltinKind, ToolKind};
-use agnt_runtime::config::{defaults, load_and_resolve_config};
+use agnt_runtime::config::{defaults, resolve_startup_config};
 use agnt_runtime::conversation::builder::builtin_tool_definitions;
 use agnt_runtime::conversation::contracts::DecisionSource;
 use agnt_runtime::conversation::runtime::{AgentConversationRuntime, PendingPermissions};
@@ -49,7 +49,7 @@ pub async fn build_acp_runtime(params: AcpRuntimeParams) -> Result<AgentConversa
 
     // -- Config resolution (shared with the plugin path)
     let (config, plugin_config) =
-        load_and_resolve_config(&paths.config_path, None).map_err(map_config_load_error)?;
+        resolve_startup_config(&paths.config_path, None).map_err(map_config_load_error)?;
     if let Err(msg) = config.validate() {
         return Err(AcpError::Config(format!("config validation failed: {msg}")));
     }
@@ -57,12 +57,11 @@ pub async fn build_acp_runtime(params: AcpRuntimeParams) -> Result<AgentConversa
     // The hook envelopes stamp the model the session starts on. The startup
     // `switch_agent` below then writes the persona slug and the model the
     // persona resolves to.
-    agent_context.set_model(
-        agnt_runtime::protocol::picker::format_active_model_identity(
-            &config.provider,
-            &config.model,
-        ),
-    );
+    agent_context.set_model(agnt_runtime::protocol::picker::format_model_identity(
+        &config.provider,
+        &config.model,
+        config.reasoning.as_ref(),
+    ));
 
     let max_tool_result_bytes = config
         .max_tool_result_bytes

@@ -65,7 +65,7 @@ fn history_navigation_cycles_and_resets() -> Result<()> {
     interrupted.enqueue_prompt("pending".to_string());
 
     // -- Exec
-    let restored = interrupted.cancel_and_restore_pending_to_input();
+    let restored = interrupted.cancel_pending_to_input();
     let submitted = interrupted.submitted_prompt_texts();
 
     // -- Check: the interrupted prompt is recallable, the pending one is not.

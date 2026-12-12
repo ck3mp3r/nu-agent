@@ -91,6 +91,16 @@ pub enum PickerPayload {
         configured: bool,
         context_window: Option<u32>,
         cost: Option<String>,
+        /// The model's listed reasoning levels, in catalog order. The confirm
+        /// opens the level popup only when this is non-empty.
+        levels: Vec<String>,
+    },
+    /// One row of the level popup: the model and the level its confirm
+    /// selects, `None` for the Default row. The confirm composes the identity
+    /// from them, so no consumer re-derives a word.
+    ModelLevel {
+        model: String,
+        level: Option<String>,
     },
     Agent {
         name: String,
@@ -270,6 +280,8 @@ impl<T: PickerItem> PickerState<T> {
 pub enum ActivePicker {
     CommandPalette,
     Model,
+    /// The second step of the model picker: Default, then the model's levels.
+    ModelLevel,
     Agent,
     Session,
     Theme,
@@ -281,6 +293,7 @@ pub enum ActivePicker {
 pub enum PickerRenderKind {
     CommandPalette,
     Model,
+    ModelLevel,
     Agent,
     Session,
     Theme,
@@ -298,6 +311,7 @@ impl PickerPayload {
     pub(crate) fn kind_name(&self) -> &'static str {
         match self {
             Self::Model { .. } => "Model",
+            Self::ModelLevel { .. } => "ModelLevel",
             Self::Agent { .. } => "Agent",
             Self::Session { .. } => "Session",
             Self::Theme => "Theme",

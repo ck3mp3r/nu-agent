@@ -30,6 +30,7 @@ pub(super) fn cache_row(model: &str, context: u32, input: Option<u32>) -> (Strin
             },
             cost: None,
             modalities: None,
+            reasoning_options: Vec::new(),
         },
     )
 }

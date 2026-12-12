@@ -83,7 +83,7 @@ fn test_transcript_display_completion_remeasures_the_height_index() -> Result<()
     // -- Check: the in-place mutation re-measures the entry and leaves the
     // index valid — no wholesale rebuild is needed for the next paint.
     assert!(
-        coord.state.transcript.height_index_valid_for(width),
+        coord.state.transcript.height_index_valid(width),
         "the completion display must re-measure in place, not invalidate"
     );
 

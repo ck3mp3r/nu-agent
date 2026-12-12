@@ -14,6 +14,8 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
+use crate::utils::env_map::EnvMap;
+
 // endregion: --- Modules
 
 // region:    --- Constants
@@ -44,24 +46,28 @@ pub fn copilot_dir_name() -> &'static str {
     COPILOT_DIR_NAME
 }
 
-/// The platform default Copilot credential directory.
+/// The platform default Copilot credential directory in `env`.
 ///
 /// `$XDG_CONFIG_HOME/{COPILOT_DIR_NAME}` on unix (falling back to
 /// `$HOME/.config/{COPILOT_DIR_NAME}`), `%APPDATA%\{COPILOT_DIR_NAME}` on
 /// Windows. `COPILOT_DIR_NAME` is `github_copilot-dev` in debug builds and
 /// `github_copilot` in release builds. `None` when no base directory can be
 /// resolved.
-pub fn copilot_token_dir() -> Option<PathBuf> {
+pub fn copilot_token_dir(env: &EnvMap) -> Option<PathBuf> {
     #[cfg(target_os = "windows")]
     {
-        std::env::var_os("APPDATA").map(|dir| PathBuf::from(dir).join(COPILOT_DIR_NAME))
+        env.get("APPDATA")
+            .map(|dir| PathBuf::from(dir).join(COPILOT_DIR_NAME))
     }
 
     #[cfg(not(target_os = "windows"))]
     {
-        std::env::var_os("XDG_CONFIG_HOME")
+        env.get("XDG_CONFIG_HOME")
             .map(PathBuf::from)
-            .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
+            .or_else(|| {
+                env.get("HOME")
+                    .map(|home| PathBuf::from(home).join(".config"))
+            })
             .map(|dir| dir.join(COPILOT_DIR_NAME))
     }
 }

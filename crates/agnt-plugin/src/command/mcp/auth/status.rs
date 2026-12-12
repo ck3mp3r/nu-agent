@@ -5,8 +5,9 @@ use nu_protocol::{Category, Example, LabeledError, Signature, Value};
 use oauth2::TokenResponse;
 use rmcp::transport::auth::StoredCredentials;
 
-use agnt_runtime::config::vault::Vault;
+use agnt_runtime::config::vault::{Vault, VaultProbes};
 use agnt_runtime::tools::mcp::config::{McpAuthConfig, McpConfig};
+use agnt_runtime::utils::process_env;
 
 use crate::command::logging::{environment_level, install_logging};
 use crate::plugin::AgentPlugin;
@@ -101,7 +102,7 @@ impl SimplePluginCommand for AgentAuthMcpStatus {
         install_logging(None, environment_level(), call.head)?;
         let result = (|| -> Result<Value, LabeledError> {
             // 1. Load MCP config
-            let plugin_config = agnt_runtime::config::toml_config::load()
+            let plugin_config = agnt_runtime::config::PluginConfig::load_bootstrap()
                 .map_err(|e| LabeledError::new(format!("Failed to load config.toml: {e}")))?;
             let mcp_config = McpConfig::from_toml_config(&plugin_config).map_err(|msg| {
                 LabeledError::new("Failed to load MCP config").with_label(msg, call.head)
@@ -112,8 +113,12 @@ impl SimplePluginCommand for AgentAuthMcpStatus {
                 .map_err(|e| {
                 LabeledError::new(format!("Failed to resolve application paths: {e}"))
             })?;
-            let vault = Vault::auto_detect(&application_paths.secrets_path)
-                .map_err(|e| LabeledError::new(e.to_string()))?;
+            let vault = Vault::auto_select(
+                &process_env(),
+                &application_paths.secrets_path,
+                VaultProbes::default(),
+            )
+            .map_err(|e| LabeledError::new(e.to_string()))?;
 
             // 3. Build status rows
             let mut rows: Vec<Value> = Vec::new();

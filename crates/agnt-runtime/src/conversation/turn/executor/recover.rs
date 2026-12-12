@@ -220,8 +220,8 @@ where
         }
 
         let settled = settled_results(recovery.tool_records);
-        let delta = crate::session::repair::close_unanswered_tool_calls_with(delta, &settled);
-        let mut delta = crate::session::repair::replace_placeholder_results_with(delta, &settled);
+        let delta = crate::session::repair::close_unanswered_tool_calls(delta, &settled);
+        let mut delta = crate::session::repair::replace_placeholder_results(delta, &settled);
 
         if let Some(text) = recovery.streamed_text {
             let committed: String = delta

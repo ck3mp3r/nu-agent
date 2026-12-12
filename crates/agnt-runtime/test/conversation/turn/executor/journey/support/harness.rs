@@ -175,7 +175,7 @@ impl JourneyHarness {
         let server = agnt_testkit::start_server().await;
         // Use OpenAiCompletions (which targets /chat/completions) for the mock tests.
         // This is the OpenAI-compatible completions API path, matching our mock setup.
-        let http_client = crate::conversation::providers::build_http_client(None)
+        let http_client = crate::conversation::providers::clients::build_http_client(None)
             .map_err(|e| format!("build test http client: {e}"))?;
         let openai_client = rig::providers::openai::OpenAIConfig::new("fake-key")
             .with_base_url(server.uri())

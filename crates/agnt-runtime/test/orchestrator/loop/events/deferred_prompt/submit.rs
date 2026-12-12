@@ -49,7 +49,7 @@ async fn deferred_prompt_submits_when_the_blocking_request_completes() -> Result
         .map_err(|_| "the event channel should be open")?;
     blocking_tx
         .send(UiRequestResponse::ModelSwitch(Ok((
-            "test-model".to_string(),
+            agnt_kernel::ActiveModel::new("test-model"),
             None,
         ))))
         .await
@@ -156,7 +156,7 @@ async fn a_second_deferred_prompt_replaces_the_first() -> Result<()> {
     }
     blocking_tx
         .send(UiRequestResponse::ModelSwitch(Ok((
-            "test-model".to_string(),
+            agnt_kernel::ActiveModel::new("test-model"),
             None,
         ))))
         .await
@@ -258,7 +258,7 @@ async fn deferred_prompt_is_not_submitted_when_quit_is_pending() -> Result<()> {
         .map_err(|_| "the event channel should be open")?;
     blocking_tx
         .send(UiRequestResponse::ModelSwitch(Ok((
-            "test-model".to_string(),
+            agnt_kernel::ActiveModel::new("test-model"),
             None,
         ))))
         .await

@@ -23,6 +23,7 @@ async fn test_model_picker_footer_shows_full_selected_identity() -> Result<()> {
             max_output: None,
             configured: false,
             provider_display_name: String::new(),
+            levels: Vec::new(),
             cost: None,
         }],
     );
@@ -78,6 +79,7 @@ async fn test_model_picker_footer_pins_to_bottom_edge_at_popup_height_twenty() -
             max_output: None,
             configured: false,
             provider_display_name: String::new(),
+            levels: Vec::new(),
             cost: None,
         }],
     );

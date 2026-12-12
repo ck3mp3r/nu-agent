@@ -30,7 +30,7 @@ pub const UNANSWERED_RESULT_TEXT: &str = "[interrupted]";
 /// The delta a cancelled or failed turn leaves behind is rig-committed history:
 /// structurally sound except for the calls the turn never answered. This closes
 /// those calls so the saved conversation replays on the next turn.
-pub fn close_unanswered_tool_calls_with(
+pub fn close_unanswered_tool_calls(
     messages: Vec<Message>,
     results: &[(CallId, String, bool)],
 ) -> Vec<Message> {
@@ -96,7 +96,7 @@ pub fn close_unanswered_tool_calls_with(
     }
 
     if closed > 0 {
-        log::debug!("close_unanswered_tool_calls_with: inserted {closed} synthetic results");
+        log::debug!("close_unanswered_tool_calls: inserted {closed} synthetic results");
     }
 
     result
@@ -113,7 +113,7 @@ pub fn close_unanswered_tool_calls_with(
 ///
 /// `results` holds `(call id, result text, is_error)` for the calls whose
 /// outcome the turn observed, the same slice the close pass takes.
-pub fn replace_placeholder_results_with(
+pub fn replace_placeholder_results(
     messages: Vec<Message>,
     results: &[(CallId, String, bool)],
 ) -> Vec<Message> {
@@ -148,7 +148,7 @@ pub fn replace_placeholder_results_with(
         .collect();
 
     if replaced > 0 {
-        log::debug!("replace_placeholder_results_with: replaced {replaced} placeholder results");
+        log::debug!("replace_placeholder_results: replaced {replaced} placeholder results");
     }
 
     messages

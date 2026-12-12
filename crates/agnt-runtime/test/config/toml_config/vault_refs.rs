@@ -13,7 +13,7 @@ api_key = "sk-raw-literal"
 "#,
         )?;
 
-        let err = match load_from(&config_path) {
+        let err = match load_config(&config_path) {
             Ok(_) => return Err("load should reject a raw api_key".into()),
             Err(e) => e,
         };
@@ -47,7 +47,8 @@ api_key = "store:openai"
 "#,
         )?;
 
-        let config = load_from(&config_path).map_err(|e| format!("load should succeed: {e:?}"))?;
+        let config =
+            load_config(&config_path).map_err(|e| format!("load should succeed: {e:?}"))?;
         let openai = config.providers.get("openai").ok_or("openai provider")?;
         assert_eq!(openai.api_key.as_deref(), Some("store:openai"));
         Ok(())
@@ -65,7 +66,8 @@ api_key = "env:MY_CUSTOM_KEY"
 "#,
         )?;
 
-        let config = load_from(&config_path).map_err(|e| format!("load should succeed: {e:?}"))?;
+        let config =
+            load_config(&config_path).map_err(|e| format!("load should succeed: {e:?}"))?;
         let openai = config.providers.get("openai").ok_or("openai provider")?;
         assert_eq!(openai.api_key.as_deref(), Some("env:MY_CUSTOM_KEY"));
         Ok(())

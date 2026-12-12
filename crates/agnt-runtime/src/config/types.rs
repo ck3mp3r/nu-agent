@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::str::FromStr;
 use std::sync::Arc;
 
+use rig::completion::Reasoning;
 use serde::{Deserialize, Serialize};
 
 use super::agents::AgentsConfig;
@@ -253,6 +254,14 @@ pub struct Config {
     /// Model identifier (e.g., "gpt-4", "claude-3-opus")
     pub model: String,
 
+    /// The reasoning the model spec's `#<level>` suffix selected.
+    ///
+    /// `None` = the spec carried no suffix, so the API's own default applies.
+    /// `Off` and `Effort(level)` both arrive from the suffix, which
+    /// [`PluginConfig::resolve_model`](super::PluginConfig::resolve_model)
+    /// validates against the model's cache row.
+    pub reasoning: Option<Reasoning>,
+
     /// API key for the provider (if not set, will use environment variable)
     pub api_key: Option<String>,
 
@@ -360,7 +369,23 @@ pub struct Config {
     pub pricing: Option<ModelCost>,
 }
 
+pub(crate) fn reasoning_word(reasoning: &Reasoning) -> Option<&'static str> {
+    match reasoning {
+        Reasoning::Effort(effort) => Some(effort.as_str()),
+        Reasoning::Off => Some(crate::config::resolver::LEVEL_OFF),
+        _ => None,
+    }
+}
+
 impl Config {
+    /// The reasoning level this config carries, as its wire word.
+    ///
+    /// `None` when the model spec selected no level. `none` is the
+    /// off-setting's word, spelled like the other words.
+    pub(crate) fn reasoning_level(&self) -> Option<&'static str> {
+        self.reasoning.as_ref().and_then(reasoning_word)
+    }
+
     /// The models-cache section this config's provider serves.
     ///
     /// The block's declared `catalog`, else the provider name. Resolved once

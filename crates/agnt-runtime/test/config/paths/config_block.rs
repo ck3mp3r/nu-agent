@@ -1,6 +1,7 @@
 //! The `[paths]` config block: what it parses and what it rejects.
 
 use crate::config::PluginConfig;
+use crate::config::test::support::load_config;
 
 use super::support::Result;
 
@@ -22,7 +23,7 @@ fn test_paths_config_parses_from_config_toml() -> Result<()> {
     )?;
 
     // -- Exec
-    let config: PluginConfig = crate::config::toml_config::load_from(&path)?;
+    let config: PluginConfig = load_config(&path)?;
     let paths = config
         .paths
         .ok_or("the [paths] block should parse into PathsConfig")?;
@@ -42,7 +43,7 @@ fn test_paths_config_absent_when_block_missing() -> Result<()> {
     std::fs::write(&path, "theme = \"catppuccin-latte\"\n")?;
 
     // -- Exec
-    let config: PluginConfig = crate::config::toml_config::load_from(&path)?;
+    let config: PluginConfig = load_config(&path)?;
 
     // -- Check
     assert!(config.paths.is_none());
@@ -63,7 +64,7 @@ fn test_paths_config_rejects_relative_home_keys() -> Result<()> {
         std::fs::write(&path, format!("[paths]\n{key} = \"{value}\"\n"))?;
 
         // -- Exec
-        let error = match crate::config::toml_config::load_from(&path) {
+        let error = match load_config(&path) {
             Ok(_) => return Err(format!("a relative {field} must be rejected").into()),
             Err(error) => error,
         };
@@ -97,7 +98,7 @@ fn test_paths_config_accepts_absolute_and_tilde_homes() -> Result<()> {
     )?;
 
     // -- Exec
-    let config: PluginConfig = crate::config::toml_config::load_from(&path)?;
+    let config: PluginConfig = load_config(&path)?;
 
     // -- Check
     let paths = config.paths.ok_or("the [paths] block parses")?;
@@ -125,7 +126,7 @@ fn test_paths_config_rejects_unknown_keys() -> Result<()> {
         std::fs::write(&path, format!("[paths]\n{key} = \"/tmp/ignored\"\n"))?;
 
         // -- Exec
-        let error = match crate::config::toml_config::load_from(&path) {
+        let error = match load_config(&path) {
             Ok(_) => return Err(format!("an unknown [paths].{key} must be rejected").into()),
             Err(error) => error,
         };

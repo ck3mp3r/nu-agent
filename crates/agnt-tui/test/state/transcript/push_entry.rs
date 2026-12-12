@@ -146,7 +146,7 @@ fn test_transcript_store_push_entry_defers_the_measure_to_the_frame() -> Result<
         "a push must defer the widget measure to the frame"
     );
     assert!(
-        state.transcript.height_index_valid_for(width),
+        state.transcript.height_index_valid(width),
         "a push appends the entry's slot, so the index stays valid"
     );
     let pending_rows = state.transcript.total_visual_rows();
@@ -343,7 +343,7 @@ fn test_transcript_store_push_entry_without_a_live_index_defers_nothing() -> Res
         "a push before the index exists defers nothing"
     );
     assert!(
-        !state.transcript.height_index_valid_for(width),
+        !state.transcript.height_index_valid(width),
         "a push must not report an index it never built"
     );
 
@@ -352,7 +352,7 @@ fn test_transcript_store_push_entry_without_a_live_index_defers_nothing() -> Res
 
     // -- Check: the index is live and matches a wholesale rebuild, and a
     // rebuild is not counted as a re-measure.
-    assert!(state.transcript.height_index_valid_for(width));
+    assert!(state.transcript.height_index_valid(width));
     assert_eq!(
         state.transcript.remeasured_total(),
         measured_before,

@@ -1,9 +1,9 @@
 use super::*;
 
-/// `cancel_and_restore_pending_to_input` drains pending texts into one string,
+/// `cancel_pending_to_input` drains pending texts into one string,
 /// returns none when nothing is pending, and is a no-op on idle.
 #[test]
-fn cancel_and_restore_pending_to_input() -> Result<()> {
+fn cancel_pending_to_input() -> Result<()> {
     // -- Setup & Fixtures
     let mut state = AppState::default();
     state.enqueue_prompt("alpha".to_string());
@@ -21,7 +21,7 @@ fn cancel_and_restore_pending_to_input() -> Result<()> {
     };
 
     // -- Exec
-    let result = state.cancel_and_restore_pending_to_input();
+    let result = state.cancel_pending_to_input();
 
     // -- Check: pending texts are drained and the phase returns to idle.
     assert_eq!(result, Some("beta\n\ngamma".to_string()));
@@ -41,14 +41,14 @@ fn cancel_and_restore_pending_to_input() -> Result<()> {
     let _ = none.activate_next_prompt();
 
     // -- Exec & Check
-    assert_eq!(none.cancel_and_restore_pending_to_input(), None);
+    assert_eq!(none.cancel_pending_to_input(), None);
     assert_eq!(none.phase, UiPhase::Idle);
 
     // -- Setup & Fixtures: idle.
     let mut idle = AppState::default();
 
     // -- Exec & Check
-    assert_eq!(idle.cancel_and_restore_pending_to_input(), None);
+    assert_eq!(idle.cancel_pending_to_input(), None);
 
     // -- Setup & Fixtures: coalesced dispatch.
     let mut state = AppState::default();

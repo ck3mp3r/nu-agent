@@ -19,6 +19,7 @@ async fn model_picker_ellipsizes_long_identity_at_narrow_width() -> Result<()> {
             max_output: None,
             configured: false,
             provider_display_name: String::new(),
+            levels: Vec::new(),
             cost: None,
         }],
     );
@@ -65,6 +66,7 @@ async fn model_picker_keeps_fitting_identity_at_narrow_width() -> Result<()> {
             max_output: None,
             configured: false,
             provider_display_name: String::new(),
+            levels: Vec::new(),
             cost: None,
         }],
     );
@@ -182,6 +184,7 @@ fn priced_model_option() -> agnt_runtime::protocol::picker::ModelPickerOption {
         max_output: None,
         configured: false,
         provider_display_name: String::new(),
+        levels: Vec::new(),
         cost: Some("$3.00/MTok".to_string()),
     }
 }

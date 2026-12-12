@@ -199,42 +199,9 @@ fn entries_from_records(
         entries,
         statuses,
         error_kinds,
-        turns_of(records, facts.turns),
+        facts.turns_of(records),
         completions,
     ))
-}
-
-/// The turns the hydration reads: the settled turns, plus one derived from a
-/// row's own stamp wherever the fact table no longer holds the turn it names.
-///
-/// The row is the record; a lost turn row must not blank a footer the record
-/// kept. The derived turn carries the stamp's submit instant and no settle
-/// instant — nothing the hydration reads asks for one.
-fn turns_of(records: &[TranscriptRecord], mut turns: Vec<TurnFacts>) -> Vec<TurnFacts> {
-    for record in records {
-        let TranscriptRow::User {
-            stamp: Some(stamp), ..
-        } = record.row()
-        else {
-            continue;
-        };
-        let Some(turn_seq) = record.turn_seq() else {
-            continue;
-        };
-        if turns.iter().any(|turn| turn.turn_seq == turn_seq) {
-            continue;
-        }
-        turns.push(TurnFacts {
-            session_id: record.session().to_owned(),
-            turn_seq,
-            submitted_millis: stamp.millis,
-            settled_millis: 0,
-            model: stamp.model.clone().unwrap_or_default(),
-            agent: stamp.agent.clone().unwrap_or_default(),
-        });
-    }
-    turns.sort_by_key(|turn| turn.turn_seq);
-    turns
 }
 
 /// The tool name `name` is, or a refusal when it names no tool.

@@ -31,4 +31,4 @@ pub use types::{McpToolRegistry, ToolErrorKind, ToolSource};
 pub use authz_gate::{AuthorizationFlowContext, AuthzOutcome, enforce_authorization_for_tool_call};
 
 pub use resolve::is_builtin_tool_name;
-pub use resolve::resolve_fs_path_for_cwd;
+pub use resolve::resolve_fs_path;

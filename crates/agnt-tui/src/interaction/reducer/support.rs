@@ -77,7 +77,7 @@ fn handle_escape_confirm(
         if let Some(controller) = cancel_controller {
             controller.request_cancel();
         }
-        state.cancel_and_restore_pending_to_input();
+        state.cancel_pending_to_input();
         state.permission.close_prompt();
         state.enter_insert_mode();
         state.status.message.clear();

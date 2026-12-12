@@ -6,7 +6,7 @@ use super::*;
 fn load_returns_default_when_file_missing() -> Result<()> {
     with_xdg_config_home(|dir| {
         let path = dir.path().join("nu-agent").join("config.toml");
-        let config = load_from(&path)
+        let config = load_config(&path)
             .map_err(|e| format!("load should not error when file missing: {e:?}"))?;
         assert_eq!(config, PluginConfig::default());
         Ok(())
@@ -18,7 +18,8 @@ fn load_parses_minimal_config() -> Result<()> {
     with_xdg_config_home(|dir| {
         let config_path = write_config(dir, "")?;
 
-        let config = load_from(&config_path).map_err(|e| format!("load should succeed: {e:?}"))?;
+        let config =
+            load_config(&config_path).map_err(|e| format!("load should succeed: {e:?}"))?;
         assert_eq!(config, PluginConfig::default());
         Ok(())
     })
@@ -59,7 +60,8 @@ default = "planner"
 "#,
         )?;
 
-        let config = load_from(&config_path).map_err(|e| format!("load should succeed: {e:?}"))?;
+        let config =
+            load_config(&config_path).map_err(|e| format!("load should succeed: {e:?}"))?;
 
         // Models
         let default = config.models.get("default").ok_or("default role")?;
@@ -108,7 +110,8 @@ keep_recent_tokens = 12000
         )?;
 
         // -- Exec
-        let config = load_from(&config_path).map_err(|e| format!("load should succeed: {e:?}"))?;
+        let config =
+            load_config(&config_path).map_err(|e| format!("load should succeed: {e:?}"))?;
 
         // -- Check
         let compaction = config.compaction.ok_or("compaction")?;
@@ -131,7 +134,7 @@ near_window = "clear"
         )?;
 
         // -- Exec
-        let err = match load_from(&config_path) {
+        let err = match load_config(&config_path) {
             Ok(_) => return Err("load should error on a removed compaction key".into()),
             Err(e) => e,
         };
@@ -154,7 +157,7 @@ fn load_returns_error_on_malformed_toml() -> Result<()> {
     with_xdg_config_home(|dir| {
         let config_path = write_config(dir, "this is = not valid [toml")?;
 
-        let err = match load_from(&config_path) {
+        let err = match load_config(&config_path) {
             Ok(_) => return Err("load should error on malformed toml".into()),
             Err(e) => e,
         };
@@ -168,7 +171,7 @@ fn load_returns_error_on_wrong_types() -> Result<()> {
     with_xdg_config_home(|dir| {
         let config_path = write_config(dir, "a2a_enabled = \"not_a_bool\"")?;
 
-        let err = match load_from(&config_path) {
+        let err = match load_config(&config_path) {
             Ok(_) => return Err("load should error on wrong types".into()),
             Err(e) => e,
         };
@@ -188,7 +191,8 @@ model = "openai/gpt-4"
 "#,
         )?;
 
-        let config = load_from(&config_path).map_err(|e| format!("load should succeed: {e:?}"))?;
+        let config =
+            load_config(&config_path).map_err(|e| format!("load should succeed: {e:?}"))?;
 
         // Only models.default set; everything else defaults
         assert_eq!(config.models.len(), 1);
@@ -207,7 +211,8 @@ fn load_handles_serde_default_annotations() -> Result<()> {
         // No sections at all — all #[serde(default)] fields should resolve
         let config_path = write_config(dir, "")?;
 
-        let config = load_from(&config_path).map_err(|e| format!("load should succeed: {e:?}"))?;
+        let config =
+            load_config(&config_path).map_err(|e| format!("load should succeed: {e:?}"))?;
         assert_eq!(config, PluginConfig::default());
         Ok(())
     })

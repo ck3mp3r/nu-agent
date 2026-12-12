@@ -74,7 +74,7 @@ pub(crate) fn rig_store_config(
 ) -> Result<agnt_runtime::session::RigStoreConfig, nu_protocol::LabeledError> {
     use agnt_runtime::config::Paths;
     use agnt_runtime::session::RigStoreConfig;
-    let config = config_or_default(agnt_runtime::config::toml_config::load());
+    let config = config_or_default(agnt_runtime::config::PluginConfig::load_bootstrap());
     let paths = Paths::resolve_for_process(config.paths.as_ref()).map_err(|e| {
         nu_protocol::LabeledError::new(format!("Failed to resolve application paths: {e}"))
     })?;

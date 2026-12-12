@@ -54,7 +54,7 @@ pub(crate) struct ClockCell {
 
 impl ClockCell {
     /// The same cell moved by `area`'s origin.
-    pub(crate) fn offset_by(self, area: Rect) -> Self {
+    pub(crate) fn offset(self, area: Rect) -> Self {
         Self {
             position: Position {
                 x: area.x.saturating_add(self.position.x),

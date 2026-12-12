@@ -61,7 +61,7 @@ async fn a_deferred_surface_prompt_stays_unattributed() -> Result<()> {
     }
     blocking_tx
         .send(UiRequestResponse::ModelSwitch(Ok((
-            "test-model".to_string(),
+            agnt_kernel::ActiveModel::new("test-model"),
             None,
         ))))
         .await
@@ -161,7 +161,7 @@ async fn a_held_external_prompt_keeps_its_task_attribution() -> Result<()> {
     // itself, carrying the task id it accepted.
     blocking_tx
         .send(UiRequestResponse::ModelSwitch(Ok((
-            "test-model".to_string(),
+            agnt_kernel::ActiveModel::new("test-model"),
             None,
         ))))
         .await

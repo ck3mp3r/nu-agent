@@ -36,7 +36,11 @@ fn test_picker_build_model_picker_catalog_lists_runnable_models_per_block() -> R
     ]);
 
     // -- Exec
-    let options = build_model_picker_catalog(Some(&cache), &config, "ollama/llama3.3");
+    let options = build_model_picker_catalog(
+        Some(&cache),
+        &config,
+        &agnt_kernel::ActiveModel::new("ollama/llama3.3"),
+    );
 
     // -- Check
     let mut identities: Vec<&str> = options.iter().map(|o| o.identity.as_str()).collect();

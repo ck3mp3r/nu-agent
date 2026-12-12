@@ -13,7 +13,7 @@ const CRATE: &str = "agnt-runtime";
 const SOURCE: &str = "mod.rs";
 
 /// The source the sanctioned allowance lives in: the census must see it parsed.
-const ALLOWANCE_SOURCE: &str = "agnt-runtime/src/conversation/providers.rs";
+const ALLOWANCE_SOURCE: &str = "agnt-runtime/src/conversation/providers/cache.rs";
 
 /// A test double re-exported through a production API.
 const RE_EXPORTED_DOUBLE: &str = "pub use rig::test_utils::MockCompletionModel;\n";

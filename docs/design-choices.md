@@ -236,3 +236,27 @@ cargo clippy --workspace --all-features --tests -- -D warnings
 | A shared test fixture | `agnt-testkit` | dev-dependency only |
 
 If a change seems to need a new crate, name the edge it must forbid first. If you cannot name one, it is a module.
+
+---
+
+## 12. Environment is an injected map; the zero-arg form is sugar
+
+**Status:** enforced for the sugar shape; direction for which seam a new function takes.
+
+A function that reads the environment ships as a seam that **takes the map** — `fn x(…, env: &EnvMap)` or `Type::x(…, env: &EnvMap)` — and that is the form every test calls. A zero-arg convenience is allowed beside it only as a one-line sugar body for a production caller that genuinely has no map in hand; it owns no logic of its own.
+
+```rust
+// The seam: the form tests drive, with the environment supplied explicitly.
+pub fn resolve_with(config: &PathsConfig, dir: &Path, env: &EnvMap) -> Result<Paths, PathsError>;
+
+// The sugar: no work beyond the forward.
+pub fn resolve_for_process(config: Option<&PathsConfig>) -> Result<Paths, PathsError> {
+    Self::resolve_with(config, …, &process_env())
+}
+```
+
+- ✅ The families already built this way are the pattern, not a backlog: `utils/xdg.rs` (`*_dir_with`), `config/paths.rs` (`resolve_with`, `resolve_for_process_with`, `bootstrap_config_path_with`), `config/resolver.rs` (`resolve_model_with`), `config/vault.rs`'s probes, `session/`'s fact and resolver seams, `a2a/mesh_key.rs` (`resolve_mesh_key_with`), `bus/ring.rs` (`subscribe_with`), and the `load_from` constructors of `theme_pref` and `models_cache`. Do not collapse them into their sugar.
+- ✅ The sugar's body is one call. The moment it branches, the branch belongs in the seam.
+- ❌ Reading `std::env` inside a function that exposes no seam: no test can drive it without mutating process-global state, and no caller can supply a different environment.
+
+**Scope.** This rule is about the environment map alone. The other injected seams keep the parameter shape their job demands — the Copilot transport (`http`), the vault probes (`VaultProbes`), the command runner (`CmdRunner`) — under the dependency-inversion rule for testability in `AGENTS.md`. A `from_` constructor follows the constructor conventions instead, and a `_with` that names a *parameter* rather than a variant is a rename (see §7), not a seam.

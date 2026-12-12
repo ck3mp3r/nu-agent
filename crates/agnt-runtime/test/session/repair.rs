@@ -1,9 +1,9 @@
 //! Unit tests for the turn-delta repair.
 //!
-//! `close_unanswered_tool_calls_with` closes the tool calls a cancelled or
+//! `close_unanswered_tool_calls` closes the tool calls a cancelled or
 //! failed turn never answered, preferring the result the turn observed.
 
-use crate::session::repair::{UNANSWERED_RESULT_TEXT, close_unanswered_tool_calls_with};
+use crate::session::repair::{UNANSWERED_RESULT_TEXT, close_unanswered_tool_calls};
 use crate::types::{
     AssistantContent, AssistantMessage, CallId, Message, ToolCall, ToolFunction, ToolName,
     ToolResultContent, UserContent,
@@ -28,13 +28,13 @@ fn assistant_tool_calls(call_ids: &[&str]) -> Result<Message> {
 
 /// A call the turn settled closes with the real result text and error flag.
 #[test]
-fn close_unanswered_tool_calls_with_prefers_the_settled_result() -> Result<()> {
+fn close_unanswered_tool_calls_prefers_the_settled_result() -> Result<()> {
     // -- Setup & Fixtures
     let messages = vec![assistant_tool_calls(&["tc1"])?];
     let results = vec![(CallId::from_wire("tc1"), "boom".to_string(), true)];
 
     // -- Exec
-    let closed = close_unanswered_tool_calls_with(messages, &results);
+    let closed = close_unanswered_tool_calls(messages, &results);
 
     // -- Check
     let Message::User { content } = &closed[1] else {
@@ -56,13 +56,13 @@ fn close_unanswered_tool_calls_with_prefers_the_settled_result() -> Result<()> {
 
 /// A call the turn never settled closes with the unanswered marker.
 #[test]
-fn close_unanswered_tool_calls_with_marks_an_unsettled_call_unanswered() -> Result<()> {
+fn close_unanswered_tool_calls_marks_an_unsettled_call_unanswered() -> Result<()> {
     // -- Setup & Fixtures
     let messages = vec![assistant_tool_calls(&["tc1"])?];
     let results = vec![(CallId::from_wire("tc2"), "other".to_string(), false)];
 
     // -- Exec
-    let closed = close_unanswered_tool_calls_with(messages, &results);
+    let closed = close_unanswered_tool_calls(messages, &results);
 
     // -- Check
     let Message::User { content } = &closed[1] else {

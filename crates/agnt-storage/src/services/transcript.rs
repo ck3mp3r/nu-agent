@@ -69,7 +69,7 @@ impl Work for RecordTranscript {
             .bind(record.session())
             .bind(record.row_seq())
             .bind(record.turn_seq())
-            .bind(kind_of(record.row()))
+            .bind(record.row().kind())
             .bind(&payload.content)
             .bind(&payload.tool_call_id)
             .bind(&payload.tool_name)
@@ -134,20 +134,6 @@ impl Work for ReadTranscript {
             records.push(stored.record()?);
         }
         Ok(records)
-    }
-}
-
-/// The `kind` column of `row`.
-fn kind_of(row: &TranscriptRow) -> &'static str {
-    match row {
-        TranscriptRow::User { .. } => "user",
-        TranscriptRow::Assistant { .. } => "assistant",
-        TranscriptRow::System { .. } => "system",
-        TranscriptRow::Tool { .. } => "tool",
-        TranscriptRow::Compaction { .. } => "compaction",
-        TranscriptRow::Media { .. } => "media",
-        TranscriptRow::Reasoning { .. } => "reasoning",
-        TranscriptRow::Opaque { .. } => "opaque",
     }
 }
 
@@ -363,7 +349,7 @@ impl StoredRow {
 
     /// The row these columns describe.
     fn row(&self) -> crate::error::Result<TranscriptRow> {
-        let stamp = stamp_of(
+        let stamp = TranscriptStamp::from_columns(
             self.stamp_millis,
             self.stamp_model.clone(),
             self.stamp_agent.clone(),
@@ -465,29 +451,6 @@ fn parse_status(stored: &str) -> crate::error::Result<ToolCallStatus> {
             "the transcript stores the unknown tool status '{stored}'"
         ))
     })
-}
-
-/// The stamp the optional stamp columns carry.
-///
-/// A stamp exists only for a turn that recorded an instant, so identities with
-/// no instant are refused rather than folded into a stamp the write never
-/// produces.
-fn stamp_of(
-    millis: Option<i64>,
-    model: Option<String>,
-    agent: Option<String>,
-) -> crate::error::Result<Option<TranscriptStamp>> {
-    match millis {
-        Some(millis) => Ok(Some(TranscriptStamp {
-            millis,
-            model,
-            agent,
-        })),
-        None if model.is_none() && agent.is_none() => Ok(None),
-        None => Err(StorageError::Custom(
-            "the transcript stores a stamp identity with no instant".to_owned(),
-        )),
-    }
 }
 
 // endregion: --- Support

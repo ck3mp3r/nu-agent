@@ -80,6 +80,9 @@ impl Config {
             provider_kind: None, // from_env doesn't use provider_kind
             catalog: None,       // resolved by `resolve_model` from the block
             model: model.to_string(),
+            // The model spec's `#<level>` suffix is the only input path, and it
+            // is parsed after this baseline is built.
+            reasoning: None,
             api_key,
             base_url,
             temperature,

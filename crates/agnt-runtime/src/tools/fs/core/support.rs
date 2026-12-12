@@ -48,7 +48,8 @@ pub fn split_lines_preserving_terminators(content: &str) -> Vec<&str> {
     content.split_inclusive('\n').collect::<Vec<_>>()
 }
 
-pub fn metadata_for_path(path: &Path) -> io::Result<FileMetadata> {
+/// The metadata a filesystem read reports for `path`.
+pub fn file_metadata(path: &Path) -> io::Result<FileMetadata> {
     let metadata = fs::metadata(path)?;
     let modified = metadata.modified()?;
     let modified_unix_seconds = modified

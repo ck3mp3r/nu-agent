@@ -16,6 +16,7 @@ fn model_picker_rows_do_not_contain_selection_prefix() {
                 max_output: None,
                 configured: false,
                 provider_display_name: String::new(),
+                levels: Vec::new(),
                 cost: None,
             },
             agnt_runtime::protocol::picker::ModelPickerOption {
@@ -28,6 +29,7 @@ fn model_picker_rows_do_not_contain_selection_prefix() {
                 max_output: None,
                 configured: false,
                 provider_display_name: String::new(),
+                levels: Vec::new(),
                 cost: None,
             },
             agnt_runtime::protocol::picker::ModelPickerOption {
@@ -40,6 +42,7 @@ fn model_picker_rows_do_not_contain_selection_prefix() {
                 max_output: None,
                 configured: false,
                 provider_display_name: String::new(),
+                levels: Vec::new(),
                 cost: None,
             },
         ],

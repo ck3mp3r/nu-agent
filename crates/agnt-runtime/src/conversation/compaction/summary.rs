@@ -131,7 +131,7 @@ pub(crate) fn turn_prefix_request(
 /// less the reply reserve and the summary budget, or the window itself when that
 /// reserve does not fit inside it.
 ///
-/// The window is the one the planning spec carries. `resolve_model_spec_for`
+/// The window is the one the planning spec carries. `Config::compaction_spec`
 /// fills it from the config's `limit.context` — `model_context_tokens`, else
 /// `max_context_tokens`, which the loader fills from the models-cache row's
 /// `limit.context` (`config/resolver.rs`) — else

@@ -17,6 +17,7 @@ fn model_spec(model_id: &str) -> ModelSpec {
         },
         cost: None,
         modalities: None,
+        reasoning_options: Vec::new(),
     }
 }
 
@@ -42,6 +43,7 @@ fn make_test_cache() -> ModelsCache {
                         },
                         cost: None,
                         modalities: None,
+                        reasoning_options: Vec::new(),
                     },
                 )]),
             },

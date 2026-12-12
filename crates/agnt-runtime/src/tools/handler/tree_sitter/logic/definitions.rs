@@ -6,7 +6,7 @@ use serde_json::Value as JsonValue;
 
 use agnt_kernel::bus::CancelTx;
 
-use super::super::super::{ErrorRecord, resolve_fs_path_for_cwd};
+use super::super::super::{ErrorRecord, resolve_fs_path};
 use super::super::args::{DefinitionsArgs, OutlineArgs};
 use super::super::grammar::GrammarStores;
 use super::super::page::Page;
@@ -21,7 +21,7 @@ pub(in crate::tools::handler::tree_sitter) fn outline_logic(
     cwd: &Path,
     cancel: &CancelTx,
 ) -> Result<JsonValue, ErrorRecord> {
-    let resolved = resolve_fs_path_for_cwd(&args.path, cwd);
+    let resolved = resolve_fs_path(&args.path, cwd);
     let language = args.language.as_str();
     let limit = args.page.page_size(DEFAULT_MAX_ENTRIES);
     let page = args.page.page(DEFAULT_MAX_ENTRIES);
@@ -220,7 +220,7 @@ pub(in crate::tools::handler::tree_sitter) fn definitions_logic(
     cwd: &Path,
     cancel: &CancelTx,
 ) -> Result<JsonValue, ErrorRecord> {
-    let resolved = resolve_fs_path_for_cwd(&args.path, cwd);
+    let resolved = resolve_fs_path(&args.path, cwd);
     let language = args.language.as_str();
     let limit = args.page.page_size(DEFAULT_MAX_ENTRIES);
     let page = args.page.page(DEFAULT_MAX_ENTRIES);

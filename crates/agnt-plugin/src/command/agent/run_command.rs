@@ -8,10 +8,7 @@ use nu_protocol::{LabeledError, Spanned, Value, engine::Closure};
 
 use super::permissions::resolve_effective_permissions_config;
 use super::tool_defs::{ToolAssembly, assemble_tool_definitions};
-use super::{
-    extract_and_validate_session_flags, extract_tool_timeout, extract_tools_from_call,
-    resolve_config,
-};
+use super::{extract_tool_timeout, extract_tools_from_call, resolve_config, session_flags};
 
 use crate::command::logging;
 use crate::plugin::AgentPlugin;
@@ -112,7 +109,7 @@ impl super::Agent {
         let cwd = std::path::PathBuf::from(engine.get_current_dir()?);
 
         // Validate session flags
-        let session_id = extract_and_validate_session_flags(call)?;
+        let session_id = session_flags(call)?;
 
         // Resolve configuration from all sources with proper precedence:
         // 1. Resolve default role config (--model flag handled here)

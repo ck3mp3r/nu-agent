@@ -2,7 +2,7 @@
 //!
 //! Every consumer (provider auth commands, MCP auth commands, the config
 //! resolver, and the MCP runtime) interacts with secrets through [`Vault`].
-//! The storage backend is selected once at startup by [`Vault::auto_detect`]
+//! The storage backend is selected once at startup by [`Vault::auto_select`]
 //! and dispatched statically through the [`VaultBackend`] generic: `Vault<B>`
 //! is monomorphized per backend, and tests inject a mock by naming it.
 
@@ -12,7 +12,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::utils::env_map::{EnvMap, process_env};
+use crate::utils::env_map::EnvMap;
 
 use super::file_backend::FileBackend;
 use super::keychain_backend::{KEYCHAIN_PROBE_TIMEOUT_SECS, KeychainBackend};
@@ -68,6 +68,40 @@ pub struct Vault<B: VaultBackend = VaultBackendKind> {
 impl<B: VaultBackend> PartialEq for Vault<B> {
     fn eq(&self, other: &Self) -> bool {
         self.backend.kind() == other.backend.kind()
+    }
+}
+
+// -- VaultProbes
+
+/// A probe that returns the OS keychain backend, or why it is unavailable.
+type KeychainProbe = Box<dyn FnOnce() -> Result<KeychainBackend, VaultError> + Send>;
+
+/// A probe that returns the file backend at the given secrets path, or why it
+/// is unavailable.
+type FileProbe = Box<dyn FnOnce(&Path) -> Result<FileBackend, VaultError>>;
+
+/// The probes backend selection runs, injected so tests touch no OS keychain
+/// and no real secrets file.
+///
+/// Production takes [`Default`]: the keychain probe bounded by
+/// [`KEYCHAIN_PROBE_TIMEOUT_SECS`], then the file probe at the resolved secrets
+/// path.
+pub struct VaultProbes {
+    /// How long the keychain probe may run before selection gives up.
+    keychain_deadline: Duration,
+    /// Probes the OS keychain.
+    keychain: KeychainProbe,
+    /// Probes the file backend at the secrets path it is given.
+    file: FileProbe,
+}
+
+impl Default for VaultProbes {
+    fn default() -> Self {
+        Self {
+            keychain_deadline: Duration::from_secs(KEYCHAIN_PROBE_TIMEOUT_SECS),
+            keychain: Box::new(KeychainBackend::probe),
+            file: Box::new(FileBackend::probe),
+        }
     }
 }
 
@@ -182,7 +216,7 @@ pub enum CredentialType {
 /// Read paths are empty: `get` always returns `None`, `list` returns empty,
 /// and `delete` is a no-op. `set` fails with [`VaultError::NoBackend`] — the
 /// backend cannot store anything, so a write must not report success. It is
-/// the unconditional final fallback of [`Vault::auto_detect`], for pure
+/// the unconditional final fallback of [`Vault::auto_select`], for pure
 /// Docker/CI environments where env vars are the only secret source.
 #[derive(Debug)]
 pub struct EnvOnlyBackend;
@@ -217,33 +251,55 @@ impl VaultBackend for EnvOnlyBackend {
 impl Vault<VaultBackendKind> {
     // --- Construction ---
 
-    /// Select a backend from the process environment.
+    /// Select a backend from `env`, probing keychain, then file, then env-only.
     ///
-    /// `AGENT_VAULT_BACKEND` overrides the default chain: `env` selects the
-    /// env-only backend without probing, `file` probes the file backend only,
-    /// and `keychain` or `auto` probe keychain, then file, then env-only.
+    /// `AGENT_VAULT_BACKEND` chooses the chain: `env` selects the env-only
+    /// backend without probing, `file` probes the file backend only, and
+    /// `keychain` or `auto` run the full chain.
     ///
     /// `secrets_path` is the resolved secrets file
     /// ([`Paths::secrets_path`](crate::config::Paths::secrets_path)); the file
-    /// backend writes exactly there.
+    /// probe writes exactly there. `probes` supplies the probes: production
+    /// passes [`VaultProbes::default`], tests inject fakes.
     ///
     /// # Errors
     /// - [`VaultError::BackendUnavailable`] when the keychain probe fails with
     ///   anything other than [`VaultError::NoBackend`], the probe exceeding its
-    ///   5-second bound included
-    pub fn auto_detect(secrets_path: &Path) -> Result<Self, VaultError> {
-        Self::auto_detect_with(&process_env(), secrets_path)
-    }
-
-    /// Select a backend from an explicit environment map.
-    ///
-    /// The map-taking variant keeps the selection testable without mutating
-    /// the process environment.
-    fn auto_detect_with(env: &EnvMap, secrets_path: &Path) -> Result<Self, VaultError> {
-        Ok(Self::new(resolve_backend(
-            backend_choice(env),
-            secrets_path,
-        )?))
+    ///   bound included
+    pub fn auto_select(
+        env: &EnvMap,
+        secrets_path: &Path,
+        probes: VaultProbes,
+    ) -> Result<Self, VaultError> {
+        let VaultProbes {
+            keychain_deadline,
+            keychain,
+            file,
+        } = probes;
+        let backend = match backend_choice(env) {
+            BackendChoice::EnvOnly => VaultBackendKind::EnvOnly(EnvOnlyBackend),
+            BackendChoice::File => match file(secrets_path) {
+                Ok(backend) => VaultBackendKind::File(backend),
+                Err(e) => {
+                    log::warn!("File vault backend unavailable ({e}) — falling back to env-only");
+                    VaultBackendKind::EnvOnly(EnvOnlyBackend)
+                }
+            },
+            BackendChoice::Auto => {
+                match KeychainBackend::bounded_probe(keychain_deadline, keychain) {
+                    Ok(keychain) => VaultBackendKind::Keychain(keychain),
+                    // No credential store at all — the designed container fallback.
+                    Err(VaultError::NoBackend) => match file(secrets_path) {
+                        Ok(backend) => VaultBackendKind::File(backend),
+                        Err(_) => VaultBackendKind::EnvOnly(EnvOnlyBackend),
+                    },
+                    // Already carries the probe's own remedy text; wrapping repeats the prefix.
+                    Err(e @ VaultError::BackendUnavailable(_)) => return Err(e),
+                    Err(e) => return Err(VaultError::BackendUnavailable(e.to_string())),
+                }
+            }
+        };
+        Ok(Self::new(backend))
     }
 
     /// Construct an env-only vault. All lookups return `None`.
@@ -507,80 +563,6 @@ fn backend_choice(env: &EnvMap) -> BackendChoice {
         }
         None => BackendChoice::Auto,
     }
-}
-
-/// Resolve a backend choice to a concrete backend, probing as needed.
-fn resolve_backend(
-    choice: BackendChoice,
-    secrets_path: &Path,
-) -> Result<VaultBackendKind, VaultError> {
-    match choice {
-        BackendChoice::Auto => auto_chain(secrets_path),
-        choice => resolve_backend_with(choice, KeychainBackend::probe, || {
-            FileBackend::probe(secrets_path)
-        }),
-    }
-}
-
-/// Resolve a backend choice using injectable probes.
-fn resolve_backend_with(
-    choice: BackendChoice,
-    keychain_probe: impl FnOnce() -> Result<KeychainBackend, VaultError> + Send + 'static,
-    file_probe: impl FnOnce() -> Result<FileBackend, VaultError>,
-) -> Result<VaultBackendKind, VaultError> {
-    match choice {
-        BackendChoice::EnvOnly => Ok(VaultBackendKind::EnvOnly(EnvOnlyBackend)),
-        BackendChoice::File => match file_probe() {
-            Ok(backend) => Ok(VaultBackendKind::File(backend)),
-            Err(e) => {
-                log::warn!("File vault backend unavailable ({e}) — falling back to env-only");
-                Ok(VaultBackendKind::EnvOnly(EnvOnlyBackend))
-            }
-        },
-        BackendChoice::Auto => auto_chain_with(
-            Duration::from_secs(KEYCHAIN_PROBE_TIMEOUT_SECS),
-            keychain_probe,
-            file_probe,
-        ),
-    }
-}
-
-/// Probe keychain, then file, then env-only. The first available backend wins.
-///
-/// A keychain probe failure other than [`VaultError::NoBackend`] aborts the
-/// chain: silently downgrading to the file backend would store plaintext
-/// secrets while the user believes the keychain holds them. A probe that
-/// outlives [`KEYCHAIN_PROBE_TIMEOUT_SECS`] fails the same way, so a parked
-/// keychain service delays startup by the bound and no longer blocks it.
-fn auto_chain(secrets_path: &Path) -> Result<VaultBackendKind, VaultError> {
-    auto_chain_with(
-        Duration::from_secs(KEYCHAIN_PROBE_TIMEOUT_SECS),
-        KeychainBackend::probe,
-        || FileBackend::probe(secrets_path),
-    )
-}
-
-/// Probe keychain, then file, then env-only using injectable probes.
-///
-/// `keychain_deadline` bounds the keychain probe; production passes
-/// [`KEYCHAIN_PROBE_TIMEOUT_SECS`] and tests pass a smaller value.
-fn auto_chain_with(
-    keychain_deadline: Duration,
-    keychain_probe: impl FnOnce() -> Result<KeychainBackend, VaultError> + Send + 'static,
-    file_probe: impl FnOnce() -> Result<FileBackend, VaultError>,
-) -> Result<VaultBackendKind, VaultError> {
-    match KeychainBackend::bounded_probe(keychain_deadline, keychain_probe) {
-        Ok(keychain) => return Ok(VaultBackendKind::Keychain(keychain)),
-        // No credential store at all — the designed container fallback.
-        Err(VaultError::NoBackend) => {}
-        // Already carries the probe's own remedy text; wrapping repeats the prefix.
-        Err(e @ VaultError::BackendUnavailable(_)) => return Err(e),
-        Err(e) => return Err(VaultError::BackendUnavailable(e.to_string())),
-    }
-    if let Ok(file) = file_probe() {
-        return Ok(VaultBackendKind::File(file));
-    }
-    Ok(VaultBackendKind::EnvOnly(EnvOnlyBackend))
 }
 
 /// Backend key for a provider credential.

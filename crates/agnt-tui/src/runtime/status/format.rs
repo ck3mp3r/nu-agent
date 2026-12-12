@@ -96,7 +96,7 @@ pub(in crate::runtime) fn ellipsize(input: &str, max_chars: usize) -> String {
     out
 }
 
-pub(super) fn compact_token_count(value: u64) -> String {
+pub(crate) fn compact_token_count(value: u64) -> String {
     if value < 1_000 {
         return value.to_string();
     }

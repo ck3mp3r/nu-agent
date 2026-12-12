@@ -237,7 +237,7 @@ async fn copilot_config_api_key_skips_the_authenticator() -> Result<()> {
     // No credential directory resolves: the guard only applies to the
     // Authenticator path, so a static key must still build.
     let client =
-        super::build_copilot_client_on(&config, &EnvMap::new(), None, http.clone()).await?;
+        super::clients::build_copilot_client(&config, &EnvMap::new(), None, http.clone()).await?;
 
     // -- Check
     assert_eq!(client.config().api_key.expose(), "tid=static-copilot-key");
@@ -263,7 +263,7 @@ async fn copilot_env_api_key_skips_the_authenticator() -> Result<()> {
 
     // -- Exec
     let client =
-        super::build_copilot_client_on(&copilot_config(), &env, None, http.clone()).await?;
+        super::clients::build_copilot_client(&copilot_config(), &env, None, http.clone()).await?;
 
     // -- Check
     assert_eq!(client.config().api_key.expose(), "tid=env-copilot-key");
@@ -289,10 +289,10 @@ async fn copilot_github_access_token_is_exchanged_for_a_session_key() -> Result<
     )]);
 
     // -- Exec
-    let client = super::build_copilot_client_on(
+    let client = super::clients::build_copilot_client(
         &copilot_config(),
         &env,
-        Some(token_dir.path().to_path_buf()),
+        Some(token_dir.path()),
         http.clone(),
     )
     .await?;
@@ -327,10 +327,10 @@ async fn copilot_cached_session_key_is_reused_without_a_request() -> Result<()> 
     let http = RecordingHttpClient::new("");
 
     // -- Exec
-    let client = super::build_copilot_client_on(
+    let client = super::clients::build_copilot_client(
         &copilot_config(),
         &EnvMap::new(),
-        Some(token_dir.path().to_path_buf()),
+        Some(token_dir.path()),
         http.clone(),
     )
     .await?;
@@ -351,10 +351,10 @@ async fn copilot_without_a_credential_reports_sign_in_required() -> Result<()> {
     let http = RecordingHttpClient::new("");
 
     // -- Exec
-    let error = super::build_copilot_client_on(
+    let error = super::clients::build_copilot_client(
         &copilot_config(),
         &EnvMap::new(),
-        Some(token_dir.path().to_path_buf()),
+        Some(token_dir.path()),
         http.clone(),
     )
     .await
@@ -382,7 +382,7 @@ async fn copilot_without_a_token_dir_fails_before_any_auth_request() -> Result<(
 
     // -- Exec
     let error =
-        super::build_copilot_client_on(&copilot_config(), &EnvMap::new(), None, http.clone())
+        super::clients::build_copilot_client(&copilot_config(), &EnvMap::new(), None, http.clone())
             .await
             .err()
             .ok_or("no credential directory must not build a client")?;
@@ -411,10 +411,10 @@ async fn copilot_oauth_keeps_an_explicit_base_url() -> Result<()> {
     };
 
     // -- Exec
-    let client = super::build_copilot_client_on(
+    let client = super::clients::build_copilot_client(
         &config,
         &EnvMap::new(),
-        Some(token_dir.path().to_path_buf()),
+        Some(token_dir.path()),
         http.clone(),
     )
     .await?;

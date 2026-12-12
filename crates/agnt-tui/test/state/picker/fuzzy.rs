@@ -154,6 +154,7 @@ fn model_row(identity: &str, display: &str) -> PickerOption {
         max_output: None,
         configured: false,
         provider_display_name: String::new(),
+        levels: Vec::new(),
         cost: None,
     })
 }

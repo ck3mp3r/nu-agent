@@ -78,13 +78,10 @@ impl TuiInteractiveUi {
         self.renderer.coordinator.set_theme(name);
     }
 
-    pub fn set_active_model_identity(&mut self, active_model_identity: String) {
-        self.renderer
-            .coordinator
-            .state
-            .status
-            .identity
-            .active_model_identity = active_model_identity;
+    /// Seed the active model the status line shows, before the render loop
+    /// starts. The runtime publishes the same value on the facts channel.
+    pub fn set_active_model(&mut self, active_model: agnt_kernel::ActiveModel) {
+        self.renderer.coordinator.state.status.identity.active_model = active_model;
     }
 
     pub fn set_active_persona_icon(&mut self, icon: Option<String>) {

@@ -46,7 +46,7 @@ Use --name to set multi-agent identity (defaults to persona name).
 Persona file front matter (optional YAML):
   name: <string>                # Agent identity (overridden by --name)
   description: <string>         # Persona summary
-  model: <provider/model>       # Default model (overridden by --model)
+  model: <provider/model[#level]> # Default model (overridden by --model)
   permissions: <record>         # Authorization overlay (overridden by --permissions)
 
 CLI flags override front matter values. Front matter overrides plugin config."
@@ -78,6 +78,11 @@ CLI flags override front matter values. Front matter overrides plugin config."
             Example {
                 description: "Use a specific model",
                 example: r#""summarize" | agent --model openai/gpt-4o"#,
+                result: None,
+            },
+            Example {
+                description: "Use a model at a reasoning level",
+                example: r#""think it through" | agent --model copilot/gemini-4-hydrogen#high"#,
                 result: None,
             },
             Example {
@@ -120,7 +125,9 @@ CLI flags override front matter values. Front matter overrides plugin config."
             .named(
                 "model",
                 nu_protocol::SyntaxShape::String,
-                "Model to use in provider/model format (e.g., 'openai/gpt-4', 'anthropic/claude-3-opus')",
+                "Model to use in provider/model format, with an optional #level suffix \
+                 selecting the reasoning effort ('none' turns reasoning off), \
+                 e.g. 'openai/gpt-4' or 'copilot/gemini-4-hydrogen#high'",
                 Some('m'),
             )
             .named(

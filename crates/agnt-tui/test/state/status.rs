@@ -16,9 +16,27 @@ fn reduce_fact_record_updates_status_fields() -> Result<()> {
     assert!(
         state
             .status
-            .reduce_fact_record(FactRecord::ActiveModelIdentity("gpt-4".to_string()))
+            .reduce_fact_record(FactRecord::ActiveModelIdentity(
+                agnt_kernel::ActiveModel::new("gpt-4")
+            ))
     );
-    assert_eq!(state.status.identity.active_model_identity, "gpt-4");
+    assert_eq!(state.status.identity.active_model.identity(), "gpt-4");
+
+    // -- Exec & Check: a levelled model keeps the level beside the identity.
+    assert!(
+        state
+            .status
+            .reduce_fact_record(FactRecord::ActiveModelIdentity(agnt_kernel::ActiveModel {
+                model: "gpt-4".to_string(),
+                level: Some("none".to_string()),
+            },))
+    );
+    assert_eq!(
+        state.status.identity.active_model.level.as_deref(),
+        Some("none"),
+        "the fold stores the level as the word the record carried"
+    );
+    assert_eq!(state.status.identity.active_model.identity(), "gpt-4#none");
 
     // -- Exec & Check: agent identity.
     assert!(

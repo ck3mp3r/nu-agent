@@ -71,12 +71,6 @@ fn summary_preview(summary: &str) -> String {
     summary.chars().take(200).collect()
 }
 
-/// The call line the TTY prints for `call`: derived from the call's name and
-/// raw arguments, with the arrow the terminal adds itself left off.
-fn call_line_for(call: &agnt_runtime::protocol::events::ToolCall) -> String {
-    call.call_text()
-}
-
 /// The label this renderer prints for a tool source.
 trait ToolSourceLabel {
     fn label(self) -> &'static str;
@@ -272,7 +266,7 @@ impl<W: Write> StderrUiRenderer<W> {
                         self.policy.verbosity,
                         &call.name.0,
                         call.source.label(),
-                        &call_line_for(call),
+                        &call.call_text(),
                     ))
                 }
             }
@@ -481,7 +475,7 @@ impl<W: Write> UiRenderer for StderrUiRenderer<W> {
             {
                 self.tools_this_turn += 1;
                 self.active_tool_name = Some(call.name.0.clone());
-                self.active_tool_args = Some(call_line_for(call));
+                self.active_tool_args = Some(call.call_text());
                 self.spinner.start();
                 self.draw_spinner();
             }

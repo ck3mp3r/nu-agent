@@ -1,10 +1,22 @@
 //! Shared fixtures for the config test modules.
 
 use std::collections::HashMap;
+use std::path::Path;
 
+use crate::config::cmd_refs::ProcessCmdRunner;
+use crate::config::plugin_load::resolve_cmd_timeout;
+use crate::config::toml_config::TomlConfigError;
 use crate::config::{
     AgentsConfig, ModelRoleConfig, ModelsCache, PluginConfig, PluginsConfig, ProviderConfig,
 };
+use crate::utils::env_map::process_env;
+
+/// Load `path` the way production does: the process runner, with the `cmd:`
+/// timeout resolved from `AGENT_CMD_TIMEOUT_SECS` > `cmd_timeout_secs` > default.
+pub(crate) fn load_config(path: &Path) -> core::result::Result<PluginConfig, TomlConfigError> {
+    let timeout = resolve_cmd_timeout(path, &process_env())?;
+    PluginConfig::load_from(path, &ProcessCmdRunner::new(timeout))
+}
 
 // -- Test Support: build a PluginConfig with a models cache entry for openai/gpt-4
 // (cache limit.output = 4096, matching models_cache_test::make_test_cache).
@@ -52,6 +64,7 @@ pub(super) fn plugin_config_with_cache() -> PluginConfig {
                     },
                     cost: None,
                     modalities: None,
+                    reasoning_options: Vec::new(),
                 },
             )]),
         },

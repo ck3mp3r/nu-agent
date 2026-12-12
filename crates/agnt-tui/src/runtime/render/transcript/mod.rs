@@ -157,7 +157,7 @@ impl RuntimeCoordinator {
 
         clock_cells
             .into_iter()
-            .map(|cell| cell.offset_by(transcript_list_area))
+            .map(|cell| cell.offset(transcript_list_area))
             .collect()
     }
 }

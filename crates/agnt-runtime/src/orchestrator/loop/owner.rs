@@ -189,9 +189,7 @@ where
             .config
             .bus
             .facts()
-            .publish(FactRecord::ActiveModelIdentity(
-                runtime.active_model_identity(),
-            ));
+            .publish(FactRecord::ActiveModelIdentity(runtime.active_model()));
         let _ = self
             .config
             .bus

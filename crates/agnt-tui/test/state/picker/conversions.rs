@@ -16,6 +16,7 @@ fn picker_option_from_carries_payload_fields() -> Result<()> {
             max_output: None,
             configured,
             provider_display_name: String::new(),
+            levels: Vec::new(),
             cost,
         };
 
@@ -86,6 +87,7 @@ fn picker_option_from_carries_the_section_key() -> Result<()> {
         max_output: None,
         configured: false,
         provider_display_name: "OpenAI".to_string(),
+        levels: Vec::new(),
         cost: None,
     };
     let agent = AgentPickerOption {

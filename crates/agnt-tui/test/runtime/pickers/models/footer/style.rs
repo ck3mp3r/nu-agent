@@ -27,6 +27,7 @@ async fn test_model_picker_footer_renders_fg_only_text_at_the_identity_column() 
             max_output: None,
             configured: false,
             provider_display_name: String::new(),
+            levels: Vec::new(),
             cost: None,
         }],
     );
@@ -102,6 +103,7 @@ async fn test_model_picker_footer_leaves_a_gap_row_above_the_text() -> Result<()
             max_output: None,
             configured: false,
             provider_display_name: "OpenRouter".to_string(),
+            levels: Vec::new(),
             cost: None,
         })
         .collect::<Vec<_>>();
@@ -175,6 +177,7 @@ async fn test_model_picker_footer_renders_fg_only_text_at_every_popup_height() -
                 max_output: None,
                 configured: false,
                 provider_display_name: String::new(),
+                levels: Vec::new(),
                 cost: None,
             }],
         );
@@ -233,6 +236,7 @@ async fn test_model_picker_footer_aligns_the_text_with_the_identity_column() -> 
             max_output: None,
             configured: false,
             provider_display_name: String::new(),
+            levels: Vec::new(),
             cost: None,
         }],
     );

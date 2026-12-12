@@ -124,7 +124,7 @@ impl TranscriptStore {
     /// frame its measurements and the fold none; the call also opens the window
     /// the fold's whole-text projection runs in.
     pub(crate) fn ensure_height_index(&mut self, width: usize) {
-        if !self.height_index_valid_for(width) {
+        if !self.height_index_valid(width) {
             self.rebuild_height_index(width);
         }
         let measured = self.flush_pending_entries();

@@ -24,7 +24,7 @@ impl Previewable for EditTool {
             return None;
         }
 
-        let resolved_path = super::super::resolve_fs_path_for_cwd(&edit_args.path, cwd);
+        let resolved_path = super::super::resolve_fs_path(&edit_args.path, cwd);
         let operation = resolve_edit_operation(&edit_args, &resolved_path).ok()?;
         let plan = match &operation {
             ResolvedEditOperation::SearchReplace(sr_op) => {

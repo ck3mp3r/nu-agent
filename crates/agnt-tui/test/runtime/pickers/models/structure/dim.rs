@@ -20,7 +20,7 @@ async fn model_picker_dims_rows_the_session_does_not_fit() -> Result<()> {
     let mut driver = RenderLoopDriver::new(120, 30);
     let state = &mut driver.coordinator_mut().state;
     state.status.tokens.latest_total_tokens = Some(2_000);
-    state.status.identity.active_model_identity = "ollama/large".to_string();
+    state.status.identity.active_model = agnt_kernel::ActiveModel::new("ollama/large");
     state.set_picker_options(
         ActivePicker::Model,
         vec![
@@ -81,7 +81,7 @@ async fn model_picker_never_dims_the_active_model() -> Result<()> {
     let mut driver = RenderLoopDriver::new(120, 30);
     let state = &mut driver.coordinator_mut().state;
     state.status.tokens.latest_total_tokens = Some(2_000);
-    state.status.identity.active_model_identity = "ollama/small".to_string();
+    state.status.identity.active_model = agnt_kernel::ActiveModel::new("ollama/small");
     state.set_picker_options(
         ActivePicker::Model,
         vec![

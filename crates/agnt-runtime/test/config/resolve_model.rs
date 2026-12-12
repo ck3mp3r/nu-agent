@@ -15,6 +15,8 @@ mod env_fallback;
 mod errors;
 #[path = "resolve_model/provider.rs"]
 mod provider;
+#[path = "resolve_model/reasoning.rs"]
+mod reasoning;
 
 // endregion: --- Modules
 

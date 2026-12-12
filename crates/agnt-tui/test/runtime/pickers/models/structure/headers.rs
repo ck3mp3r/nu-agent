@@ -20,6 +20,7 @@ async fn model_picker_renders_column_header_row() -> Result<()> {
             max_output: None,
             configured: true,
             provider_display_name: String::new(),
+            levels: Vec::new(),
             cost: Some("$3.00/$15.00".to_string()),
         }],
     );
@@ -70,7 +71,7 @@ async fn model_picker_renders_glyph_columns_at_row_end() -> Result<()> {
     // -- Setup & Fixtures
     let mut driver = RenderLoopDriver::new(120, 30);
     let state = &mut driver.coordinator_mut().state;
-    state.status.identity.active_model_identity = "openai/gpt-4o".to_string();
+    state.status.identity.active_model = agnt_kernel::ActiveModel::new("openai/gpt-4o");
     state.set_picker_options(
         ActivePicker::Model,
         vec![
@@ -84,6 +85,7 @@ async fn model_picker_renders_glyph_columns_at_row_end() -> Result<()> {
                 max_output: None,
                 configured: true,
                 provider_display_name: "OpenAI".to_string(),
+                levels: Vec::new(),
                 cost: Some("$3.00/$15.00".to_string()),
             },
             agnt_runtime::protocol::picker::ModelPickerOption {
@@ -96,6 +98,7 @@ async fn model_picker_renders_glyph_columns_at_row_end() -> Result<()> {
                 max_output: None,
                 configured: false,
                 provider_display_name: "Anthropic".to_string(),
+                levels: Vec::new(),
                 cost: None,
             },
         ],

@@ -1,4 +1,4 @@
-//! `close_unanswered_tool_calls_with` tests: every call a turn never answered
+//! `close_unanswered_tool_calls` tests: every call a turn never answered
 //! is closed, preferring the result the turn observed.
 
 use super::*;
@@ -8,12 +8,12 @@ use rig::conversation::pairing::NO_RESULT_PROVIDED;
 /// Every unanswered call gets one synthetic result, in call order, in a single
 /// user message right after its assistant message.
 #[test]
-fn close_unanswered_tool_calls_with_closes_each_unanswered_call() -> Result<()> {
+fn close_unanswered_tool_calls_closes_each_unanswered_call() -> Result<()> {
     // -- Setup & Fixtures
     let messages = vec![Message::user("q"), assistant_tool_calls(&["tc1", "tc2"])?];
 
     // -- Exec
-    let closed = crate::session::repair::close_unanswered_tool_calls_with(messages, &[]);
+    let closed = crate::session::repair::close_unanswered_tool_calls(messages, &[]);
 
     // -- Check
     assert_eq!(
@@ -46,7 +46,7 @@ fn close_unanswered_tool_calls_with_closes_each_unanswered_call() -> Result<()> 
 
 /// A call a result already answers is left alone: no synthetic close is added.
 #[test]
-fn close_unanswered_tool_calls_with_leaves_answered_calls_alone() -> Result<()> {
+fn close_unanswered_tool_calls_leaves_answered_calls_alone() -> Result<()> {
     // -- Setup & Fixtures
     let messages = vec![
         assistant_tool_calls(&["tc1"])?,
@@ -61,7 +61,7 @@ fn close_unanswered_tool_calls_with_leaves_answered_calls_alone() -> Result<()> 
     ];
 
     // -- Exec
-    let closed = crate::session::repair::close_unanswered_tool_calls_with(messages.clone(), &[]);
+    let closed = crate::session::repair::close_unanswered_tool_calls(messages.clone(), &[]);
 
     // -- Check
     assert_eq!(
@@ -73,7 +73,7 @@ fn close_unanswered_tool_calls_with_leaves_answered_calls_alone() -> Result<()> 
 
 /// A placeholder result the turn settled is replaced by the record's text.
 #[test]
-fn replace_placeholder_results_with_replaces_a_placeholder_with_the_settled_result() -> Result<()> {
+fn replace_placeholder_results_replaces_a_placeholder_with_the_settled_result() -> Result<()> {
     // -- Setup & Fixtures
     let messages = vec![
         assistant_tool_calls(&["tc1"])?,
@@ -89,7 +89,7 @@ fn replace_placeholder_results_with_replaces_a_placeholder_with_the_settled_resu
     let results = vec![(CallId::from_wire("tc1"), "real output".to_string(), false)];
 
     // -- Exec
-    let replaced = crate::session::repair::replace_placeholder_results_with(messages, &results);
+    let replaced = crate::session::repair::replace_placeholder_results(messages, &results);
 
     // -- Check
     assert_eq!(
@@ -117,7 +117,7 @@ fn replace_placeholder_results_with_replaces_a_placeholder_with_the_settled_resu
 
 /// The replacement takes the record's error flag, not the placeholder's.
 #[test]
-fn replace_placeholder_results_with_sets_is_error_from_the_record() -> Result<()> {
+fn replace_placeholder_results_sets_is_error_from_the_record() -> Result<()> {
     // -- Setup & Fixtures
     let messages = vec![
         assistant_tool_calls(&["tc1"])?,
@@ -133,7 +133,7 @@ fn replace_placeholder_results_with_sets_is_error_from_the_record() -> Result<()
     let results = vec![(CallId::from_wire("tc1"), "tool failed".to_string(), true)];
 
     // -- Exec
-    let replaced = crate::session::repair::replace_placeholder_results_with(messages, &results);
+    let replaced = crate::session::repair::replace_placeholder_results(messages, &results);
 
     // -- Check
     let Message::User { content } = &replaced[1] else {
@@ -157,7 +157,7 @@ fn replace_placeholder_results_with_sets_is_error_from_the_record() -> Result<()
 /// A result that is not rig's placeholder is left alone, even when a record
 /// matches its call id.
 #[test]
-fn replace_placeholder_results_with_leaves_a_non_placeholder_result_alone() -> Result<()> {
+fn replace_placeholder_results_leaves_a_non_placeholder_result_alone() -> Result<()> {
     // -- Setup & Fixtures
     let messages = vec![
         assistant_tool_calls(&["tc1"])?,
@@ -173,8 +173,7 @@ fn replace_placeholder_results_with_leaves_a_non_placeholder_result_alone() -> R
     let results = vec![(CallId::from_wire("tc1"), "real output".to_string(), false)];
 
     // -- Exec
-    let replaced =
-        crate::session::repair::replace_placeholder_results_with(messages.clone(), &results);
+    let replaced = crate::session::repair::replace_placeholder_results(messages.clone(), &results);
 
     // -- Check
     assert_eq!(
@@ -186,7 +185,7 @@ fn replace_placeholder_results_with_leaves_a_non_placeholder_result_alone() -> R
 
 /// A placeholder no record matches stays as rig wrote it.
 #[test]
-fn replace_placeholder_results_with_leaves_an_unmatched_placeholder_alone() -> Result<()> {
+fn replace_placeholder_results_leaves_an_unmatched_placeholder_alone() -> Result<()> {
     // -- Setup & Fixtures
     let messages = vec![
         assistant_tool_calls(&["tc1"])?,
@@ -201,7 +200,7 @@ fn replace_placeholder_results_with_leaves_an_unmatched_placeholder_alone() -> R
     ];
 
     // -- Exec
-    let replaced = crate::session::repair::replace_placeholder_results_with(messages.clone(), &[]);
+    let replaced = crate::session::repair::replace_placeholder_results(messages.clone(), &[]);
 
     // -- Check
     assert_eq!(
@@ -214,7 +213,7 @@ fn replace_placeholder_results_with_leaves_an_unmatched_placeholder_alone() -> R
 /// The placeholder text alone does not mark a result: rig writes it as an
 /// error, so a non-error result holding the same text is left alone.
 #[test]
-fn replace_placeholder_results_with_leaves_a_non_error_placeholder_text_alone() -> Result<()> {
+fn replace_placeholder_results_leaves_a_non_error_placeholder_text_alone() -> Result<()> {
     // -- Setup & Fixtures
     let messages = vec![
         assistant_tool_calls(&["tc1"])?,
@@ -230,8 +229,7 @@ fn replace_placeholder_results_with_leaves_a_non_error_placeholder_text_alone() 
     let results = vec![(CallId::from_wire("tc1"), "real output".to_string(), false)];
 
     // -- Exec
-    let replaced =
-        crate::session::repair::replace_placeholder_results_with(messages.clone(), &results);
+    let replaced = crate::session::repair::replace_placeholder_results(messages.clone(), &results);
 
     // -- Check
     assert_eq!(

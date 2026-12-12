@@ -1,21 +1,14 @@
 use nu_plugin::EvaluatedCall;
 use nu_protocol::{LabeledError, Value};
 
-/// Extracts and validates session flags from the evaluated call.
+/// The validated session flags `call` carries.
 ///
-/// Returns the session_id as Option<String>.
-///
-/// # Arguments
-/// * `call` - The EvaluatedCall containing session flags
-///
-/// # Returns
-/// An `Option<String>` representing the session ID.
+/// Reads the `session` flag off the evaluated command call and answers the
+/// session id it names, `None` when the call names none.
 ///
 /// # Errors
 /// Returns an error if flags are invalid.
-pub fn extract_and_validate_session_flags(
-    call: &EvaluatedCall,
-) -> Result<Option<String>, LabeledError> {
+pub fn session_flags(call: &EvaluatedCall) -> Result<Option<String>, LabeledError> {
     // Extract flags
     let session_id = call.get_flag::<String>("session").ok().flatten();
 

@@ -46,7 +46,7 @@ impl AppState {
     pub fn submit_facts(&self) -> PromptFacts {
         PromptFacts {
             millis: Some(chrono::Utc::now().timestamp_millis()),
-            model: Some(self.status.identity.active_model_identity.clone()),
+            model: Some(self.status.identity.active_model.identity()),
             agent: self.status.identity.active_agent_identity.clone(),
         }
     }
@@ -286,7 +286,7 @@ impl AppState {
     /// The caller is responsible for setting the textarea content.
     /// Also stores the result in `input.restored_input_text` for the coordinator
     /// to pick up on the next pump cycle.
-    pub fn cancel_and_restore_pending_to_input(&mut self) -> Option<String> {
+    pub fn cancel_pending_to_input(&mut self) -> Option<String> {
         let texts = prompt_queue::PromptQueueLifecycle::new(
             &mut self.prompt_items,
             &mut self.pending_prompt_ids,

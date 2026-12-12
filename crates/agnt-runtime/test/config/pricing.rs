@@ -47,6 +47,7 @@ fn model_spec(model_id: &str, cost: Option<(f64, f64)>) -> ModelSpec {
             cache_write: None,
         }),
         modalities: None,
+        reasoning_options: Vec::new(),
     }
 }
 

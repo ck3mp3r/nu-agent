@@ -93,7 +93,7 @@ impl PermissionState {
     /// Clear session grants for tools belonging to a specific MCP server.
     /// Used when disabling an MCP server so that its tool grants are revoked.
     pub fn clear_session_grants_for_server(&self, server_name: &str) {
-        self.lock_session_grants().clear_for_server(server_name);
+        self.lock_session_grants().clear_server(server_name);
     }
 
     /// The session grant cache, recovered if a grant write panicked mid-update.

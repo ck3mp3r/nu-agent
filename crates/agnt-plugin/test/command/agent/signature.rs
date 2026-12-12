@@ -127,6 +127,38 @@ fn agent_command_signature_help_text_excludes_removed_flags() {
         "signature/help debug output should not contain removed max-tokens long flag"
     );
 }
+/// WHEN the user reads the `--model` help, THE text SHALL show the suffix
+/// grammar and one example, beside the bare provider/model form.
+#[test]
+fn signature_model_flag_documents_the_level_suffix() -> Result<()> {
+    // -- Setup & Fixtures
+    let agent = create_test_agent();
+    let sig = SimplePluginCommand::signature(&agent);
+    let model_flag = sig
+        .named
+        .iter()
+        .find(|f| f.long == "model")
+        .ok_or("should have --model flag")?;
+
+    // -- Exec
+    let desc = model_flag.desc.as_str();
+
+    // -- Check
+    assert!(
+        desc.contains("provider/model"),
+        "the bare form stays named: {desc}"
+    );
+    assert!(
+        desc.contains("#level"),
+        "the help must name the suffix grammar: {desc}"
+    );
+    assert!(
+        desc.contains("gemini-4-hydrogen#high"),
+        "the help must carry one example: {desc}"
+    );
+    Ok(())
+}
+
 #[test]
 fn invocation_agent_provider_flag_is_rejected_with_unknown_option_and_help_guidance() -> Result<()>
 {

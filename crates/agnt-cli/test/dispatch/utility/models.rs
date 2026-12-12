@@ -49,5 +49,6 @@ fn model_spec(cost: Option<ModelCost>) -> ModelSpec {
         },
         cost,
         modalities: None,
+        reasoning_options: Vec::new(),
     }
 }

@@ -4,12 +4,8 @@ use super::*;
 async fn model_picker_renders_active_and_configured_glyphs() -> Result<()> {
     // -- Setup & Fixtures
     let mut driver = RenderLoopDriver::new(120, 30);
-    driver
-        .coordinator_mut()
-        .state
-        .status
-        .identity
-        .active_model_identity = "openai/gpt-4o".to_string();
+    driver.coordinator_mut().state.status.identity.active_model =
+        agnt_kernel::ActiveModel::new("openai/gpt-4o");
     driver.coordinator_mut().state.set_picker_options(
         ActivePicker::Model,
         vec![
@@ -23,6 +19,7 @@ async fn model_picker_renders_active_and_configured_glyphs() -> Result<()> {
                 max_output: None,
                 configured: true,
                 provider_display_name: String::new(),
+                levels: Vec::new(),
                 cost: None,
             },
             agnt_runtime::protocol::picker::ModelPickerOption {
@@ -35,6 +32,7 @@ async fn model_picker_renders_active_and_configured_glyphs() -> Result<()> {
                 max_output: None,
                 configured: false,
                 provider_display_name: String::new(),
+                levels: Vec::new(),
                 cost: None,
             },
         ],
@@ -103,6 +101,7 @@ async fn model_picker_renders_context_window_column() -> Result<()> {
                 max_output: None,
                 configured: true,
                 provider_display_name: String::new(),
+                levels: Vec::new(),
                 cost: None,
             },
             agnt_runtime::protocol::picker::ModelPickerOption {
@@ -115,6 +114,7 @@ async fn model_picker_renders_context_window_column() -> Result<()> {
                 max_output: None,
                 configured: false,
                 provider_display_name: String::new(),
+                levels: Vec::new(),
                 cost: None,
             },
         ],
@@ -174,6 +174,7 @@ async fn model_picker_renders_cost_column() -> Result<()> {
                 max_output: None,
                 configured: true,
                 provider_display_name: String::new(),
+                levels: Vec::new(),
                 cost: Some("$3.00/$15.00".to_string()),
             },
             agnt_runtime::protocol::picker::ModelPickerOption {
@@ -186,6 +187,7 @@ async fn model_picker_renders_cost_column() -> Result<()> {
                 max_output: None,
                 configured: false,
                 provider_display_name: String::new(),
+                levels: Vec::new(),
                 cost: None,
             },
         ],
@@ -244,6 +246,7 @@ async fn model_picker_renders_wide_cost_cell_untruncated() -> Result<()> {
             max_output: None,
             configured: true,
             provider_display_name: String::new(),
+            levels: Vec::new(),
             cost: Some("$75.00/$150.00".to_string()),
         }],
     );
@@ -280,12 +283,8 @@ async fn model_picker_renders_wide_cost_cell_untruncated() -> Result<()> {
 async fn model_picker_renders_cost_cell_right_aligned() -> Result<()> {
     // -- Setup & Fixtures
     let mut driver = RenderLoopDriver::new(120, 30);
-    driver
-        .coordinator_mut()
-        .state
-        .status
-        .identity
-        .active_model_identity = "openai/gpt-4o".to_string();
+    driver.coordinator_mut().state.status.identity.active_model =
+        agnt_kernel::ActiveModel::new("openai/gpt-4o");
     driver.coordinator_mut().state.set_picker_options(
         ActivePicker::Model,
         vec![agnt_runtime::protocol::picker::ModelPickerOption {
@@ -298,6 +297,7 @@ async fn model_picker_renders_cost_cell_right_aligned() -> Result<()> {
             max_output: None,
             configured: true,
             provider_display_name: String::new(),
+            levels: Vec::new(),
             cost: Some("$3.00/$15.00".to_string()),
         }],
     );
@@ -343,12 +343,8 @@ async fn model_picker_renders_cost_cell_right_aligned() -> Result<()> {
 async fn model_picker_renders_right_aligned_numeric_gutters() -> Result<()> {
     // -- Setup & Fixtures
     let mut driver = RenderLoopDriver::new(64, 30);
-    driver
-        .coordinator_mut()
-        .state
-        .status
-        .identity
-        .active_model_identity = "openai/gpt-4o".to_string();
+    driver.coordinator_mut().state.status.identity.active_model =
+        agnt_kernel::ActiveModel::new("openai/gpt-4o");
     driver.coordinator_mut().state.set_picker_options(
         ActivePicker::Model,
         vec![agnt_runtime::protocol::picker::ModelPickerOption {
@@ -361,6 +357,7 @@ async fn model_picker_renders_right_aligned_numeric_gutters() -> Result<()> {
             max_output: None,
             configured: true,
             provider_display_name: String::new(),
+            levels: Vec::new(),
             cost: Some("$3.00/$15.00".to_string()),
         }],
     );
@@ -406,12 +403,8 @@ async fn model_picker_renders_right_aligned_numeric_gutters() -> Result<()> {
 async fn model_picker_renders_tight_context_price_gap() -> Result<()> {
     // -- Setup & Fixtures
     let mut driver = RenderLoopDriver::new(120, 30);
-    driver
-        .coordinator_mut()
-        .state
-        .status
-        .identity
-        .active_model_identity = "openai/gpt-4o".to_string();
+    driver.coordinator_mut().state.status.identity.active_model =
+        agnt_kernel::ActiveModel::new("openai/gpt-4o");
     driver.coordinator_mut().state.set_picker_options(
         ActivePicker::Model,
         vec![agnt_runtime::protocol::picker::ModelPickerOption {
@@ -424,6 +417,7 @@ async fn model_picker_renders_tight_context_price_gap() -> Result<()> {
             max_output: None,
             configured: true,
             provider_display_name: String::new(),
+            levels: Vec::new(),
             cost: Some("$3.00/$15.00".to_string()),
         }],
     );

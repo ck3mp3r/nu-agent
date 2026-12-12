@@ -240,9 +240,9 @@ impl AgentSwitchUi {
                     ok = facts_rx.recv() => {
                         if let Ok(fact) = ok {
                             match fact {
-                                crate::bus::FactRecord::ActiveModelIdentity(identity) => {
+                                crate::bus::FactRecord::ActiveModelIdentity(model) => {
                                     *active_model_identity.lock().unwrap_or_else(|e| e.into_inner()) =
-                                        Some(identity);
+                                        Some(model.identity());
                                 }
                                 crate::bus::FactRecord::ActiveAgentIdentity(identity) => {
                                     *active_agent_identity.lock().unwrap_or_else(|e| e.into_inner()) =

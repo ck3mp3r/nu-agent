@@ -222,7 +222,7 @@ impl SimplePluginCommand for AgentSessionInspect {
         let result = (|| -> Result<Value, LabeledError> {
             let store_type = plugin.resolve_store_type(call)?;
             let rig = crate::plugin::rig_store_config(store_type)?;
-            let compaction = agnt_runtime::config::toml_config::load()
+            let compaction = agnt_runtime::config::PluginConfig::load_bootstrap()
                 .unwrap_or_default()
                 .compaction
                 .unwrap_or_default();

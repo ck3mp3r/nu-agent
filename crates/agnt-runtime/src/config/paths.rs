@@ -229,7 +229,7 @@ impl Paths {
     /// config counts as absent here: the command still runs, and the failure
     /// surfaces when the runtime loads the config.
     pub fn resolve_from_config_or_default() -> Result<Self, PathsError> {
-        let config = super::toml_config::load().unwrap_or_default();
+        let config = super::PluginConfig::load_bootstrap().unwrap_or_default();
         Self::resolve_for_process(config.paths.as_ref())
     }
 

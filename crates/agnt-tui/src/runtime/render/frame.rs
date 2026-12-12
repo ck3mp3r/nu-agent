@@ -12,6 +12,7 @@ pub(crate) enum ModalPanelKind {
     Plugins,
     Skills,
     Models,
+    ModelLevels,
     Agents,
     Sessions,
     Themes,
@@ -23,6 +24,7 @@ pub(crate) fn modal_rect_for_panel(area: Rect, panel: ModalPanelKind) -> Rect {
         ModalPanelKind::Help => (72u16, 112u16, 18u16, 34u16),
         ModalPanelKind::Status => (42u16, 72u16, 8u16, 14u16),
         ModalPanelKind::Models => (60u16, 80u16, 10u16, 20u16),
+        ModalPanelKind::ModelLevels => (30u16, 44u16, 6u16, 12u16),
         ModalPanelKind::Mcps | ModalPanelKind::Plugins => (56u16, 72u16, 10u16, 20u16),
         ModalPanelKind::Skills | ModalPanelKind::Agents | ModalPanelKind::Sessions => {
             (56u16, 90u16, 10u16, 20u16)

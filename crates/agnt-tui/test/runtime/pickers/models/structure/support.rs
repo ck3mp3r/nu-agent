@@ -37,6 +37,7 @@ pub(super) fn model_option(
         max_output: None,
         configured: true,
         provider_display_name: provider_display_name.to_string(),
+        levels: Vec::new(),
         cost: None,
     }
 }

@@ -30,12 +30,12 @@ fn test_state_picker_inline_slash_lists_plugin_commands() -> Result<()> {
 
     // -- Exec: one step down selects the plugin row, and the accept does not
     // submit it.
-    let outcome = state.picker.handle_key(Key::Down);
+    let outcome = state.picker.handle_key(Key::Down, &Default::default());
     assert!(
         matches!(outcome, PickerKeyOutcome::Consumed(true)),
         "a move consumes the key"
     );
-    let outcome = state.picker.handle_key(Key::Enter);
+    let outcome = state.picker.handle_key(Key::Enter, &Default::default());
 
     // -- Check: the row claims no submit; the surface refills the input instead.
     assert!(

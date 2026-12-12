@@ -125,7 +125,7 @@ pub(super) fn rebuild_mcp_lifecycle_projection(
                     .get(lifecycle.name.as_str())
                     .copied()
                     .unwrap_or(0);
-                lifecycle.failure_reason = failure_reason_for(&lifecycle, failures);
+                lifecycle.failure_reason = lifecycle.failure_reason(failures);
                 lifecycle
             })
             .collect()
@@ -144,26 +144,13 @@ pub(super) fn rebuild_mcp_lifecycle_projection(
                         .unwrap_or(0),
                     failure_reason: None,
                 };
-                lifecycle.failure_reason = failure_reason_for(&lifecycle, failures);
+                lifecycle.failure_reason = lifecycle.failure_reason(failures);
                 lifecycle
             })
             .collect::<Vec<_>>();
         projection.sort_by(|a, b| a.name.cmp(&b.name));
         projection
     }
-}
-
-/// The reason a server carries: only an enabled server that is not up can have
-/// failed, so a disabled or connected row shows no reason even when one was
-/// recorded for it before.
-fn failure_reason_for(
-    lifecycle: &McpServerLifecycle,
-    failures: &std::collections::BTreeMap<String, String>,
-) -> Option<String> {
-    if !lifecycle.enabled || lifecycle.connected {
-        return None;
-    }
-    failures.get(lifecycle.name.as_str()).cloned()
 }
 
 #[cfg(test)]

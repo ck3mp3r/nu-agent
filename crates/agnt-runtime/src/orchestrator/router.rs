@@ -186,7 +186,10 @@ impl CommandRouter {
         match request {
             UiRequest::SwitchModel { spec } => {
                 log::debug!("Router: UiRequest SwitchModel spec={spec}");
-                let result = runtime.switch_model(&spec).await;
+                let result = runtime
+                    .switch_model(&spec)
+                    .await
+                    .map(|(_, max_tokens)| (runtime.active_model(), max_tokens));
                 let _ = response_tx
                     .send(UiRequestResponse::ModelSwitch(result))
                     .await;
@@ -195,14 +198,14 @@ impl CommandRouter {
                 log::debug!("Router: UiRequest SwitchAgent name={name}");
                 let result = runtime.switch_agent(&name).await;
                 let response = result.map(|agent_identity| {
-                    let model_identity = runtime.active_model_identity();
+                    let model = runtime.active_model();
                     let max_tokens = runtime.max_context_tokens();
                     let icon = runtime.agent_icon().map(|s| s.to_string());
                     if let Some(cb) = on_agent_switch {
                         let description = runtime.agent_description().map(|s| s.to_string());
                         cb.on_agent_switch(agent_identity.clone(), description, icon.clone());
                     }
-                    (agent_identity, model_identity, max_tokens, icon)
+                    (agent_identity, model, max_tokens, icon)
                 });
                 let _ = response_tx
                     .send(UiRequestResponse::AgentSwitch(response))

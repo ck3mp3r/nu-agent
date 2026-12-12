@@ -16,7 +16,8 @@ mod vault_refs;
 
 // endregion: --- Modules
 
-use crate::config::toml_config::{TomlConfigError, load_from, load_from_with};
+use crate::config::toml_config::TomlConfigError;
 use crate::config::{AgentsConfig, PluginConfig};
 
+use super::support::load_config;
 use support::*;

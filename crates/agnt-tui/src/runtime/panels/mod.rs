@@ -30,7 +30,7 @@ pub(in crate::runtime) use palette::{
 };
 pub(in crate::runtime) use pickers::{
     AGENT_PICKER_EMPTY_STATE_MESSAGE, MODEL_PICKER_EMPTY_STATE_MESSAGE,
-    THEME_PICKER_EMPTY_STATE_MESSAGE,
+    REASONING_PICKER_EMPTY_STATE_MESSAGE, THEME_PICKER_EMPTY_STATE_MESSAGE,
 };
 pub(crate) use plugins::plugins_painted_details_rows;
 pub(in crate::runtime) use plugins::{

@@ -5,7 +5,7 @@ use tokio::sync::mpsc;
 
 use crate::discovery::static_discovery::StaticPeerDiscovery;
 use crate::discovery::{
-    DiscoveryService, PeerDiscovery, PeerEvent, mdns_hostname, mdns_name_for_switch,
+    DiscoveryService, PeerDiscovery, PeerEvent, mdns_hostname, mdns_instance_name,
     mesh_discovery_tag, mesh_service_type,
 };
 use crate::{AgentCard, Peer};
@@ -211,39 +211,39 @@ fn test_static_discovery_start_shutdown_noop() -> Result<()> {
 }
 
 // ---------------------------------------------------------------------------
-// mdns_name_for_switch — port-suffix logic
+// mdns_instance_name — port-suffix logic
 // ---------------------------------------------------------------------------
 
 #[test]
-fn test_mdns_name_for_switch_appends_port_suffix_when_old_name_had_it() -> Result<()> {
+fn test_mdns_instance_name_appends_port_suffix_when_old_name_had_it() -> Result<()> {
     // When the old mDNS name ends with `-{port}`, the new name must also
     // carry the suffix.
-    let result = mdns_name_for_switch("researcher-12345", "reviewer", 12345);
+    let result = mdns_instance_name("researcher-12345", "reviewer", 12345);
     assert_eq!(result, "reviewer-12345");
     Ok(())
 }
 
 #[test]
-fn test_mdns_name_for_switch_does_not_append_port_suffix_when_old_name_lacks_it() -> Result<()> {
+fn test_mdns_instance_name_does_not_append_port_suffix_when_old_name_lacks_it() -> Result<()> {
     // When the old mDNS name does NOT end with `-{port}`, the new name is
     // used verbatim.
-    let result = mdns_name_for_switch("researcher", "reviewer", 12345);
+    let result = mdns_instance_name("researcher", "reviewer", 12345);
     assert_eq!(result, "reviewer");
     Ok(())
 }
 
 #[test]
-fn test_mdns_name_for_switch_handles_partial_port_match() -> Result<()> {
+fn test_mdns_instance_name_handles_partial_port_match() -> Result<()> {
     // The suffix must match the full `-{port}` pattern, not just a substring.
-    let result = mdns_name_for_switch("researcher-123", "reviewer", 12345);
+    let result = mdns_instance_name("researcher-123", "reviewer", 12345);
     assert_eq!(result, "reviewer");
     Ok(())
 }
 
 #[test]
-fn test_mdns_name_for_switch_handles_same_name_different_port() -> Result<()> {
+fn test_mdns_instance_name_handles_same_name_different_port() -> Result<()> {
     // Same name but different port — suffix should not be appended.
-    let result = mdns_name_for_switch("agent-8080", "agent", 9090);
+    let result = mdns_instance_name("agent-8080", "agent", 9090);
     assert_eq!(result, "agent");
     Ok(())
 }

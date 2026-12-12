@@ -44,6 +44,7 @@ pub(super) fn test_model_options() -> Vec<ModelPickerOption> {
             max_output: None,
             configured: false,
             provider_display_name: String::new(),
+            levels: Vec::new(),
             cost: None,
         },
         ModelPickerOption {
@@ -56,6 +57,7 @@ pub(super) fn test_model_options() -> Vec<ModelPickerOption> {
             max_output: None,
             configured: false,
             provider_display_name: String::new(),
+            levels: Vec::new(),
             cost: None,
         },
     ]

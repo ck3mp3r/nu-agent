@@ -43,7 +43,7 @@ fn height_index_lifecycle() -> Result<()> {
     state.transcript.rebuild_height_index(80);
 
     // -- Check: computed on a new entry.
-    assert!(state.transcript.height_index_valid_for(80));
+    assert!(state.transcript.height_index_valid(80));
     assert!(state.transcript.total_visual_rows() >= 1);
 
     // -- Setup & Fixtures: three entries.
@@ -70,13 +70,13 @@ fn height_index_lifecycle() -> Result<()> {
     let mut cleared = crate::state::AppState::default();
     push_message_line(&mut cleared, MessageRole::User, "hello");
     cleared.transcript.rebuild_height_index(80);
-    assert!(cleared.transcript.height_index_valid_for(80));
+    assert!(cleared.transcript.height_index_valid(80));
 
     // -- Exec
     cleared.clear_transcript();
 
     // -- Check: invalidated on clear.
-    assert!(!cleared.transcript.height_index_valid_for(80));
+    assert!(!cleared.transcript.height_index_valid(80));
     assert_eq!(cleared.transcript.total_visual_rows(), 0);
     Ok(())
 }
@@ -145,13 +145,9 @@ async fn status_section_lane_layout() -> Result<()> {
     driver
         .coordinator_mut()
         .set_repo_branch_caller_cwd(Some(repo.clone()));
-    driver
-        .coordinator_mut()
-        .state
-        .status
-        .identity
-        .active_model_identity =
-        "openai/gpt-5-ultra-long-model-identity-that-forces-wrap-0123456789".to_string();
+    driver.coordinator_mut().state.status.identity.active_model = agnt_kernel::ActiveModel::new(
+        "openai/gpt-5-ultra-long-model-identity-that-forces-wrap-0123456789",
+    );
     driver
         .coordinator_mut()
         .state
@@ -186,11 +182,8 @@ async fn status_section_lane_layout() -> Result<()> {
     let mut fit = RenderLoopDriver::new(120, 30);
     fit.coordinator_mut()
         .set_repo_branch_caller_cwd(Some(repo.clone()));
-    fit.coordinator_mut()
-        .state
-        .status
-        .identity
-        .active_model_identity = "gpt-5".to_string();
+    fit.coordinator_mut().state.status.identity.active_model =
+        agnt_kernel::ActiveModel::new("gpt-5");
     fit.coordinator_mut()
         .state
         .status
@@ -231,8 +224,9 @@ async fn status_section_lane_layout() -> Result<()> {
         .state
         .status
         .identity
-        .active_model_identity =
-        "openai/gpt-5-ultra-long-model-identity-that-forces-wrap-0123456789".to_string();
+        .active_model = agnt_kernel::ActiveModel::new(
+        "openai/gpt-5-ultra-long-model-identity-that-forces-wrap-0123456789",
+    );
 
     // -- Exec
     wrap_no_msg.advance_with_frame(&[]).await?;
@@ -265,7 +259,7 @@ async fn status_section_lane_layout() -> Result<()> {
         .state
         .status
         .identity
-        .active_model_identity = "gpt-5".to_string();
+        .active_model = agnt_kernel::ActiveModel::new("gpt-5");
 
     // -- Exec
     fit_no_msg.advance_with_frame(&[]).await?;

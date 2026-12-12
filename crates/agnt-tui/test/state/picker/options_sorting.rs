@@ -27,7 +27,12 @@ fn set_picker_options_sorting_and_open() -> Result<()> {
     );
 
     // -- Check: sorted by id.
-    let ids: Vec<String> = state.picker.entries[2]
+    let ids: Vec<String> = state
+        .picker
+        .entries
+        .iter()
+        .find(|entry| entry.kind == ActivePicker::Agent)
+        .ok_or("the agent picker always exists")?
         .state
         .options
         .iter()
@@ -77,7 +82,12 @@ fn set_picker_options_sorting_and_open() -> Result<()> {
     );
 
     // -- Check: sorted by created_at descending.
-    let ids: Vec<String> = sessions.picker.entries[3]
+    let ids: Vec<String> = sessions
+        .picker
+        .entries
+        .iter()
+        .find(|entry| entry.kind == ActivePicker::Session)
+        .ok_or("the session picker always exists")?
         .state
         .options
         .iter()
@@ -110,7 +120,12 @@ fn set_picker_options_sorting_and_open() -> Result<()> {
     );
 
     // -- Check: theme options keep their order.
-    let ids: Vec<String> = themes.picker.entries[4]
+    let ids: Vec<String> = themes
+        .picker
+        .entries
+        .iter()
+        .find(|entry| entry.kind == ActivePicker::Theme)
+        .ok_or("the theme picker always exists")?
         .state
         .options
         .iter()
@@ -139,6 +154,7 @@ fn set_picker_options_sorting_and_open() -> Result<()> {
                 max_output: None,
                 configured: false,
                 provider_display_name: String::new(),
+                levels: Vec::new(),
                 cost: None,
             },
             ModelPickerOption {
@@ -151,6 +167,7 @@ fn set_picker_options_sorting_and_open() -> Result<()> {
                 max_output: None,
                 configured: false,
                 provider_display_name: String::new(),
+                levels: Vec::new(),
                 cost: None,
             },
         ],
@@ -180,6 +197,7 @@ fn set_picker_options_sorting_and_open() -> Result<()> {
                 max_output: None,
                 configured: false,
                 provider_display_name: String::new(),
+                levels: Vec::new(),
                 cost: None,
             },
             ModelPickerOption {
@@ -192,6 +210,7 @@ fn set_picker_options_sorting_and_open() -> Result<()> {
                 max_output: None,
                 configured: true,
                 provider_display_name: String::new(),
+                levels: Vec::new(),
                 cost: None,
             },
         ],

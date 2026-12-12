@@ -53,6 +53,7 @@ fn model_picker_navigation_table() -> Result<()> {
                 max_output: None,
                 configured: false,
                 provider_display_name: String::new(),
+                levels: Vec::new(),
                 cost: None,
             },
             agnt_runtime::protocol::picker::ModelPickerOption {
@@ -65,6 +66,7 @@ fn model_picker_navigation_table() -> Result<()> {
                 max_output: None,
                 configured: false,
                 provider_display_name: String::new(),
+                levels: Vec::new(),
                 cost: None,
             },
         ],
@@ -112,6 +114,7 @@ fn model_picker_navigation_table() -> Result<()> {
                 max_output: None,
                 configured: false,
                 provider_display_name: String::new(),
+                levels: Vec::new(),
                 cost: None,
             },
             agnt_runtime::protocol::picker::ModelPickerOption {
@@ -124,6 +127,7 @@ fn model_picker_navigation_table() -> Result<()> {
                 max_output: None,
                 configured: false,
                 provider_display_name: String::new(),
+                levels: Vec::new(),
                 cost: None,
             },
         ],
@@ -159,6 +163,7 @@ fn model_picker_query_table() -> Result<()> {
                 max_output: None,
                 configured: false,
                 provider_display_name: String::new(),
+                levels: Vec::new(),
                 cost: None,
             },
             agnt_runtime::protocol::picker::ModelPickerOption {
@@ -171,6 +176,7 @@ fn model_picker_query_table() -> Result<()> {
                 max_output: None,
                 configured: false,
                 provider_display_name: String::new(),
+                levels: Vec::new(),
                 cost: None,
             },
         ],
@@ -208,6 +214,7 @@ fn model_picker_query_table() -> Result<()> {
                 max_output: None,
                 configured: false,
                 provider_display_name: String::new(),
+                levels: Vec::new(),
                 cost: None,
             },
             agnt_runtime::protocol::picker::ModelPickerOption {
@@ -220,6 +227,7 @@ fn model_picker_query_table() -> Result<()> {
                 max_output: None,
                 configured: false,
                 provider_display_name: String::new(),
+                levels: Vec::new(),
                 cost: None,
             },
             agnt_runtime::protocol::picker::ModelPickerOption {
@@ -232,6 +240,7 @@ fn model_picker_query_table() -> Result<()> {
                 max_output: None,
                 configured: false,
                 provider_display_name: String::new(),
+                levels: Vec::new(),
                 cost: None,
             },
         ],
@@ -320,6 +329,7 @@ fn model_option(name: &str, active: bool) -> agnt_runtime::protocol::picker::Mod
         max_output: None,
         configured: false,
         provider_display_name: String::new(),
+        levels: Vec::new(),
         cost: None,
     }
 }

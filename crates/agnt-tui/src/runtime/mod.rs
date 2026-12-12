@@ -20,6 +20,7 @@ pub use layout::*;
 use panels::*;
 pub use renderer::TuiRuntimeRenderer;
 pub(crate) use status::format::SPINNER_CADENCE_MS;
+pub(crate) use status::format::compact_token_count;
 use status::help::*;
 #[cfg(test)]
 pub use terminal::CrosstermTerminalEvents;

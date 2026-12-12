@@ -10,6 +10,8 @@ use crate::tools::authz::{PermissionAction, PermissionDecision, PermissionRuleMa
 use crate::tools::handler::{McpToolRegistry, ToolSource};
 use crate::tools::mcp::client::McpToolDefinition;
 
+use rig::completion::{Effort, Reasoning};
+
 /// A persona file that exercises every front-matter field `switch_agent`
 /// applies to the runtime.
 const REVIEWER_PERSONA: &str = r#"---
@@ -316,6 +318,36 @@ async fn model_switching_accessors_read_the_provider_config() -> Result<()> {
         Some("test description")
     );
     assert_eq!(fixture.runtime.agent_icon(), Some("robot"));
+    Ok(())
+}
+
+/// The active model travels as data: the bare identity, with the reasoning
+/// level beside it — the status line composes the suffix from the two.
+#[tokio::test]
+async fn active_model_carries_the_level_of_a_levelled_spec() -> Result<()> {
+    // -- Setup & Fixtures
+    let mut fixture = make_runtime(text_model("unused"))?;
+    fixture.runtime.provider.provider_config_mut().reasoning =
+        Some(Reasoning::Effort(Effort::High));
+
+    // -- Exec
+    let active = fixture.runtime.active_model();
+
+    // -- Check
+    assert_eq!(
+        active.model, "mock/mock-model",
+        "the bare identity carries no suffix"
+    );
+    assert_eq!(
+        active.level.as_deref(),
+        Some("high"),
+        "the level rides beside the identity"
+    );
+    assert_eq!(
+        fixture.runtime.active_model_identity(),
+        "mock/mock-model#high",
+        "the composed identity names the selected level"
+    );
     Ok(())
 }
 

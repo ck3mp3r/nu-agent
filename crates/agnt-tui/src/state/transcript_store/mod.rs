@@ -254,7 +254,7 @@ impl TranscriptStore {
     }
 
     /// Whether the index is valid for `width`.
-    pub(crate) fn height_index_valid_for(&self, width: usize) -> bool {
+    pub(crate) fn height_index_valid(&self, width: usize) -> bool {
         self.height_index_width == Some(width)
             && self.height_index.entries.len() == self.entries.len()
     }

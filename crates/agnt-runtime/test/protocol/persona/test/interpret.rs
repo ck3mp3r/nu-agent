@@ -159,6 +159,35 @@ fn interpret_integer_fields_reject_negatives() {
     }
 }
 
+/// WHEN a persona's front matter names a model with the level suffix, THE
+/// interpreted persona SHALL carry the value unchanged: the resolver owns the
+/// grammar, not the front-matter reader.
+#[test]
+fn parse_front_matter_model_keeps_the_level_suffix() -> Result<()> {
+    // -- Setup & Fixtures
+    let input = "---\n\
+model: openai/gpt-5.4#high\n\
+---\n\
+\
+You are a focused coding agent.\n";
+    let parser = PulldownCmarkFrontMatterParser;
+
+    // -- Exec
+    let raw = parser
+        .parse(input)
+        .map_err(|e| format!("parse should succeed: {e:?}"))?;
+    let persona = interpret_front_matter(raw.front_matter.as_ref(), raw.body)
+        .map_err(|e| format!("interpret should succeed: {e:?}"))?;
+
+    // -- Check
+    assert_eq!(
+        persona.model,
+        Some("openai/gpt-5.4#high".to_string()),
+        "the front-matter value reaches the resolver verbatim"
+    );
+    Ok(())
+}
+
 #[test]
 fn parse_full_front_matter_with_config_fields() -> Result<()> {
     // End-to-end: parse a persona Markdown string through

@@ -1,3 +1,7 @@
+use rig::completion::Reasoning;
+
+use agnt_kernel::ActiveModel;
+
 use crate::config::models_cache::ModelCost;
 use crate::config::pricing::{PricingView, ResolvedPricing};
 use crate::config::{ModelsCache, PluginConfig};
@@ -15,6 +19,10 @@ pub struct ModelPickerOption {
     pub cost: Option<String>,
     pub configured: bool,
     pub provider_display_name: String,
+    /// The reasoning levels the cache row lists, in catalog order; empty when
+    /// the row lists none. `none` is a level like the others: it selects
+    /// reasoning off.
+    pub levels: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,14 +37,26 @@ pub struct AgentPickerOption {
 
 // region:    --- Functions
 
-/// Format the active model identity as `provider/model`.
+/// Format a model identity with the reasoning its spec selected.
 ///
-/// Returns the model unchanged when it already carries the provider prefix.
-pub fn format_active_model_identity(provider: &str, model: &str) -> String {
-    if model.starts_with(&format!("{provider}/")) {
+/// The bare `provider/model` when no reasoning is selected, else
+/// `provider/model#<word>` — the shape [`PluginConfig::resolve_model`] parses
+/// back. Reasoning off is the word `none`. A model that already carries the
+/// provider prefix keeps it.
+///
+/// [`PluginConfig::resolve_model`]: crate::config::PluginConfig::resolve_model
+pub fn format_model_identity(provider: &str, model: &str, reasoning: Option<&Reasoning>) -> String {
+    let identity = if model.starts_with(&format!("{provider}/")) {
         model.to_string()
     } else {
         format!("{provider}/{model}")
+    };
+    match reasoning {
+        Some(Reasoning::Effort(effort)) => format!("{identity}#{}", effort.as_str()),
+        Some(Reasoning::Off) => format!("{identity}#none"),
+        // No suffix for no reasoning, and none for a budget: a token count is
+        // not a spec word.
+        _ => identity,
     }
 }
 
@@ -44,7 +64,7 @@ pub fn format_active_model_identity(provider: &str, model: &str) -> String {
 pub fn build_model_picker_catalog(
     models_cache: Option<&ModelsCache>,
     plugin_config: &PluginConfig,
-    active_model_identity: &str,
+    active_model: &ActiveModel,
 ) -> Vec<ModelPickerOption> {
     let mut options: Vec<ModelPickerOption> = Vec::new();
     // The cost column reads the pricing ladder, so a model the session prices
@@ -91,7 +111,7 @@ pub fn build_model_picker_catalog(
                 model: model_id.to_string(),
                 identity: identity.clone(),
                 display: format!("{provider_id} / {model_name}"),
-                active: identity == active_model_identity,
+                active: identity == active_model.model,
                 context_window: model_spec.map(|spec| spec.limit.context),
                 max_output: model_spec.map(|spec| spec.limit.output),
                 cost: cost_of(
@@ -101,6 +121,9 @@ pub fn build_model_picker_catalog(
                 ),
                 configured: model_cfg.is_some(),
                 provider_display_name: provider_id.clone(),
+                levels: model_spec
+                    .map(|spec| spec.reasoning_options.clone())
+                    .unwrap_or_default(),
             });
         }
     }
@@ -124,12 +147,12 @@ pub fn build_model_picker_catalog(
 /// Build the model picker catalog from the runtime's cached startup plugin config.
 pub fn model_picker_catalog_from_cached_startup_plugin_config(
     startup_plugin_config: Option<&PluginConfig>,
-    active_model_identity: &str,
+    active_model: &ActiveModel,
 ) -> Vec<ModelPickerOption> {
     let Some(config) = startup_plugin_config else {
         return Vec::new();
     };
-    build_model_picker_catalog(config.models_cache.as_ref(), config, active_model_identity)
+    build_model_picker_catalog(config.models_cache.as_ref(), config, active_model)
 }
 
 /// Build the agent picker catalog from the available persona summaries.
@@ -165,5 +188,9 @@ pub fn build_agent_picker_catalog(available_agents: &[PersonaSummary]) -> Vec<Ag
 #[cfg(test)]
 #[path = "../../test/protocol/picker.rs"]
 mod picker_test;
+
+#[cfg(test)]
+#[path = "../../test/protocol/picker/levels.rs"]
+mod levels_test;
 
 // endregion: --- Tests

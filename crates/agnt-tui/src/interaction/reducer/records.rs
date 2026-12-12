@@ -397,7 +397,7 @@ pub(crate) fn apply_permission_request_display(state: &mut AppState, record: &Pe
     else {
         return;
     };
-    state.tool.set_preview_for_call(
+    state.tool.set_preview(
         &mut state.transcript,
         call,
         *shows_preview,
@@ -433,7 +433,7 @@ fn apply_auto_resolved_display(state: &mut AppState, record: &PermissionRecord) 
     let Some(call) = state.tool.tracked_call(&state.transcript, call_id) else {
         return false;
     };
-    state.tool.set_preview_for_call(
+    state.tool.set_preview(
         &mut state.transcript,
         &call,
         *shows_preview,

@@ -1,5 +1,4 @@
 use super::super::managers::PersonaManager;
-use crate::config::Config;
 use crate::tools::authz::PermissionsOverlay;
 
 pub struct PersonaState {
@@ -71,10 +70,6 @@ impl PersonaManager for PersonaState {
 
     fn agent_icon(&self) -> Option<&str> {
         self.agent_icon.as_deref()
-    }
-
-    fn active_model_identity(&self, config: &Config) -> String {
-        format!("{}/{}", config.provider, config.model)
     }
 
     fn switch_agent(

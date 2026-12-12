@@ -2,9 +2,7 @@ use std::collections::HashMap;
 
 use tempfile::TempDir;
 
-use super::{
-    ConfigLoadError, load_and_resolve_config, resolve_preamble_for_model, resolve_role_config,
-};
+use super::{ConfigLoadError, resolve_preamble, resolve_role_config, resolve_startup_config};
 use crate::config::{ModelConfig, ModelRoleConfig, PluginConfig, ProviderConfig};
 use crate::utils::env_map::EnvMap;
 
@@ -13,13 +11,13 @@ type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 // region:    --- Tests
 
 #[test]
-fn test_loader_load_and_resolve_config_missing_file_returns_not_found() -> Result<()> {
+fn test_loader_resolve_startup_config_missing_file_returns_not_found() -> Result<()> {
     // -- Setup & Fixtures
     let dir = TempDir::new()?;
     let missing = dir.path().join("does-not-exist.toml");
 
     // -- Exec
-    let result = load_and_resolve_config(&missing, None);
+    let result = resolve_startup_config(&missing, None);
 
     // -- Check
     let err = result.err().ok_or("missing config must fail")?;
@@ -78,37 +76,37 @@ fn test_loader_resolve_role_config_literal_override_ignores_models_map() -> Resu
 }
 
 #[test]
-fn test_loader_resolve_preamble_for_model_returns_provider_preamble() {
+fn test_loader_resolve_preamble_returns_provider_preamble() {
     // -- Setup & Fixtures
     let pc = plugin_config_with_preamble(Some("You are OpenAI GPT-4o."), None);
 
     // -- Exec
-    let preamble = resolve_preamble_for_model(&pc, "openai", "gpt-4o");
+    let preamble = resolve_preamble(&pc, "openai", "gpt-4o");
 
     // -- Check
     assert_eq!(preamble, Some("You are OpenAI GPT-4o.".to_string()));
 }
 
 #[test]
-fn test_loader_resolve_preamble_for_model_returns_model_preamble_over_provider() {
+fn test_loader_resolve_preamble_returns_model_preamble_over_provider() {
     // -- Setup & Fixtures
     let pc =
         plugin_config_with_preamble(Some("You are Anthropic."), Some("You are Claude Sonnet."));
 
     // -- Exec
-    let preamble = resolve_preamble_for_model(&pc, "anthropic", "claude-sonnet-4-6");
+    let preamble = resolve_preamble(&pc, "anthropic", "claude-sonnet-4-6");
 
     // -- Check
     assert_eq!(preamble, Some("You are Claude Sonnet.".to_string()));
 }
 
 #[test]
-fn test_loader_resolve_preamble_for_model_unknown_provider_returns_none() {
+fn test_loader_resolve_preamble_unknown_provider_returns_none() {
     // -- Setup & Fixtures
     let pc = plugin_config_with_preamble(Some("You are Anthropic."), None);
 
     // -- Exec
-    let preamble = resolve_preamble_for_model(&pc, "unknown", "model");
+    let preamble = resolve_preamble(&pc, "unknown", "model");
 
     // -- Check
     assert!(
@@ -118,13 +116,13 @@ fn test_loader_resolve_preamble_for_model_unknown_provider_returns_none() {
 }
 
 #[test]
-fn test_loader_resolve_preamble_for_model_falls_back_to_builtin_defaults() {
+fn test_loader_resolve_preamble_falls_back_to_builtin_defaults() {
     // -- Setup & Fixtures
     // Known provider, but no user preamble configured.
     let pc = plugin_config_with_preamble(None, None);
 
     // -- Exec
-    let preamble = resolve_preamble_for_model(&pc, "openai", "gpt-4o");
+    let preamble = resolve_preamble(&pc, "openai", "gpt-4o");
 
     // -- Check
     assert!(
@@ -184,6 +182,38 @@ fn test_loader_on_prompt_budget_unset_stays_none() -> Result<()> {
 
     // -- Check
     assert_eq!(config.on_prompt_budget_tokens, None);
+    Ok(())
+}
+
+/// WHEN a role's model value carries the level suffix, THE per-model preamble
+/// SHALL still apply: the lookup runs on the resolved bare model name, not on
+/// the raw spec the suffix rides.
+#[test]
+fn test_loader_resolve_role_config_levelled_spec_keeps_the_model_preamble() -> Result<()> {
+    // -- Setup & Fixtures: a per-model preamble and a `#low` role value.
+    let mut plugin_config = plugin_config_with_preamble(None, Some("You are Claude Sonnet."));
+    plugin_config.models.insert(
+        "default".to_string(),
+        ModelRoleConfig {
+            model: "anthropic/claude-sonnet-4-6#low".to_string(),
+            ..ModelRoleConfig::default()
+        },
+    );
+
+    // -- Exec
+    let config = resolve_role_config(&plugin_config, None, &EnvMap::new())
+        .map_err(|e| format!("should resolve: {e}"))?;
+
+    // -- Check
+    assert_eq!(
+        config.model, "claude-sonnet-4-6",
+        "the suffix never reaches the model"
+    );
+    assert_eq!(
+        config.preamble,
+        Some("You are Claude Sonnet.".to_string()),
+        "a levelled spec must still find its per-model preamble"
+    );
     Ok(())
 }
 

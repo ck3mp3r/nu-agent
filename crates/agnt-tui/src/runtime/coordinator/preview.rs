@@ -71,12 +71,10 @@ impl RuntimeCoordinator {
         let mut changed = false;
         for (call_id, content) in refreshed {
             if let Some(call) = pending.iter().find(|call| call.id().as_str() == call_id) {
-                changed |= state.tool.set_preview_for_call(
-                    &mut state.transcript,
-                    call,
-                    true,
-                    Some(&content),
-                );
+                changed |=
+                    state
+                        .tool
+                        .set_preview(&mut state.transcript, call, true, Some(&content));
                 continue;
             }
             if let Some(call) = tracked.iter().find(|call| call.id().as_str() == call_id) {

@@ -1,6 +1,6 @@
 //! Event and result types flowing through the orchestrator.
 
-use agnt_kernel::CompactionSource;
+use agnt_kernel::{ActiveModel, CompactionSource};
 use nu_protocol::LabeledError;
 use tokio::sync::mpsc;
 
@@ -17,8 +17,8 @@ pub type McpToggleResult = (
     usize,
     Vec<(String, Vec<String>)>,
 );
-pub type ModelSwitchResult = Result<(String, Option<u64>), String>;
-pub type AgentSwitchResult = Result<(String, String, Option<u64>, Option<String>), String>;
+pub type ModelSwitchResult = Result<(ActiveModel, Option<u64>), String>;
+pub type AgentSwitchResult = Result<(String, ActiveModel, Option<u64>, Option<String>), String>;
 pub type SessionSwitchResult = Result<Vec<UiMessageSnapshot>, String>;
 pub type RefreshSessionPickerResult = Result<Vec<SessionInfo>, String>;
 pub type RefreshAgentPickerResult = Result<Vec<PersonaSummary>, String>;

@@ -48,6 +48,21 @@ pub struct McpServerLifecycle {
     pub failure_reason: Option<String>,
 }
 
+/// The reason this server carries: only an enabled server that is not up can
+/// have failed, so a disabled or connected row shows no reason even when one
+/// was recorded for it before.
+impl McpServerLifecycle {
+    pub(crate) fn failure_reason(
+        &self,
+        failures: &std::collections::BTreeMap<String, String>,
+    ) -> Option<String> {
+        if !self.enabled || self.connected {
+            return None;
+        }
+        failures.get(self.name.as_str()).cloned()
+    }
+}
+
 pub(super) enum McpSessionHandle {
     Rmcp {
         _service: rmcp::service::RunningService<rmcp::service::RoleClient, NamespacedClientHandler>,

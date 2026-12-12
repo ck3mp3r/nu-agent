@@ -1,4 +1,4 @@
-//! `resolve_model_spec_for`: the planning spec's input limit.
+//! `Config::compaction_spec`: the planning spec's input limit.
 //!
 //! rig 0.46 meters against `ModelSpec::input_limit()`, which reads
 //! `max_input_tokens` before the window (rig-core-0.46.0/src/catalog/spec.rs:422).
@@ -12,7 +12,6 @@ use crate::config::PluginConfig;
 use crate::config::models_cache::{
     ModelLimit as CacheLimit, ModelSpec as CacheModel, ModelsCache, ProviderSpec,
 };
-use crate::conversation::compaction::compactor::resolve_model_spec_for;
 
 /// A config naming `model`, with the window and output a cache row would fill.
 fn config_for(provider: &str, model: &str) -> crate::config::Config {
@@ -38,6 +37,7 @@ fn plugin_config_with(provider: &str, model: &str, input: Option<u32>) -> Plugin
         },
         cost: None,
         modalities: None,
+        reasoning_options: Vec::new(),
     };
     let section = ProviderSpec {
         id: provider.to_string(),
@@ -62,7 +62,8 @@ fn test_conversation_compaction_planning_spec_carries_the_cache_input_limit() ->
     let plugin_config = plugin_config_with("openai", "planning-spec-model", Some(120_000));
 
     // -- Exec
-    let spec = resolve_model_spec_for(&config, Some(&plugin_config), None)
+    let spec = config
+        .compaction_spec(plugin_config.models_cache.as_ref(), None)
         .ok_or("openai should resolve to a registered provider id")?;
 
     // -- Check
@@ -91,7 +92,8 @@ fn test_conversation_compaction_planning_spec_without_an_input_row_is_unchanged(
     let plugin_config = plugin_config_with("openai", "planning-spec-model", None);
 
     // -- Exec
-    let spec = resolve_model_spec_for(&config, Some(&plugin_config), None)
+    let spec = config
+        .compaction_spec(plugin_config.models_cache.as_ref(), None)
         .ok_or("openai should resolve to a registered provider id")?;
 
     // -- Check
@@ -115,7 +117,8 @@ fn test_conversation_compaction_planning_spec_keeps_the_builtin_catalog_row() ->
     let plugin_config = plugin_config_with("anthropic", "claude-haiku-4-5", Some(120_000));
 
     // -- Exec
-    let spec = resolve_model_spec_for(&config, Some(&plugin_config), None)
+    let spec = config
+        .compaction_spec(plugin_config.models_cache.as_ref(), None)
         .ok_or("anthropic should resolve to a registered provider id")?;
 
     // -- Check

@@ -1,9 +1,9 @@
-//! `load_from_with` tests: `cmd:` reference resolution and helper failures.
+//! `load_from` tests: `cmd:` reference resolution and helper failures.
 
 use super::*;
 
 #[test]
-fn load_from_with_resolves_cmd_reference_in_mcp_env() -> Result<()> {
+fn load_from_resolves_cmd_reference_in_mcp_env() -> Result<()> {
     with_xdg_config_home(|dir| {
         let path = write_config(
             dir,
@@ -16,7 +16,7 @@ GITHUB_TOKEN = "cmd:gh auth token"
 "#,
         )?;
 
-        let config = load_from_with(&path, &StubRunner)
+        let config = PluginConfig::load_from(&path, &StubRunner)
             .map_err(|e| format!("load should succeed: {e:?}"))?;
 
         let token = config
@@ -32,7 +32,7 @@ GITHUB_TOKEN = "cmd:gh auth token"
 }
 
 #[test]
-fn load_from_with_resolves_cmd_reference_in_api_key() -> Result<()> {
+fn load_from_resolves_cmd_reference_in_api_key() -> Result<()> {
     with_xdg_config_home(|dir| {
         let path = write_config(
             dir,
@@ -42,7 +42,7 @@ api_key = "cmd:op read 'OpenAI API Key'"
 "#,
         )?;
 
-        let config = load_from_with(&path, &StubRunner)
+        let config = PluginConfig::load_from(&path, &StubRunner)
             .map_err(|e| format!("load should succeed: {e:?}"))?;
 
         let openai = config.providers.get("openai").ok_or("openai provider")?;
@@ -52,7 +52,7 @@ api_key = "cmd:op read 'OpenAI API Key'"
 }
 
 #[test]
-fn load_from_with_reports_cmd_helper_failure() -> Result<()> {
+fn load_from_reports_cmd_helper_failure() -> Result<()> {
     with_xdg_config_home(|dir| {
         let path = write_config(
             dir,
@@ -62,7 +62,7 @@ GITHUB_TOKEN = "cmd:gh auth token"
 "#,
         )?;
 
-        let err = match load_from_with(&path, &FailingRunner) {
+        let err = match PluginConfig::load_from(&path, &FailingRunner) {
             Ok(_) => return Err("a failing cmd: reference must error".into()),
             Err(e) => e,
         };
@@ -83,7 +83,7 @@ GITHUB_TOKEN = "cmd:gh auth token"
 }
 
 #[test]
-fn load_from_with_leaves_config_without_cmd_references_unchanged() -> Result<()> {
+fn load_from_leaves_config_without_cmd_references_unchanged() -> Result<()> {
     with_xdg_config_home(|dir| {
         let path = write_config(
             dir,
@@ -99,7 +99,7 @@ GITHUB_TOKEN = "env:GITHUB_TOKEN"
 "#,
         )?;
 
-        let config = load_from_with(&path, &FailingRunner)
+        let config = PluginConfig::load_from(&path, &FailingRunner)
             .map_err(|e| format!("load should succeed: {e:?}"))?;
 
         assert_eq!(config.models["default"].model, "openai/gpt-4");

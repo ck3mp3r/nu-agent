@@ -243,7 +243,7 @@ fn status_bar_uses_persona_icon_when_set() {
         ..Default::default()
     };
     state.set_active_agent_identity("test-agent");
-    state.status.identity.active_model_identity = "openai/gpt-4o-mini".to_string();
+    state.status.identity.active_model = agnt_kernel::ActiveModel::new("openai/gpt-4o-mini");
     let line = super::status_left_content(None, &state, &TuiTheme::default(), 120);
     let joined: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
     assert!(
@@ -284,7 +284,7 @@ fn status_bar_no_icon_when_persona_icon_none() {
         ..Default::default()
     };
     state.set_active_agent_identity("test-agent");
-    state.status.identity.active_model_identity = "openai/gpt-4o-mini".to_string();
+    state.status.identity.active_model = agnt_kernel::ActiveModel::new("openai/gpt-4o-mini");
     let line = super::status_left_content(None, &state, &TuiTheme::default(), 120);
     let joined: String = line.spans.iter().map(|s| s.content.as_ref()).collect();
     assert!(
@@ -462,7 +462,7 @@ fn test_status_format_tail_ellipsize_strips_control_bytes() -> Result<()> {
 fn test_status_content_status_left_content_wide_glyph_identities_fit_width() -> Result<()> {
     // -- Setup & Fixtures
     let mut state = AppState::default();
-    state.status.identity.active_model_identity = "モデル日本語テスト".to_string();
+    state.status.identity.active_model = agnt_kernel::ActiveModel::new("モデル日本語テスト");
     state.set_active_agent_identity("エージェント");
     let available_width = 30;
 

@@ -13,6 +13,7 @@
 mod context;
 mod execute;
 mod proxy;
+mod reasoning;
 mod store;
 
 pub use context::*;

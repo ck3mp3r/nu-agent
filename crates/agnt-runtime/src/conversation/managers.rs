@@ -159,9 +159,6 @@ pub trait PersonaManager {
     /// Return the agent icon string, if present.
     fn agent_icon(&self) -> Option<&str>;
 
-    /// Return the formatted `"provider/model"` identity using `config`.
-    fn active_model_identity(&self, config: &Config) -> String;
-
     /// Switch to the named agent, reading its persona file from disk.
     /// Returns a `SwitchAgentResult` carrying the new identity and optional model.
     fn switch_agent(

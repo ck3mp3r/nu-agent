@@ -1,7 +1,8 @@
 use nu_plugin::{EngineInterface, EvaluatedCall, PluginCommand, SimplePluginCommand};
 use nu_protocol::{Category, Example, LabeledError, Signature, SyntaxShape, Value};
 
-use agnt_runtime::config::vault::Vault;
+use agnt_runtime::config::vault::{Vault, VaultProbes};
+use agnt_runtime::utils::process_env;
 
 use crate::command::logging::{environment_level, install_logging};
 use crate::plugin::AgentPlugin;
@@ -131,8 +132,12 @@ impl SimplePluginCommand for AgentProviderAuthLogin {
                     agnt_runtime::config::Paths::resolve_from_config_or_default().map_err(|e| {
                         LabeledError::new(format!("Failed to resolve application paths: {e}"))
                     })?;
-                let vault = Vault::auto_detect(&application_paths.secrets_path)
-                    .map_err(|e| LabeledError::new(e.to_string()))?;
+                let vault = Vault::auto_select(
+                    &process_env(),
+                    &application_paths.secrets_path,
+                    VaultProbes::default(),
+                )
+                .map_err(|e| LabeledError::new(e.to_string()))?;
                 vault
                     .store_api_key(&name, &key)
                     .map_err(|e| LabeledError::new(format!("Failed to store API key: {e}")))?;

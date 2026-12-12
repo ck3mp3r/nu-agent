@@ -9,6 +9,8 @@ use super::super::providers::{
 use crate::config::models_cache::ModelCost;
 use crate::config::pricing::PricingView;
 use crate::config::{Config, ModelRoleConfig, PluginConfig};
+use crate::conversation::providers::clients::build_http_client;
+use crate::protocol::picker::format_model_identity;
 use nu_protocol::LabeledError;
 
 pub struct ProviderState {
@@ -103,7 +105,15 @@ impl ProviderState {
         );
         let client = match provider_type {
             "copilot" | "github-copilot" | "github_copilot" => CachedProviderClient::Copilot(
-                build_copilot_client(&self.config, self.copilot_token_dir.as_deref()).await?,
+                build_copilot_client(
+                    &self.config,
+                    &crate::utils::env_map::process_env(),
+                    self.copilot_token_dir.as_deref(),
+                    rig::http_client::ReqwestClient::from(build_http_client(
+                        self.config.read_timeout_secs,
+                    )?),
+                )
+                .await?,
             ),
             "openai" => {
                 let client = build_openai_client(&self.config)?;
@@ -166,7 +176,11 @@ impl ProviderState {
         let resolved = plugin_config.resolve_model(&role_config)?;
         self.config = resolved;
         self.invalidate_cache();
-        Ok(format!("{}/{}", self.config.provider, self.config.model))
+        Ok(format_model_identity(
+            &self.config.provider,
+            &self.config.model,
+            self.config.reasoning.as_ref(),
+        ))
     }
 
     /// Canonical constructor for the erased completion model.

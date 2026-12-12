@@ -8,8 +8,8 @@ use unicode_width::UnicodeWidthStr;
 
 use crate::runtime::panels::{
     AGENT_PICKER_EMPTY_STATE_MESSAGE, MODEL_PICKER_EMPTY_STATE_MESSAGE, PICKER_HIGHLIGHT_SYMBOL,
-    THEME_PICKER_EMPTY_STATE_MESSAGE, picker_action_keys, picker_details_height_for_inner_height,
-    picker_query_line, popup_title,
+    REASONING_PICKER_EMPTY_STATE_MESSAGE, THEME_PICKER_EMPTY_STATE_MESSAGE, picker_action_keys,
+    picker_details_height_for_inner_height, picker_query_line, popup_title,
 };
 use crate::runtime::render::frame::{
     ModalPanelKind, modal_rect_for_panel, picker_column_budgets, popup_body_rows,
@@ -139,7 +139,7 @@ impl RuntimeCoordinator {
                     };
                     let configured = *configured;
                     let context_window = *context_window;
-                    let active = if opt.id == self.state.status.identity.active_model_identity {
+                    let active = if opt.id == self.state.status.identity.active_model.model {
                         "*"
                     } else {
                         ""
@@ -209,6 +209,56 @@ impl RuntimeCoordinator {
         if let Some(footer_rect) = rows.get(2) {
             footer.render(frame, *footer_rect, &self.theme);
         }
+    }
+
+    pub(crate) fn render_model_level_picker(&self, frame: &mut Frame, area: Rect) {
+        let popup = modal_rect_for_panel(area, ModalPanelKind::ModelLevels);
+        let inner = render_modal_frame(
+            frame,
+            popup,
+            popup_title("Reasoning", Some(picker_action_keys()), None, popup.width),
+            &self.theme,
+        );
+        let Some(picker_state) = self.state.picker.active_state() else {
+            return;
+        };
+        let options = picker_state.filtered();
+        let rows = popup_body_rows(inner, 0);
+        render_popup_hint_row(
+            frame,
+            rows[0],
+            Line::from(picker_query_line(&picker_state.query)),
+            &self.theme,
+        );
+
+        if options.is_empty() {
+            render_empty_state(
+                frame,
+                rows[1],
+                REASONING_PICKER_EMPTY_STATE_MESSAGE,
+                &self.theme,
+            );
+            return;
+        }
+
+        // The Level column absorbs the width left over by the selection column
+        // and the column spacing, as the theme picker does.
+        let level_budget = rows[1].width.saturating_sub(3) as usize;
+        let table_rows = options
+            .iter()
+            .map(|opt| Row::new(vec![Cell::from(ellipsize(&opt.display, level_budget))]));
+        render_picker_table(
+            frame,
+            rows[1],
+            Row::new(vec!["Level"]),
+            table_rows,
+            PickerTableLayout {
+                columns: &[Constraint::Min(12)],
+                spacing: 1,
+            },
+            Some(picker_state.selection),
+            &self.theme,
+        );
     }
 
     pub(crate) fn render_agent_picker(&self, frame: &mut Frame, area: Rect) {

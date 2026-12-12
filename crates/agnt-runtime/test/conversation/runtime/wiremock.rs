@@ -13,6 +13,7 @@ fn openai_wiremock_config(server_uri: &str, model: &str) -> crate::config::Confi
         provider_kind: None,
         catalog: None,
         model: model.to_string(),
+        reasoning: None,
         api_key: Some("fake-key".to_string()),
         base_url: Some(server_uri.to_string()),
         temperature: None,

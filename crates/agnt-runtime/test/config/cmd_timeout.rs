@@ -18,7 +18,7 @@ fn test_cmd_timeout_env_overrides_config() -> Result<()> {
     let env = EnvMap::from([("AGENT_CMD_TIMEOUT_SECS".to_string(), "7".to_string())]);
 
     // -- Exec
-    let timeout = resolve_cmd_timeout_with(&path, &env)?;
+    let timeout = resolve_cmd_timeout(&path, &env)?;
 
     // -- Check
     assert_eq!(timeout, Duration::from_secs(7));
@@ -32,7 +32,7 @@ fn test_cmd_timeout_config_overrides_default() -> Result<()> {
     let path = write_config(&dir, "cmd_timeout_secs = 45")?;
 
     // -- Exec
-    let timeout = resolve_cmd_timeout_with(&path, &EnvMap::new())?;
+    let timeout = resolve_cmd_timeout(&path, &EnvMap::new())?;
 
     // -- Check
     assert_eq!(timeout, Duration::from_secs(45));
@@ -46,7 +46,7 @@ fn test_cmd_timeout_defaults_when_unset() -> Result<()> {
     let path = write_config(&dir, "")?;
 
     // -- Exec
-    let timeout = resolve_cmd_timeout_with(&path, &EnvMap::new())?;
+    let timeout = resolve_cmd_timeout(&path, &EnvMap::new())?;
 
     // -- Check
     assert_eq!(timeout, DEFAULT_TIMEOUT);
@@ -60,7 +60,7 @@ fn test_cmd_timeout_defaults_when_file_missing() -> Result<()> {
     let path = dir.path().join("nu-agent").join("config.toml");
 
     // -- Exec
-    let timeout = resolve_cmd_timeout_with(&path, &EnvMap::new())?;
+    let timeout = resolve_cmd_timeout(&path, &EnvMap::new())?;
 
     // -- Check
     assert_eq!(timeout, DEFAULT_TIMEOUT);

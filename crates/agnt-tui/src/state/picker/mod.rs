@@ -5,6 +5,7 @@
 
 mod container;
 mod fuzzy;
+mod levels;
 mod replies;
 mod requests;
 mod rows;

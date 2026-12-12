@@ -106,12 +106,12 @@ fn clear_on_empty_cache() {
     );
 }
 
-// ── SessionGrantCache::clear_for_server tests ─────────────────────────────
+// ── SessionGrantCache::clear_server tests ─────────────────────────────
 
-/// `clear_for_server` removes exactly the grants whose exposed tool name
+/// `clear_server` removes exactly the grants whose exposed tool name
 /// carries the `<server>__` prefix, and leaves every other grant in place.
 #[test]
-fn clear_for_server_table() {
+fn clear_server_table() {
     // -- Setup & Fixtures
     struct Grant {
         tool: &'static str,
@@ -240,13 +240,13 @@ fn clear_for_server_table() {
                 )
                 .action,
                 PermissionAction::Allow,
-                "case '{}': {} must hold a grant before clear_for_server",
+                "case '{}': {} must hold a grant before clear_server",
                 case.name,
                 grant.tool
             );
         }
 
-        cache.clear_for_server(case.cleared_server);
+        cache.clear_server(case.cleared_server);
 
         for (tool, source, expected) in &case.expected {
             let args = case
@@ -259,7 +259,7 @@ fn clear_for_server_table() {
             assert_eq!(
                 apply_session_grant_override(decision, &cache, tool, *source, &args).action,
                 *expected,
-                "case '{}': {tool} must be {expected:?} after clear_for_server",
+                "case '{}': {tool} must be {expected:?} after clear_server",
                 case.name
             );
         }

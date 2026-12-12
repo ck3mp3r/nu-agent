@@ -24,6 +24,7 @@ async fn test_model_picker_footer_wraps_to_bottom_two_rows_at_popup_height_ninet
             max_output: None,
             configured: false,
             provider_display_name: String::new(),
+            levels: Vec::new(),
             cost: None,
         }],
     );
@@ -92,6 +93,7 @@ async fn test_model_picker_footer_wraps_to_two_rows_at_inner_height_eight() -> R
             max_output: None,
             configured: false,
             provider_display_name: String::new(),
+            levels: Vec::new(),
             cost: None,
         }],
     );

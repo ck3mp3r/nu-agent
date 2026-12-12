@@ -1,4 +1,4 @@
-//! `resolve_model_spec_for`: which provider the planning spec is filed under.
+//! `Config::compaction_spec`: which provider the planning spec is filed under.
 //!
 //! The wire owns the name its facts and spec are filed under, so the wire name
 //! is the primary input. The config's own spelling is consumed only in the
@@ -8,7 +8,6 @@
 use super::*;
 
 use crate::config::Config;
-use crate::conversation::compaction::compactor::resolve_model_spec_for;
 use rig::providers::registry::{Format, ProviderId};
 
 /// A config that spells its provider `provider`, as the loader leaves a
@@ -44,7 +43,8 @@ fn test_conversation_compaction_vendor_fallback_resolves_the_copilot_spellings()
     // -- Exec & Check
     for spelling in ["copilot", "github-copilot", "github_copilot"] {
         let config = config_for(spelling);
-        let spec = resolve_model_spec_for(&config, None, None)
+        let spec = config
+            .compaction_spec(None, None)
             .ok_or_else(|| format!("'{spelling}' must resolve to a rig provider id"))?;
         assert_eq!(
             spec.provider, expected,
@@ -66,8 +66,9 @@ fn test_conversation_compaction_vendor_fallback_matches_the_wire_name() -> Resul
     let config = config_for("github-copilot");
 
     // -- Exec
-    let spec =
-        resolve_model_spec_for(&config, None, None).ok_or("the Copilot spelling must resolve")?;
+    let spec = config
+        .compaction_spec(None, None)
+        .ok_or("the Copilot spelling must resolve")?;
 
     // -- Check
     assert_eq!(
@@ -90,7 +91,8 @@ fn test_conversation_compaction_vendor_wire_name_wins_over_the_config_spelling()
         .ok_or_else(|| format!("rig must register the Ollama wire name '{wire_name}'"))?;
 
     // -- Exec
-    let spec = resolve_model_spec_for(&config, None, Some(wire_name))
+    let spec = config
+        .compaction_spec(None, Some(wire_name))
         .ok_or("a wire name rig registers must resolve the spec")?;
 
     // -- Check
@@ -109,7 +111,7 @@ fn test_conversation_compaction_vendor_unknown_spelling_stays_disabled() -> Resu
     let config = config_for("no-such-vendor");
 
     // -- Exec
-    let spec = resolve_model_spec_for(&config, None, None);
+    let spec = config.compaction_spec(None, None);
 
     // -- Check
     assert!(

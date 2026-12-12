@@ -16,7 +16,7 @@ use agnt_runtime::tools::fs::core::{
 };
 use agnt_runtime::tools::fs::diff::compute_edit_unified_diff;
 use agnt_runtime::tools::handler::edit::{EditToolMode, parse_edit_mode};
-use agnt_runtime::tools::handler::resolve_fs_path_for_cwd;
+use agnt_runtime::tools::handler::resolve_fs_path;
 use agnt_runtime::tools::limits::truncate_tool_output;
 use agnt_runtime::types::{DynamicTool, ToolDefinition, ToolExecutionError, ToolOutput};
 
@@ -104,7 +104,7 @@ pub fn make_acp_read_tool(
                 ));
             }
 
-            let resolved_path = resolve_fs_path_for_cwd(&args.path, &cwd);
+            let resolved_path = resolve_fs_path(&args.path, &cwd);
             log::info!(
                 "ACP read tool: path={} resolved={}",
                 args.path,
@@ -201,7 +201,7 @@ pub fn make_acp_edit_tool(
                     "expected_version applies only to operation.type = 'range'",
                 ));
             }
-            let resolved_path = resolve_fs_path_for_cwd(&args.path, &cwd);
+            let resolved_path = resolve_fs_path(&args.path, &cwd);
             log::info!("ACP edit tool: path={} mode={}", args.path, mode_str);
 
             let plan = match operation {

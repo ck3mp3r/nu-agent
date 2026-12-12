@@ -1,3 +1,5 @@
+use agnt_kernel::ActiveModel;
+
 /// Runtime capability for model and agent switching.
 pub trait ModelSwitching {
     fn switch_model(
@@ -11,6 +13,18 @@ pub trait ModelSwitching {
     ) -> impl std::future::Future<Output = Result<String, String>> + Send;
 
     fn active_model_identity(&self) -> String;
+
+    /// The active model as data: the bare identity the model catalog's rows
+    /// carry, and the reasoning level beside it.
+    ///
+    /// Defaults to the identity as the bare model with no level, for runtimes
+    /// that track no reasoning selection.
+    fn active_model(&self) -> ActiveModel {
+        ActiveModel {
+            model: self.active_model_identity(),
+            level: None,
+        }
+    }
 
     /// The identity of the persona active now, when one is loaded.
     ///

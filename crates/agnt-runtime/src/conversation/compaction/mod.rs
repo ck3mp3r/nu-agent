@@ -4,6 +4,7 @@ pub(crate) mod availability;
 pub mod compactor;
 pub(crate) mod engine;
 pub(crate) mod handback;
+pub(crate) mod planning;
 pub(crate) mod serialize;
 pub(crate) mod summary;
 pub(crate) mod supersede;

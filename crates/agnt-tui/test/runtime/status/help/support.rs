@@ -248,7 +248,7 @@ pub(crate) fn status_left_content_for_test(
     state: &mut AppState,
     width: usize,
 ) -> Line<'static> {
-    state.status.identity.active_model_identity = model.to_string();
+    state.status.identity.active_model = agnt_kernel::ActiveModel::new(model);
     crate::runtime::status::status_left_content(
         busy_millis,
         state,
@@ -272,7 +272,7 @@ pub(crate) fn status_lines_for_test(
     state: &mut AppState,
     active_model_identity: &str,
 ) -> Vec<String> {
-    state.status.identity.active_model_identity = active_model_identity.to_string();
+    state.status.identity.active_model = agnt_kernel::ActiveModel::new(active_model_identity);
     crate::runtime::status::build_status_lines(state)
 }
 
@@ -317,7 +317,7 @@ pub(crate) fn model_picker_row_cells_for_test(state: &AppState) -> Vec<Vec<Strin
                 } => (identity.clone(), *configured, *context_window, cost.clone()),
                 _ => (String::new(), false, None, None),
             };
-            let active = if opt.id == state.status.identity.active_model_identity {
+            let active = if opt.id == state.status.identity.active_model.model {
                 "*"
             } else {
                 ""

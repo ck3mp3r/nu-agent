@@ -41,7 +41,7 @@ fn test_toml_config_validate_paths_rejects_relative_value_for_every_key() -> Res
         // -- Exec
         let dir = TempDir::new()?;
         let path = write_config(&dir, &format!("[paths]\n{key} = \"rel/value\"\n"))?;
-        let result = load_from(&path);
+        let result = load_config(&path);
 
         // -- Check: the loader must reject, naming the key and the value.
         let Err(err) = result else {
@@ -77,7 +77,7 @@ fn test_toml_config_validate_paths_accepts_absolute_value_for_every_key() -> Res
         // -- Exec
         let dir = TempDir::new()?;
         let path = write_config(&dir, &format!("[paths]\n{key} = \"/abs/value\"\n"))?;
-        let config = load_from(&path)
+        let config = load_config(&path)
             .map_err(|e| format!("[paths].{key} = \"/abs/value\" should load: {e:?}"))?;
 
         // -- Check

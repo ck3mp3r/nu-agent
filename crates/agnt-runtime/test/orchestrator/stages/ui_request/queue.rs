@@ -310,7 +310,7 @@ async fn has_pending_reflects_blocking_and_concurrent() {
     );
     p.stage
         .handle_blocking_response(
-            UiRequestResponse::ModelSwitch(Ok(("test-model".to_string(), None))),
+            UiRequestResponse::ModelSwitch(Ok((agnt_kernel::ActiveModel::new("test-model"), None))),
             &mut ctx,
         )
         .await;

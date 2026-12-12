@@ -187,7 +187,7 @@ fn height_index_rows_match_backend_measure() -> Result<()> {
 /// adds are the frame's to count.
 fn assert_incremental_matches(state: &AppState, width: usize, context: &str) -> Result<()> {
     assert!(
-        state.transcript.height_index_valid_for(width),
+        state.transcript.height_index_valid(width),
         "index must stay valid {context}"
     );
     let mut settled = state.transcript.clone();

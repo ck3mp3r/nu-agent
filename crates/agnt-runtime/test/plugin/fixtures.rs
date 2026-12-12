@@ -39,7 +39,14 @@ pub(super) fn config(scenario: &str) -> PathBuf {
 /// The fixtures declare `[plugins].path` relative to their own directory, so this
 /// is the same resolution the runtime performs.
 pub(super) fn plugin_dir(config_path: &Path) -> Result<PathBuf> {
-    let config = crate::config::toml_config::load_from(config_path)?;
+    let timeout = crate::config::plugin_load::resolve_cmd_timeout(
+        config_path,
+        &crate::utils::env_map::process_env(),
+    )?;
+    let config = crate::config::PluginConfig::load_from(
+        config_path,
+        &crate::config::cmd_refs::ProcessCmdRunner::new(timeout),
+    )?;
     Ok(config.plugins.resolve_dir(config_dir(config_path)?, None))
 }
 

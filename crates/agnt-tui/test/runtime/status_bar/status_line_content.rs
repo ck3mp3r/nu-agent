@@ -56,7 +56,7 @@ fn status_lines_model_and_mcp_content() -> Result<()> {
 
     // -- Exec & Check: the panel exposes the model and MCP backend lines.
     let mut panel = AppState::default();
-    panel.status.identity.active_model_identity = "openai/gpt-4o-mini".to_string();
+    panel.status.identity.active_model = agnt_kernel::ActiveModel::new("openai/gpt-4o-mini");
     panel.status.mcp.set_mcp_servers(vec![
         crate::state::McpServerState {
             name: "gh".to_string(),

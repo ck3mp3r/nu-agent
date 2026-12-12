@@ -27,7 +27,7 @@ mod support;
 use super::core::{
     EditMatchMode, EditOccurrence, EditOperation, FileMetadata, LineRange, MutateError,
     ReadRequest, apply_create_file, apply_line_range_edit, apply_search_replace_edit,
-    atomic_overwrite, metadata_for_path, plan_create_file, plan_create_from_content,
+    atomic_overwrite, file_metadata, plan_create_file, plan_create_from_content,
     plan_line_range_edit, plan_search_replace_from_content, read_file, version_token,
 };
 use super::diff::{DiffBounds, compute_edit_unified_diff_bounded};

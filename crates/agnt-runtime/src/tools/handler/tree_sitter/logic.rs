@@ -5,7 +5,7 @@ use tree_sitter::{Query, QueryCursor, StreamingIterator};
 
 use agnt_kernel::bus::CancelTx;
 
-use super::super::{ErrorRecord, ToolErrorKind, resolve_fs_path_for_cwd};
+use super::super::{ErrorRecord, ToolErrorKind, resolve_fs_path};
 use super::args::{NodesArgs, QueryArgs, RefsArgs, TreeArgs};
 use super::grammar::GrammarStores;
 use super::walk::{SourceFile, WalkTally, cancel_probe, walk_language_files};
@@ -20,7 +20,7 @@ pub(super) fn query_logic(
     cwd: &Path,
     cancel: &CancelTx,
 ) -> Result<JsonValue, ErrorRecord> {
-    let resolved = resolve_fs_path_for_cwd(&args.path, cwd);
+    let resolved = resolve_fs_path(&args.path, cwd);
     let language = args.language.as_str();
     let limit = args.page.page_size(100);
     let page = args.page.page(100);
@@ -181,7 +181,7 @@ pub(super) fn nodes_logic(
     cwd: &Path,
     cancel: &CancelTx,
 ) -> Result<JsonValue, ErrorRecord> {
-    let resolved = resolve_fs_path_for_cwd(&args.path, cwd);
+    let resolved = resolve_fs_path(&args.path, cwd);
     let language = args.language.as_str();
     let limit = args.page.page_size(200);
     let page = args.page.page(200);
@@ -291,7 +291,7 @@ pub(super) fn refs_logic(
     cwd: &Path,
     cancel: &CancelTx,
 ) -> Result<JsonValue, ErrorRecord> {
-    let resolved = resolve_fs_path_for_cwd(&args.path, cwd);
+    let resolved = resolve_fs_path(&args.path, cwd);
     let language = args.language.as_str();
     let limit = args.page.page_size(100);
     let page = args.page.page(100);
@@ -395,7 +395,7 @@ pub(super) fn tree_logic(
     args: &TreeArgs,
     cwd: &Path,
 ) -> Result<JsonValue, ErrorRecord> {
-    let resolved = resolve_fs_path_for_cwd(&args.path, cwd);
+    let resolved = resolve_fs_path(&args.path, cwd);
     let language = args.language.as_str();
     if resolved.is_dir() {
         return Err(ErrorRecord::new(

@@ -580,7 +580,7 @@ impl SessionGrantCache {
     /// Clear session grants for tools belonging to a specific MCP server.
     /// Used when disabling an MCP server so that its tool grants are revoked.
     /// MCP tool names use the format `{server_name}__{tool_name}`.
-    pub fn clear_for_server(&mut self, server_name: &str) {
+    pub fn clear_server(&mut self, server_name: &str) {
         let prefix = format!("{server_name}__");
         self.grants_by_scope
             .retain(|key, _| !key.tool_name.starts_with(&prefix));

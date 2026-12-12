@@ -280,7 +280,7 @@ async fn test_agent_card_update_via_handle() -> Result<()> {
             inputs: None,
             outputs: None,
         }];
-        *card = rebuild_card_for_switch(&card, "Agent B", Some("Second agent"), new_skills);
+        *card = card.rebuilt_with("Agent B", Some("Second agent"), new_skills);
     }
 
     // GET card again — assert name is now "Agent B"

@@ -22,6 +22,7 @@ async fn test_model_picker_footer_absent_at_inner_height_six() -> Result<()> {
             max_output: None,
             configured: false,
             provider_display_name: String::new(),
+            levels: Vec::new(),
             cost: None,
         }],
     );

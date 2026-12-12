@@ -75,6 +75,56 @@ fn test_models_list_model_record_without_cost_sets_null_price_fields() -> Result
     Ok(())
 }
 
+/// WHEN the row lists reasoning levels, THE record SHALL carry them as the
+/// `reasoning` column, in catalog order, `none` included.
+#[test]
+fn test_models_list_model_record_carries_the_listed_levels() -> Result<()> {
+    // -- Setup & Fixtures: the gpt-5.4 shape lists `none` among the levels.
+    let spec = model_spec_with_levels(&["none", "low", "high"]);
+
+    // -- Exec
+    let value = model_record("openai", "gpt-5.4", &spec, Span::unknown());
+
+    // -- Check
+    let record = value.as_record()?;
+    let levels = record.get("reasoning").ok_or("should have reasoning")?;
+    let words: Vec<String> = levels
+        .as_list()?
+        .iter()
+        .map(|value| Ok(value.as_str()?.to_string()))
+        .collect::<core::result::Result<Vec<String>, Box<dyn std::error::Error>>>()?;
+    assert_eq!(
+        words,
+        vec!["none", "low", "high"],
+        "the row's level words ride the record in catalog order"
+    );
+    assert_eq!(
+        record.get("model").ok_or("model")?.as_str()?,
+        "gpt-5.4",
+        "the existing columns are untouched beside the addition"
+    );
+    Ok(())
+}
+
+/// WHEN the row lists no levels, THE record SHALL omit the column's content.
+#[test]
+fn test_models_list_model_record_without_levels_has_no_reasoning_content() -> Result<()> {
+    // -- Setup & Fixtures
+    let spec = model_spec(None);
+
+    // -- Exec
+    let value = model_record("ollama", "llama3", &spec, Span::unknown());
+
+    // -- Check
+    let record = value.as_record()?;
+    let levels = record.get("reasoning").ok_or("should have reasoning")?;
+    assert!(
+        levels.is_nothing(),
+        "a row with no levels carries no reasoning content"
+    );
+    Ok(())
+}
+
 // -- Test Support
 
 fn model_spec(cost: Option<ModelCost>) -> ModelSpec {
@@ -89,5 +139,14 @@ fn model_spec(cost: Option<ModelCost>) -> ModelSpec {
         },
         cost,
         modalities: None,
+        reasoning_options: Vec::new(),
+    }
+}
+
+/// The same row, listing `levels` as its reasoning options.
+fn model_spec_with_levels(levels: &[&str]) -> ModelSpec {
+    ModelSpec {
+        reasoning_options: levels.iter().map(|level| (*level).to_string()).collect(),
+        ..model_spec(None)
     }
 }

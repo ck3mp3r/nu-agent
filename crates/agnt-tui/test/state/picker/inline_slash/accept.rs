@@ -21,7 +21,7 @@ fn test_state_picker_inline_slash_accept_on_a_narrowed_dim_row_does_nothing() ->
     assert_eq!(inline_slash_selection(&state)?, 0);
 
     // -- Exec: the accept lands on the one row, which cannot act.
-    let outcome = state.picker.handle_key(Key::Enter);
+    let outcome = state.picker.handle_key(Key::Enter, &Default::default());
 
     // -- Check: the key is consumed, the popup keeps its place, the row stays.
     assert!(
@@ -84,7 +84,7 @@ fn test_state_picker_inline_slash_accept_on_a_dim_row_does_nothing() -> Result<(
     );
 
     // -- Exec: the picker's own accept.
-    let outcome = state.picker.handle_key(Key::Enter);
+    let outcome = state.picker.handle_key(Key::Enter, &Default::default());
 
     // -- Check: the key is consumed, nothing is submitted, and the cursor stays.
     assert!(
@@ -162,7 +162,7 @@ fn test_state_picker_inline_slash_accept_on_an_all_dim_list_does_nothing() -> Re
     );
 
     // -- Exec
-    let outcome = state.picker.handle_key(Key::Tab);
+    let outcome = state.picker.handle_key(Key::Tab, &Default::default());
 
     // -- Check: the key is consumed, nothing is submitted, and the popup stays.
     assert!(
@@ -205,11 +205,11 @@ fn test_state_picker_inline_slash_accept_on_an_available_row_submits() -> Result
         CompactionAvailability::Unavailable(REASON.to_string());
     state.status.command_availability.uncompact = CompactionAvailability::Available;
     state.check_inline_slash("/");
-    state.picker.handle_key(Key::Down);
+    state.picker.handle_key(Key::Down, &Default::default());
     assert_eq!(inline_slash_selection(&state)?, 1);
 
     // -- Exec
-    let outcome = state.picker.handle_key(Key::Enter);
+    let outcome = state.picker.handle_key(Key::Enter, &Default::default());
 
     // -- Check: the row under the cursor is the one accepted, and it is submitted.
     assert!(

@@ -7,7 +7,9 @@
 //! completion), or `Cancelled` (history capture).
 
 use super::*;
-use crate::bus::CancelEvent;
+
+use super::drain::drive_stream;
+use crate::bus::{Bus, CancelEvent};
 use crate::conversation::turn::TurnInput;
 use rig::agent::MultiTurnStreamItem;
 use rig::completion::PromptError;

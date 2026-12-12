@@ -227,7 +227,7 @@ async fn dispatch_ui_request_switch_agent() -> core::result::Result<(), Box<dyn 
             let (agent, model, _max_tokens, _icon) =
                 result.map_err(|e| format!("switch should succeed: {e:?}"))?;
             assert_eq!(agent, "research-agent");
-            assert_eq!(model, "openai/gpt-4o-mini");
+            assert_eq!(model.model, "openai/gpt-4o-mini");
         }
         other => panic!("expected AgentSwitch, got {other:?}"),
     }

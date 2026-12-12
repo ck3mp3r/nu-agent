@@ -160,7 +160,7 @@ fn queueing_abort_and_finalize_lifecycle() -> Result<()> {
     };
 
     // -- Exec
-    let restored = aborting.cancel_and_restore_pending_to_input();
+    let restored = aborting.cancel_pending_to_input();
 
     // -- Check: pending texts drain back to the input and the queue empties.
     assert_eq!(restored, Some("p2\n\np3".to_string()));

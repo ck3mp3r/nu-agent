@@ -55,6 +55,10 @@ mod executor_output_budget_test;
 mod executor_max_turns_test;
 
 #[cfg(all(test, feature = "integration"))]
+#[path = "../../../../test/conversation/turn/executor/executor_reasoning.rs"]
+mod executor_reasoning_test;
+
+#[cfg(all(test, feature = "integration"))]
 #[path = "../../../../test/conversation/turn/executor/executor_repetition.rs"]
 mod executor_repetition_test;
 

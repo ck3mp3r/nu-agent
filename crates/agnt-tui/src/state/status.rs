@@ -5,6 +5,8 @@ use agnt_runtime::bus::{CommandFacts, CompactionAvailability, FactRecord, McpSer
 use agnt_runtime::llm::SessionCost;
 use agnt_runtime::protocol::slash::SlashCommand;
 
+use crate::runtime::compact_token_count;
+
 use super::*;
 
 #[derive(Debug, Clone, Default)]
@@ -105,7 +107,9 @@ impl StatusMessage {
 #[derive(Debug, Clone, Default)]
 pub struct IdentityState {
     pub(crate) active_agent_identity: Option<String>,
-    pub(crate) active_model_identity: String,
+    /// The model the session runs: the bare identity plus the reasoning level
+    /// its spec selected, as data. The status line derives its text from it.
+    pub(crate) active_model: agnt_kernel::ActiveModel,
     pub(crate) active_persona_icon: Option<String>,
     pub(crate) agent_cycle_names: Vec<String>,
     pub(crate) instance_log_path: Option<PathBuf>,
@@ -143,6 +147,24 @@ impl TokenUsage {
     pub fn context_window_max_tokens(&self) -> Option<u64> {
         self.context_window_max_tokens
     }
+
+    /// The token segment the status footer paints: the latest total, the share of
+    /// the context window it fills when the window is known, and the session cost
+    /// when one was priced.
+    pub(crate) fn status_string(&self) -> Option<String> {
+        let current = self.latest_total_tokens.unwrap_or(0);
+        let tokens = match self.context_window_max_tokens() {
+            Some(max) if max > 0 => {
+                let pct = ((current as u128).saturating_mul(100) / (max as u128)).min(100) as u64;
+                format!("{} ({pct}%)", compact_token_count(current))
+            }
+            _ => compact_token_count(current),
+        };
+        Some(match self.session_cost.label() {
+            Some(cost) => format!("{tokens} · {cost}"),
+            None => tokens,
+        })
+    }
 }
 
 impl IdentityState {
@@ -150,8 +172,8 @@ impl IdentityState {
         self.active_agent_identity.as_deref()
     }
 
-    fn set_active_model_identity(&mut self, identity: &str) {
-        self.active_model_identity = identity.to_string();
+    fn set_active_model(&mut self, model: agnt_kernel::ActiveModel) {
+        self.active_model = model;
     }
 
     fn set_active_persona_icon(&mut self, icon: Option<String>) {
@@ -167,8 +189,8 @@ impl StatusState {
     /// Fold one kernel-state snapshot. Returns whether it changed the display.
     pub fn reduce_fact_record(&mut self, fact: FactRecord) -> bool {
         match fact {
-            FactRecord::ActiveModelIdentity(identity) => {
-                self.identity.set_active_model_identity(&identity);
+            FactRecord::ActiveModelIdentity(model) => {
+                self.identity.set_active_model(model);
                 true
             }
             FactRecord::ActiveAgentIdentity(identity) => {

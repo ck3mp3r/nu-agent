@@ -165,14 +165,16 @@ fn sanitize_agent_label(agent_name: &str) -> String {
     out.trim_end_matches('-').to_string()
 }
 
-/// Determine the mDNS instance name for an agent switch.
-/// If the old mDNS name had a `-{port}` suffix (applied at startup when
-/// `!has_explicit_name`), the new name must also carry the suffix so that
-/// the mDNS service name remains unique and DNS-legal.
+/// The mDNS instance name an agent switch lands on: the new agent name, with
+/// the old name's `-{port}` suffix carried over.
 ///
-/// Returns the new mDNS instance name (without the `.{mesh_service_type}`
-/// suffix — that is appended by the caller).
-pub fn mdns_name_for_switch(old_mdns_name: &str, new_agent_name: &str, port: u16) -> String {
+/// A startup name carries `-{port}` when the agent declared none of its own,
+/// so the new name must carry the suffix too for the mDNS service name to stay
+/// unique and DNS-legal.
+///
+/// Returns the new mDNS instance name without the `.{mesh_service_type}`
+/// suffix — the caller appends that.
+pub fn mdns_instance_name(old_mdns_name: &str, new_agent_name: &str, port: u16) -> String {
     if old_mdns_name.ends_with(&format!("-{port}")) {
         format!("{new_agent_name}-{port}")
     } else {

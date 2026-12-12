@@ -32,7 +32,7 @@ impl AppState {
                 self.info_panel = None;
                 self.picker.open(ActivePicker::Model);
                 self.picker
-                    .position_selection_on(&self.status.identity.active_model_identity);
+                    .position_selection(&self.status.identity.active_model.model);
                 self.ensure_invariants();
                 true
             }
@@ -86,7 +86,7 @@ impl AppState {
                 self.picker.open(ActivePicker::Theme);
                 // Highlight the active theme row.
                 self.picker
-                    .position_selection_on(&format!("{:?}", self.theme_name));
+                    .position_selection(&format!("{:?}", self.theme_name));
                 self.ensure_invariants();
                 true
             }

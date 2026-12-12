@@ -33,7 +33,7 @@ pub fn resolve_config(
 ) -> Result<(Config, PluginConfig), LabeledError> {
     let model_override = get_string_flag(call, "model");
     let (mut config, plugin_config) =
-        config::load_and_resolve_config(config_path, model_override.as_deref())
+        config::resolve_startup_config(config_path, model_override.as_deref())
             .map_err(|e| map_config_load_error(e, call))?;
 
     // Apply CLI flag overrides (highest precedence).

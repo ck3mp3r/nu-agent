@@ -47,7 +47,7 @@ fn start_finish_and_preview_mutate_one_entry_in_place() -> Result<()> {
     preview_state.transcript.rebuild_height_index(width);
     let rows_before = preview_state.transcript.total_visual_rows();
     assert!(
-        preview_state.transcript.height_index_valid_for(width),
+        preview_state.transcript.height_index_valid(width),
         "precondition: index must be valid before the preview is set"
     );
 
@@ -67,7 +67,7 @@ fn start_finish_and_preview_mutate_one_entry_in_place() -> Result<()> {
     // -- Check: the in-place mutation defers its measure, so the index stays
     // valid and the frame's flush carries the preview rows.
     assert!(
-        preview_state.transcript.height_index_valid_for(width),
+        preview_state.transcript.height_index_valid(width),
         "an in-place preview mutation must keep the height index valid"
     );
     preview_state.transcript.ensure_height_index(width);
@@ -96,7 +96,7 @@ fn set_tool_preview_defers_to_the_frame_that_matches_a_wholesale_index() -> Resu
         .start_tool_call(&mut state.transcript, &tool_call("edit", EDIT_ARGUMENTS));
     state.transcript.rebuild_height_index(width);
     assert!(
-        state.transcript.height_index_valid_for(width),
+        state.transcript.height_index_valid(width),
         "precondition: index must be valid before the preview is set"
     );
 
@@ -110,7 +110,7 @@ fn set_tool_preview_defers_to_the_frame_that_matches_a_wholesale_index() -> Resu
     // -- Check: one entry, index still valid, and the frame's flush matches a
     // wholesale rebuild.
     assert_eq!(state.transcript.len(), 1);
-    assert!(state.transcript.height_index_valid_for(width));
+    assert!(state.transcript.height_index_valid(width));
     state.transcript.ensure_height_index(width);
     assert_eq!(
         state.transcript.total_visual_rows(),
@@ -132,7 +132,7 @@ fn set_tool_preview_defers_to_the_frame_that_matches_a_wholesale_index() -> Resu
         }));
     mid.transcript.rebuild_height_index(width);
     assert!(
-        mid.transcript.height_index_valid_for(width),
+        mid.transcript.height_index_valid(width),
         "precondition: index must be valid before the preview is set"
     );
 
@@ -146,7 +146,7 @@ fn set_tool_preview_defers_to_the_frame_that_matches_a_wholesale_index() -> Resu
     // -- Check: the mutation keeps the entry count, leaves the index valid, and
     // the frame's flush matches a wholesale rebuild.
     assert_eq!(mid.transcript.len(), 2);
-    assert!(mid.transcript.height_index_valid_for(width));
+    assert!(mid.transcript.height_index_valid(width));
     mid.transcript.ensure_height_index(width);
     assert_eq!(
         mid.transcript.total_visual_rows(),
@@ -182,7 +182,7 @@ fn card_attach_lands_on_the_calls_own_entry() -> Result<()> {
 
     // -- Exec: the card arrives with the call the gate saw, and the diff the
     // producer computed.
-    let attached = state.tool.set_preview_for_call(
+    let attached = state.tool.set_preview(
         &mut state.transcript,
         &tool_call("edit", EDIT_ARGUMENTS),
         true,

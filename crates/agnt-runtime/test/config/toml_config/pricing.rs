@@ -18,7 +18,7 @@ output = 0.0
 "#,
         )?;
 
-        let config = load_from(&path).map_err(|e| format!("load should succeed: {e:?}"))?;
+        let config = load_config(&path).map_err(|e| format!("load should succeed: {e:?}"))?;
 
         let ollama = config.providers.get("ollama").ok_or("ollama provider")?;
         let llama = ollama.models.get("llama3.3").ok_or("llama3.3 model")?;
@@ -47,7 +47,7 @@ cache_write = 1.875
 "#,
         )?;
 
-        let config = load_from(&path).map_err(|e| format!("load should succeed: {e:?}"))?;
+        let config = load_config(&path).map_err(|e| format!("load should succeed: {e:?}"))?;
 
         let corp = config.providers.get("corp").ok_or("corp provider")?;
         let big = corp.models.get("big").ok_or("big model")?;
@@ -73,7 +73,7 @@ input = 1.0
 "#,
         )?;
 
-        let err = match load_from(&path) {
+        let err = match load_config(&path) {
             Ok(_) => return Err("a pricing without output must not parse".into()),
             Err(e) => e,
         };
@@ -98,7 +98,7 @@ temperature = 0.2
 "#,
         )?;
 
-        let config = load_from(&path).map_err(|e| format!("load should succeed: {e:?}"))?;
+        let config = load_config(&path).map_err(|e| format!("load should succeed: {e:?}"))?;
 
         let ollama = config.providers.get("ollama").ok_or("ollama provider")?;
         let llama = ollama.models.get("llama3.3").ok_or("llama3.3 model")?;

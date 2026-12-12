@@ -4,7 +4,7 @@ pub const ROWS: &[&str] = &[
     "ARCH-6 agnt-kernel/src/bus/cancel.rs:13: `Cancel` has no consumer outside `agnt-kernel`",
     "ARCH-6 agnt-kernel/src/bus/channel.rs:66: `Metrics` has no consumer outside `agnt-kernel`",
     "ARCH-6 agnt-kernel/src/bus/channel.rs:76: `NoMetrics` has no consumer outside `agnt-kernel`",
-    "ARCH-6 agnt-kernel/src/bus/events.rs:276: `WorkerPhase` has no consumer outside `agnt-kernel`",
+    "ARCH-6 agnt-kernel/src/bus/events.rs:310: `WorkerPhase` has no consumer outside `agnt-kernel`",
     "ARCH-6 agnt-kernel/src/bus/ring.rs:129: `Ring` has no consumer outside `agnt-kernel`",
     "ARCH-6 agnt-kernel/src/bus/ring.rs:210: `Strict` has no consumer outside `agnt-kernel`",
 ];

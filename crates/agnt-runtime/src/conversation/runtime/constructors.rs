@@ -57,9 +57,10 @@ impl AgentConversationRuntime {
         // The agent snapshot reports the model the runtime starts on. Every switch
         // refreshes it from the post-switch state.
         let agent_context = config.agent_context;
-        agent_context.set_model(crate::protocol::picker::format_active_model_identity(
+        agent_context.set_model(crate::protocol::picker::format_model_identity(
             &active_config.provider,
             &active_config.model,
+            active_config.reasoning.as_ref(),
         ));
         // Resolve the repetition-guard flag before the config is consumed below:
         // when unset, the guard defaults to enabled.
@@ -97,9 +98,11 @@ impl AgentConversationRuntime {
         // The planning spec follows the build: rig files a spec under the vendor
         // its wire reports, so the resolution takes that name. A config spelling
         // rig does not register therefore costs the session no compaction.
-        let compaction_spec = crate::conversation::compaction::compactor::resolve_model_spec_for(
-            compaction_config,
-            config.plugin_config.as_ref(),
+        let compaction_spec = compaction_config.compaction_spec(
+            config
+                .plugin_config
+                .as_ref()
+                .and_then(|plugin_config| plugin_config.models_cache.as_ref()),
             provider.wire_vendor(),
         );
 

@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// Local cache of the models.dev database.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
@@ -32,6 +32,25 @@ pub struct ModelSpec {
     pub limit: ModelLimit,
     pub cost: Option<ModelCost>,
     pub modalities: Option<Modalities>,
+    /// The reasoning effort levels the row lists, in listed order.
+    ///
+    /// models.dev carries them as `values` of the `effort` entries in
+    /// `reasoning_options`. Entries of type `budget_tokens` and `toggle` parse
+    /// but surface nothing here. A row that lists no effort level parses to an
+    /// empty list, so a cache file written before the key existed still loads.
+    /// Some rows list `none` among the values: it means reasoning off, and it
+    /// keeps its listed position rather than being dropped or filtered.
+    ///
+    /// A rewrite collapses the array: the levels come back as one `effort`
+    /// entry, and the row's `budget_tokens`, `toggle`, and unknown entries do
+    /// not survive it. `agent models sync` refetches them.
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "deserialize_reasoning_levels",
+        serialize_with = "serialize_reasoning_levels"
+    )]
+    pub reasoning_options: Vec<String>,
 }
 
 /// Token limits for a model.
@@ -164,6 +183,70 @@ impl ModelsCache {
     }
 }
 
+// region:    --- Support
+
+/// One entry of a row's `reasoning_options` array.
+///
+/// A `budget_tokens` entry carries `min`/`max` and a `toggle` entry carries
+/// nothing but its kind, so neither yields a level word.
+#[derive(Debug, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum ReasoningOption {
+    Effort {
+        #[serde(default)]
+        values: Vec<String>,
+    },
+    BudgetTokens {},
+    Toggle {},
+    /// A kind models.dev adds after this build; it yields no level word.
+    #[serde(other)]
+    Unsupported,
+}
+
+/// A row's levels, carried back as one `effort` entry.
+///
+/// The words round-trip; the entry array does not. A row that listed several
+/// entries comes back as this one, and the `budget_tokens` and `toggle`
+/// entries — which surface nothing — are not written.
+#[derive(Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum ReasoningEffortEntry<'a> {
+    Effort { values: &'a [String] },
+}
+
+fn deserialize_reasoning_levels<'de, D>(deserializer: D) -> Result<Vec<String>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let entries = Vec::<ReasoningOption>::deserialize(deserializer)?;
+    Ok(entries
+        .into_iter()
+        .flat_map(|entry| match entry {
+            ReasoningOption::Effort { values } => values,
+            ReasoningOption::BudgetTokens {}
+            | ReasoningOption::Toggle {}
+            | ReasoningOption::Unsupported => Vec::new(),
+        })
+        .collect())
+}
+
+fn serialize_reasoning_levels<S>(levels: &[String], serializer: S) -> Result<S::Ok, S::Error>
+where
+    S: Serializer,
+{
+    [ReasoningEffortEntry::Effort { values: levels }].serialize(serializer)
+}
+
+// endregion: --- Support
+
+// region:    --- Tests
+
 #[cfg(test)]
 #[path = "../../test/config/models_cache.rs"]
 mod models_cache_test;
+
+#[cfg(test)]
+#[path = "../../test/config/models_cache/reasoning.rs"]
+mod reasoning_test;
+
+// endregion: --- Tests

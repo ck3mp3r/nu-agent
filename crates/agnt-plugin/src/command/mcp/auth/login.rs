@@ -1,8 +1,9 @@
 use std::sync::Arc;
 
-use agnt_runtime::config::vault::Vault;
+use agnt_runtime::config::vault::{Vault, VaultProbes};
 use agnt_runtime::tools::mcp::config::{McpAuthConfig, McpConfig, McpServerConfig};
 use agnt_runtime::tools::mcp::oauth_callback::{CallbackServer, DEFAULT_TIMEOUT_SECS};
+use agnt_runtime::utils::process_env;
 use nu_plugin::{EngineInterface, EvaluatedCall, PluginCommand, SimplePluginCommand};
 use nu_protocol::{Category, Example, LabeledError, SignalAction, Signature, SyntaxShape, Value};
 
@@ -109,7 +110,7 @@ async fn run_inner(
     server_name: &str,
 ) -> Result<Value, LabeledError> {
     // 1. Load MCP config from plugin config
-    let plugin_config = agnt_runtime::config::toml_config::load()
+    let plugin_config = agnt_runtime::config::PluginConfig::load_bootstrap()
         .map_err(|e| LabeledError::new(format!("Failed to load config.toml: {e}")))?;
     let mcp_config = McpConfig::from_toml_config(&plugin_config)
         .map_err(|msg| LabeledError::new("Failed to load MCP config").with_label(msg, call.head))?;
@@ -159,8 +160,12 @@ async fn run_inner(
     let application_paths = agnt_runtime::config::Paths::resolve_from_config_or_default()
         .map_err(|e| LabeledError::new(format!("Failed to resolve application paths: {e}")))?;
     let vault = Arc::new(
-        Vault::auto_detect(&application_paths.secrets_path)
-            .map_err(|e| LabeledError::new(e.to_string()))?,
+        Vault::auto_select(
+            &process_env(),
+            &application_paths.secrets_path,
+            VaultProbes::default(),
+        )
+        .map_err(|e| LabeledError::new(e.to_string()))?,
     );
 
     // 6. Start callback server on a random port
