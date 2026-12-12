@@ -531,6 +531,12 @@
 <span class="giallo-l"><span style="color: #89B4FA;">model</span><span style="color: #94E2D5;">:</span><span style="color: #A6E3A1;"> openai/gpt-4o-mini</span></span>
 <span class="giallo-l"><span style="color: #F5C2E7;">---</span></span></code></pre>
 <p>CLI <code>--model provider/model</code> overrides all resolution and is used as-is.</p>
+<p>Any of these values may carry a reasoning effort suffix: <code>provider/model#&lt;word&gt;</code>. It works the same on the <code>--model</code> flag, in a <code>[models.&lt;role&gt;]</code> value, and in persona front matter; the model picker's second popup produces the same suffix.</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="yaml"><span class="giallo-l"><span style="color: #F5C2E7;">---</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;">model</span><span style="color: #94E2D5;">:</span><span style="color: #A6E3A1;"> openai/gpt-5.4#low</span></span>
+<span class="giallo-l"><span style="color: #F5C2E7;">---</span></span></code></pre>
+<p><code>none</code> is the off-setting, not an effort level: <code>model: openai/gpt-5.4#none</code> turns reasoning off. The level words, their per-provider behaviour, and each provider's default when no effort is sent are in <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#reasoning-effort">Configuration → Reasoning effort</a>.</p>
+<p>A model neither the models cache nor rig's built-in catalog describes — most local-server models — is refused at startup when a <code>#</code> suffix rides it, with an error naming the fix: use the bare <code>provider/model</code> there.</p>
 <p>Resolution rules:</p>
 <ol>
 <li><strong>Role name</strong> (e.g. <code>model: heavy</code>, no slash, matches a key in <code>models</code>) → resolves to that key's value</li>
@@ -1172,9 +1178,10 @@ the store that was dropped.</p>
 <ul>
 <li><code>/models</code> opens an inline model picker in TUI.</li>
 <li>Ctrl-P <code>Models</code> opens the same picker path (launcher parity with slash).</li>
+<li>Confirming a model whose cache row lists reasoning levels opens a second popup: <code>Default</code> first, then the model's listed levels, <code>none</code> included where the row lists it. <code>Default</code> switches to <code>provider/model</code>, a level to <code>provider/model#&lt;word&gt;</code>, and <code>#none</code> turns reasoning off. <code>Esc</code> returns to the model list with the selection kept; a model with no listed levels switches straight away.</li>
 <li>Model switch resolution uses cached startup <code>PluginConfig</code> for session lifetime (no plugin-config re-read per switch).</li>
 <li>Successful switch applies full resolved model configuration for next turn execution.</li>
-<li>Footer/status active model identity updates immediately after successful switch.</li>
+<li>Footer/status active model identity updates immediately after successful switch, including any level suffix.</li>
 </ul>
 <h3 id="consolidated-modal-system">Consolidated modal system</h3>
 <ul>
