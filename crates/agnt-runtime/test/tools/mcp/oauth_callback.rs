@@ -24,6 +24,16 @@ fn callback_request(
     state: Option<&str>,
     error: Option<&str>,
 ) -> Result<Request<Full<Bytes>>> {
+    callback_request_with_issuer(code, state, error, None)
+}
+
+/// Helper to build a callback request that carries the RFC 9207 `iss` parameter.
+fn callback_request_with_issuer(
+    code: Option<&str>,
+    state: Option<&str>,
+    error: Option<&str>,
+    issuer: Option<&str>,
+) -> Result<Request<Full<Bytes>>> {
     let mut params: Vec<String> = Vec::new();
     if let Some(c) = code {
         params.push(format!("code={}", urlencoding(c)));
@@ -33,6 +43,9 @@ fn callback_request(
     }
     if let Some(e) = error {
         params.push(format!("error={}", urlencoding(e)));
+    }
+    if let Some(i) = issuer {
+        params.push(format!("iss={}", urlencoding(i)));
     }
     let uri = format!("{CALLBACK_PATH}?{}", params.join("&"));
     Ok(Request::builder().uri(uri).body(Full::new(Bytes::new()))?)
@@ -82,6 +95,66 @@ async fn callback_with_valid_code_and_state_returns_success() -> Result<()> {
     let auth_code = wait_handle.await??;
     assert_eq!(auth_code.code, "auth-code-xyz");
     assert_eq!(auth_code.state, state);
+
+    Ok(())
+}
+
+#[tokio::test]
+async fn callback_with_issuer_carries_issuer_through() -> Result<()> {
+    // -- Setup & Fixtures
+    let server = start_server().await?;
+    let pending = server.pending.clone();
+    let state = "issuer-state-789";
+
+    let wait_handle = tokio::spawn(async move { server.wait_for_callback(state, 10).await });
+    await_registered(&pending, state).await;
+
+    // -- Exec
+    let req = callback_request_with_issuer(
+        Some("auth-code-issuer"),
+        Some(state),
+        None,
+        Some("https://clerk.context7.com"),
+    )?;
+    let resp = handle_request(req, pending).await?;
+
+    // -- Check
+    assert!(resp.status().is_success(), "expected success status");
+    let auth_code = wait_handle.await??;
+    assert_eq!(auth_code.code, "auth-code-issuer");
+    assert_eq!(auth_code.state, state);
+    assert_eq!(
+        auth_code.issuer.as_deref(),
+        Some("https://clerk.context7.com"),
+        "expected the iss parameter to flow through AuthCode"
+    );
+
+    Ok(())
+}
+
+#[tokio::test]
+async fn callback_without_issuer_yields_none_issuer() -> Result<()> {
+    // -- Setup & Fixtures
+    let server = start_server().await?;
+    let pending = server.pending.clone();
+    let state = "no-issuer-state-000";
+
+    let wait_handle = tokio::spawn(async move { server.wait_for_callback(state, 10).await });
+    await_registered(&pending, state).await;
+
+    // -- Exec
+    let req = callback_request(Some("auth-code-no-iss"), Some(state), None)?;
+    let resp = handle_request(req, pending).await?;
+
+    // -- Check
+    assert!(resp.status().is_success(), "expected success status");
+    let auth_code = wait_handle.await??;
+    assert_eq!(auth_code.code, "auth-code-no-iss");
+    assert_eq!(auth_code.state, state);
+    assert_eq!(
+        auth_code.issuer, None,
+        "expected no iss parameter to yield None issuer"
+    );
 
     Ok(())
 }

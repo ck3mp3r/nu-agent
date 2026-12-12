@@ -27,6 +27,10 @@ pub const DEFAULT_TIMEOUT_SECS: u64 = 120;
 pub struct AuthCode {
     pub code: String,
     pub state: String,
+    /// The RFC 9207 `iss` parameter from the authorization response, when the
+    /// authorization server includes it. rmcp validates it at token-exchange
+    /// time when the server requires issuer validation.
+    pub issuer: Option<String>,
 }
 
 /// Errors that can occur during OAuth callback handling.
@@ -236,6 +240,7 @@ async fn handle_request<B>(
     let auth_code = AuthCode {
         code: code.clone(),
         state: state.clone(),
+        issuer: params.get("iss").cloned(),
     };
     let _ = auth.tx.send(Ok(auth_code));
 

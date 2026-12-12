@@ -285,7 +285,11 @@ async fn run_inner(
 
     // 13. Exchange code for tokens
     let _token_response = auth_manager
-        .exchange_code_for_token(&auth_code.code, &auth_code.state)
+        .exchange_code_for_token_with_issuer(
+            &auth_code.code,
+            &auth_code.state,
+            auth_code.issuer.as_deref(),
+        )
         .await
         .map_err(|e| {
             LabeledError::new(format!(
