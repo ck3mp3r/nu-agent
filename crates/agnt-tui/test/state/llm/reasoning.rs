@@ -61,7 +61,8 @@ fn rails(state: &AppState) -> Vec<&ReasoningEntry> {
 // region:    --- Tests
 
 /// WHEN a call streams reasoning deltas, THE TUI SHOWS one rail entry with a
-/// live spinner, and a later delta of the same call does not push a second one.
+/// live spinner that carries the accumulated text, and a later delta of the same
+/// call does not push a second one.
 #[test]
 fn test_state_llm_reasoning_chunks_open_one_live_rail() -> Result<()> {
     // -- Setup & Fixtures
@@ -74,13 +75,17 @@ fn test_state_llm_reasoning_chunks_open_one_live_rail() -> Result<()> {
 
     // -- Check
     assert!(first, "the first chunk opens the rail");
-    assert!(!second, "a later chunk of the same call adds no entry");
+    assert!(
+        second,
+        "a later chunk stores its text and reports the change"
+    );
     let rails = rails(&state);
     assert_eq!(rails.len(), 1, "one rail per call");
     assert_eq!(rails[0].status, ItemStatus::InProgress, "the rail spins");
     assert_eq!(
-        rails[0].thinking, None,
-        "the streaming rail carries no text"
+        rails[0].thinking.as_deref(),
+        Some("step two"),
+        "the streaming rail carries the text it streamed so far"
     );
     Ok(())
 }
@@ -305,6 +310,155 @@ fn test_state_llm_reasoning_replays_as_settled_rails() -> Result<()> {
         "the rail keeps the stored text for its expansion"
     );
     assert_eq!(rails[1].summary(), "thinking withheld");
+    Ok(())
+}
+
+/// WHEN the Ctrl-t toggle opens a streaming rail, THE NEXT FRAME draws the text the
+/// call streamed so far below the rail's line, and the rail keeps spinning.
+#[test]
+fn test_state_llm_reasoning_expansion_draws_the_streamed_text() -> Result<()> {
+    // -- Setup & Fixtures: one rail whose text wraps at 40 columns.
+    let mut state = busy_state_with_clean_transcript();
+    let inference = InferenceId::mint();
+    reduce_llm(
+        &mut state,
+        reasoning_chunk(inference, &vec!["thinking"; 40].join(" ")),
+    );
+    state.transcript.rebuild_height_index(40);
+    let collapsed_rows = state.transcript.total_visual_rows();
+
+    // -- Exec: the user opens the rail while the call is still thinking.
+    let rail = state
+        .transcript
+        .entry_at_visual_row(0)
+        .ok_or("the rail covers the first row")?;
+    let changed = state.transcript.toggle_reasoning_at(rail);
+    state.transcript.ensure_height_index(40);
+
+    // -- Check
+    assert!(changed, "the toggle reports the expansion");
+    assert!(
+        state.transcript.total_visual_rows() > collapsed_rows,
+        "an open streaming rail draws its text, so the frame grows"
+    );
+    assert_eq!(
+        rails(&state)[0].status,
+        ItemStatus::InProgress,
+        "the text is live, not a settle"
+    );
+    Ok(())
+}
+
+/// WHILE a rail is open, a burst of deltas inside one paint window re-measures
+/// the rail once — the deferral the markdown fold established.
+#[test]
+fn test_state_llm_reasoning_stream_burst_measures_once_per_frame() -> Result<()> {
+    // -- Setup & Fixtures: an open rail at 40 columns.
+    let mut state = busy_state_with_clean_transcript();
+    let inference = InferenceId::mint();
+    reduce_llm(&mut state, reasoning_chunk(inference, "one"));
+    state.transcript.rebuild_height_index(40);
+    let rail = state
+        .transcript
+        .entry_at_visual_row(0)
+        .ok_or("the rail covers the first row")?;
+    assert!(state.transcript.toggle_reasoning_at(rail));
+    let before = state.transcript.remeasured_total();
+
+    // -- Exec: three deltas inside one paint window, then the frame.
+    for text in ["one two", "one two three", "one two three four"] {
+        reduce_llm(&mut state, reasoning_chunk(inference, text));
+    }
+    state.transcript.ensure_height_index(40);
+
+    // -- Check
+    assert_eq!(
+        state.transcript.remeasured_total() - before,
+        1,
+        "the frame measures the rail once for the whole burst"
+    );
+    Ok(())
+}
+
+/// WHILE the rail is collapsed, a delta bumps the entry revision and leaves the
+/// measured row count at the one-liner.
+#[test]
+fn test_state_llm_reasoning_collapsed_delta_repaints_without_growing() -> Result<()> {
+    // -- Setup & Fixtures
+    let mut state = busy_state_with_clean_transcript();
+    let inference = InferenceId::mint();
+    reduce_llm(&mut state, reasoning_chunk(inference, "a thought"));
+    state.transcript.rebuild_height_index(40);
+    let rail = state
+        .transcript
+        .len()
+        .checked_sub(1)
+        .ok_or("the chunk pushes the rail")?;
+    let before = state
+        .transcript
+        .entry_version(rail)
+        .ok_or("the rail carries a version")?;
+    let collapsed_rows = state.transcript.total_visual_rows();
+
+    // -- Exec
+    reduce_llm(
+        &mut state,
+        reasoning_chunk(inference, "a thought, still going"),
+    );
+    state.transcript.ensure_height_index(40);
+
+    // -- Check
+    let after = state
+        .transcript
+        .entry_version(rail)
+        .ok_or("the rail keeps its version")?;
+    assert_eq!(after.id, before.id, "the rail keeps its identity");
+    assert_ne!(
+        after.revision, before.revision,
+        "the fold marks the rail for repaint"
+    );
+    assert_eq!(
+        state.transcript.total_visual_rows(),
+        collapsed_rows,
+        "a collapsed rail measures its one-liner only"
+    );
+    Ok(())
+}
+
+/// WHEN a streaming rail settles, THE settled text REPLACES the streamed text in
+/// place and the rail the user opened stays open.
+#[test]
+fn test_state_llm_reasoning_settle_replaces_the_streamed_text_in_place() -> Result<()> {
+    // -- Setup & Fixtures: an open rail mid-stream.
+    let mut state = busy_state_with_clean_transcript();
+    let inference = InferenceId::mint();
+    reduce_llm(&mut state, reasoning_chunk(inference, "streamed so far"));
+    let rail = state
+        .transcript
+        .len()
+        .checked_sub(1)
+        .ok_or("the chunk pushes the rail")?;
+    assert!(state.transcript.toggle_reasoning_at(rail));
+
+    // -- Exec
+    let changed = reduce_llm(
+        &mut state,
+        reasoning_settled(inference, Some("the whole thought"), false, Some(1_500)),
+    );
+
+    // -- Check
+    assert!(changed, "the settle repaints");
+    let rails = rails(&state);
+    assert_eq!(rails.len(), 1, "the settle morphs, never pushes a row");
+    assert_eq!(
+        rails[0].thinking.as_deref(),
+        Some("the whole thought"),
+        "the settled text replaces the streamed text"
+    );
+    assert!(
+        state.transcript.is_reasoning_expanded(rail),
+        "the expansion the user opened survives the settle"
+    );
     Ok(())
 }
 

@@ -20,6 +20,7 @@ pub enum EntryFamily {
     Assistant,
     Tool,
     Task,
+    Reasoning,
     Notice,
     Banner,
 }
@@ -27,7 +28,8 @@ pub enum EntryFamily {
 impl EntryFamily {
     /// Classify an entry. A tool call is one `Tool` entry for its whole life,
     /// and a task line one `Task` entry, so this reads the entry variant and,
-    /// for prose, the message role.
+    /// for prose, the message role. A thinking rail is its own family: it spaces
+    /// against its neighbours as part of the call's block, not as a turn.
     pub fn of(entry: &TranscriptEntry) -> Self {
         match entry {
             TranscriptEntry::Message(message) => match message.role {
@@ -36,7 +38,7 @@ impl EntryFamily {
             },
             TranscriptEntry::Tool(_) => Self::Tool,
             TranscriptEntry::Task(_) => Self::Task,
-            TranscriptEntry::Reasoning(_) => Self::Task,
+            TranscriptEntry::Reasoning(_) => Self::Reasoning,
             TranscriptEntry::Notice(_) => Self::Notice,
             TranscriptEntry::Banner(_) => Self::Banner,
         }
@@ -81,7 +83,11 @@ impl LayoutPlanner {
     /// 1. two tool blocks → 0;
     /// 2. tool → assistant → 1;
     /// 3. assistant → tool → 1;
-    /// 4. every other transition → 2 (a closing row and a starting row).
+    /// 4. any pair with a thinking rail on either side → 1: the rail is part of
+    ///    the call's block, so it closes the block above it and opens the one
+    ///    below it with a single blank row — except user → rail → 2, which keeps
+    ///    the user turn's block margin, the margin user → tool gets;
+    /// 5. every other transition → 2 (a closing row and a starting row).
     ///
     /// The planner gap is that total minus the adjacent component paddings
     /// (`prev_bottom` above, `next_top` below), saturating. The base total is
@@ -96,7 +102,7 @@ impl LayoutPlanner {
         Self::base_gap(prev, incoming).saturating_sub(prev_bottom.saturating_add(next_top))
     }
 
-    /// The landed four-family pair table. It is the total spacing pin: the
+    /// The landed pair table over every family. It is the total spacing pin: the
     /// component paddings are subtracted from it, never added to it.
     fn base_gap(prev: EntryFamily, incoming: EntryFamily) -> usize {
         if prev == EntryFamily::Tool && incoming == EntryFamily::Tool {
@@ -106,6 +112,12 @@ impl LayoutPlanner {
             return 1;
         }
         if prev == EntryFamily::Assistant && incoming == EntryFamily::Tool {
+            return 1;
+        }
+        if prev == EntryFamily::User && incoming == EntryFamily::Reasoning {
+            return 2;
+        }
+        if prev == EntryFamily::Reasoning || incoming == EntryFamily::Reasoning {
             return 1;
         }
         2

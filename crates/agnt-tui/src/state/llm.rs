@@ -74,9 +74,9 @@ impl LlmState {
 
     /// Fold a `ReasoningChunk` event: the rail of the call the event names.
     ///
-    /// The rail is a one-line marker, not a text block: the first chunk of a call
-    /// opens it and every later chunk only keeps its spinner turning, so the fold
-    /// pushes once per call and never re-projects text.
+    /// The rail is one entry for the call's whole reasoning: the first chunk opens
+    /// it and every chunk writes the accumulated text into it in place, so a rail
+    /// the surface opened draws the reasoning live. The measure waits for the frame.
     pub(crate) fn reasoning_chunk(
         &mut self,
         store: &mut TranscriptStore,
@@ -91,7 +91,7 @@ impl LlmState {
         if pushed {
             scroll.scroll_transcript_to_bottom();
         }
-        pushed
+        store.fold_reasoning_text(aggregated.to_string())
     }
 
     /// Fold a `ReasoningSettled` record: the rail stops and shows what the call

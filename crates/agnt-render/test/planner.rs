@@ -3,7 +3,7 @@ use crate::plain::PlainBackend;
 use crate::planner::{EntryFamily, LayoutPlanner};
 use crate::theme::Theme;
 use crate::transcript::entry::{
-    BannerEntry, MessageEntry, NoticeEntry, TaskEntry, ToolEntry, TranscriptEntry,
+    BannerEntry, MessageEntry, NoticeEntry, ReasoningEntry, TaskEntry, ToolEntry, TranscriptEntry,
 };
 use crate::transcript::ir::{
     ContentKind, Display, DisplaySection, MessageRole, NoticeKind, ToolName,
@@ -15,13 +15,16 @@ use agnt_kernel::ToolCall;
 // Gap rules — the SpacerStateMachine's transition rules, table-driven
 // ---------------------------------------------------------------------------
 
-/// Every predecessor/incoming pair over the four-family set, with no component
+/// Every predecessor/incoming pair over the family set, with no component
 /// padding on either side. The counts are the landed `SpacerStateMachine` rules
 /// verbatim: tool→tool gets 0, tool→assistant and assistant→tool get 1, every
-/// other transition gets 2. This table is the pre-padding total pin.
+/// pair with a thinking rail on either side gets 1 (the rail reads as part of
+/// the call's block, not as a separate turn) except user→rail, which keeps the
+/// user turn's block margin of 2, and every other transition gets 2. This table
+/// is the pre-padding total pin.
 #[test]
 fn test_planner_gap_between_four_family_table() {
-    use EntryFamily::{Assistant, Banner, Notice, Tool, User};
+    use EntryFamily::{Assistant, Banner, Notice, Reasoning, Tool, User};
 
     // -- Setup & Fixtures
     let cases = [
@@ -30,26 +33,37 @@ fn test_planner_gap_between_four_family_table() {
         (Tool, Assistant, 1),
         (Tool, Notice, 2),
         (Tool, Banner, 2),
+        (Tool, Reasoning, 1),
         (User, Tool, 2),
         (User, User, 2),
         (User, Assistant, 2),
         (User, Notice, 2),
         (User, Banner, 2),
+        (User, Reasoning, 2),
         (Assistant, Tool, 1),
         (Assistant, User, 2),
         (Assistant, Assistant, 2),
         (Assistant, Notice, 2),
         (Assistant, Banner, 2),
+        (Assistant, Reasoning, 1),
         (Notice, Tool, 2),
         (Notice, User, 2),
         (Notice, Assistant, 2),
         (Notice, Notice, 2),
         (Notice, Banner, 2),
+        (Notice, Reasoning, 1),
         (Banner, Tool, 2),
         (Banner, User, 2),
         (Banner, Assistant, 2),
         (Banner, Notice, 2),
         (Banner, Banner, 2),
+        (Banner, Reasoning, 1),
+        (Reasoning, Tool, 1),
+        (Reasoning, User, 1),
+        (Reasoning, Assistant, 1),
+        (Reasoning, Notice, 1),
+        (Reasoning, Banner, 1),
+        (Reasoning, Reasoning, 1),
     ];
 
     // -- Exec & Check
@@ -70,7 +84,7 @@ fn test_planner_gap_between_four_family_table() {
 /// trailing rule is untouched.
 #[test]
 fn test_planner_padding_plus_gap_equals_the_landed_total() {
-    use EntryFamily::{Assistant, Banner, Notice, Task, Tool, User};
+    use EntryFamily::{Assistant, Banner, Notice, Reasoning, Task, Tool, User};
 
     // -- Setup & Fixtures: (prev, incoming, prev_bottom, next_top, gap, landed).
     let cases = [
@@ -84,6 +98,18 @@ fn test_planner_padding_plus_gap_equals_the_landed_total() {
         (Tool, Task, 0, 0, 2, 2),
         (Assistant, Task, 0, 0, 2, 2),
         (Task, User, 0, 0, 2, 2),
+        // A thinking rail is flush on both sides: the pair table decides alone,
+        // and it lands one row toward every neighbour — except the user turn,
+        // whose block margin of 2 carries under the rail as it does under a tool.
+        (User, Reasoning, 0, 0, 2, 2),
+        (Assistant, Reasoning, 0, 0, 1, 1),
+        (Reasoning, User, 0, 0, 1, 1),
+        (Reasoning, Assistant, 0, 0, 1, 1),
+        (Reasoning, Reasoning, 0, 0, 1, 1),
+        // A surface-carrying tool closes with one blank row, and the rail's base
+        // spacing is that one row: the padding owns it and the gap saturates.
+        (Tool, Reasoning, 1, 0, 0, 1),
+        (Reasoning, Tool, 0, 0, 1, 1),
         // A surface-carrying tool closes with one blank row.
         (Tool, Tool, 1, 0, 0, 1),
         (Tool, Assistant, 1, 0, 0, 1),
@@ -139,6 +165,7 @@ fn test_planner_trailing_gap_four_family_table() {
         (EntryFamily::User, 1, "user turn closes with one row"),
         (EntryFamily::Assistant, 0, "assistant ends flush"),
         (EntryFamily::Tool, 0, "tool ends flush"),
+        (EntryFamily::Reasoning, 0, "reasoning rail ends flush"),
         (EntryFamily::Notice, 0, "notice ends flush"),
         (EntryFamily::Banner, 0, "banner ends flush"),
     ];
@@ -169,6 +196,7 @@ fn test_planner_entry_family_classification_table() {
             }),
             EntryFamily::Task,
         ),
+        (reasoning_entry("a thought"), EntryFamily::Reasoning),
         (
             TranscriptEntry::Notice(NoticeEntry {
                 kind: NoticeKind::System,
@@ -415,6 +443,16 @@ fn tool_entry(path: &str, preview: Option<Display>) -> TranscriptEntry {
         result: None,
         status: ItemStatus::Done,
         elapsed_millis: None,
+    })
+}
+
+/// A settled thinking rail: the one-liner carries the call's elapsed measure.
+fn reasoning_entry(thinking: &str) -> TranscriptEntry {
+    TranscriptEntry::Reasoning(ReasoningEntry {
+        status: ItemStatus::Done,
+        thinking: Some(thinking.to_string()),
+        redacted: false,
+        elapsed_millis: Some(1_240),
     })
 }
 

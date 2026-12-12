@@ -7,8 +7,8 @@ use crate::transcript::entry::TranscriptEntry;
 // ---------------------------------------------------------------------------
 
 /// The gallery carries one snapshot per family — message, tool (pending
-/// preview), tool (completion result), notice, banner, tool (diff result),
-/// multi-paragraph message.
+/// preview), tool (completion result), task, notice, banner, tool (diff result),
+/// multi-paragraph message, reasoning rail.
 #[test]
 fn test_gallery_snapshots_cover_every_family() -> Result<()> {
     // -- Setup & Fixtures
@@ -21,6 +21,7 @@ fn test_gallery_snapshots_cover_every_family() -> Result<()> {
         ("banner", EntryFamily::Banner),
         ("tool-diff", EntryFamily::Tool),
         ("message-blank-lines", EntryFamily::User),
+        ("reasoning-rail", EntryFamily::Reasoning),
     ];
 
     // -- Exec
@@ -119,6 +120,7 @@ wrapped preview keeps its spacing.
 The TTY strips the escapes back to the
 plain rows.",
         ),
+        ("reasoning-rail", "Thinking · 1.2s"),
     ];
 
     // -- Exec

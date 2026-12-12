@@ -4,7 +4,7 @@
 //! tests (design §3.4/§4.3). Adding a family adds one sample here.
 
 use crate::transcript::entry::{
-    BannerEntry, MessageEntry, NoticeEntry, TaskEntry, ToolEntry, TranscriptEntry,
+    BannerEntry, MessageEntry, NoticeEntry, ReasoningEntry, TaskEntry, ToolEntry, TranscriptEntry,
 };
 use crate::transcript::ir::{
     ContentKind, ContentLine, Display, DisplaySection, DisplayStats, MessageRole, NoticeKind,
@@ -225,6 +225,16 @@ impl Gallery {
                     timestamp_millis: None,
                     model: None,
                     agent: None,
+                }),
+            },
+            GallerySample {
+                name: "reasoning-rail",
+                family: EntryFamily::Reasoning,
+                entry: TranscriptEntry::Reasoning(ReasoningEntry {
+                    status: ItemStatus::Done,
+                    thinking: Some("the rail keeps its text below the line".to_string()),
+                    redacted: false,
+                    elapsed_millis: Some(1_200),
                 }),
             },
         ]

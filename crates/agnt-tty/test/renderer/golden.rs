@@ -98,6 +98,7 @@ fn test_golden_decorated_rows_per_family() -> Result<()> {
                 "plain rows.",
             ],
         ),
+        ("reasoning-rail", vec!["Thinking · 1.2s"]),
     ];
 
     // -- Exec

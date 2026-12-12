@@ -45,6 +45,26 @@ impl TranscriptStore {
         true
     }
 
+    /// Fold one streamed reasoning delta into the open rail in place.
+    ///
+    /// The rail keeps its identity: its text is replaced and its cached rows are
+    /// marked stale, so a burst of deltas costs one measurement per painted frame
+    /// instead of one per delta, and no entry is pushed or evicted per delta. The
+    /// text the rail draws when the surface opens it is therefore live: the same
+    /// data the widget already derives rows from, written while the call streams.
+    /// Returns whether an open rail took the text.
+    pub(crate) fn fold_reasoning_text(&mut self, thinking: String) -> bool {
+        let Some(index) = self.reasoning_stream_start else {
+            return false;
+        };
+        let Some(TranscriptEntry::Reasoning(entry)) = self.entries.get_mut(index) else {
+            return false;
+        };
+        entry.thinking = Some(thinking);
+        self.mark_stale(index);
+        true
+    }
+
     /// Settle the open rail of the active call: the spinner becomes `Done` and
     /// the settled text, disposition, and elapsed measure fill the entry in
     /// place.
