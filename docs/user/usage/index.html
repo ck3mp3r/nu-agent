@@ -260,6 +260,9 @@
   			<nav id="TableOfContents">
   					<ul>
   							
+  							<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#modes">Modes</a></li>
+  							
+  							
   							<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#basic">Basic</a></li>
   							
   							
@@ -449,31 +452,50 @@
       <main class="docs-content col-lg-11 col-xl-9">
         <h1>Usage</h1>
         
-        <h2 id="basic">Basic</h2>
-<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #A6E3A1;">&quot;What is Rust?&quot;</span><span style="color: #CBA6F7;"> |</span><span style="color: #F9E2AF;font-style: italic;"> agent</span></span></code></pre>
+        <h2 id="modes">Modes</h2>
+<p>The runtime mode is what <code>--mode</code> names. It is never inferred from the terminal, and the default is <code>tui</code> on both entry points:</p>
+<table><thead><tr><th>Mode</th><th>Surface</th></tr></thead><tbody>
+<tr><td><code>tui</code> (default)</td><td>Full-screen interactive terminal UI: transcript, input pane, pickers, permission cards.</td></tr>
+<tr><td><code>tty</code></td><td>Interactive plain-text prompt and the same transcript as text. Without a terminal it renders one single turn with no composer.</td></tr>
+<tr><td><code>headless</code></td><td>Non-interactive standing log of A2A activity — the container mode. Served by <code>agent a2a</code>.</td></tr>
+</tbody></table>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #F9E2AF;font-style: italic;">agent</span><span style="color: #9399B2;font-style: italic;">                     # TUI, whatever the terminal state</span></span>
+<span class="giallo-l"><span style="color: #F9E2AF;font-style: italic;">agent</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">mode</span><span style="color: #A6E3A1;"> tty</span><span style="color: #9399B2;font-style: italic;">          # plain-text prompt</span></span>
+<span class="giallo-l"><span style="color: #F9E2AF;font-style: italic;">agent</span><span style="color: #A6E3A1;"> a2a</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">mode</span><span style="color: #A6E3A1;"> headless</span><span style="color: #9399B2;font-style: italic;"> # the container entry point: a standing A2A log</span></span></code></pre>
+<p>A single-turn run is a <code>tty</code> run, so a piped or positional prompt names it:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #A6E3A1;">&quot;What is Rust?&quot;</span><span style="color: #CBA6F7;"> |</span><span style="color: #F9E2AF;font-style: italic;"> agent</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">mode</span><span style="color: #A6E3A1;"> tty</span></span>
+<span class="giallo-l"><span style="color: #F9E2AF;font-style: italic;">agent</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">mode</span><span style="color: #A6E3A1;"> tty &quot;What is Rust?&quot;</span></span></code></pre>
+<p>Naming <code>tui</code> in a pipe or a redirect fails with an error instead of falling back to another mode, and so does a prompt handed to the TUI, which reads its prompts from its own input pane. <code>agent a2a --mode tty</code> is refused until the interactive prompt loop over the A2A context lands.</p>
+<p>The headless log is a signal ladder, and the rung is what <code>-v</code> selects. At the default it carries the signals alone: the boot row, each turn's prompt and attribution, the answer in full, the task terminators (id, outcome, duration), the turn-end row, permission refusals, compaction, and errors. <code>-v</code> adds the tool call summaries — the call lines, name and outcome, with no payload — and one summed token row per turn. <code>-vv</code> adds the full content: the result or diff body under its settled row, and the pending call's preview card — a body the card already drew is not printed twice. <code>-q</code> still silences everything, in every mode. The interactive surfaces are not on the ladder: TUI and TTY draw every row at every verbosity.</p>
+<p>The conversation is part of that stream. Each turn opens with the incoming prompt as a <code>[user]</code> row, under it the turn's attribution (<code>▶ turn started (task=&lt;id&gt;)</code>), and the answer prints as an <code>[assistant]</code> block: the marker rides the block's first row and the rows follow as the markdown projection closes them, with the last row landing when the call settles. A one-row answer therefore appears at settle rather than while it streams, and it never disappears. The thinking rail prints no row in the standing log — its duration is the turn's, which the terminators already carry — and the interactive surface keeps its live rail.</p>
+<p>A headless run opens with one boot row — <code>agent=&lt;name&gt; ready url=&lt;bound url&gt;</code> — drawn once the harness is complete: the server bound, the runtime built, the plugins loaded, and the peer channels bridged. A failed bind exits with the startup error and never prints it, so the row means the agent can serve a peer task.</p>
+<p>The bound port also answers two probes for container deployments, and neither needs an A2A request header: <code>/health</code> is liveness and answers <code>ok</code> as soon as the listener accepts, while <code>/ready</code> answers <code>503 not ready</code> until the boot row's own seam is reached and <code>200 ready</code> from then on. Point a <code>readinessProbe</code> at <code>/ready</code> and a <code>livenessProbe</code> at <code>/health</code>; the same seam flips both the row and the probe, so a ready probe and a printed row mean the same thing. <code>-q</code> suppresses the row, never the probe.</p>
+<p><code>--log-format</code> selects the line shape. Headless defaults to <code>json</code>: one object per line, with a fixed key set — <code>ts</code>, <code>level</code>, <code>event</code>, <code>agent</code>, <code>task_id</code>, <code>tool</code>, <code>outcome</code>, <code>duration_ms</code>, <code>tokens</code>, <code>content</code> — so a collector indexes fields instead of parsing prose, and a fact no record carried is <code>null</code>. The events are <code>boot</code>, <code>turn_started</code>, <code>tool_started</code>, <code>tool_completed</code>, <code>assistant_message</code>, <code>turn_completed</code>, <code>task_completed</code>, <code>task_failed</code>, <code>permission_denied</code>, <code>compaction</code>, <code>warning</code>, and <code>error</code>; <code>level</code> and <code>outcome</code> are drawn from the same enumerated variants. The <code>assistant_message</code> line carries the response text whole; a tool line carries its result body only where the verbosity opens that content. Pass <code>--log-format text</code> for the rows above. The flag serves the headless log: <code>--mode tty</code> is refused when it carries the flag, because the transcript that surface paints is text by definition, and the TUI has no log surface at all.</p>
+<h2 id="basic">Basic</h2>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #A6E3A1;">&quot;What is Rust?&quot;</span><span style="color: #CBA6F7;"> |</span><span style="color: #F9E2AF;font-style: italic;"> agent</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">mode</span><span style="color: #A6E3A1;"> tty</span></span></code></pre>
 <p>Input can be:</p>
 <ul>
 <li>plain string</li>
 <li>record with <code>prompt</code> (and optional <code>context</code>)</li>
 </ul>
-<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #9399B2;">{</span><span> prompt</span><span style="color: #CBA6F7;">:</span><span style="color: #A6E3A1;"> &quot;Summarize&quot;</span><span>, context</span><span style="color: #CBA6F7;">:</span><span style="color: #A6E3A1;"> &quot;short bullets&quot;</span><span style="color: #9399B2;"> }</span><span style="color: #CBA6F7;"> |</span><span style="color: #F9E2AF;font-style: italic;"> agent</span></span></code></pre><h2 id="common-flags">Common flags</h2>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #9399B2;">{</span><span> prompt</span><span style="color: #CBA6F7;">:</span><span style="color: #A6E3A1;"> &quot;Summarize&quot;</span><span>, context</span><span style="color: #CBA6F7;">:</span><span style="color: #A6E3A1;"> &quot;short bullets&quot;</span><span style="color: #9399B2;"> }</span><span style="color: #CBA6F7;"> |</span><span style="color: #F9E2AF;font-style: italic;"> agent</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">mode</span><span style="color: #A6E3A1;"> tty</span></span></code></pre><h2 id="common-flags">Common flags</h2>
 <pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Override model for one call</span></span>
-<span class="giallo-l"><span style="color: #A6E3A1;">&quot;quick answer&quot;</span><span style="color: #CBA6F7;"> |</span><span style="color: #F9E2AF;font-style: italic;"> agent</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">model</span><span style="color: #A6E3A1;"> &quot;ollama/gemma4:31b&quot;</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">&quot;quick answer&quot;</span><span style="color: #CBA6F7;"> |</span><span style="color: #F9E2AF;font-style: italic;"> agent</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">mode</span><span style="color: #A6E3A1;"> tty</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">model</span><span style="color: #A6E3A1;"> &quot;ollama/gemma4:31b&quot;</span></span>
 <span class="giallo-l"></span>
 <span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Quiet mode (suppress non-essential progress UX)</span></span>
-<span class="giallo-l"><span style="color: #A6E3A1;">&quot;debug this&quot;</span><span style="color: #CBA6F7;"> |</span><span style="color: #F9E2AF;font-style: italic;"> agent</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">quiet</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">&quot;debug this&quot;</span><span style="color: #CBA6F7;"> |</span><span style="color: #F9E2AF;font-style: italic;"> agent</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">mode</span><span style="color: #A6E3A1;"> tty</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">quiet</span></span>
 <span class="giallo-l"></span>
-<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Progressive verbosity on stderr UX</span></span>
-<span class="giallo-l"><span style="color: #A6E3A1;">&quot;debug this&quot;</span><span style="color: #CBA6F7;"> |</span><span style="color: #F9E2AF;font-style: italic;"> agent</span><span style="color: #CBA6F7;"> -</span><span style="color: #EBA0AC;font-style: italic;">v</span></span>
-<span class="giallo-l"><span style="color: #A6E3A1;">&quot;debug this&quot;</span><span style="color: #CBA6F7;"> |</span><span style="color: #F9E2AF;font-style: italic;"> agent</span><span style="color: #CBA6F7;"> -</span><span style="color: #EBA0AC;font-style: italic;">vv</span></span>
-<span class="giallo-l"><span style="color: #A6E3A1;">&quot;debug this&quot;</span><span style="color: #CBA6F7;"> |</span><span style="color: #F9E2AF;font-style: italic;"> agent</span><span style="color: #CBA6F7;"> -</span><span style="color: #EBA0AC;font-style: italic;">vvv</span></span></code></pre><h2 id="tools">Tools</h2>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Progressive verbosity on the plain-text surface</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">&quot;debug this&quot;</span><span style="color: #CBA6F7;"> |</span><span style="color: #F9E2AF;font-style: italic;"> agent</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">mode</span><span style="color: #A6E3A1;"> tty</span><span style="color: #CBA6F7;"> -</span><span style="color: #EBA0AC;font-style: italic;">v</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">&quot;debug this&quot;</span><span style="color: #CBA6F7;"> |</span><span style="color: #F9E2AF;font-style: italic;"> agent</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">mode</span><span style="color: #A6E3A1;"> tty</span><span style="color: #CBA6F7;"> -</span><span style="color: #EBA0AC;font-style: italic;">vv</span></span>
+<span class="giallo-l"><span style="color: #A6E3A1;">&quot;debug this&quot;</span><span style="color: #CBA6F7;"> |</span><span style="color: #F9E2AF;font-style: italic;"> agent</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">mode</span><span style="color: #A6E3A1;"> tty</span><span style="color: #CBA6F7;"> -</span><span style="color: #EBA0AC;font-style: italic;">vvv</span></span></code></pre><h2 id="tools">Tools</h2>
 <pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Closure tools</span></span>
 <span class="giallo-l"><span style="color: #CBA6F7;">let</span><span> tools</span><span style="color: #CBA6F7;"> =</span><span style="color: #9399B2;"> {</span></span>
 <span class="giallo-l"><span>  now</span><span style="color: #CBA6F7;">:</span><span style="color: #9399B2;"> {</span><span>||</span><span style="color: #CBA6F7;"> date now | format date</span><span style="color: #A6E3A1;"> &quot;%Y-%m-%d %H:%M:%S&quot;</span><span style="color: #9399B2;"> }</span></span>
 <span class="giallo-l"><span style="color: #9399B2;">}</span></span>
-<span class="giallo-l"><span style="color: #A6E3A1;">&quot;what time is it&quot;</span><span style="color: #CBA6F7;"> |</span><span style="color: #F9E2AF;font-style: italic;"> agent</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">tools</span><span> $tools</span></span></code></pre><h2 id="agent-personas">Agent personas</h2>
+<span class="giallo-l"><span style="color: #A6E3A1;">&quot;what time is it&quot;</span><span style="color: #CBA6F7;"> |</span><span style="color: #F9E2AF;font-style: italic;"> agent</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">mode</span><span style="color: #A6E3A1;"> tty</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">tools</span><span> $tools</span></span></code></pre><h2 id="agent-personas">Agent personas</h2>
 <p>Load instructions and configuration from persona files using <code>--agent</code>:</p>
-<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #A6E3A1;">&quot;implement the feature&quot;</span><span style="color: #CBA6F7;"> |</span><span style="color: #F9E2AF;font-style: italic;"> agent</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">agent</span><span style="color: #A6E3A1;"> coder</span></span></code></pre>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #A6E3A1;">&quot;implement the feature&quot;</span><span style="color: #CBA6F7;"> |</span><span style="color: #F9E2AF;font-style: italic;"> agent</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">mode</span><span style="color: #A6E3A1;"> tty</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">agent</span><span style="color: #A6E3A1;"> coder</span></span></code></pre>
 <p>Persona file resolution (first match wins):</p>
 <ul>
 <li><code>.agents/&lt;name&gt;.md</code> (project-local)</li>
@@ -1235,19 +1257,26 @@ the store that was dropped.</p>
 <li>Type to filter the rows, <code>Up</code>/<code>Down</code> (<code>Ctrl-P</code>/<code>Ctrl-K</code>, <code>Ctrl-N</code>/<code>Ctrl-J</code>) to move, <code>PgUp</code>/<code>PgDn</code> to page, <code>Backspace</code> to widen, <code>Esc</code> to clear the query and close.</li>
 </ul>
 <h2 id="permission-based-tool-visibility">Permission-based tool visibility</h2>
-<p>Permissions control both <strong>visibility</strong> and <strong>authorization</strong>. Denied tools are
-hidden from the LLM entirely — they never appear in the tool list.</p>
-<table><thead><tr><th>Action</th><th>Visible to LLM</th><th>Behavior</th></tr></thead><tbody>
-<tr><td><code>allow</code></td><td>yes</td><td>Runs without prompting</td></tr>
-<tr><td><code>ask</code></td><td>yes</td><td>User prompted before each use</td></tr>
-<tr><td><code>deny</code> (tool-level)</td><td><strong>no</strong></td><td>Hidden from LLM tool list</td></tr>
-<tr><td><code>deny</code> (granular, e.g. <code>nu.command</code>)</td><td>yes</td><td>Tool visible; specific commands blocked at runtime</td></tr>
+<p>Permissions control both <strong>visibility</strong> and <strong>authorization</strong>. A tool is hidden
+from the LLM when the run could not authorise a call to it: <code>deny</code> rules always
+hide, and an <code>ask</code> rule hides wherever no one can answer a card. Headless is that
+surface — the A2A standing log has no one to ask — so it offers <code>allow</code> rules
+alone.</p>
+<table><thead><tr><th>Action</th><th>TUI / TTY / plugin / ACP</th><th>Headless</th><th>Behavior</th></tr></thead><tbody>
+<tr><td><code>allow</code></td><td>visible</td><td>visible</td><td>Runs without prompting</td></tr>
+<tr><td><code>ask</code></td><td>visible</td><td><strong>hidden</strong></td><td>TUI/TTY: user prompted before each use. Headless: not offered, because a call it could not authorise would only spend a turn to be denied</td></tr>
+<tr><td><code>deny</code> (tool-level)</td><td><strong>hidden</strong></td><td><strong>hidden</strong></td><td>Hidden from the LLM tool list</td></tr>
+<tr><td><code>deny</code> (granular, e.g. <code>nu.command</code>)</td><td>visible</td><td>follows the tool's own rule</td><td>Tool visible; specific commands blocked at runtime</td></tr>
 </tbody></table>
 <h3 id="defaults">Defaults</h3>
 <table><thead><tr><th>Mode</th><th>Default when no <code>permissions</code> configured</th></tr></thead><tbody>
 <tr><td>TUI (interactive)</td><td><code>"*": "ask"</code> — all tools visible, user prompted</td></tr>
-<tr><td>TTY (non-interactive)</td><td><code>"*": "deny"</code> — all tools hidden; must allowlist</td></tr>
+<tr><td>TTY (non-interactive)</td><td><code>"*": "deny"</code> — only explicit <code>allow</code> rules and <code>ask</code> tools are offered</td></tr>
+<tr><td>Headless (<code>agent a2a --mode headless</code>)</td><td><code>"*": "deny"</code> — only explicit <code>allow</code> rules are offered</td></tr>
 </tbody></table>
+<p>The shipped defaults also carry explicit rules: <code>read</code>, <code>glob</code>, <code>grep</code>, <code>ast</code> and
+<code>c5t_*</code> are allowed, and <code>nu</code> asks. So <code>nu</code> is the one shipped tool an
+interactive run offers and a headless run does not.</p>
 <h3 id="tty-allowlist-example">TTY allowlist example</h3>
 <p>In non-interactive (TTY/pipe) mode, deny everything by default and allow only
 the tools you need:</p>
@@ -1264,8 +1293,9 @@ should never be available:</p>
 <span class="giallo-l"><span>&quot;*&quot;</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;ask&quot;</span></span>
 <span class="giallo-l"><span>&quot;nu&quot;</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;deny&quot;</span></span>
 <span class="giallo-l"><span>edit</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;deny&quot;</span></span></code></pre><h2 id="flag-reference">Flag reference</h2>
-<p><code>agent</code> (TUI mode when no input is piped):</p>
+<p><code>agent</code> (TUI unless <code>--mode</code> names another mode):</p>
 <ul>
+<li><code>--mode &lt;tui|tty|headless&gt;</code> — execution mode; <code>tui</code> by default (see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#modes">Modes</a>)</li>
 <li><code>--model &lt;provider/model&gt;</code> / <code>-m</code> — model to use in <code>provider/model</code> format</li>
 <li><code>--api-key &lt;string&gt;</code> — API key override for the provider</li>
 <li><code>--base-url &lt;string&gt;</code> — custom API endpoint URL</li>
@@ -1279,9 +1309,10 @@ should never be available:</p>
 <li><code>--tool-timeout &lt;duration&gt;</code> / <code>-t</code> — tool execution timeout (default: 30s)</li>
 <li><code>--session &lt;id&gt;</code> — session ID to resume (auto-creates if missing)</li>
 <li><code>--repetition-guard &lt;string&gt;</code> — enable or disable the repetition guard (<code>on|off</code>); unset keeps the configured value (enabled by default)</li>
-<li><code>--verbose</code> / <code>-v</code> — increase UX detail; repeat (<code>-v</code>, <code>-vv</code>, <code>-vvv</code>)</li>
+<li><code>--verbose</code> / <code>-v</code> — increase UX detail; repeat (<code>-v</code>, <code>-vv</code>, <code>-vvv</code>). In headless it climbs the log's tier: <code>-v</code> adds the tool call summaries and the per-turn token total, <code>-vv</code> adds the result and preview bodies</li>
 <li><code>--quiet</code> / <code>-q</code> — suppress non-essential UX progress output</li>
-<li><code>--log-level &lt;string&gt;</code> — file log level (<code>error|warn|info|debug|trace</code>); writes to this instance's file in <code>{state base}/nu-agent/logs/</code> (see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#log-file">Log file</a>)</li>
+<li><code>--log-format &lt;string&gt;</code> — headless log format: <code>text</code> (the painted rows) or <code>json</code> (one object per line); defaults to <code>json</code> in <code>headless</code> and <code>text</code> in every other mode. The flag serves the headless log only: <code>--mode tty</code> refuses a run that carries it</li>
+<li><code>--log-level &lt;string&gt;</code> — file log level (<code>error|warn|info|debug|trace</code>); writes to this instance's file in <code>{state base}/nu-agent/logs/</code> (see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#log-file">Log file</a>); in <code>headless</code> it is also the flag that turns that file on</li>
 <li><code>--agent &lt;name&gt;</code> — load an agent persona from <code>.agents/&lt;name&gt;.md</code></li>
 <li><code>--name &lt;string&gt;</code> — agent instance identity for multi-agent messaging</li>
 <li><code>--parent-name &lt;string&gt;</code> — parent agent name for sub-agent reporting (internal)</li>
@@ -1297,7 +1328,7 @@ should never be available:</p>
 <li><code>NU_AGENT_STATE_HOME</code> applies from process start: the environment is readable before <code>config.toml</code> loads, so the log directory is correct from the first line, with no re-initialization.</li>
 <li>A <code>[paths].state_home</code> value in <code>config.toml</code> applies only after the config file is loaded: the sink swaps to <code>{value}/nu-agent/logs/</code> at that point and keeps the instance's own file name.</li>
 <li>In the pre-load window — the first few startup lines — the log goes to the derived default, i.e. <code>$XDG_STATE_HOME</code>'s tree or <code>~/.local/state</code>.</li>
-<li>Logging is always on: no flag is required, and the file is the only target.</li>
+<li>Every route writes the file without a flag, with one exception: <code>agent a2a --mode headless</code> opens none. A deployed worker's evidence is its JSON log stream and its readiness probe, so an opted-out headless run drops <code>log</code> records: no file, no ring, and the default panic hook, whose message reaches stderr. An explicit <code>--log-level</code> opts the run back in, <code>off</code> included (a silenced file still names the instance). <code>RUST_LOG</code> alone does not: an ambient value in a manifest never makes a container write a file.</li>
 <li><code>RUST_LOG</code> and <code>--log-level</code> set the filter; the default is <code>info</code>. <code>warn</code> and above always reaches the file, whatever the filter asks for.</li>
 <li>Each instance keeps its own file, appended run after run. A second instance starting never rotates, truncates, or collects the file another instance is writing.</li>
 <li>At open the store keeps the newest 20 instance files. Three files are never collected: the opening instance's own file, a file modified within the last hour, and a file the platform refuses to remove. A writer that froze still leaves a recent trail, so that trail survives.</li>
@@ -1328,12 +1359,13 @@ should never be available:</p>
 <span class="giallo-l"><span style="color: #F9E2AF;font-style: italic;">agent</span><span style="color: #A6E3A1;"> session inspect &lt;id&gt;</span><span> [</span><span style="color: #A6E3A1;">--store &lt;type&gt;</span><span>]</span></span>
 <span class="giallo-l"></span>
 <span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># A2A mesh peer (--agent is required)</span></span>
-<span class="giallo-l"><span style="color: #F9E2AF;font-style: italic;">agent</span><span style="color: #A6E3A1;"> a2a</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">agent</span><span style="color: #A6E3A1;"> &lt;name&gt;</span><span> [</span><span style="color: #A6E3A1;">--port &lt;port&gt;</span><span>] [</span><span style="color: #A6E3A1;">--mesh-key &lt;key&gt;</span><span>]</span></span></code></pre><h3 id="provider-auth-os-keychain">Provider auth (OS keychain)</h3>
+<span class="giallo-l"><span style="color: #F9E2AF;font-style: italic;">agent</span><span style="color: #A6E3A1;"> a2a</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">agent</span><span style="color: #A6E3A1;"> &lt;name&gt;</span><span> [</span><span style="color: #A6E3A1;">--port &lt;port&gt;</span><span>] [</span><span style="color: #A6E3A1;">--mesh-key &lt;key&gt;</span><span>] [</span><span style="color: #A6E3A1;">--mode &lt;tui</span><span>|</span><span style="color: #A6E3A1;">headless&gt;</span><span>]</span></span></code></pre><h3 id="provider-auth-os-keychain">Provider auth (OS keychain)</h3>
 <p>Provider credentials live in the OS keychain, and the startup probe that detects it is time-bounded. If the keychain service does not answer within 5 seconds, the agent stops waiting and reports the keychain backend as unavailable instead of blocking startup. The report names the escape: set <code>AGENT_VAULT_BACKEND=env</code> to read secrets from the environment, or <code>AGENT_VAULT_BACKEND=file</code> to use the plaintext file store.</p>
 <h3 id="a2a-serve">A2A serve</h3>
 <p><code>agent a2a</code> serves this agent on the mesh. A mesh peer must be launched with <code>--agent &lt;name&gt;</code>; without it the peer refuses to serve, because its identity, hook envelopes, facts, and agent card all stamp from the persona.</p>
 <ul>
 <li><code>--mesh-key &lt;string&gt;</code> — mesh isolation key; agents only discover peers with the same key (default: SHA-256 of cwd)</li>
+<li><code>--mode &lt;tui|headless&gt;</code> — <code>tui</code> (default) serves the peer and paints the A2A lanes in the full-screen UI; <code>headless</code> serves the peer and paints them as the standing log, which is the container (Docker, k8s) form</li>
 </ul>
 <h3 id="a2a-mesh-details">A2A mesh details</h3>
 <p>A mesh key isolates one mesh from another: agents discover only peers that use
