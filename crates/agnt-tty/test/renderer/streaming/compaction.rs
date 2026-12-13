@@ -11,6 +11,7 @@ fn compaction_completed_uses_success_color() -> core::result::Result<(), Box<dyn
         UiPolicy {
             quiet: false,
             verbosity: Verbosity::Normal,
+            tier: ContentTier::Bodies,
         },
         true,
         mocha_theme(),
@@ -36,6 +37,7 @@ fn uncompacted_renders_the_undone_status() -> core::result::Result<(), Box<dyn s
         UiPolicy {
             quiet: false,
             verbosity: Verbosity::Normal,
+            tier: ContentTier::Bodies,
         },
         false,
         mocha_theme(),
@@ -63,6 +65,7 @@ fn no_color_renders_compaction_plain() -> core::result::Result<(), Box<dyn std::
         UiPolicy {
             quiet: false,
             verbosity: Verbosity::Normal,
+            tier: ContentTier::Bodies,
         },
         false,
         mocha_theme(),
@@ -90,6 +93,7 @@ fn compaction_completed_without_source_drops_the_source_token()
         UiPolicy {
             quiet: false,
             verbosity: Verbosity::Normal,
+            tier: ContentTier::Bodies,
         },
         false,
         mocha_theme(),

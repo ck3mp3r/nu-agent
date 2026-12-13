@@ -1,187 +1,175 @@
-use crate::formatter::{ToolEndView, format_tool_start};
+//! The tool detail view: what hangs below the call row, per verbosity. The row
+//! itself is the shared projection's and is passed in, never rebuilt here.
+
+use crate::formatter::ToolEndView;
 use crate::policy::Verbosity;
 
-/// An empty call summary (the `nu` tool's call line) renders the tool name
-/// alone at every verbosity: no dangling trailing `→ ` separator and no empty
-/// `args:` header.
-#[test]
-fn empty_call_summary_renders_no_dangling_separator_at_any_verbosity() {
-    for verbosity in [Verbosity::Verbose, Verbosity::VeryVerbose, Verbosity::Trace] {
-        let start = format_tool_start(verbosity, "nu", "builtin", "");
-        assert!(
-            !start.trim_end().ends_with('→'),
-            "empty summary must not render a dangling arrow at {verbosity:?}, got: {start}"
-        );
-        assert!(
-            !start.contains("args:"),
-            "empty summary must not render an empty args header at {verbosity:?}, got: {start}"
-        );
-        assert!(
-            start.contains("tool nu"),
-            "tool name must render at {verbosity:?}, got: {start}"
-        );
-    }
-}
+const ROW: &str = "[tool] ✓ gh__list_prs → prs";
 
+/// WHEN the level is the default, THEN the row stands alone and the result
+/// block follows it, truncated.
 #[test]
-fn default_level_shows_tool_name_and_status_only() {
-    let start = format_tool_start(Verbosity::Normal, "gh__list_prs", "mcp", "{\"q\":\"x\"}");
-    let end = ToolEndView {
+fn default_level_shows_the_row_and_the_result_block() {
+    let view = ToolEndView {
+        row: ROW,
         verbosity: Verbosity::Normal,
-        name: "gh__list_prs",
-        source: "mcp",
-        arguments: "{\"q\":\"x\"}",
+        shows_result: true,
         success: true,
+        arguments: "{}",
         result: "[]",
         error_kind: None,
         message: None,
-    }
-    .format();
+    };
 
-    assert_eq!(start, "tool gh__list_prs");
-    assert!(!start.contains("args:"));
-    assert_eq!(end, "✓ tool gh__list_prs → {\"q\":\"x\"}\n[]");
+    assert_eq!(view.format(), "[tool] ✓ gh__list_prs → prs\n[]");
 }
 
+/// WHEN the level is the default and the result is empty, THEN the view is the
+/// row alone: no trailing blank line.
 #[test]
-fn v_level_includes_concise_source_args_and_result() {
-    let start = format_tool_start(Verbosity::Verbose, "gh__list_prs", "mcp", "{\"q\":\"x\"}");
-    let end = ToolEndView {
+fn default_level_without_a_result_is_the_row() {
+    let view = ToolEndView {
+        row: ROW,
+        verbosity: Verbosity::Normal,
+        shows_result: true,
+        success: true,
+        arguments: "{}",
+        result: "",
+        error_kind: None,
+        message: None,
+    };
+
+    assert_eq!(view.format(), ROW);
+}
+
+/// WHEN the level is verbose, THEN the whole result follows the row,
+/// untruncated.
+#[test]
+fn verbose_level_shows_the_full_result() {
+    let long_result = "x".repeat(500);
+    let view = ToolEndView {
+        row: ROW,
         verbosity: Verbosity::Verbose,
-        name: "gh__list_prs",
-        source: "mcp",
-        arguments: "{\"q\":\"x\"}",
+        shows_result: true,
         success: true,
-        result: "[]",
+        arguments: "{}",
+        result: &long_result,
         error_kind: None,
         message: None,
-    }
-    .format();
+    };
 
-    assert!(start.contains("(mcp)"));
-    assert!(start.contains("→ "));
-    assert!(end.contains("\n[]"));
-    assert!(end.starts_with("✓ tool gh__list_prs (mcp)"));
-    assert!(end.contains("→ {\"q\":\"x\"}"));
+    let formatted = view.format();
+    assert!(formatted.starts_with(ROW), "got {formatted:?}");
+    assert!(formatted.contains(&long_result), "untruncated at verbose");
+    assert!(!formatted.contains("args:"), "no argument dump at verbose");
 }
 
+/// WHEN a call failed, THEN its classification and sentence ride the row.
 #[test]
-fn vv_and_vvv_use_multiline_with_truncation_guards() {
+fn failure_carries_the_kind_and_sentence_on_the_row() {
+    let view = ToolEndView {
+        row: "[tool] ✕ k8s__list_pods → pods",
+        verbosity: Verbosity::Normal,
+        shows_result: true,
+        success: false,
+        arguments: "{}",
+        result: "{}",
+        error_kind: Some("permission"),
+        message: Some("rbac denied"),
+    };
+
+    assert_eq!(
+        view.format(),
+        "[tool] ✕ k8s__list_pods → pods kind=permission message=rbac denied\n{}"
+    );
+}
+
+/// WHEN the level is very verbose or trace, THEN the raw arguments follow the
+/// row, truncated at that level's limit, and nothing is invented for an empty
+/// argument string.
+#[test]
+fn very_verbose_and_trace_dump_the_arguments_with_truncation() {
     let huge = "x".repeat(20_000);
     let vv = ToolEndView {
+        row: ROW,
         verbosity: Verbosity::VeryVerbose,
-        name: "tool",
-        source: "closure",
-        arguments: "{\"a\":1}",
+        shows_result: true,
         success: true,
-        result: &huge,
+        arguments: &huge,
+        result: "",
         error_kind: None,
         message: None,
     }
     .format();
     let vvv = ToolEndView {
+        row: ROW,
         verbosity: Verbosity::Trace,
-        name: "tool",
-        source: "closure",
-        arguments: "{\"a\":1}",
+        shows_result: true,
         success: true,
-        result: &huge,
+        arguments: &huge,
+        result: "",
+        error_kind: None,
+        message: None,
+    }
+    .format();
+    let empty = ToolEndView {
+        row: ROW,
+        verbosity: Verbosity::VeryVerbose,
+        shows_result: true,
+        success: true,
+        arguments: "",
+        result: "",
         error_kind: None,
         message: None,
     }
     .format();
 
-    assert!(vv.contains("\n"));
-    assert!(vv.ends_with('…'));
-    assert!(vv.chars().count() < vvv.chars().count());
+    assert!(vv.contains("\nargs:\n"), "got {vv:?}");
+    assert!(vv.ends_with('…'), "truncated at the very-verbose limit");
+    assert!(
+        vv.chars().count() < vvv.chars().count(),
+        "trace allows more"
+    );
     assert!(vvv.chars().count() < huge.chars().count());
+    assert_eq!(empty, ROW, "an empty argument string dumps nothing");
 }
 
+/// WHEN the content gate is closed, THEN the result text stays off the row
+/// whatever the level says: the surface decided, and the view only honours it.
 #[test]
-fn default_level_uses_newline_separated_result_block() {
-    let end = ToolEndView {
-        verbosity: Verbosity::Normal,
-        name: "k8s__list_pods",
-        source: "mcp",
-        arguments: "{}",
-        success: false,
-        result: "{\"error\":\"denied\"}",
-        error_kind: Some("permission"),
-        message: Some("rbac denied"),
-    }
-    .format();
-
-    let lines: Vec<_> = end.lines().collect();
-    assert_eq!(lines[0], "✗ tool k8s__list_pods → {}");
-    assert_eq!(lines[1], "{\"error\":\"denied\"}");
-}
-
-#[test]
-fn default_level_shows_non_empty_json_payloads() {
-    let empty_arr = ToolEndView {
-        verbosity: Verbosity::Normal,
-        name: "gh__list_prs",
-        source: "mcp",
-        arguments: "{}",
+fn closed_gate_keeps_the_result_off_the_row() {
+    let view = ToolEndView {
+        row: ROW,
+        verbosity: Verbosity::Verbose,
+        shows_result: false,
         success: true,
+        arguments: "{}",
         result: "[]",
         error_kind: None,
         message: None,
-    }
-    .format();
-    assert_eq!(empty_arr, "✓ tool gh__list_prs → {}\n[]");
+    };
 
-    let empty_obj = ToolEndView {
-        verbosity: Verbosity::Normal,
-        name: "gh__get_pr",
-        source: "mcp",
-        arguments: "{}",
-        success: true,
-        result: "{}",
-        error_kind: None,
-        message: None,
-    }
-    .format();
-    assert_eq!(empty_obj, "✓ tool gh__get_pr → {}\n{}");
+    assert_eq!(view.format(), ROW);
 }
 
+/// WHEN the level is the default, THEN a long result is truncated with an
+/// ellipsis and never exceeds the normal limit.
 #[test]
 fn default_level_truncates_long_result_output() {
     let long_result = "x".repeat(500);
-    let end = ToolEndView {
+    let view = ToolEndView {
+        row: ROW,
         verbosity: Verbosity::Normal,
-        name: "gh__run_workflow",
-        source: "mcp",
-        arguments: "{}",
+        shows_result: true,
         success: true,
+        arguments: "{}",
         result: &long_result,
         error_kind: None,
         message: None,
-    }
-    .format();
+    };
 
-    let lines: Vec<&str> = end.lines().collect();
-    assert_eq!(lines[0], "✓ tool gh__run_workflow → {}");
-    assert!(lines[1].ends_with('…'));
-    assert!(lines[1].chars().count() <= 121);
-}
-
-#[test]
-fn v_level_shows_full_result_output() {
-    let long_result = "x".repeat(500);
-    let end = ToolEndView {
-        verbosity: Verbosity::Verbose,
-        name: "gh__run_workflow",
-        source: "mcp",
-        arguments: "{}",
-        success: true,
-        result: &long_result,
-        error_kind: None,
-        message: None,
-    }
-    .format();
-
-    assert!(end.contains("\n"));
-    assert!(end.contains(&long_result));
-    assert!(end.contains("→ {}"));
+    let lines: Vec<String> = view.format().lines().map(str::to_string).collect();
+    assert_eq!(lines.first().map(String::as_str), Some(ROW));
+    assert!(lines.get(1).is_some_and(|line| line.ends_with('…')));
+    assert!(lines.get(1).is_some_and(|line| line.chars().count() <= 121));
 }

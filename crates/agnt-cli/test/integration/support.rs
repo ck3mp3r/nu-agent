@@ -10,7 +10,6 @@
 //! `#[serial_test::serial]` and the environment is restored on drop.
 
 use std::ffi::OsString;
-use std::io::IsTerminal;
 use std::path::PathBuf;
 
 use agnt_runtime::utils::paths::APP_DIR_NAME;
@@ -192,19 +191,6 @@ pub fn unset_env(keys: &[&'static str]) -> EnvRestore {
 }
 
 // endregion: --- EnvRestore
-
-// region:    --- Terminal state
-
-/// Whether the process terminal state selects the interactive TUI mode.
-///
-/// `run_agent` without a prompt and `run_a2a` derive their mode from the
-/// terminal state. When both stdin and stderr are terminals the CLI takes over
-/// the terminal, so those tests skip instead of driving a real TUI.
-pub fn tui_mode_selected() -> bool {
-    std::io::stdin().is_terminal() && std::io::stderr().is_terminal()
-}
-
-// endregion: --- Terminal state
 
 // region:    --- CLI helpers
 

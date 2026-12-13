@@ -78,6 +78,105 @@ fn test_pre_authorize_fs_tool_edit_path_unchanged_missing_command() -> Result<()
 }
 
 #[test]
+fn test_pre_authorize_from_call_arguments_unparseable_answers_none() -> Result<()> {
+    // -- Setup & Fixtures: every way the entry's two parses can fail — the raw
+    // arguments are not a JSON object, and the name is not a builtin.
+    let cwd = std::path::Path::new("/tmp");
+    let cases = [
+        ("malformed json", "edit", r#"{"path": "t.rs""#),
+        ("json array", "edit", r#"["t.rs"]"#),
+        ("json null", "edit", "null"),
+        ("non-builtin name", "mcp__list_prs", r#"{"path":"t.rs"}"#),
+        ("empty name", "", r#"{"path":"t.rs"}"#),
+    ];
+
+    // -- Exec & Check
+    for (name, tool_name, arguments) in cases {
+        assert!(
+            pre_authorize_from_call_arguments(tool_name, arguments, cwd).is_none(),
+            "case '{name}': no card is derivable"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn test_pre_authorize_from_call_arguments_nu_command() -> Result<()> {
+    // -- Setup & Fixtures
+    let cwd = std::path::Path::new("/tmp");
+
+    // -- Exec
+    let output = pre_authorize_from_call_arguments("nu", r#"{"command":"ls | sort"}"#, cwd);
+
+    // -- Check: the card is the command the raw arguments name, and the ask
+    // context mirrors it.
+    let output = output.ok_or("a nu call with a non-empty command has a card")?;
+    assert_eq!(output.preview.as_deref(), Some("ls | sort"));
+    assert_eq!(output.ask_context.preview.as_deref(), Some("ls | sort"));
+    assert!(output.ask_context.shows_preview);
+
+    // -- Check: a command-less call has no card, as the parsed entry answers.
+    for arguments in [r#"{}"#, r#"{"command":""}"#, r#"{"command":42}"#] {
+        assert!(
+            pre_authorize_from_call_arguments("nu", arguments, cwd).is_none(),
+            "no non-empty command, no card: {arguments}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn test_pre_authorize_from_call_arguments_edit_plan_resolves_against_cwd() -> Result<()> {
+    // -- Setup & Fixtures: a relative path, so only the cwd can resolve it.
+    let tmp = tempfile::tempdir()?;
+    let arguments = r#"{"path":"new.txt","operation":{"type":"create","content":"hello\n"}}"#;
+
+    // -- Exec
+    let output = pre_authorize_from_call_arguments("edit", arguments, tmp.path());
+
+    // -- Check: the diff plans the create, and planning writes nothing.
+    let preview = output
+        .ok_or("an edit apply plan has a card")?
+        .preview
+        .ok_or("an edit apply plan carries its diff")?;
+    assert!(
+        preview.contains("+hello"),
+        "the diff plans the create: {preview:?}"
+    );
+    assert!(
+        !tmp.path().join("new.txt").exists(),
+        "planning writes nothing"
+    );
+    Ok(())
+}
+
+#[test]
+fn test_pre_authorize_from_call_arguments_other_kinds_have_no_card() -> Result<()> {
+    // -- Setup & Fixtures
+    let cwd = std::path::Path::new("/tmp");
+    let cases = [
+        ("read", "read", r#"{"path":"t.rs"}"#),
+        ("glob", "glob", r#"{"pattern":"*.rs"}"#),
+        ("grep", "grep", r#"{"pattern":"fn main"}"#),
+        ("edit with no operation", "edit", r#"{"path":"t.rs"}"#),
+        (
+            "edit in preview mode",
+            "edit",
+            r#"{"path":"t.rs","mode":"preview","operation":{"type":"create","content":"x"}}"#,
+        ),
+    ];
+
+    // -- Exec & Check
+    for (name, tool_name, arguments) in cases {
+        assert!(
+            pre_authorize_from_call_arguments(tool_name, arguments, cwd).is_none(),
+            "case '{name}': no card"
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn test_pre_authorize_fs_tool_edit_preview_table() -> Result<()> {
     // -- Setup & Fixtures
     struct Case {

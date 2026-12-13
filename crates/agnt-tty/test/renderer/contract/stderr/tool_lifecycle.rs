@@ -11,6 +11,7 @@ fn default_tool_lifecycle_is_single_completion_line_with_result_block()
         UiPolicy {
             quiet: false,
             verbosity: Verbosity::Normal,
+            tier: ContentTier::Bodies,
         },
         true,
         mocha_theme(),
@@ -49,9 +50,13 @@ fn default_tool_lifecycle_is_single_completion_line_with_result_block()
     renderer.flush();
 
     let stderr_out = String::from_utf8(stderr_bytes)?;
-    assert!(stderr_out.contains("✓ tool gh__list_prs → {}"));
+    assert!(
+        stderr_out.contains("[tool] ✓ gh__list_prs"),
+        "got {stderr_out:?}"
+    );
+    assert!(stderr_out.contains("→ {}"), "got {stderr_out:?}");
     assert!(stderr_out.contains("\n[]"));
-    assert!(!stderr_out.contains("→ tool gh__list_prs"));
+    assert!(!stderr_out.contains("tool gh__list_prs"));
     Ok(())
 }
 
@@ -65,6 +70,7 @@ fn default_tool_lifecycle_prints_non_empty_payloads()
             UiPolicy {
                 quiet: false,
                 verbosity: Verbosity::Normal,
+                tier: ContentTier::Bodies,
             },
             true,
             mocha_theme(),
@@ -97,7 +103,10 @@ fn default_tool_lifecycle_prints_non_empty_payloads()
         renderer.flush();
 
         let stderr_out = String::from_utf8(stderr_bytes)?;
-        assert!(stderr_out.contains("✓ tool gh__list_prs → {}"));
+        assert!(
+            stderr_out.contains("[tool] ✓ gh__list_prs"),
+            "got {stderr_out:?}"
+        );
         if payload.is_empty() {
             assert!(!stderr_out.contains("\n[]"));
             assert!(!stderr_out.contains("\n{}"));
@@ -150,6 +159,7 @@ fn very_verbose_tool_settle_prints_the_error_kind_and_message()
             UiPolicy {
                 quiet: false,
                 verbosity: Verbosity::VeryVerbose,
+                tier: ContentTier::Bodies,
             },
             true,
             mocha_theme(),
@@ -176,7 +186,9 @@ fn very_verbose_tool_settle_prints_the_error_kind_and_message()
 
         let stderr_out = String::from_utf8(stderr_bytes)?;
         assert!(
-            stderr_out.contains(&format!("✗ tool render_mermaid (closure) {expected}")),
+            stderr_out.contains("[tool] ")
+                && stderr_out.contains("render_mermaid")
+                && stderr_out.contains(expected),
             "got {stderr_out:?}"
         );
     }
@@ -197,6 +209,7 @@ fn failed_edit_shows_the_cross_and_the_sentence_with_no_card()
         UiPolicy {
             quiet: false,
             verbosity: Verbosity::Normal,
+            tier: ContentTier::Bodies,
         },
         true,
         mocha_theme(),
@@ -232,7 +245,7 @@ fn failed_edit_shows_the_cross_and_the_sentence_with_no_card()
     // -- Check
     let stderr_out = String::from_utf8(stderr_bytes)?;
     assert!(
-        stderr_out.contains("✗ tool edit"),
+        stderr_out.contains("[tool] ✕ edit"),
         "the failed edit must draw the cross row, got {stderr_out:?}"
     );
     assert!(
@@ -240,7 +253,7 @@ fn failed_edit_shows_the_cross_and_the_sentence_with_no_card()
         "the row must carry the failure sentence, got {stderr_out:?}"
     );
     assert!(
-        !stderr_out.contains("files changed"),
+        !stderr_out.contains("files="),
         "a failed edit must draw no stats row, got {stderr_out:?}"
     );
     assert!(

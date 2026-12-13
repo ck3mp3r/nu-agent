@@ -17,6 +17,7 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
 use super::handle_tasks_send;
+use crate::server::Readiness;
 use crate::{AgentCard, AppState, InMemoryTaskStore, IncomingTask, PeerCache};
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
@@ -87,6 +88,7 @@ fn test_state() -> (AppState, mpsc::Receiver<IncomingTask>) {
         peer_cache: Arc::new(PeerCache::default()),
         files: Arc::new(RwLock::new(HashMap::new())),
         blocking_timeout: Duration::from_millis(50),
+        readiness: Readiness::default(),
     };
     (state, incoming_tasks_rx)
 }

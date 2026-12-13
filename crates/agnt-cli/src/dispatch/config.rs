@@ -6,8 +6,10 @@ use std::time::Duration;
 use agnt_render::ThemeName;
 use agnt_runtime::config::StoreType;
 use agnt_runtime::config::{self, Config, PluginConfig};
+use agnt_runtime::conversation::mode_logic::AgentMode;
 use agnt_runtime::utils::process_env;
-use agnt_tty::policy::{UiPolicy, Verbosity};
+use agnt_tty::policy::{ContentTier, UiPolicy, Verbosity};
+use agnt_tty::{LogFormat, LogSurface};
 
 use crate::AgentArgs;
 use crate::error::{Error, Result};
@@ -106,8 +108,8 @@ pub fn apply_cli_flags_from_clap(config: &mut Config, args: &AgentArgs) {
 
 // region:    --- UI policy
 
-/// Resolve the UI policy from clap `--quiet` / `--verbose` flags.
-pub fn resolve_ui_policy_from_clap(args: &AgentArgs) -> UiPolicy {
+/// Resolve the UI policy from clap `--quiet` / `--verbose` flags and the mode.
+pub fn resolve_ui_policy_from_clap(args: &AgentArgs, mode: AgentMode) -> UiPolicy {
     let quiet = args.quiet;
     let verbosity = if quiet {
         Verbosity::Quiet
@@ -119,10 +121,62 @@ pub fn resolve_ui_policy_from_clap(args: &AgentArgs) -> UiPolicy {
             _ => Verbosity::Trace,
         }
     };
-    UiPolicy { quiet, verbosity }
+    UiPolicy {
+        quiet,
+        verbosity,
+        tier: content_tier(mode, verbosity),
+    }
+}
+
+/// The content tier this mode draws at `verbosity`.
+///
+/// The interactive surfaces sit at the last rung at every verbosity: their rows
+/// are a transcript a reader scrolls, so nothing is withheld from them. The
+/// headless log climbs one rung per `-v` — its default is the signal set alone,
+/// `-v 1` adds the call summaries and the turn's token total, and `-v 2` adds the
+/// bodies.
+fn content_tier(mode: AgentMode, verbosity: Verbosity) -> ContentTier {
+    match mode {
+        AgentMode::Tui | AgentMode::Tty => ContentTier::Bodies,
+        AgentMode::Headless => match verbosity {
+            Verbosity::Quiet | Verbosity::Normal => ContentTier::Signals,
+            Verbosity::Verbose => ContentTier::Calls,
+            Verbosity::VeryVerbose | Verbosity::Trace => ContentTier::Bodies,
+        },
+    }
 }
 
 // endregion: --- UI policy
+
+// region:    --- Log surface
+
+/// Resolve the log surface from the clap `--log-format` flag and the mode.
+///
+/// The flag's default is the mode's own: the headless standing log is read by a
+/// collector, so it writes JSON; every other mode paints rows a human reads. An
+/// explicit flag wins in both directions — a headless run can ask for the text
+/// rows, and a TTY run can ask for JSON to pipe.
+///
+/// `is_tty` is stderr's own answer, read at the surface's own boundary: the
+/// surface paints colour and a spinner only where a terminal takes them.
+pub(crate) fn resolve_log_surface_from_clap(
+    args: &AgentArgs,
+    mode: AgentMode,
+    is_tty: bool,
+) -> LogSurface {
+    let format = args.log_format.unwrap_or(if mode == AgentMode::Headless {
+        LogFormat::Json
+    } else {
+        LogFormat::Text
+    });
+    if mode == AgentMode::Headless {
+        LogSurface::standing(is_tty, format)
+    } else {
+        LogSurface::single_turn(is_tty, format)
+    }
+}
+
+// endregion: --- Log surface
 
 // region:    --- Theme
 
@@ -287,6 +341,10 @@ mod config_cli_flags_test;
 #[cfg(test)]
 #[path = "../../test/dispatch/config/config_errors.rs"]
 mod config_errors_test;
+
+#[cfg(test)]
+#[path = "../../test/dispatch/config/log_surface.rs"]
+mod config_log_surface_test;
 
 #[cfg(test)]
 #[path = "../../test/dispatch/config/resolve.rs"]

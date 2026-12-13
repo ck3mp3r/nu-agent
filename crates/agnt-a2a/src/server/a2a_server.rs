@@ -12,6 +12,7 @@ use tower_http::cors::CorsLayer;
 
 use crate::{A2aError, AgentCard, InMemoryTaskStore, IncomingTask, PeerCache};
 
+use super::Readiness;
 use super::handlers;
 use super::middleware::a2a_version_middleware;
 
@@ -47,6 +48,9 @@ pub struct AppState {
     pub files: Arc<RwLock<HashMap<String, Vec<u8>>>>,
     /// Deadline for blocking `message:send` requests (spec §3.2.2).
     pub blocking_timeout: Duration,
+    /// Whether the harness behind this server is fully booted: the readiness
+    /// route reads it, and the boot sequence flips it through the handle.
+    pub(crate) readiness: Readiness,
 }
 
 impl AppState {
@@ -80,6 +84,9 @@ pub struct A2aServer {
     pub local_url: String,
     task_store: Arc<InMemoryTaskStore>,
     agent_card: Arc<RwLock<AgentCard>>,
+    /// The readiness cell the router's state reads: flipped by the boot sequence
+    /// and held here so it survives the restart loop's router rebuilds.
+    readiness: Readiness,
     shutdown_token: Option<CancellationToken>,
     incoming_tasks_rx: Option<mpsc::Receiver<IncomingTask>>,
     task_cancel_rx: Option<mpsc::UnboundedReceiver<String>>,
@@ -97,6 +104,15 @@ impl A2aServer {
     /// at runtime (e.g. after an agent switch) without restarting the server.
     pub fn agent_card_handle(&self) -> Arc<RwLock<AgentCard>> {
         self.agent_card.clone()
+    }
+
+    /// Announce that the harness behind this server is fully booted.
+    ///
+    /// Flips the cell `/ready` answers from. The boot sequence calls this once,
+    /// at the seam where the runtime is built, the plugins are loaded, and the
+    /// peer channels are bridged. A second call is a no-op.
+    pub fn mark_ready(&self) {
+        self.readiness.mark_ready();
     }
 
     /// Start the A2A server on a loopback port.
@@ -180,6 +196,7 @@ impl A2aServer {
         });
         let files: Arc<RwLock<HashMap<String, Vec<u8>>>> = Arc::new(RwLock::new(HashMap::new()));
         let agent_card: Arc<RwLock<AgentCard>> = Arc::new(RwLock::new(agent_card));
+        let readiness = Readiness::default();
         let state = AppState {
             task_store: task_store.clone(),
             agent_card: agent_card.clone(),
@@ -188,6 +205,7 @@ impl A2aServer {
             peer_cache,
             files,
             blocking_timeout,
+            readiness: readiness.clone(),
         };
 
         // 5. Spawn restart loop
@@ -219,57 +237,9 @@ impl A2aServer {
 
                 // Build axum router with all routes (spec §11.3)
                 //
-                // Note: axum 0.8 requires path parameters (e.g. {id}) to be the
-                // complete path segment.  Colon-suffix actions like `{id}:cancel`
-                // are not supported in a single segment, so we use a separate
-                // segment for the colon action when a parameter is present.
-                // This deviation is documented in the AgentCard
-                // `supportedInterfaces[].protocolBinding` field.
-                //
-                // Parameter-less colon paths (message:send, files:upload)
-                // work fine as literal matches.
-                let app = Router::new()
-                    .route("/health", get(|| async { "ok" }))
-                    // Message endpoints (§11.3.1)
-                    .route("/message:send", post(handlers::handle_tasks_send))
-                    .route("/message:stream", post(handlers::handle_tasks_send_stream))
-                    // Task endpoints (§11.3.2)
-                    .route("/tasks", get(handlers::handle_tasks_list))
-                    .route(
-                        "/tasks/{id}/subscribe",
-                        post(handlers::handle_tasks_subscribe),
-                    )
-                    .route("/tasks/{id}/cancel", post(handlers::handle_tasks_cancel))
-                    .route("/tasks/{id}", get(handlers::handle_tasks_get))
-                    // Push notification configs (§11.3.2)
-                    .route(
-                        "/tasks/{id}/pushNotificationConfigs",
-                        post(handlers::handle_create_push_config)
-                            .get(handlers::handle_list_push_configs),
-                    )
-                    .route(
-                        "/tasks/{id}/pushNotificationConfigs/{config_id}",
-                        get(handlers::handle_get_push_config)
-                            .delete(handlers::handle_delete_push_config),
-                    )
-                    // File exchange
-                    .route("/files:upload", post(handlers::handle_file_upload))
-                    .route("/files/{id}", get(handlers::handle_file_download))
-                    // Agent card discovery (§8.6)
-                    .route(
-                        "/.well-known/agent-card.json",
-                        get(handlers::handle_agent_card),
-                    )
-                    .route(
-                        "/extendedAgentCard",
-                        get(handlers::handle_extended_agent_card),
-                    )
-                    .with_state(state.clone())
-                    .layer(axum::middleware::from_fn_with_state(
-                        state.clone(),
-                        a2a_version_middleware,
-                    ))
-                    .layer(CorsLayer::permissive());
+                // The one construction the loop and the rebuild tests share, so a
+                // restart serves exactly the route set the first bind served.
+                let app = build_router(state.clone());
 
                 if let Err(e) = axum::serve(listener, app)
                     .with_graceful_shutdown({
@@ -293,6 +263,7 @@ impl A2aServer {
             local_url,
             task_store,
             agent_card,
+            readiness,
             shutdown_token: Some(shutdown_token),
             incoming_tasks_rx: Some(incoming_rx),
             task_cancel_rx: Some(cancel_rx),
@@ -329,6 +300,67 @@ impl A2aServer {
         // Brief delay to allow graceful shutdown to propagate.
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
+}
+
+// ---------------------------------------------------------------------------
+// Router
+// ---------------------------------------------------------------------------
+
+/// The route set one server instance serves.
+///
+/// Every (re)bind goes through this one construction, so a restart serves exactly
+/// the routes the first bind served. `state` is the shared application state: the
+/// router reads it, so a cell it holds (the readiness signal) outlives the router
+/// that was built from it.
+///
+/// Note: axum 0.8 requires path parameters (e.g. {id}) to be the complete path
+/// segment. Colon-suffix actions like `{id}:cancel` are not supported in a single
+/// segment, so we use a separate segment for the colon action when a parameter is
+/// present. This deviation is documented in the AgentCard
+/// `supportedInterfaces[].protocolBinding` field. Parameter-less colon paths
+/// (message:send, files:upload) work fine as literal matches.
+pub(crate) fn build_router(state: AppState) -> Router {
+    Router::new()
+        .route("/health", get(|| async { "ok" }))
+        .route("/ready", get(handlers::handle_ready))
+        // Message endpoints (§11.3.1)
+        .route("/message:send", post(handlers::handle_tasks_send))
+        .route("/message:stream", post(handlers::handle_tasks_send_stream))
+        // Task endpoints (§11.3.2)
+        .route("/tasks", get(handlers::handle_tasks_list))
+        .route(
+            "/tasks/{id}/subscribe",
+            post(handlers::handle_tasks_subscribe),
+        )
+        .route("/tasks/{id}/cancel", post(handlers::handle_tasks_cancel))
+        .route("/tasks/{id}", get(handlers::handle_tasks_get))
+        // Push notification configs (§11.3.2)
+        .route(
+            "/tasks/{id}/pushNotificationConfigs",
+            post(handlers::handle_create_push_config).get(handlers::handle_list_push_configs),
+        )
+        .route(
+            "/tasks/{id}/pushNotificationConfigs/{config_id}",
+            get(handlers::handle_get_push_config).delete(handlers::handle_delete_push_config),
+        )
+        // File exchange
+        .route("/files:upload", post(handlers::handle_file_upload))
+        .route("/files/{id}", get(handlers::handle_file_download))
+        // Agent card discovery (§8.6)
+        .route(
+            "/.well-known/agent-card.json",
+            get(handlers::handle_agent_card),
+        )
+        .route(
+            "/extendedAgentCard",
+            get(handlers::handle_extended_agent_card),
+        )
+        .with_state(state.clone())
+        .layer(axum::middleware::from_fn_with_state(
+            state,
+            a2a_version_middleware,
+        ))
+        .layer(CorsLayer::permissive())
 }
 
 impl Drop for A2aServer {

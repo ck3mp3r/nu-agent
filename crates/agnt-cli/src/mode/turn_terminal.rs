@@ -13,7 +13,7 @@ use crate::error::Result;
 /// The terminal state one turn reaches for the task it ran.
 ///
 /// The single vocabulary every turn→terminal writer shares. The spine listener
-/// maps a task-terminal row to one of these; the in-hand stderr path maps its
+/// maps a task-terminal row to one of these; the TTY in-hand path maps its
 /// one-shot result to one. Both then take the same road through
 /// [`apply_turn_terminal`], so the store transition exists once.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,7 +35,7 @@ pub enum TaskTerminal {
 /// the outcome. Store and publish failures are logged, never propagated: a
 /// write-back failure must not fail the turn.
 ///
-/// Its two drivers are the TUI's spine listener and stderr's in-hand path. The
+/// Its two drivers are the TUI's spine listener and the TTY in-hand path. The
 /// listener does not call this function — it already consumed the row this
 /// would publish — it calls [`TaskTerminal::apply_to_store`], the transition
 /// this wraps.
@@ -54,7 +54,7 @@ pub fn apply_turn_terminal(
 /// Apply a task-terminal lifecycle row to the A2A task store.
 ///
 /// The TUI listener's driver: it maps the row it consumed to a [`TaskTerminal`]
-/// and takes the same transition stderr takes. Every other variant is ignored.
+/// and takes the same transition the TTY in-hand path takes; other rows are ignored.
 pub fn apply_turn_event_to_store(store: &InMemoryTaskStore, event: &LifecycleEvent) {
     let Some((task_id, terminal)) = TaskTerminal::from_lifecycle_row(event) else {
         return;

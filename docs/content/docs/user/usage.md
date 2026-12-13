@@ -8,10 +8,45 @@ template = "docs/page.html"
 toc = true
 +++
 
+## Modes
+
+The runtime mode is what `--mode` names. It is never inferred from the terminal, and the default is `tui` on both entry points:
+
+| Mode | Surface |
+|------|---------|
+| `tui` (default) | Full-screen interactive terminal UI: transcript, input pane, pickers, permission cards. |
+| `tty` | Interactive plain-text prompt and the same transcript as text. Without a terminal it renders one single turn with no composer. |
+| `headless` | Non-interactive standing log of A2A activity — the container mode. Served by `agent a2a`. |
+
+```nu
+agent                     # TUI, whatever the terminal state
+agent --mode tty          # plain-text prompt
+agent a2a --mode headless # the container entry point: a standing A2A log
+```
+
+A single-turn run is a `tty` run, so a piped or positional prompt names it:
+
+```nu
+"What is Rust?" | agent --mode tty
+agent --mode tty "What is Rust?"
+```
+
+Naming `tui` in a pipe or a redirect fails with an error instead of falling back to another mode, and so does a prompt handed to the TUI, which reads its prompts from its own input pane. `agent a2a --mode tty` is refused until the interactive prompt loop over the A2A context lands.
+
+The headless log is a signal ladder, and the rung is what `-v` selects. At the default it carries the signals alone: the boot row, each turn's prompt and attribution, the answer in full, the task terminators (id, outcome, duration), the turn-end row, permission refusals, compaction, and errors. `-v` adds the tool call summaries — the call lines, name and outcome, with no payload — and one summed token row per turn. `-vv` adds the full content: the result or diff body under its settled row, and the pending call's preview card — a body the card already drew is not printed twice. `-q` still silences everything, in every mode. The interactive surfaces are not on the ladder: TUI and TTY draw every row at every verbosity.
+
+The conversation is part of that stream. Each turn opens with the incoming prompt as a `[user]` row, under it the turn's attribution (`▶ turn started (task=<id>)`), and the answer prints as an `[assistant]` block: the marker rides the block's first row and the rows follow as the markdown projection closes them, with the last row landing when the call settles. A one-row answer therefore appears at settle rather than while it streams, and it never disappears. The thinking rail prints no row in the standing log — its duration is the turn's, which the terminators already carry — and the interactive surface keeps its live rail.
+
+A headless run opens with one boot row — `agent=<name> ready url=<bound url>` — drawn once the harness is complete: the server bound, the runtime built, the plugins loaded, and the peer channels bridged. A failed bind exits with the startup error and never prints it, so the row means the agent can serve a peer task.
+
+The bound port also answers two probes for container deployments, and neither needs an A2A request header: `/health` is liveness and answers `ok` as soon as the listener accepts, while `/ready` answers `503 not ready` until the boot row's own seam is reached and `200 ready` from then on. Point a `readinessProbe` at `/ready` and a `livenessProbe` at `/health`; the same seam flips both the row and the probe, so a ready probe and a printed row mean the same thing. `-q` suppresses the row, never the probe.
+
+`--log-format` selects the line shape. Headless defaults to `json`: one object per line, with a fixed key set — `ts`, `level`, `event`, `agent`, `task_id`, `tool`, `outcome`, `duration_ms`, `tokens`, `content` — so a collector indexes fields instead of parsing prose, and a fact no record carried is `null`. The events are `boot`, `turn_started`, `tool_started`, `tool_completed`, `assistant_message`, `turn_completed`, `task_completed`, `task_failed`, `permission_denied`, `compaction`, `warning`, and `error`; `level` and `outcome` are drawn from the same enumerated variants. The `assistant_message` line carries the response text whole; a tool line carries its result body only where the verbosity opens that content. Pass `--log-format text` for the rows above. The flag serves the headless log: `--mode tty` is refused when it carries the flag, because the transcript that surface paints is text by definition, and the TUI has no log surface at all.
+
 ## Basic
 
 ```nu
-"What is Rust?" | agent
+"What is Rust?" | agent --mode tty
 ```
 
 Input can be:
@@ -20,22 +55,22 @@ Input can be:
 - record with `prompt` (and optional `context`)
 
 ```nu
-{ prompt: "Summarize", context: "short bullets" } | agent
+{ prompt: "Summarize", context: "short bullets" } | agent --mode tty
 ```
 
 ## Common flags
 
 ```nu
 # Override model for one call
-"quick answer" | agent --model "ollama/gemma4:31b"
+"quick answer" | agent --mode tty --model "ollama/gemma4:31b"
 
 # Quiet mode (suppress non-essential progress UX)
-"debug this" | agent --quiet
+"debug this" | agent --mode tty --quiet
 
-# Progressive verbosity on stderr UX
-"debug this" | agent -v
-"debug this" | agent -vv
-"debug this" | agent -vvv
+# Progressive verbosity on the plain-text surface
+"debug this" | agent --mode tty -v
+"debug this" | agent --mode tty -vv
+"debug this" | agent --mode tty -vvv
 ```
 
 ## Tools
@@ -45,7 +80,7 @@ Input can be:
 let tools = {
   now: {|| date now | format date "%Y-%m-%d %H:%M:%S" }
 }
-"what time is it" | agent --tools $tools
+"what time is it" | agent --mode tty --tools $tools
 ```
 
 ## Agent personas
@@ -53,7 +88,7 @@ let tools = {
 Load instructions and configuration from persona files using `--agent`:
 
 ```nu
-"implement the feature" | agent --agent coder
+"implement the feature" | agent --mode tty --agent coder
 ```
 
 Persona file resolution (first match wins):
@@ -967,22 +1002,30 @@ CLI flags override config.toml, which overrides built-in defaults.
 
 ## Permission-based tool visibility
 
-Permissions control both **visibility** and **authorization**. Denied tools are
-hidden from the LLM entirely — they never appear in the tool list.
+Permissions control both **visibility** and **authorization**. A tool is hidden
+from the LLM when the run could not authorise a call to it: `deny` rules always
+hide, and an `ask` rule hides wherever no one can answer a card. Headless is that
+surface — the A2A standing log has no one to ask — so it offers `allow` rules
+alone.
 
-| Action | Visible to LLM | Behavior |
-|--------|----------------|----------|
-| `allow` | yes | Runs without prompting |
-| `ask` | yes | User prompted before each use |
-| `deny` (tool-level) | **no** | Hidden from LLM tool list |
-| `deny` (granular, e.g. `nu.command`) | yes | Tool visible; specific commands blocked at runtime |
+| Action | TUI / TTY / plugin / ACP | Headless | Behavior |
+|--------|--------------------------|----------|----------|
+| `allow` | visible | visible | Runs without prompting |
+| `ask` | visible | **hidden** | TUI/TTY: user prompted before each use. Headless: not offered, because a call it could not authorise would only spend a turn to be denied |
+| `deny` (tool-level) | **hidden** | **hidden** | Hidden from the LLM tool list |
+| `deny` (granular, e.g. `nu.command`) | visible | follows the tool's own rule | Tool visible; specific commands blocked at runtime |
 
 ### Defaults
 
 | Mode | Default when no `permissions` configured |
 |------|------------------------------------------|
 | TUI (interactive) | `"*": "ask"` — all tools visible, user prompted |
-| TTY (non-interactive) | `"*": "deny"` — all tools hidden; must allowlist |
+| TTY (non-interactive) | `"*": "deny"` — only explicit `allow` rules and `ask` tools are offered |
+| Headless (`agent a2a --mode headless`) | `"*": "deny"` — only explicit `allow` rules are offered |
+
+The shipped defaults also carry explicit rules: `read`, `glob`, `grep`, `ast` and
+`c5t_*` are allowed, and `nu` asks. So `nu` is the one shipped tool an
+interactive run offers and a headless run does not.
 
 ### TTY allowlist example
 
@@ -1013,8 +1056,9 @@ edit = "deny"
 
 ## Flag reference
 
-`agent` (TUI mode when no input is piped):
+`agent` (TUI unless `--mode` names another mode):
 
+- `--mode <tui|tty|headless>` — execution mode; `tui` by default (see [Modes](#modes))
 - `--model <provider/model>` / `-m` — model to use in `provider/model` format
 - `--api-key <string>` — API key override for the provider
 - `--base-url <string>` — custom API endpoint URL
@@ -1028,9 +1072,10 @@ edit = "deny"
 - `--tool-timeout <duration>` / `-t` — tool execution timeout (default: 30s)
 - `--session <id>` — session ID to resume (auto-creates if missing)
 - `--repetition-guard <string>` — enable or disable the repetition guard (`on|off`); unset keeps the configured value (enabled by default)
-- `--verbose` / `-v` — increase UX detail; repeat (`-v`, `-vv`, `-vvv`)
+- `--verbose` / `-v` — increase UX detail; repeat (`-v`, `-vv`, `-vvv`). In headless it climbs the log's tier: `-v` adds the tool call summaries and the per-turn token total, `-vv` adds the result and preview bodies
 - `--quiet` / `-q` — suppress non-essential UX progress output
-- `--log-level <string>` — file log level (`error|warn|info|debug|trace`); writes to this instance's file in `{state base}/nu-agent/logs/` (see [Log file](#log-file))
+- `--log-format <string>` — headless log format: `text` (the painted rows) or `json` (one object per line); defaults to `json` in `headless` and `text` in every other mode. The flag serves the headless log only: `--mode tty` refuses a run that carries it
+- `--log-level <string>` — file log level (`error|warn|info|debug|trace`); writes to this instance's file in `{state base}/nu-agent/logs/` (see [Log file](#log-file)); in `headless` it is also the flag that turns that file on
 - `--agent <name>` — load an agent persona from `.agents/<name>.md`
 - `--name <string>` — agent instance identity for multi-agent messaging
 - `--parent-name <string>` — parent agent name for sub-agent reporting (internal)
@@ -1047,7 +1092,7 @@ The agent logs to a file only; it never writes log output to the terminal.
 - `NU_AGENT_STATE_HOME` applies from process start: the environment is readable before `config.toml` loads, so the log directory is correct from the first line, with no re-initialization.
 - A `[paths].state_home` value in `config.toml` applies only after the config file is loaded: the sink swaps to `{value}/nu-agent/logs/` at that point and keeps the instance's own file name.
 - In the pre-load window — the first few startup lines — the log goes to the derived default, i.e. `$XDG_STATE_HOME`'s tree or `~/.local/state`.
-- Logging is always on: no flag is required, and the file is the only target.
+- Every route writes the file without a flag, with one exception: `agent a2a --mode headless` opens none. A deployed worker's evidence is its JSON log stream and its readiness probe, so an opted-out headless run drops `log` records: no file, no ring, and the default panic hook, whose message reaches stderr. An explicit `--log-level` opts the run back in, `off` included (a silenced file still names the instance). `RUST_LOG` alone does not: an ambient value in a manifest never makes a container write a file.
 - `RUST_LOG` and `--log-level` set the filter; the default is `info`. `warn` and above always reaches the file, whatever the filter asks for.
 - Each instance keeps its own file, appended run after run. A second instance starting never rotates, truncates, or collects the file another instance is writing.
 - At open the store keeps the newest 20 instance files. Three files are never collected: the opening instance's own file, a file modified within the last hour, and a file the platform refuses to remove. A writer that froze still leaves a recent trail, so that trail survives.
@@ -1080,7 +1125,7 @@ agent session clear <id> [--store <type>]
 agent session inspect <id> [--store <type>]
 
 # A2A mesh peer (--agent is required)
-agent a2a --agent <name> [--port <port>] [--mesh-key <key>]
+agent a2a --agent <name> [--port <port>] [--mesh-key <key>] [--mode <tui|headless>]
 ```
 
 ### Provider auth (OS keychain)
@@ -1092,6 +1137,7 @@ Provider credentials live in the OS keychain, and the startup probe that detects
 `agent a2a` serves this agent on the mesh. A mesh peer must be launched with `--agent <name>`; without it the peer refuses to serve, because its identity, hook envelopes, facts, and agent card all stamp from the persona.
 
 - `--mesh-key <string>` — mesh isolation key; agents only discover peers with the same key (default: SHA-256 of cwd)
+- `--mode <tui|headless>` — `tui` (default) serves the peer and paints the A2A lanes in the full-screen UI; `headless` serves the peer and paints them as the standing log, which is the container (Docker, k8s) form
 
 ### A2A mesh details
 

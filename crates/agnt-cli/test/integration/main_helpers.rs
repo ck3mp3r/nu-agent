@@ -64,6 +64,62 @@ async fn test_integration_main_init_logging_targets_state_dir() -> Result<()> {
     Ok(())
 }
 
+/// WHEN `agent a2a --mode headless` runs without `--log-level`, THEN the
+/// resolved logs directory receives no instance file. The target the logger gets
+/// is the drop path, and `RUST_LOG` alone does not opt the run in: an ambient
+/// value in a manifest must never make a container write a file.
+#[tokio::test]
+#[serial_test::serial]
+async fn test_integration_main_log_target_headless_without_a_level_writes_no_file() -> Result<()> {
+    // -- Setup & Fixtures
+    let env = support::TestEnv::new().await?;
+    let cli = support::parse_cli(&["a2a", "--mode", "headless"])?;
+    let _ambient = support::set_env(&[("RUST_LOG", "debug")]);
+    let logs_dir = env.state_home_path(&format!(
+        "{}/logs",
+        agnt_runtime::utils::paths::APP_DIR_NAME
+    ));
+
+    // -- Exec
+    let _target = log_target(&cli.args, &cli.command);
+
+    // -- Check
+    assert!(
+        !logs_dir.exists(),
+        "headless without --log-level must open no instance file in {}",
+        logs_dir.display()
+    );
+    Ok(())
+}
+
+/// WHEN the headless A2A worker runs with an explicit `--log-level`, THEN the
+/// instance file is written exactly as on every other route: the explicit level
+/// is the opt-in, `off` included (a silenced file still names the instance).
+#[tokio::test]
+#[serial_test::serial]
+async fn test_integration_main_log_target_headless_with_a_level_writes_the_file() -> Result<()> {
+    // -- Setup & Fixtures
+    let env = support::TestEnv::new().await?;
+    let cli = support::parse_cli(&["a2a", "--mode", "headless", "--log-level", "info"])?;
+
+    // -- Exec
+    let _target = log_target(&cli.args, &cli.command);
+
+    // -- Check: the role never names the file, so the pid alone names it.
+    let relative = format!(
+        "{}/logs/agent-{}.log",
+        agnt_runtime::utils::paths::APP_DIR_NAME,
+        std::process::id()
+    );
+    let log_path = env.state_home_path(&relative);
+    assert!(
+        log_path.exists(),
+        "headless with --log-level must open the instance file at {}",
+        log_path.display()
+    );
+    Ok(())
+}
+
 #[test]
 fn test_integration_main_log_role_for_maps_every_command() -> Result<()> {
     use agnt_runtime::logging::LogRole;

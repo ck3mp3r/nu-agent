@@ -40,6 +40,21 @@ impl PermissionAction {
     }
 }
 
+/// Which rules may reach the model's tool surface.
+///
+/// The visible surface is what the model picks from, so a rule the run cannot
+/// honour must not be offered: a surface with no one to answer a card would
+/// spend a turn per call only to be denied.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ToolVisibility {
+    /// Only an `allow` rule is offered. Every tool the run cannot authorise on
+    /// the spot stays out of the model's list.
+    AllowOnly,
+    /// Every rule but `deny` is offered, so an `ask` rule can still be approved
+    /// by the surface that asks.
+    DenyExcluded,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AskChoice {
     AllowOnce,
@@ -107,6 +122,9 @@ pub struct PermissionsConfig {
     tool_rules: Vec<(String, PermissionAction)>,
     nested_field_rules: HashMap<String, HashMap<String, Vec<(String, PermissionAction)>>>,
     diagnostics: Vec<PermissionDiagnostic>,
+    /// Which actions may reach the model's tool surface. The run's surface sets
+    /// it; the rule parsers leave the widest reading.
+    tool_visibility: ToolVisibility,
     /// How long an interactive permission card waits for a decision before it
     /// auto-denies. `None` waits forever.
     decision_timeout: Option<Duration>,
@@ -156,18 +174,36 @@ impl PermissionsConfig {
                 message: "permissions block missing; using conservative defaults".to_string(),
             }],
             decision_timeout: Some(DEFAULT_DECISION_TIMEOUT),
+            tool_visibility: ToolVisibility::DenyExcluded,
         }
     }
 
+    /// Whether `tool_name` may be offered to the model on this run's surface.
+    ///
+    /// The reading follows the visibility policy the run set: an `allow`-only
+    /// surface hides everything it could not authorise on the spot, and every
+    /// other surface hides `deny` alone so an `ask` tool can still be approved.
     pub fn is_tool_visible(&self, tool_name: &str) -> bool {
         let decision = self.evaluate(tool_name, &JsonMap::new());
-        decision.action != PermissionAction::Deny
+        match self.tool_visibility {
+            ToolVisibility::AllowOnly => decision.action == PermissionAction::Allow,
+            ToolVisibility::DenyExcluded => decision.action != PermissionAction::Deny,
+        }
     }
-    pub fn from_plugin_config(config: &crate::config::PluginConfig, interactive: bool) -> Self {
-        match &config.permissions {
+
+    /// The base config for the run this surface serves: the configured rules,
+    /// with the visibility the run's surface derives from its mode.
+    pub fn from_plugin_config(
+        config: &crate::config::PluginConfig,
+        interactive: bool,
+        visibility: ToolVisibility,
+    ) -> Self {
+        let mut permissions = match &config.permissions {
             Some(value) => Self::from_toml(value, interactive),
             None => Self::safe_defaults(interactive),
-        }
+        };
+        permissions.tool_visibility = visibility;
+        permissions
     }
 
     pub fn from_toml(value: &toml::Value, interactive: bool) -> Self {
@@ -248,6 +284,7 @@ impl PermissionsConfig {
             nested_field_rules: nested_field_rules_map,
             diagnostics,
             decision_timeout,
+            tool_visibility: ToolVisibility::DenyExcluded,
         }
     }
 
@@ -345,6 +382,7 @@ impl PermissionsConfig {
             nested_field_rules: merged_nested,
             diagnostics: self.diagnostics.clone(),
             decision_timeout: self.decision_timeout,
+            tool_visibility: self.tool_visibility,
         }
     }
 
@@ -721,14 +759,16 @@ fn path_segment(input: &str) -> String {
 /// Build the base and effective permission configs from plugin config and overlays.
 ///
 /// The chain is `base → agent_overlay → cli_overlay`, with the CLI overlay winning.
+/// `visibility` is the surface this run offers the model, derived from its mode.
 /// Returns `(base, effective, startup_summary)`.
 pub fn resolve_effective_permissions(
     plugin_config: &crate::config::PluginConfig,
     agent_overlay: Option<&PermissionsOverlay>,
     cli_overlay: Option<&PermissionsOverlay>,
     interactive: bool,
+    visibility: ToolVisibility,
 ) -> (PermissionsConfig, PermissionsConfig, String) {
-    let base = PermissionsConfig::from_plugin_config(plugin_config, interactive);
+    let base = PermissionsConfig::from_plugin_config(plugin_config, interactive, visibility);
     let mut effective = base.clone();
     if let Some(overlay) = agent_overlay {
         effective = effective.with_overlay(overlay);

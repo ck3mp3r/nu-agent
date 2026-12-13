@@ -110,7 +110,6 @@ pub const MEMBER_ROWS: &[&str] = &[
     "ARCH-6 agnt-tui/src/rendering/chrome.rs:74: `with_border_style` has no consumer outside `agnt-tui`",
     "ARCH-6 agnt-tui/src/rendering/chrome.rs:82: `with_title` has no consumer outside `agnt-tui`",
     "ARCH-6 agnt-tui/src/rendering/chrome.rs:92: `with_title_style` has no consumer outside `agnt-tui`",
-    "ARCH-6 agnt-tui/src/rendering/chrome.rs:105: `draw` has no consumer outside `agnt-tui`",
     "ARCH-6 agnt-tui/src/rendering/theme.rs:95: `catppuccin_mocha` has no consumer outside `agnt-tui`",
     "ARCH-6 agnt-tui/src/rendering/theme.rs:99: `catppuccin_latte` has no consumer outside `agnt-tui`",
     "ARCH-6 agnt-tui/src/rendering/theme.rs:103: `catppuccin_frappe` has no consumer outside `agnt-tui`",

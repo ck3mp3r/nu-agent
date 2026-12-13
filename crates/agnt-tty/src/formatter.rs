@@ -2,7 +2,6 @@ use crate::policy::Verbosity;
 
 const TRACE_HARD_LIMIT: usize = 8192;
 const VERY_VERBOSE_LIMIT: usize = 2048;
-const VERBOSE_LIMIT: usize = 240;
 const NORMAL_RESULT_LIMIT: usize = 120;
 
 fn truncate_with_ellipsis(input: &str, max: usize) -> String {
@@ -14,40 +13,17 @@ fn truncate_with_ellipsis(input: &str, max: usize) -> String {
     s
 }
 
-pub fn format_tool_start(
-    verbosity: Verbosity,
-    name: &str,
-    source: &str,
-    arguments: &str,
-) -> String {
-    match verbosity {
-        Verbosity::Quiet | Verbosity::Normal => format!("tool {name}"),
-        Verbosity::Verbose if arguments.is_empty() => format!("→ tool {name} ({source})"),
-        Verbosity::Verbose => format!(
-            "→ tool {name} ({source}) → {}",
-            truncate_with_ellipsis(arguments, VERBOSE_LIMIT)
-        ),
-        Verbosity::VeryVerbose if arguments.is_empty() => {
-            format!("→ tool {name} ({source})")
-        }
-        Verbosity::VeryVerbose => format!(
-            "→ tool {name} ({source})\nargs:\n{}",
-            truncate_with_ellipsis(arguments, VERY_VERBOSE_LIMIT)
-        ),
-        Verbosity::Trace if arguments.is_empty() => format!("→ tool {name} ({source})"),
-        Verbosity::Trace => format!(
-            "→ tool {name} ({source})\nargs:\n{}",
-            truncate_with_ellipsis(arguments, TRACE_HARD_LIMIT)
-        ),
-    }
-}
-
 pub struct ToolEndView<'a> {
+    /// The call row the shared projection composed: family prefix, status glyph
+    /// and the tool's own call line. This view never rebuilds it, so a live row
+    /// and a replayed one cannot drift.
+    pub row: &'a str,
     pub verbosity: Verbosity,
-    pub name: &'a str,
-    pub source: &'a str,
-    pub arguments: &'a str,
+    /// Whether the result text under the settled row is drawn: the mode's
+    /// content gate, which the surface resolves and this view only honours.
+    pub shows_result: bool,
     pub success: bool,
+    pub arguments: &'a str,
     pub result: &'a str,
     pub error_kind: Option<&'a str>,
     pub message: Option<&'a str>,
@@ -55,92 +31,32 @@ pub struct ToolEndView<'a> {
 
 impl ToolEndView<'_> {
     pub(crate) fn format(&self) -> String {
-        let ToolEndView {
-            verbosity,
-            name,
-            source,
-            arguments,
-            success,
-            result,
-            error_kind,
-            message,
-        } = self;
-
-        let status = if *success { "✓" } else { "✗" };
-        match verbosity {
-            Verbosity::Quiet | Verbosity::Normal => {
-                let header = format!(
-                    "{status} tool {name} → {}",
-                    truncate_with_ellipsis(arguments, NORMAL_RESULT_LIMIT)
-                );
-                if result.is_empty() {
-                    header
-                } else {
-                    format!(
-                        "{header}\n{}",
-                        truncate_with_ellipsis(result, NORMAL_RESULT_LIMIT)
-                    )
-                }
-            }
-            Verbosity::Verbose => {
-                let header = format!(
-                    "{status} tool {name} ({source}) → {}",
-                    truncate_with_ellipsis(arguments, VERBOSE_LIMIT)
-                );
-                if result.is_empty() {
-                    header
-                } else {
-                    format!("{header}\n{result}")
-                }
-            }
-            Verbosity::VeryVerbose => {
-                if *success {
-                    let header = format!(
-                        "{status} tool {name} ({source})\nargs:\n{}",
-                        truncate_with_ellipsis(arguments, VERY_VERBOSE_LIMIT)
-                    );
-                    if result.is_empty() {
-                        header
-                    } else {
-                        format!(
-                            "{header}\n{}",
-                            truncate_with_ellipsis(result, VERY_VERBOSE_LIMIT)
-                        )
-                    }
-                } else {
-                    format!(
-                        "{status} tool {name} ({source}) kind={} message={}\nargs:\n{}\n{}",
-                        error_kind.unwrap_or("unknown"),
-                        message.unwrap_or(""),
-                        truncate_with_ellipsis(arguments, VERY_VERBOSE_LIMIT),
-                        truncate_with_ellipsis(result, VERY_VERBOSE_LIMIT)
-                    )
-                }
-            }
-            Verbosity::Trace => {
-                if *success {
-                    let header = format!(
-                        "{status} tool {name} ({source})\nargs:\n{}",
-                        truncate_with_ellipsis(arguments, TRACE_HARD_LIMIT)
-                    );
-                    if result.is_empty() {
-                        header
-                    } else {
-                        format!(
-                            "{header}\n{}",
-                            truncate_with_ellipsis(result, TRACE_HARD_LIMIT)
-                        )
-                    }
-                } else {
-                    format!(
-                        "{status} tool {name} ({source}) kind={} message={}\nargs:\n{}\n{}",
-                        error_kind.unwrap_or("unknown"),
-                        message.unwrap_or(""),
-                        truncate_with_ellipsis(arguments, TRACE_HARD_LIMIT),
-                        truncate_with_ellipsis(result, TRACE_HARD_LIMIT)
-                    )
-                }
-            }
+        let limit = match self.verbosity {
+            Verbosity::Quiet | Verbosity::Normal => NORMAL_RESULT_LIMIT,
+            Verbosity::Verbose => usize::MAX,
+            Verbosity::VeryVerbose => VERY_VERBOSE_LIMIT,
+            Verbosity::Trace => TRACE_HARD_LIMIT,
+        };
+        let mut out = self.row.to_string();
+        // A failure's classification and its sentence ride the row: the cross
+        // alone does not say what went wrong.
+        if !self.success {
+            out.push_str(&format!(
+                " kind={} message={}",
+                self.error_kind.unwrap_or("unknown"),
+                self.message.unwrap_or("")
+            ));
         }
+        if self.verbosity >= Verbosity::VeryVerbose && !self.arguments.is_empty() {
+            out.push_str(&format!(
+                "\nargs:\n{}",
+                truncate_with_ellipsis(self.arguments, limit)
+            ));
+        }
+        if self.shows_result && !self.result.is_empty() {
+            out.push('\n');
+            out.push_str(&truncate_with_ellipsis(self.result, limit));
+        }
+        out
     }
 }

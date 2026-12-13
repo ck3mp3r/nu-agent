@@ -8,6 +8,7 @@ use agnt_runtime::config::defaults;
 use agnt_runtime::conversation::builder::{
     AgentRuntimeBuilder, BuildInput, ToolAssembly, assemble_tool_definitions,
 };
+use agnt_runtime::conversation::mode_logic::AgentMode;
 use agnt_runtime::conversation::runtime_build::{
     RuntimeBuildParams, apply_persona_config, apply_persona_model, build_preamble_cache,
     build_runtime,
@@ -25,7 +26,9 @@ use nu_protocol::{Signals, Span};
 use crate::AgentArgs;
 use crate::UiArgs;
 use crate::error::{Error, Result};
-use crate::mode::{A2aContext, TuiHydrationInput, TuiModeOptions, run_stderr_mode, run_tui_mode};
+use crate::mode::{
+    A2aContext, TtyModeOptions, TuiHydrationInput, TuiModeOptions, run_tty_mode, run_tui_mode,
+};
 
 use super::config::{
     apply_cli_flags_from_clap, extract_tool_timeout_from_clap, init_highlight_languages,
@@ -35,36 +38,23 @@ use super::config::{
 use super::permissions::resolve_effective_permissions_from_clap;
 use super::persona::resolve_persona_from_clap;
 
-// region:    --- Types
-
-/// Which runtime mode the CLI dispatches to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum CliMode {
-    /// Interactive TUI.
-    Tui,
-    /// Non-interactive stderr rendering.
-    Stderr,
-}
-
-impl CliMode {
-    fn is_tui(self) -> bool {
-        matches!(self, Self::Tui)
-    }
-}
-
-// endregion: --- Types
-
 // region:    --- Functions
 
 /// Build the runtime from clap args and dispatch to the selected mode.
 ///
 /// `prompt` is `Some` for a single turn (positional arg or piped stdin) and
-/// `None` for the interactive TUI.
+/// `None` when no prompt was handed in. The mode is the one `--mode` named; no
+/// part of this path infers it from the terminal state.
+///
+/// A mode this entry point does not serve is refused here, before the build: no
+/// startup runs for a run that cannot use it.
 pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) -> Result<()> {
-    let mode = resolve_mode(prompt.is_none());
+    let mode = args.mode;
+    ensure_local_mode_served(mode)?;
+    ensure_log_format_served(args)?;
     let cwd = std::env::current_dir()
         .map_err(|e| Error::Custom(format!("Failed to resolve working directory: {e}")))?;
-    let ui_policy = resolve_ui_policy_from_clap(args);
+    let ui_policy = resolve_ui_policy_from_clap(args, mode);
 
     let session_id = args.session.clone();
 
@@ -148,7 +138,7 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
     ) = resolve_effective_permissions_from_clap(
         &plugin_config,
         agent_permissions_overlay.as_ref(),
-        mode.is_tui(),
+        mode,
     );
 
     // Create the tool server handle ONCE — both builtins and MCP servers register into it.
@@ -298,7 +288,7 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
     runtime.load_plugins().await;
 
     match mode {
-        CliMode::Tui => {
+        AgentMode::Tui => {
             let theme_name =
                 resolve_theme_from_clap(ui.theme.as_deref(), &plugin_config, &theme_path)?;
             run_tui_mode(
@@ -319,22 +309,33 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
             .await
             .map(|_| ())
         }
-        CliMode::Stderr => {
+        AgentMode::Tty => {
+            // TTY mode is the transcript as text: the TUI's message blocks, tool
+            // cards, reasoning rail and spacing, painted on stderr. A run without
+            // a terminal (a pipe, a redirect) degrades to the same frame with no
+            // colour and no live row rather than failing: the prompt is the one
+            // the caller already handed in.
             let stderr_is_tty = std::io::stderr().is_terminal();
             let theme_name =
                 resolve_theme_from_clap(ui.theme.as_deref(), &plugin_config, &theme_path)?;
-            run_stderr_mode(
+            run_tty_mode(
                 &mut runtime,
                 prompt,
                 None,
-                ui_policy,
-                stderr_is_tty,
-                theme_name,
+                TtyModeOptions {
+                    ui_policy,
+                    is_terminal: stderr_is_tty,
+                    theme_name,
+                },
                 A2aContext::default(),
+                std::io::stderr(),
             )
             .await
             .map(|_| ())
         }
+        // Refused at entry, before the build; it reports the same error so the
+        // two paths cannot disagree.
+        AgentMode::Headless => ensure_local_mode_served(mode),
     }
 }
 
@@ -342,18 +343,33 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
 
 // region:    --- Support
 
-/// Select the execution mode from the terminal state and prompt presence.
+/// Refuse a mode the local `agent` entry point does not serve.
 ///
-/// Mirrors the plugin: TUI when no prompt is piped and both stdin and stderr
-/// are terminals; stderr rendering otherwise.
-fn resolve_mode(input_is_nothing: bool) -> CliMode {
-    use agnt_runtime::conversation::mode_logic::{AgentMode, resolve_agent_mode};
-    let stdin_is_tty = std::io::stdin().is_terminal();
-    let stderr_is_tty = std::io::stderr().is_terminal();
-    match resolve_agent_mode(input_is_nothing, stdin_is_tty, stderr_is_tty) {
-        AgentMode::Tui => CliMode::Tui,
-        AgentMode::Stderr => CliMode::Stderr,
+/// The headless mode is the A2A standing log: it stands on the A2A lanes this
+/// entry point never opens, so a local run of it can only fail. The refusal
+/// names the entry point that does serve it.
+fn ensure_local_mode_served(mode: AgentMode) -> Result<()> {
+    match mode {
+        AgentMode::Headless => Err(Error::Custom(
+            "headless mode serves the A2A standing log; run `agent a2a --mode headless`"
+                .to_string(),
+        )),
+        AgentMode::Tui | AgentMode::Tty => Ok(()),
     }
+}
+
+/// Refuse a flag whose surface the selected mode does not have.
+///
+/// `--log-format` selects the headless log's line shape. The TTY transcript is
+/// text by definition, so the flag has no meaning there and a run that passes
+/// both is refused instead of silently ignoring one of them.
+fn ensure_log_format_served(args: &AgentArgs) -> Result<()> {
+    if args.mode == AgentMode::Tty && args.log_format.is_some() {
+        return Err(Error::Custom(
+            "--log-format serves the headless log; it cannot accompany --mode tty".to_string(),
+        ));
+    }
+    Ok(())
 }
 
 // endregion: --- Support

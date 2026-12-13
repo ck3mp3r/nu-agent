@@ -21,10 +21,11 @@ pub async fn a2a_version_middleware(
 ) -> impl IntoResponse {
     let path = request.uri().path();
 
-    // Skip version checks for non-A2A paths (health checks, agent card discovery).
+    // Skip version checks for non-A2A paths (health checks, the readiness probe,
+    // agent card discovery).
     let is_a2a_path = !matches!(
         path,
-        "/health" | "/.well-known/agent-card.json" | "/extendedAgentCard"
+        "/health" | "/ready" | "/.well-known/agent-card.json" | "/extendedAgentCard"
     );
 
     if is_a2a_path {

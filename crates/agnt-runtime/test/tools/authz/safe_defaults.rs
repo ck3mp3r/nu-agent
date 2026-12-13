@@ -1,5 +1,7 @@
 use super::*;
 
+use crate::config::PluginConfig;
+
 #[test]
 fn safe_defaults_mode_table() {
     // -- Setup & Fixtures
@@ -38,6 +40,35 @@ fn safe_defaults_mode_table() {
     for tool in ["shell", "nu__shell", "edit"] {
         assert!(!tty.is_tool_visible(tool), "tty mode must hide '{tool}'");
     }
+}
+
+/// WHEN the shipped defaults are read for a Headless run, THEN the `ask`
+/// default — `nu` — is hidden from the model's surface and every `allow`
+/// default stays: the shipped headless surface is the reading half of what it
+/// is interactively.
+#[test]
+fn safe_defaults_headless_offer_only_the_allow_defaults()
+-> core::result::Result<(), Box<dyn std::error::Error>> {
+    // -- Setup & Fixtures
+    // No `[permissions]` block: the shipped defaults apply.
+    let plugin_config = PluginConfig::default();
+
+    // -- Exec
+    let headless =
+        PermissionsConfig::from_plugin_config(&plugin_config, true, ToolVisibility::AllowOnly);
+
+    // -- Check
+    for tool in ["read", "glob", "grep", "ast", "c5t_get_task"] {
+        assert!(
+            headless.is_tool_visible(tool),
+            "the shipped defaults offer '{tool}' to a headless run"
+        );
+    }
+    assert!(
+        !headless.is_tool_visible("nu"),
+        "the shipped `ask` default must not reach a surface with no one to ask"
+    );
+    Ok(())
 }
 
 #[test]

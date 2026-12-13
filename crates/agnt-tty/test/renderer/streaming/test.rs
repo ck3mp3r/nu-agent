@@ -8,6 +8,12 @@
 #[path = "compaction.rs"]
 mod compaction;
 
+#[path = "markdown.rs"]
+mod markdown;
+
+#[path = "reasoning.rs"]
+mod reasoning;
+
 #[path = "stopped.rs"]
 mod stopped;
 
@@ -30,7 +36,7 @@ use agnt_kernel::{
 };
 
 use super::StderrUiRenderer;
-use crate::policy::{UiPolicy, Verbosity};
+use crate::policy::{ContentTier, UiPolicy, Verbosity};
 use agnt_render::{Theme, ThemeName};
 
 pub(super) type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;

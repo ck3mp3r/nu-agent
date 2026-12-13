@@ -9,7 +9,7 @@
 
 use agnt_render::transcript::entry::TranscriptEntry;
 use agnt_render::transcript::ir::{MessageRole, NoticeKind};
-use agnt_render::{Gallery, PlainBackend, RenderBackend, RowRect, Theme, ThemeName};
+use agnt_render::{Color, Gallery, PlainBackend, RenderBackend, RowRect, Theme, ThemeName};
 
 use crate::renderer::backend::TtyBackend;
 
@@ -158,10 +158,53 @@ fn test_golden_ansi_gate_strips_to_the_color_off_rows() -> Result<()> {
 }
 
 // ---------------------------------------------------------------------------
+// Diff bands
+// ---------------------------------------------------------------------------
+
+/// The diff sample's bands are the theme's own slots: every background run a
+/// color-on row carries names `diff_add_bg` or `diff_remove_bg`, and both
+/// appear. No other surface paints a row background on this backend.
+#[test]
+fn test_golden_diff_bands_are_the_theme_slots() -> Result<()> {
+    // -- Setup & Fixtures
+    let sample = Gallery::samples()
+        .into_iter()
+        .find(|sample| sample.name == "tool-diff")
+        .ok_or("the gallery carries the diff sample")?;
+    let theme = Theme::from(&ThemeName::CatppuccinMocha.resolve());
+    let add = band_of(theme.diff_add_bg);
+    let remove = band_of(theme.diff_remove_bg);
+
+    // -- Exec
+    let rows = tty_rows(&sample.entry, Gallery::WIDTH, true);
+
+    // -- Check
+    let mut saw_add = false;
+    let mut saw_remove = false;
+    for row in &rows {
+        assert_eq!(
+            row.matches("48;2;").count(),
+            row.matches(&add).count() + row.matches(&remove).count(),
+            "a row carries a theme band only: {row:?}"
+        );
+        saw_add |= row.contains(&add);
+        saw_remove |= row.contains(&remove);
+    }
+    assert!(saw_add, "an added row carries the add band");
+    assert!(saw_remove, "a removed row carries the remove band");
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
 // Test Support
 // ---------------------------------------------------------------------------
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
+
+/// The background SGR run a color paints.
+fn band_of(color: Color) -> String {
+    format!("48;2;{};{};{}", color.r, color.g, color.b)
+}
 
 fn tty_rows(entry: &TranscriptEntry, width: usize, use_color: bool) -> Vec<String> {
     let theme = Theme::from(&ThemeName::CatppuccinMocha.resolve());

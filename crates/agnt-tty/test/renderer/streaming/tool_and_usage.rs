@@ -10,6 +10,7 @@ fn tool_display_renders_diff_with_stats() -> core::result::Result<(), Box<dyn st
         UiPolicy {
             quiet: false,
             verbosity: Verbosity::Normal,
+            tier: ContentTier::Bodies,
         },
         false,
         mocha_theme(),
@@ -36,7 +37,9 @@ fn tool_display_renders_diff_with_stats() -> core::result::Result<(), Box<dyn st
     );
     renderer.flush();
     let stderr_out = String::from_utf8(stderr_bytes)?;
-    assert!(stderr_out.contains("2 files changed"));
+    // The row is the shared `format_stats_line` output, the one the TUI's card
+    // prints too: the record's own counters, in the shared shape.
+    assert!(stderr_out.contains("files=2 +3 -1"), "got {stderr_out:?}");
     Ok(())
 }
 
@@ -48,6 +51,7 @@ fn llm_end_prints_token_usage() -> core::result::Result<(), Box<dyn std::error::
         UiPolicy {
             quiet: false,
             verbosity: Verbosity::Normal,
+            tier: ContentTier::Bodies,
         },
         false,
         mocha_theme(),
@@ -97,6 +101,7 @@ fn llm_end_prints_reported_reasoning_tokens() -> core::result::Result<(), Box<dy
         UiPolicy {
             quiet: false,
             verbosity: Verbosity::Normal,
+            tier: ContentTier::Bodies,
         },
         false,
         mocha_theme(),
@@ -147,6 +152,7 @@ fn llm_end_omits_absent_reasoning_tokens() -> core::result::Result<(), Box<dyn s
         UiPolicy {
             quiet: false,
             verbosity: Verbosity::Normal,
+            tier: ContentTier::Bodies,
         },
         false,
         mocha_theme(),
@@ -187,16 +193,19 @@ fn llm_end_omits_absent_reasoning_tokens() -> core::result::Result<(), Box<dyn s
     Ok(())
 }
 
-/// WHEN reasoning records fold, THE TTY writes nothing for them: it renders no
-/// reasoning rail, so the fold is silent.
+/// WHEN a call reasons without a tty, THEN the settled one-liner is the only row:
+/// no live rail is painted without the spinner's cadence, and nothing is
+/// repeated when the block settles.
 #[test]
-fn reasoning_records_fold_silently() -> core::result::Result<(), Box<dyn std::error::Error>> {
+fn reasoning_records_render_one_settled_row_without_a_tty()
+-> core::result::Result<(), Box<dyn std::error::Error>> {
     let mut stderr_bytes = Vec::<u8>::new();
     let mut renderer = StderrUiRenderer::new(
         &mut stderr_bytes,
         UiPolicy {
             quiet: false,
             verbosity: Verbosity::Normal,
+            tier: ContentTier::Bodies,
         },
         false,
         mocha_theme(),
@@ -220,9 +229,6 @@ fn reasoning_records_fold_silently() -> core::result::Result<(), Box<dyn std::er
     );
     renderer.flush();
     let stderr_out = String::from_utf8(stderr_bytes)?;
-    assert!(
-        stderr_out.is_empty(),
-        "reasoning records render nothing on the TTY: {stderr_out:?}"
-    );
+    assert_eq!(stderr_out, "Thinking · 1.2s\n");
     Ok(())
 }

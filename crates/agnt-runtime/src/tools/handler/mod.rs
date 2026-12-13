@@ -22,6 +22,7 @@ pub(crate) use agnt_kernel::ErrorRecord;
 pub use conversion::{json_to_nu_value, nu_value_to_json};
 pub use dispatch::llm_visible_tool_definitions;
 pub use pre_authorize::PreAuthorizeOutput;
+pub use pre_authorize::pre_authorize_from_call_arguments;
 pub(crate) use pre_authorize::pre_authorize_fs_tool;
 pub(crate) use types::IntoExecutionError;
 pub use types::execution_error_for_kind;

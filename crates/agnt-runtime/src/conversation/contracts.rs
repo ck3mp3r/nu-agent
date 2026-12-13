@@ -136,8 +136,9 @@ pub trait RuntimeAccess {
     ///
     /// The member exists so a mode that drives a turn through these seams never
     /// names the aggregate to reach the tokio handle it owns. Its production
-    /// callers are the two `run_stderr_turn` drain spawns; the aggregate's impl
-    /// is one delegate to the inherent twin.
+    /// callers are `spawn_drain`, the headless standing log's drain, and
+    /// `spawn_transcript_drain`, the TTY transcript's; the aggregate's impl is
+    /// one delegate to the inherent twin.
     fn spawn<F>(&self, future: F) -> tokio::task::JoinHandle<F::Output>
     where
         F: std::future::Future + Send + 'static,

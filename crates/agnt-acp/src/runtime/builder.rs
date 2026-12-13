@@ -13,7 +13,7 @@ use agnt_runtime::conversation::runtime_parts::RuntimeParts;
 use agnt_runtime::conversation::state::memory::MemoryState;
 use agnt_runtime::conversation::state::{MultiAgentState, PersonaState, ProviderState, ToolState};
 use agnt_runtime::protocol::model_switching::ModelSwitching;
-use agnt_runtime::tools::authz::PermissionsConfig;
+use agnt_runtime::tools::authz::{PermissionsConfig, ToolVisibility};
 use agnt_runtime::tools::closure::{ClosureEvaluator, ClosureRegistry};
 use agnt_runtime::tools::handler::McpToolRegistry;
 use agnt_runtime::tools::handler::builtin_tool::register_builtin;
@@ -190,10 +190,11 @@ pub async fn build_acp_runtime(params: AcpRuntimeParams) -> Result<AgentConversa
     let baseline_tool_definitions = tool_definitions.clone();
 
     // -- Permissions from config.toml only. ACP prompts the client, so the
-    // interactive defaults apply. ACP has no CLI permission flags, so the CLI
-    // overlay is always `None`. The effective agent's persona overlay is
-    // applied by the startup switch below.
-    let base_permissions = PermissionsConfig::from_plugin_config(&plugin_config, true);
+    // interactive defaults apply and every rule but `deny` stays visible. ACP
+    // has no CLI permission flags, so the CLI overlay is always `None`. The
+    // effective agent's persona overlay is applied by the startup switch below.
+    let base_permissions =
+        PermissionsConfig::from_plugin_config(&plugin_config, true, ToolVisibility::DenyExcluded);
     let effective_permissions = base_permissions.clone();
     let permissions_summary = effective_permissions.summary();
     let permissions_startup_summary = format!(

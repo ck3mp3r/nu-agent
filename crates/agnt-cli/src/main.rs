@@ -2,14 +2,18 @@
 
 // region:    --- Modules
 
+mod args;
 pub mod dispatch;
 pub mod error;
 pub mod mode;
 
-use std::future::Future;
-use std::io::IsTerminal;
+pub use args::{AgentArgs, UiArgs};
 
-use clap::{ArgAction, Args, Parser, Subcommand};
+use std::future::Future;
+use std::io::{IsTerminal, Write};
+
+use agnt_runtime::conversation::mode_logic::AgentMode;
+use clap::{Args, Parser, Subcommand};
 
 // endregion: --- Modules
 
@@ -26,16 +30,17 @@ const VERSION_MESSAGE: &str = env!("AGENT_VERSION_MESSAGE");
 #[command(
     name = "agent",
     version = VERSION_MESSAGE,
-    about = "Run the agent runtime in TTY/TUI, ACP, or A2A mode",
+    about = "Run the agent runtime in TUI, TTY, headless, ACP, or A2A mode",
     long_about = None
 )]
 pub struct Cli {
-    /// Runtime mode. Omit to start the TTY/TUI mode.
+    /// Runtime entry point. Omit to run the local agent under `--mode`.
     #[command(subcommand)]
     pub command: Option<Command>,
 
-    /// Prompt for a single turn. When omitted, stdin is read if it is not a
-    /// terminal; otherwise the interactive TUI starts.
+    /// Prompt for a single turn, or the text this run reads from stdin when it
+    /// is piped. A single turn runs in `--mode tty`; the TUI reads its prompts
+    /// from its own input pane.
     #[arg(value_name = "PROMPT")]
     pub prompt: Option<String>,
 
@@ -216,91 +221,6 @@ pub struct A2aArgs {
     pub ui: UiArgs,
 }
 
-/// TUI presentation flags shared by the default mode and the A2A server.
-///
-/// The ACP server renders no TUI, so it does not accept these flags.
-#[derive(Debug, Args)]
-pub struct UiArgs {
-    #[arg(long, help = crate::dispatch::valid_theme_values())]
-    pub theme: Option<String>,
-}
-
-/// Flags shared by every runtime mode.
-#[derive(Debug, Args)]
-pub struct AgentArgs {
-    /// Model in provider/model format (e.g. 'openai/gpt-4o').
-    #[arg(short = 'm', long, global = true)]
-    pub model: Option<String>,
-
-    /// API key override for the provider.
-    #[arg(long, global = true)]
-    pub api_key: Option<String>,
-
-    /// Custom API endpoint URL.
-    #[arg(long, global = true)]
-    pub base_url: Option<String>,
-
-    /// Directory holding the session's plugins (default: the config directory's
-    /// plugins subdirectory).
-    #[arg(long, global = true)]
-    pub plugin_path: Option<String>,
-
-    /// Sampling temperature (0.0 to 2.0).
-    #[arg(long, global = true)]
-    pub temperature: Option<f64>,
-
-    /// Maximum context window size (input + output).
-    #[arg(long, global = true)]
-    pub max_context_tokens: Option<u64>,
-
-    /// Maximum output tokens.
-    #[arg(long, global = true)]
-    pub max_output_tokens: Option<u64>,
-
-    /// Maximum tool calling turns.
-    #[arg(long, global = true)]
-    pub max_turns: Option<u32>,
-
-    /// Session ID to use (auto-creates if it does not exist).
-    #[arg(long, global = true)]
-    pub session: Option<String>,
-
-    /// Timeout for tool execution (e.g. '30sec').
-    #[arg(short = 't', long, global = true)]
-    pub tool_timeout: Option<String>,
-
-    /// Enable or disable the repetition guard (on/off).
-    #[arg(long, global = true)]
-    pub repetition_guard: Option<String>,
-
-    /// Session store backend: sqlite or memory.
-    #[arg(long, global = true)]
-    pub store: Option<String>,
-
-    /// Increase UX detail; repeat for more detail (-v, -vv, -vvv).
-    #[arg(short = 'v', long, action = ArgAction::Count, global = true)]
-    pub verbose: u8,
-
-    /// Suppress non-essential UX progress output.
-    #[arg(short = 'q', long, global = true)]
-    pub quiet: bool,
-
-    /// Log level for file-based logging (error|warn|info|debug|trace|off).
-    ///
-    /// `off` silences the file while the in-memory ring keeps recording, so the
-    /// dump a quit or a panic appends still carries the run's warnings.
-    #[arg(long, global = true)]
-    pub log_level: Option<String>,
-
-    /// Agent persona name (loads .agents/<name>.md).
-    #[arg(long, global = true)]
-    pub agent: Option<String>,
-
-    /// Agent instance identity for multi-agent messaging.
-    #[arg(long, global = true)]
-    pub name: Option<String>,
-}
-
 // endregion: --- Types
 
 fn main() {
@@ -366,8 +286,8 @@ where
 
 /// Resolve the single-turn prompt from the positional arg or piped stdin.
 ///
-/// Returns `None` when no positional arg is given and stdin is a terminal —
-/// the caller then starts the interactive TUI.
+/// Returns `None` when no positional arg is given and stdin is a terminal — no
+/// prompt was handed in, so the run is driven by whatever `--mode` names.
 fn resolve_prompt(positional: Option<String>) -> Option<String> {
     if positional.is_some() {
         return positional;
@@ -410,15 +330,35 @@ fn log_role_for(command: &Option<Command>) -> agnt_runtime::logging::LogRole {
     }
 }
 
-fn init_logging(args: &AgentArgs, command: &Option<Command>) {
-    // The level `--log-level` or `RUST_LOG` selects, floored at warn: the file
-    // and the ring always receive warn and above. Per-module `RUST_LOG`
-    // directives stay in effect.
-    let level = match args.log_level.as_deref() {
-        Some(level) => level.parse().unwrap_or(log::LevelFilter::Info),
-        None => environment_level(),
-    };
+/// Whether this invocation writes an instance log file.
+///
+/// Every route writes one — the file is where a run's own evidence lives —
+/// except the headless A2A worker: a deployed worker's observability is the JSON
+/// log stream and the readiness probe, and a file per pod is a file nothing asked
+/// for. An explicit `--log-level` opts the worker in. The ambient `RUST_LOG` does
+/// not: a manifest that sets it must never make a container write a file by
+/// accident.
+fn log_file_enabled(args: &AgentArgs, command: &Option<Command>) -> bool {
+    let headless_a2a = matches!(command, Some(Command::A2a(_))) && args.mode == AgentMode::Headless;
+    !headless_a2a || args.log_level.is_some()
+}
 
+/// The logger's one target: the instance file when this invocation writes one,
+/// and a sink when it does not.
+///
+/// The sink keeps the logger's level filtering exactly as configured and drops
+/// every record that passes it. A run that opts out opens no file, collects no
+/// old files, keeps no ring, and leaves the default panic hook in place — that
+/// hook prints the panic to stderr, which the container's log stream keeps.
+fn log_target(args: &AgentArgs, command: &Option<Command>) -> Box<dyn Write + Send> {
+    if log_file_enabled(args, command) {
+        return Box::new(start_instance_log(args, command));
+    }
+    Box::new(std::io::sink())
+}
+
+/// Start the process's one instance log and return the writer that feeds it.
+fn start_instance_log(args: &AgentArgs, command: &Option<Command>) -> impl Write + use<> {
     // The state tree is readable from the environment at process start, so the
     // instance's log directory resolves here once. The grammar cache is
     // installed after config load instead: its ladder has a `[paths]` level the
@@ -432,20 +372,35 @@ fn init_logging(args: &AgentArgs, command: &Option<Command>) {
     // lines, never in its name.
     let identity =
         agnt_runtime::logging::LogIdentity::new(log_role_for(command)).with_name(args.name.clone());
-    let writer = store.start(&identity);
+    store.start(&identity)
+}
+
+fn init_logging(args: &AgentArgs, command: &Option<Command>) {
+    // The level `--log-level` or `RUST_LOG` selects, floored at warn: the file
+    // and the ring always receive warn and above. Per-module `RUST_LOG`
+    // directives stay in effect.
+    let level = match args.log_level.as_deref() {
+        Some(level) => level.parse().unwrap_or(log::LevelFilter::Info),
+        None => environment_level(),
+    };
+
+    // `off` is a sink mode: the logger stays at warn so the ring still gathers
+    // warn and above, and the file target is silenced instead.
+    let (logger_level, silenced) = agnt_runtime::logging::resolved_level(level);
+
+    // The target is mode-aware. A headless run that opted out gets the sink, so
+    // the file, the ring and the panic-hook swap never exist for it; every other
+    // route gets the instance file as before.
+    let target = log_target(args, command);
 
     let mut builder =
         env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info"));
+    builder.filter_level(logger_level);
 
     // Log to a file, never to stderr. The TUI renders on stderr, so stderr log
     // output corrupts the display and reappears on the terminal once the TUI
     // leaves the alternate screen.
-    //
-    // `off` is a sink mode: the logger stays at warn so the ring still gathers
-    // warn and above, and the file target is silenced instead.
-    let (logger_level, silenced) = agnt_runtime::logging::resolved_level(level);
-    builder.filter_level(logger_level);
-    builder.target(env_logger::Target::Pipe(Box::new(writer)));
+    builder.target(env_logger::Target::Pipe(target));
     builder.format_timestamp_millis();
     builder.init();
     agnt_runtime::logging::LogStore::set_process_silenced(silenced);
@@ -469,6 +424,10 @@ mod version_test;
 #[cfg(test)]
 #[path = "../test/cli.rs"]
 mod cli_test;
+
+#[cfg(test)]
+#[path = "../test/logging.rs"]
+mod logging_test;
 
 #[cfg(all(test, feature = "integration"))]
 #[path = "../test/integration.rs"]

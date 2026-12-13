@@ -1,8 +1,8 @@
-//! Integration tests for `dispatch::run_agent` and `mode::run_stderr_mode`.
+//! Integration tests for `dispatch::run_agent`.
 //!
 //! Every test calls `run_agent` directly with a real config.toml, a real
-//! session store, and a wiremock LLM. A positional prompt forces stderr mode,
-//! so the tests never depend on the terminal state.
+//! session store, and a wiremock LLM. Each single-turn fixture names
+//! `--mode tty`, so the tests never depend on the terminal state.
 //!
 //! The suite is split into topical sub-files. Shared imports and the helper
 //! re-exports live here; each sub-file pulls them in with `use super::*;`.
@@ -81,7 +81,7 @@ async fn test_integration_agent_run_agent_stderr_turn_completes() -> Result<()> 
     let env = support::TestEnv::new().await?;
     env.write_default_config()?;
     agnt_testkit::mount_text_response(env.llm(), "hello from mock", None).await;
-    let cli = support::parse_cli(&["hello"])?;
+    let cli = support::parse_cli(&["--mode", "tty", "hello"])?;
 
     // -- Exec
     dispatch::run_agent(&cli.args, cli.prompt.clone(), &cli.ui)
@@ -110,6 +110,8 @@ async fn test_integration_agent_run_agent_applies_cli_flags() -> Result<()> {
     env.write_default_config()?;
     agnt_testkit::mount_text_response(env.llm(), "flagged", None).await;
     let cli = support::parse_cli(&[
+        "--mode",
+        "tty",
         "--model",
         "ollama/llama3",
         "--temperature",
@@ -235,26 +237,20 @@ async fn test_integration_agent_run_agent_missing_persona_errors() -> Result<()>
 #[serial_test::serial]
 async fn test_integration_agent_run_agent_without_prompt_reports_no_prompt() -> Result<()> {
     // -- Setup & Fixtures
-    if support::tui_mode_selected() {
-        // With no prompt and both stdin and stderr attached to a terminal the
-        // CLI selects TUI mode and takes over the terminal. The test only runs
-        // when stderr mode is selected.
-        return Ok(());
-    }
     let env = support::TestEnv::new().await?;
     env.write_default_config()?;
-    let cli = support::parse_cli(&[])?;
+    let cli = support::parse_cli(&["--mode", "tty"])?;
 
     // -- Exec
     let err = dispatch::run_agent(&cli.args, None, &cli.ui)
         .await
         .err()
-        .ok_or("stderr mode without a prompt must fail")?;
+        .ok_or("tty mode without a prompt must fail")?;
 
     // -- Check
     assert!(
         err.to_string()
-            .contains("No prompt provided for stderr mode"),
+            .contains("No prompt for --mode tty: pass a PROMPT argument or pipe one on stdin"),
         "got: {err}"
     );
     Ok(())
@@ -267,7 +263,7 @@ async fn test_integration_agent_run_agent_literal_model_spec_reaches_llm() -> Re
     let env = support::TestEnv::new().await?;
     env.write_default_config()?;
     agnt_testkit::mount_text_response(env.llm(), "literal model ok", None).await;
-    let cli = support::parse_cli(&["--model", "ollama/llama3", "hello"])?;
+    let cli = support::parse_cli(&["--mode", "tty", "--model", "ollama/llama3", "hello"])?;
 
     // -- Exec
     dispatch::run_agent(&cli.args, cli.prompt.clone(), &cli.ui)
@@ -301,7 +297,15 @@ async fn test_integration_agent_run_agent_cli_model_overrides_persona_model() ->
         "---\nmodel: ollama/qwen3\n---\nYou are a coverage persona.\n",
     )?;
     agnt_testkit::mount_text_response(env.llm(), "cli model wins", None).await;
-    let cli = support::parse_cli(&["--agent", "cov-model", "--model", "ollama/llama3", "hello"])?;
+    let cli = support::parse_cli(&[
+        "--mode",
+        "tty",
+        "--agent",
+        "cov-model",
+        "--model",
+        "ollama/llama3",
+        "hello",
+    ])?;
 
     // -- Exec
     dispatch::run_agent(&cli.args, cli.prompt.clone(), &cli.ui)
@@ -339,7 +343,7 @@ async fn test_integration_agent_run_agent_persona_model_applies_without_cli_mode
         "---\nmodel: ollama/qwen3\n---\nYou are a coverage persona.\n",
     )?;
     agnt_testkit::mount_text_response(env.llm(), "persona model wins", None).await;
-    let cli = support::parse_cli(&["--agent", "cov-model", "hello"])?;
+    let cli = support::parse_cli(&["--mode", "tty", "--agent", "cov-model", "hello"])?;
 
     // -- Exec
     dispatch::run_agent(&cli.args, cli.prompt.clone(), &cli.ui)
@@ -368,7 +372,7 @@ async fn test_integration_agent_run_agent_name_flag_completes_turn() -> Result<(
     let env = support::TestEnv::new().await?;
     env.write_default_config()?;
     agnt_testkit::mount_text_response(env.llm(), "named agent ok", None).await;
-    let cli = support::parse_cli(&["--name", "cov-sub-agent", "hello"])?;
+    let cli = support::parse_cli(&["--mode", "tty", "--name", "cov-sub-agent", "hello"])?;
 
     // -- Exec
     dispatch::run_agent(&cli.args, cli.prompt.clone(), &cli.ui)
@@ -386,6 +390,54 @@ async fn test_integration_agent_run_agent_name_flag_completes_turn() -> Result<(
     assert!(
         body.contains("hello"),
         "the completion request must carry the prompt; got: {body}"
+    );
+    Ok(())
+}
+
+/// WHEN `agent --mode headless` runs, THEN the run SHALL refuse it by name: the
+/// standing log serves the A2A lanes, and the local entry point has none.
+#[tokio::test]
+#[serial_test::serial]
+async fn test_integration_agent_run_agent_refuses_headless_mode() -> Result<()> {
+    // -- Setup & Fixtures
+    let env = support::TestEnv::new().await?;
+    env.write_default_config()?;
+    let cli = support::parse_cli(&["--mode", "headless"])?;
+
+    // -- Exec
+    let err = dispatch::run_agent(&cli.args, None, &cli.ui)
+        .await
+        .err()
+        .ok_or("headless mode has no local lanes to stand on")?;
+
+    // -- Check
+    assert!(
+        err.to_string().contains("agent a2a --mode headless"),
+        "the refusal must name the entry point that serves it: {err}"
+    );
+    Ok(())
+}
+
+/// WHEN `agent --mode headless` is refused, THEN the refusal SHALL come before
+/// the runtime build: no startup runs for a mode no run can use, so a missing
+/// configuration never masks the refusal.
+#[tokio::test]
+#[serial_test::serial]
+async fn test_integration_agent_run_agent_refuses_headless_before_startup() -> Result<()> {
+    // -- Setup & Fixtures: no config.toml, so a startup that began would report it.
+    let _env = support::TestEnv::new().await?;
+    let cli = support::parse_cli(&["--mode", "headless"])?;
+
+    // -- Exec
+    let err = dispatch::run_agent(&cli.args, None, &cli.ui)
+        .await
+        .err()
+        .ok_or("headless mode has no local lanes to stand on")?;
+
+    // -- Check
+    assert!(
+        err.to_string().contains("agent a2a --mode headless"),
+        "the refusal must precede the runtime build: {err}"
     );
     Ok(())
 }

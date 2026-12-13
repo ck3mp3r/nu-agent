@@ -16,7 +16,7 @@ use agnt_kernel::{
 };
 use agnt_render::{Theme, ThemeName};
 
-use crate::policy::UiPolicy;
+use crate::policy::{ContentTier, UiPolicy};
 
 #[derive(Clone)]
 struct FakeRenderer {
@@ -176,6 +176,7 @@ fn renderer_is_substitutable_via_trait_boundary() {
     let mut fake = FakeRenderer::new(UiPolicy {
         quiet: false,
         verbosity: crate::policy::Verbosity::Normal,
+        tier: ContentTier::Bodies,
     });
     run_mock_flow(&mut fake);
     assert_eq!(

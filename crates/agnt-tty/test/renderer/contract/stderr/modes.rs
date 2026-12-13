@@ -9,6 +9,7 @@ fn stderr_renderer_writes_only_to_stderr_sink()
         UiPolicy {
             quiet: false,
             verbosity: Verbosity::Normal,
+            tier: ContentTier::Bodies,
         },
         false,
         mocha_theme(),
@@ -50,6 +51,7 @@ fn quiet_mode_suppresses_non_essential_progress_and_warnings()
         UiPolicy {
             quiet: true,
             verbosity: Verbosity::Quiet,
+            tier: ContentTier::Bodies,
         },
         true,
         mocha_theme(),
@@ -90,6 +92,7 @@ fn verbose_mode_shows_warnings() -> core::result::Result<(), Box<dyn std::error:
         UiPolicy {
             quiet: false,
             verbosity: Verbosity::VeryVerbose,
+            tier: ContentTier::Bodies,
         },
         true,
         mocha_theme(),
@@ -118,6 +121,7 @@ fn default_busy_flow_uses_spinner_without_redundant_persistent_busy_lines()
         UiPolicy {
             quiet: false,
             verbosity: Verbosity::Normal,
+            tier: ContentTier::Bodies,
         },
         true,
         mocha_theme(),
@@ -161,6 +165,7 @@ fn turn_error_visible_at_default_verbosity_and_stops_spinner()
         UiPolicy {
             quiet: false,
             verbosity: Verbosity::Normal,
+            tier: ContentTier::Bodies,
         },
         true,
         mocha_theme(),

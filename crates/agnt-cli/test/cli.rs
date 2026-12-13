@@ -1,5 +1,6 @@
 use super::*;
 
+use agnt_runtime::conversation::mode_logic::AgentMode;
 use clap::Parser;
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
@@ -134,6 +135,50 @@ fn test_cli_parses_utility_subcommands() -> Result<()> {
         _ => return Err("expected acp".into()),
     }
     Ok(())
+}
+
+#[test]
+fn test_cli_mode_defaults_to_tui_on_both_entry_points() -> Result<()> {
+    // -- Exec
+    let agent = Cli::try_parse_from(["agent"])?;
+    let a2a = Cli::try_parse_from(["agent", "a2a"])?;
+
+    // -- Check: the TUI is the default whatever the terminal state.
+    assert_eq!(agent.args.mode, AgentMode::Tui);
+    assert_eq!(a2a.args.mode, AgentMode::Tui);
+    Ok(())
+}
+
+#[test]
+fn test_cli_parses_every_mode_value_on_both_entry_points() -> Result<()> {
+    // -- Setup & Fixtures
+    let cases = [
+        ("tui", AgentMode::Tui),
+        ("tty", AgentMode::Tty),
+        ("headless", AgentMode::Headless),
+    ];
+
+    // -- Exec & Check
+    for (value, expected) in cases {
+        let agent = Cli::try_parse_from(["agent", "--mode", value])?;
+        assert_eq!(agent.args.mode, expected, "agent --mode {value}");
+
+        let a2a = Cli::try_parse_from(["agent", "a2a", "--mode", value])?;
+        assert_eq!(a2a.args.mode, expected, "agent a2a --mode {value}");
+    }
+    Ok(())
+}
+
+#[test]
+fn test_cli_rejects_the_removed_stderr_mode() {
+    // -- Exec
+    let parsed = Cli::try_parse_from(["agent", "--mode", "stderr"]);
+
+    // -- Check
+    assert!(
+        parsed.is_err(),
+        "the two-mode vocabulary is gone; --mode must not accept `stderr`"
+    );
 }
 
 #[test]

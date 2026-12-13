@@ -1,59 +1,76 @@
 use crate::spinner::SpinnerState;
 
+type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
+
 #[test]
-fn spinner_only_runs_when_enabled() {
-    let mut disabled = SpinnerState::new(false);
-    disabled.start();
+fn test_spinner_new_starts_idle() -> Result<()> {
+    // -- Setup & Fixtures
+    let enabled = SpinnerState::new(true);
+    let disabled = SpinnerState::new(false);
+
+    // -- Exec & Check
+    assert!(enabled.is_enabled(), "a spinner built enabled reports it");
+    assert!(
+        !enabled.is_active(),
+        "a freshly built spinner has not started"
+    );
+    assert!(!disabled.is_enabled(), "a disabled spinner reports it");
     assert!(!disabled.is_active());
+    Ok(())
+}
 
+#[test]
+fn test_spinner_start_requires_enabled() -> Result<()> {
+    // -- Setup & Fixtures
+    let mut disabled = SpinnerState::new(false);
     let mut enabled = SpinnerState::new(true);
+
+    // -- Exec
+    disabled.start();
     enabled.start();
-    assert!(enabled.is_active());
-}
 
-#[test]
-fn spinner_tick_advances_frames_when_active_and_not_suspended() {
-    let mut spinner = SpinnerState::new_with_charset(true, false);
-    spinner.start();
-    let first = spinner.current_frame().to_string();
-    spinner.tick();
-    let second = spinner.current_frame().to_string();
-    assert_ne!(first, second);
-
-    spinner.suspend();
-    let suspended = spinner.current_frame().to_string();
-    spinner.tick();
-    assert_eq!(suspended, spinner.current_frame());
-}
-
-#[test]
-fn spinner_supports_ascii_fallback_frames() {
-    let mut spinner = SpinnerState::new_with_charset(true, false);
-    spinner.start();
-    assert_eq!(spinner.current_frame(), "-");
-    spinner.tick();
-    assert_eq!(spinner.current_frame(), "\\");
-}
-
-#[test]
-fn spinner_suspend_resume_lifecycle_is_safe() {
-    let mut s = SpinnerState::new(true);
-    s.start();
-    s.suspend();
-    let suspended_frame = s.current_frame().to_string();
-    s.tick();
-    assert_eq!(
-        suspended_frame,
-        s.current_frame(),
-        "suspended spinner must not advance"
+    // -- Check
+    assert!(
+        !disabled.is_active(),
+        "a disabled spinner must not become active"
     );
-    s.resume();
-    s.tick();
-    assert_ne!(
-        suspended_frame,
-        s.current_frame(),
-        "resumed spinner should advance"
+    assert!(enabled.is_active(), "an enabled spinner starts on demand");
+    Ok(())
+}
+
+#[test]
+fn test_spinner_stop_deactivates() -> Result<()> {
+    // -- Setup & Fixtures
+    let mut spinner = SpinnerState::new(true);
+    spinner.start();
+
+    // -- Exec
+    spinner.stop();
+
+    // -- Check
+    assert!(!spinner.is_active(), "stop gives the line up");
+    spinner.stop();
+    assert!(
+        !spinner.is_active(),
+        "stopping an idle spinner changes nothing"
     );
-    s.stop();
-    assert!(!s.is_active());
+    Ok(())
+}
+
+#[test]
+fn test_spinner_restarts_after_stop() -> Result<()> {
+    // -- Setup & Fixtures
+    let mut spinner = SpinnerState::new(true);
+    spinner.start();
+    spinner.stop();
+
+    // -- Exec
+    spinner.start();
+
+    // -- Check
+    assert!(
+        spinner.is_active(),
+        "a stopped spinner that is enabled starts again"
+    );
+    Ok(())
 }

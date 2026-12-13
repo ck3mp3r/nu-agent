@@ -8,7 +8,7 @@ use agnt_render::transcript::ir::{
     ContentKind, Display, DisplaySection, MessageRole, NoticeKind, ToolName,
 };
 use agnt_render::transcript::renderer::ItemStatus;
-use agnt_render::{Gallery, PlainBackend, RenderBackend, RowRect, Theme};
+use agnt_render::{Color, Gallery, PlainBackend, RenderBackend, RowRect, Theme, ThemeName};
 use agnt_runtime::protocol::events::ToolCall;
 
 use crate::renderer::backend::TtyBackend;
@@ -201,6 +201,142 @@ fn test_renderer_backend_render_positions_at_rect_row() -> Result<()> {
 }
 
 // ---------------------------------------------------------------------------
+// Diff band
+// ---------------------------------------------------------------------------
+
+/// A diff body row carries the theme's band as a background SGR while each of
+/// its spans keeps its own foreground: the gutter's dim attribute and muted
+/// color ride in the same escape as the band. A structure row and a context row
+/// carry no band — this surface has no context tint to paint.
+#[test]
+fn test_renderer_backend_diff_body_rows_carry_the_theme_band() -> Result<()> {
+    // -- Setup & Fixtures
+    let theme = Theme::from(&ThemeName::CatppuccinMocha.resolve());
+    let entry = diff_tool_entry(DIFF_BODY);
+
+    // -- Exec
+    let plain = render_themed(&entry, 60, false, &theme);
+    let styled = render_themed(&entry, 60, true, &theme);
+
+    // -- Check
+    let mut bars = Vec::new();
+    for (plain_row, styled_row) in plain.iter().zip(&styled) {
+        if !plain_row.contains('│') {
+            assert!(
+                !styled_row.contains("48;2;"),
+                "structure row {plain_row:?} carries no band"
+            );
+            continue;
+        }
+        let band = match plain_row.chars().next() {
+            Some('-') => band_of(theme.diff_remove_bg),
+            Some('+') => band_of(theme.diff_add_bg),
+            Some(' ') => {
+                assert!(
+                    !styled_row.contains("48;2;"),
+                    "context row keeps the terminal background: {styled_row:?}"
+                );
+                continue;
+            }
+            other => return Err(format!("unexpected diff row prefix {other:?}").into()),
+        };
+        assert!(
+            styled_row.contains(&band),
+            "diff body row carries {band:?}: {styled_row:?}"
+        );
+        assert!(
+            styled_row.contains(&gutter_escape(&theme, &band)),
+            "the gutter keeps its dim attribute and muted foreground: {styled_row:?}"
+        );
+        bars.push(band);
+    }
+    assert_eq!(
+        bars.len(),
+        2,
+        "the fixture carries one added and one removed row"
+    );
+    Ok(())
+}
+
+/// Every wrapped row of a tinted diff line carries the band, not only the row
+/// the gutter sits on.
+#[test]
+fn test_renderer_backend_wrapped_diff_rows_all_carry_the_band() -> Result<()> {
+    // -- Setup & Fixtures: the added row closes the diff, so every row after it
+    // is that line's own continuation.
+    let theme = Theme::from(&ThemeName::CatppuccinMocha.resolve());
+    let entry = diff_tool_entry("@@ -1 +1 @@\n+added line that runs well past the width");
+
+    // -- Exec
+    let plain = render_themed(&entry, 20, false, &theme);
+    let styled = render_themed(&entry, 20, true, &theme);
+
+    // -- Check
+    let first = plain
+        .iter()
+        .position(|row| row.starts_with('+') && !row.starts_with("+++"))
+        .ok_or("the added row renders")?;
+    let wrapped = plain.len() - first;
+    assert!(wrapped > 1, "the added row wraps: {plain:?}");
+    let band = band_of(theme.diff_add_bg);
+    for row in styled.iter().skip(first) {
+        assert!(
+            row.contains(&band),
+            "every wrapped row carries {band:?}: {row:?}"
+        );
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Call line
+// ---------------------------------------------------------------------------
+
+/// A call the drawer rails draws the identity alone on the ANSI call line, the
+/// same text the plain backend draws: no surface appends the arguments summary
+/// the rail replaces.
+#[test]
+fn test_renderer_backend_identity_rail_matches_the_plain_call_line() -> Result<()> {
+    // -- Setup & Fixtures: a tool of no tailored kind — it has no call line of
+    // its own — whose display takes the rail's place.
+    let entry = tool_entry(
+        "plugin_tool",
+        r#"{"path":"a.rs"}"#,
+        Some(plain_display("body")),
+    );
+
+    // -- Exec
+    let tty = render(&entry, 40, false);
+    let plain = plain_rows(&entry, 40);
+    let call_line = tty
+        .first()
+        .ok_or("the entry renders")?
+        .strip_prefix("[tool] ✓ ")
+        .ok_or("the call row carries the tool decoration")?;
+
+    // -- Check
+    assert_eq!(call_line, "plugin_tool");
+    assert_eq!(Some(call_line), plain.first().map(String::as_str));
+    assert_eq!(tty.get(1), Some(&"body".to_string()));
+    Ok(())
+}
+
+/// A call with no display keeps the name and the call line it derived from its
+/// own arguments, so the rail change leaves the unriled case untouched.
+#[test]
+fn test_renderer_backend_call_without_a_display_keeps_its_arguments() -> Result<()> {
+    // -- Setup & Fixtures
+    let entry = tool_entry("plugin_tool", r#"{"path":"a.rs"}"#, None);
+
+    // -- Exec
+    let rows = render(&entry, 40, false);
+
+    // -- Check
+    assert_eq!(rows, ["[tool] ✓ plugin_tool → {\"path\":\"a.rs\"}"]);
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
 // Wrap parity
 // ---------------------------------------------------------------------------
 
@@ -236,11 +372,69 @@ fn test_renderer_backend_wrap_parity_with_plain_backend() -> Result<()> {
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
+/// One diff: a file header, a hunk header, and the three body rows — context,
+/// removed, added.
+const DIFF_BODY: &str = "\
+--- a/sample
++++ b/sample
+@@ -1,2 +1,2 @@
+ context one
+-removed line
++added line";
+
 fn render(entry: &TranscriptEntry, width: usize, use_color: bool) -> Vec<String> {
+    render_themed(entry, width, use_color, &Theme::default())
+}
+
+fn render_themed(
+    entry: &TranscriptEntry,
+    width: usize,
+    use_color: bool,
+    theme: &Theme,
+) -> Vec<String> {
     let mut backend = TtyBackend::new(use_color);
     let rows = backend.measure(entry, width);
-    backend.render(entry, RowRect::new(0, width, rows), &Theme::default());
+    backend.render(entry, RowRect::new(0, width, rows), theme);
     backend.output().to_vec()
+}
+
+/// The background SGR run a color paints.
+fn band_of(color: Color) -> String {
+    format!("48;2;{};{};{}", color.r, color.g, color.b)
+}
+
+/// The escape a muted span opens under `band`: its dim attribute and its
+/// foreground color before the band.
+fn gutter_escape(theme: &Theme, band: &str) -> String {
+    format!(
+        "\x1b[2;38;2;{};{};{};{band}m",
+        theme.muted.r, theme.muted.g, theme.muted.b
+    )
+}
+
+fn diff_tool_entry(content: &str) -> TranscriptEntry {
+    TranscriptEntry::Tool(ToolEntry {
+        call: ToolCall::new(
+            ToolName("edit".to_string()),
+            agnt_runtime::tools::handler::ToolSource::Unknown,
+            r#"{"path":"sample"}"#,
+        ),
+        preview: None,
+        result: Some(Display {
+            title: None,
+            sections: vec![DisplaySection {
+                label: None,
+                kind: ContentKind::Diff {
+                    language: "diff".to_string(),
+                    path: "sample".to_string(),
+                },
+                content: content.to_string(),
+                stats: None,
+            }],
+        }),
+        status: ItemStatus::Done,
+        elapsed_millis: None,
+    })
 }
 
 fn render_at(entry: &TranscriptEntry, now_millis: u128) -> Vec<String> {

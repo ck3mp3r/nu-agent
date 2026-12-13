@@ -14,6 +14,7 @@ use agnt_runtime::config::defaults;
 use agnt_runtime::conversation::builder::{
     AgentRuntimeBuilder, BuildInput, ToolAssembly, assemble_tool_definitions,
 };
+use agnt_runtime::conversation::mode_logic::AgentMode;
 use agnt_runtime::conversation::runtime_build::{
     RuntimeBuildParams, apply_persona_config, apply_persona_model, build_preamble_cache,
     build_runtime,
@@ -31,47 +32,31 @@ use nu_protocol::{Signals, Span};
 use crate::A2aArgs;
 use crate::AgentArgs;
 use crate::error::{Error, Result};
-use crate::mode::{A2aContext, TuiHydrationInput, TuiModeOptions, run_stderr_mode, run_tui_mode};
+use crate::mode::{A2aContext, TuiHydrationInput, TuiModeOptions, run_log_mode, run_tui_mode};
 
 use super::config::{
     apply_cli_flags_from_clap, extract_tool_timeout_from_clap, init_highlight_languages,
-    resolve_config_from_clap, resolve_store_type_from_clap, resolve_theme_from_clap,
-    resolve_ui_policy_from_clap,
+    resolve_config_from_clap, resolve_log_surface_from_clap, resolve_store_type_from_clap,
+    resolve_theme_from_clap, resolve_ui_policy_from_clap,
 };
 use super::permissions::resolve_effective_permissions_from_clap;
 use super::persona::resolve_peer_persona_from_clap;
 
-// region:    --- Types
-
-/// Which runtime mode the A2A subcommand dispatches to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum CliMode {
-    /// Interactive TUI.
-    Tui,
-    /// Non-interactive stderr rendering.
-    Stderr,
-}
-
-impl CliMode {
-    fn is_tui(self) -> bool {
-        matches!(self, Self::Tui)
-    }
-}
-
-// endregion: --- Types
-
 // region:    --- Functions
 
-/// Start the A2A agent server and run the full interactive runtime.
+/// Start the A2A agent server and run the selected mode's body over it.
 ///
-/// The A2A subcommand takes no prompt: it always starts the interactive loop.
-/// Incoming A2A tasks are injected as prompts, and A2A tools are registered so
-/// the agent can talk to peers. The A2A server is shut down after the loop ends.
+/// The A2A subcommand takes no prompt: TUI mode starts the interactive loop with
+/// the server's lanes bridged into it, and the headless mode stands on the same
+/// lanes as a promptless log. TTY mode over the A2A context lands with the
+/// interactive prompt loop and is refused here, before the server binds, until
+/// then. The A2A server is shut down after the body ends.
 pub async fn run_a2a(args: &AgentArgs, a2a: &A2aArgs) -> Result<()> {
-    let mode = resolve_mode();
+    let mode = args.mode;
+    ensure_a2a_mode_served(mode)?;
     let cwd = std::env::current_dir()
         .map_err(|e| Error::Custom(format!("Failed to resolve working directory: {e}")))?;
-    let ui_policy = resolve_ui_policy_from_clap(args);
+    let ui_policy = resolve_ui_policy_from_clap(args, mode);
 
     let session_id = args.session.clone();
 
@@ -156,7 +141,7 @@ pub async fn run_a2a(args: &AgentArgs, a2a: &A2aArgs) -> Result<()> {
     ) = resolve_effective_permissions_from_clap(
         &plugin_config,
         agent_permissions_overlay.as_ref(),
-        mode.is_tui(),
+        mode,
     );
 
     // ── A2A agent startup ─────────────────────────────────────────────────
@@ -398,8 +383,13 @@ pub async fn run_a2a(args: &AgentArgs, a2a: &A2aArgs) -> Result<()> {
     // the single consumer of its raw channel.
     a2a_context.bridge_a2a_channels();
 
+    // The harness is complete: the runtime is built, the plugins are loaded and
+    // the peer channels are bridged, so a peer task can be served. The readiness
+    // probe answers 200 from here on, at the same seam the headless banner draws.
+    a2a_handle.server.mark_ready();
+
     let result = match mode {
-        CliMode::Tui => {
+        AgentMode::Tui => {
             let theme_name =
                 resolve_theme_from_clap(a2a.ui.theme.as_deref(), &plugin_config, &theme_path)?;
             run_tui_mode(
@@ -420,22 +410,27 @@ pub async fn run_a2a(args: &AgentArgs, a2a: &A2aArgs) -> Result<()> {
             .await
             .map(|_| ())
         }
-        CliMode::Stderr => {
-            let stderr_is_tty = std::io::stderr().is_terminal();
+        AgentMode::Headless => {
+            // A container runs no prompt and has no terminal: the A2A
+            // subcommand is a standing log of what peers ask this agent, painted
+            // with the same renderer the interactive mode uses. `use_color`
+            // gates the renderer only; it selects nothing.
+            let use_color = std::io::stderr().is_terminal();
+            let surface = resolve_log_surface_from_clap(args, mode, use_color);
             let theme_name =
                 resolve_theme_from_clap(a2a.ui.theme.as_deref(), &plugin_config, &theme_path)?;
-            run_stderr_mode(
-                &mut runtime,
-                None,
-                None,
-                ui_policy,
-                stderr_is_tty,
-                theme_name,
-                a2a_context,
-            )
-            .await
-            .map(|_| ())
+            let theme = agnt_render::Theme::from(&theme_name.resolve());
+            let boot = crate::mode::BootComplete {
+                agent: a2a_agent_name.to_string(),
+                local_url: a2a_handle.server.local_url.clone(),
+            };
+            run_log_mode(&mut runtime, ui_policy, surface, theme, boot, a2a_context)
+                .await
+                .map(|_| ())
         }
+        // Refused at entry, before the server binds; it reports the same error
+        // so the two paths cannot disagree.
+        AgentMode::Tty => ensure_a2a_mode_served(mode),
     };
 
     // Shut down the A2A agent after the interactive loop ends.
@@ -448,6 +443,21 @@ pub async fn run_a2a(args: &AgentArgs, a2a: &A2aArgs) -> Result<()> {
 // endregion: --- Functions
 
 // region:    --- Support
+
+/// Refuse a mode the A2A entry point does not serve.
+///
+/// TTY mode runs its prompt loop in the user's terminal and has no loop over
+/// the A2A context yet, so the run is refused before the server binds. The
+/// refusal names the two modes this entry point does serve.
+fn ensure_a2a_mode_served(mode: AgentMode) -> Result<()> {
+    match mode {
+        AgentMode::Tty => Err(Error::Custom(
+            "`agent a2a --mode tty` is not wired yet; use --mode tui or --mode headless"
+                .to_string(),
+        )),
+        AgentMode::Tui | AgentMode::Headless => Ok(()),
+    }
+}
 
 /// Map the A2A peer tool registry into rig tool definitions.
 ///
@@ -470,20 +480,6 @@ pub(crate) fn peer_tool_definitions(
             })
         })
         .collect()
-}
-
-/// Select the execution mode from the terminal state.
-///
-/// The A2A subcommand never receives a prompt, so the input is always empty:
-/// TUI when both stdin and stderr are terminals; stderr rendering otherwise.
-fn resolve_mode() -> CliMode {
-    use agnt_runtime::conversation::mode_logic::{AgentMode, resolve_agent_mode};
-    let stdin_is_tty = std::io::stdin().is_terminal();
-    let stderr_is_tty = std::io::stderr().is_terminal();
-    match resolve_agent_mode(true, stdin_is_tty, stderr_is_tty) {
-        AgentMode::Tui => CliMode::Tui,
-        AgentMode::Stderr => CliMode::Stderr,
-    }
 }
 
 // endregion: --- Support

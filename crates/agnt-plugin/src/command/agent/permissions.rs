@@ -1,7 +1,7 @@
 use nu_plugin::EvaluatedCall;
 use nu_protocol::{LabeledError, Value};
 
-use agnt_runtime::tools::authz::{PermissionsConfig, PermissionsOverlay};
+use agnt_runtime::tools::authz::{PermissionsConfig, PermissionsOverlay, ToolVisibility};
 
 pub(super) fn resolve_effective_permissions_config(
     call: &EvaluatedCall,
@@ -30,13 +30,15 @@ pub(super) fn resolve_effective_permissions_config(
         .transpose()?;
 
     // Build permission chain: base → agent_overlay → CLI
-    // CLI always wins (highest precedence)
+    // CLI always wins (highest precedence). The plugin runs in a pipeline, not
+    // a Headless log: it keeps every rule but `deny` visible, exactly as before.
     let (base, effective, startup_message) =
         agnt_runtime::tools::authz::resolve_effective_permissions(
             plugin_config,
             agent_overlay,
             cli_overlay.as_ref(),
             interactive,
+            ToolVisibility::DenyExcluded,
         );
 
     Ok((base, effective, cli_overlay, startup_message))

@@ -7,13 +7,15 @@
 //! backends carry the same rows and differ only in decoration. The
 //! cross-backend golden test pins that agreement.
 
+use agnt_kernel::{ToolCall, ToolStatus};
 use agnt_render::tool_view::ToolView;
-use agnt_render::transcript::entry::TranscriptEntry;
+use agnt_render::transcript::entry::{ReasoningEntry, TranscriptEntry};
 use agnt_render::transcript::ir::{ContentLine, MessageRole, NoticeKind, Span, StyleHint};
 use agnt_render::transcript::markdown::{render_markdown_lines, rendered_line_to_plain_text};
+use agnt_render::transcript::renderer::ItemStatus;
 use agnt_render::{RenderBackend, RowRect, Theme};
 
-use crate::ansi::style_text;
+use crate::ansi::{styled_rows, wrap_line};
 
 // region:    --- Types
 
@@ -55,6 +57,14 @@ impl TtyBackend {
     pub fn line_count(&self) -> usize {
         self.lines.len()
     }
+
+    /// Take the painted rows out of the backend.
+    ///
+    /// A frame is painted in one pass and read once, so the rows leave with the
+    /// backend that painted them: no caller needs a second copy while it lives.
+    pub(crate) fn into_rows(self) -> Vec<String> {
+        self.lines
+    }
 }
 
 // endregion: --- Accessors
@@ -87,6 +97,16 @@ impl RenderBackend for TtyBackend {
 /// in the backend that draws it.
 const REASONING_NAME: &str = "Thinking";
 
+/// The family prefix a user message carries: the entry model's decoration, and
+/// the shape the standing log's prompt row copies.
+pub(crate) const USER_PREFIX: &str = "[user] ";
+
+/// The family prefix the standing log attributes a streamed answer with. The
+/// entry model spells the assistant family by carrying no prefix at all; a live
+/// block has no entry around it to say whose answer it is, so the surface names
+/// the family it is painting.
+pub(crate) const ASSISTANT_PREFIX: &str = "[assistant] ";
+
 impl TtyBackend {
     /// One entry's decorated content rows at `width`. Only the entry's first
     /// content row carries the family prefix and, for a tool, the status
@@ -118,13 +138,10 @@ impl TtyBackend {
     fn head(&self, entry: &TranscriptEntry) -> String {
         match entry {
             TranscriptEntry::Message(message) => match message.role {
-                MessageRole::User => "[user] ".to_string(),
+                MessageRole::User => USER_PREFIX.to_string(),
                 MessageRole::Assistant => String::new(),
             },
-            TranscriptEntry::Tool(tool) => {
-                let indicator = tool.status.indicator_char(self.now_millis);
-                format!("[tool] {indicator} ")
-            }
+            TranscriptEntry::Tool(tool) => tool_head(tool.status, self.now_millis),
             TranscriptEntry::Task(task) => {
                 let indicator = task.status.indicator_char(self.now_millis);
                 format!("[compaction] {indicator} ")
@@ -154,18 +171,8 @@ fn content_lines(entry: &TranscriptEntry, width: usize) -> Vec<ContentLine> {
             render_markdown_lines(&message.markdown, Some(canvas_width))
         }
         TranscriptEntry::Tool(tool) => {
-            let name = tool.call.name.0.as_str();
-            let call_line = tool.call.call_line();
-            let summary = call_line.as_str();
-            let mut spans = Vec::new();
-            if name.is_empty() {
-                spans.push(Span::new(summary.to_string(), StyleHint::Muted));
-            } else {
-                spans.push(Span::new(name.to_string(), StyleHint::Emphasis));
-                spans.push(Span::new(format!(" {summary}"), StyleHint::Muted));
-            }
-            let mut lines = vec![ContentLine::from_spans(spans)];
-            if let Some(display) = tool.result.as_ref().or(tool.preview.as_ref()) {
+            let mut lines = vec![tool_call_row(&tool.call, tool.display().is_some())];
+            if let Some(display) = tool.display() {
                 lines.extend(display.project_lines());
             }
             lines
@@ -174,18 +181,65 @@ fn content_lines(entry: &TranscriptEntry, width: usize) -> Vec<ContentLine> {
             Span::new(task.name.clone(), StyleHint::Emphasis),
             Span::new(format!(" · {}", task.summary), StyleHint::Muted),
         ])],
-        TranscriptEntry::Reasoning(reasoning) => {
-            let summary = reasoning.summary();
-            let mut spans = vec![Span::new(REASONING_NAME.to_string(), StyleHint::Emphasis)];
-            if !summary.is_empty() {
-                spans.push(Span::new(format!(" · {summary}"), StyleHint::Muted));
-            }
-            vec![ContentLine::from_spans(spans)]
-        }
+        TranscriptEntry::Reasoning(reasoning) => vec![reasoning_row(reasoning)],
         TranscriptEntry::Notice(notice) => text_lines(&notice.text),
         TranscriptEntry::Banner(banner) => text_lines(&banner.text),
     }
 }
+
+// region:    --- Live rows
+
+/// The `[tool] ` family prefix and the status glyph this surface draws, for a
+/// live record that carries no entry of its own. `now_millis` is the clock
+/// reading the running glyph animates at.
+pub(crate) fn tool_head(status: ItemStatus, now_millis: u128) -> String {
+    format!("[tool] {} ", status.indicator_char(now_millis))
+}
+
+/// The glyph status a settled call's disposition names: the shared indicator
+/// vocabulary, so a live row and an entry-model row draw the same glyph.
+pub(crate) fn tool_status(status: ToolStatus) -> ItemStatus {
+    match status {
+        ToolStatus::Success => ItemStatus::Done,
+        ToolStatus::Failed => ItemStatus::Failed,
+        ToolStatus::Cancelled => ItemStatus::Cancelled,
+    }
+}
+
+/// The call row a tool draws: the identity rail when the content under it takes
+/// the rail's place, else the tool's own name and its own call line. Every
+/// surface that names a call reads this, so a live row and a replay agree.
+pub(crate) fn tool_call_row(call: &ToolCall, carries_content: bool) -> ContentLine {
+    let name = call.name.0.as_str();
+    let call_line = call.call_line();
+    let summary = call_line.as_str();
+    let mut spans = Vec::new();
+    if name.is_empty() {
+        spans.push(Span::new(summary.to_string(), StyleHint::Muted));
+    } else if let Some(identity) = call.identity_rail(carries_content) {
+        // The content under the rail carries what the arguments summary would
+        // have said, so the rail is the identity alone.
+        spans.push(Span::new(identity, StyleHint::Emphasis));
+    } else {
+        spans.push(Span::new(name.to_string(), StyleHint::Emphasis));
+        spans.push(Span::new(format!(" {summary}"), StyleHint::Muted));
+    }
+    ContentLine::from_spans(spans)
+}
+
+/// The reasoning rail's one-liner: the rail's name, and the elapsed measure or
+/// the withheld placeholder when the entry carries one. A rail that measured
+/// nothing shows the name alone.
+pub(crate) fn reasoning_row(reasoning: &ReasoningEntry) -> ContentLine {
+    let summary = reasoning.summary();
+    let mut spans = vec![Span::new(REASONING_NAME.to_string(), StyleHint::Emphasis)];
+    if !summary.is_empty() {
+        spans.push(Span::new(format!(" · {summary}"), StyleHint::Muted));
+    }
+    ContentLine::from_spans(spans)
+}
+
+// endregion: --- Live rows
 
 /// One content line per source line; an empty text still yields one row.
 fn text_lines(text: &str) -> Vec<ContentLine> {
@@ -205,82 +259,6 @@ fn content_row_count(entry: &TranscriptEntry, width: usize) -> usize {
         .iter()
         .map(|line| wrap_line(&rendered_line_to_plain_text(line), width).len())
         .sum()
-}
-
-/// One content line's decorated rows at `width`: the span text wrapped with the
-/// plain backend's options, then every row's span slice styled per hint. The
-/// wrapper's rows are contiguous substrings of the span text, so a forward scan
-/// locates each row's byte range and the spans are sliced at it.
-fn styled_rows(line: &ContentLine, width: usize, use_color: bool, theme: &Theme) -> Vec<String> {
-    let text = rendered_line_to_plain_text(line);
-    let rows = wrap_line(&text, width);
-    if line.spans.len() <= 1 {
-        let hint = line
-            .spans
-            .first()
-            .map_or(StyleHint::Normal, |span| span.hint.clone());
-        return rows
-            .into_iter()
-            .map(|row| style_text(&row, &hint, theme, use_color))
-            .collect();
-    }
-
-    let mut cursor = 0usize;
-    rows.into_iter()
-        .map(|row| {
-            let Some(start) = text[cursor..].find(row.as_str()).map(|rel| cursor + rel) else {
-                return row;
-            };
-            let end = start + row.len();
-            cursor = end;
-            styled_slice(&line.spans, start, end, use_color, theme)
-        })
-        .collect()
-}
-
-/// The styled text covering byte range `[start, end)` of the joined span text.
-fn styled_slice(
-    spans: &[Span],
-    start: usize,
-    end: usize,
-    use_color: bool,
-    theme: &Theme,
-) -> String {
-    let mut styled = String::new();
-    let mut offset = 0usize;
-    for span in spans {
-        let span_start = offset;
-        let span_end = offset + span.text.len();
-        offset = span_end;
-        let from = start.max(span_start);
-        let to = end.min(span_end);
-        if from >= to {
-            continue;
-        }
-        styled.push_str(&style_text(
-            &span.text[from - span_start..to - span_start],
-            &span.hint,
-            theme,
-            use_color,
-        ));
-    }
-    styled
-}
-
-/// Greedy first-fit word wrap at `width` display columns. Returns at least one
-/// row, so an empty input still renders as one empty row. The options mirror
-/// the plain backend's wrap so both backends break lines at the same point.
-fn wrap_line(text: &str, width: usize) -> Vec<String> {
-    if text.is_empty() {
-        return vec![String::new()];
-    }
-    textwrap::wrap(
-        text,
-        textwrap::Options::new(width).word_splitter(textwrap::WordSplitter::NoHyphenation),
-    )
-    .into_iter()
-    .map(|row| row.into_owned())
-    .collect()
 }
 
 // endregion: --- Support

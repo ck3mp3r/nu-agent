@@ -34,7 +34,7 @@ use crate::conversation::state::tool::ToolState;
 use crate::hook::agent_hook::DoomLoopState;
 use crate::hook::output_repetition::RepetitionState;
 use crate::plugin::PluginHost;
-use crate::tools::authz::{PermissionsConfig, SessionGrantCache};
+use crate::tools::authz::{PermissionsConfig, SessionGrantCache, ToolVisibility};
 use crate::tools::closure::ClosureRegistry;
 use crate::tools::handler::McpToolRegistry;
 use crate::tools::mcp::circuit_breaker::McpCircuitBreaker;
@@ -132,7 +132,11 @@ impl PluginHarness {
 
         // The tools register into the server while the host loads, so the
         // definitions are snapshotted after it: that order is the loader's contract.
-        let permissions = PermissionsConfig::from_plugin_config(&plugin_config, true);
+        let permissions = PermissionsConfig::from_plugin_config(
+            &plugin_config,
+            true,
+            ToolVisibility::DenyExcluded,
+        );
         let provider =
             ProviderState::with_client(runtime_config(), CachedProviderClient::Mock(model.clone()));
         let runtime = assemble(

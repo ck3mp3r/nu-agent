@@ -36,35 +36,41 @@ base_url = "http://127.0.0.1:11434"
 
 ## First run
 
-Pipe a prompt into the agent:
+Start the TUI:
 
 ```nu
-"explain this repo" | agent
+agent
+```
+
+A single-turn run is a `--mode tty` run, so pipe the prompt and name the mode:
+
+```nu
+"explain this repo" | agent --mode tty
 ```
 
 The input can be a plain string, or a record with `prompt` and an optional
 `context`:
 
 ```nu
-{ prompt: "Summarize", context: "short bullets" } | agent
+{ prompt: "Summarize", context: "short bullets" } | agent --mode tty
 ```
 
 ## Common flags
 
 ```nu
 # Override the model for one call
-"quick answer" | agent --model "ollama/gemma4:31b"
+"quick answer" | agent --mode tty --model "ollama/gemma4:31b"
 
 # Quiet mode (suppress non-essential progress UX)
-"debug this" | agent --quiet
+"debug this" | agent --mode tty --quiet
 
-# Progressive verbosity on the stderr UX
-"debug this" | agent -v
-"debug this" | agent -vv
-"debug this" | agent -vvv
+# Progressive verbosity on the plain-text surface
+"debug this" | agent --mode tty -v
+"debug this" | agent --mode tty -vv
+"debug this" | agent --mode tty -vvv
 
 # Load a persona for instructions and configuration
-"implement the feature" | agent --agent coder
+"implement the feature" | agent --mode tty --agent coder
 ```
 
 ## What's next?

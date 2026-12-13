@@ -25,6 +25,8 @@ async fn test_integration_agent_run_agent_persona_max_tool_turns_bounds_tool_loo
     let target = write_read_target(&env)?;
     mount_advancing_read_tool(&env, &target).await?;
     let cli = support::parse_cli(&[
+        "--mode",
+        "tty",
         "--agent",
         "cov-turns",
         "--repetition-guard",
@@ -68,6 +70,8 @@ async fn test_integration_agent_run_agent_cli_max_turns_overrides_persona() -> R
     let target = write_read_target(&env)?;
     mount_advancing_read_tool(&env, &target).await?;
     let cli = support::parse_cli(&[
+        "--mode",
+        "tty",
         "--agent",
         "cov-turns",
         "--max-turns",
@@ -107,7 +111,7 @@ async fn test_integration_agent_run_agent_default_max_tool_turns_is_twenty() -> 
     env.write_default_config()?;
     let target = write_read_target(&env)?;
     mount_advancing_read_tool(&env, &target).await?;
-    let cli = support::parse_cli(&["--repetition-guard", "off", "keep reading"])?;
+    let cli = support::parse_cli(&["--mode", "tty", "--repetition-guard", "off", "keep reading"])?;
 
     // -- Exec
     let err = dispatch::run_agent(&cli.args, cli.prompt.clone(), &cli.ui)

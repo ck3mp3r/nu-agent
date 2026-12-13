@@ -21,7 +21,7 @@ use super::*;
 use crate::conversation::state::permission::PermissionState;
 use crate::conversation::turn::TurnEnd;
 use crate::protocol::contracts::CoreRuntime;
-use crate::tools::authz::{PermissionsConfig, SessionGrantCache};
+use crate::tools::authz::{PermissionsConfig, SessionGrantCache, ToolVisibility};
 use crate::tools::handler::McpToolRegistry;
 use crate::types::ToolAnnotations;
 
@@ -130,7 +130,7 @@ fn allow_all_permissions() -> PermissionsConfig {
         )]))),
         ..crate::config::PluginConfig::default()
     };
-    PermissionsConfig::from_plugin_config(&plugin_config, true)
+    PermissionsConfig::from_plugin_config(&plugin_config, true, ToolVisibility::DenyExcluded)
 }
 
 /// The definition the model's tool call resolves against.

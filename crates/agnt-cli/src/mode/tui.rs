@@ -1,6 +1,7 @@
 //! Interactive TUI execution mode for the `agent` CLI.
 
 use std::collections::HashMap;
+use std::io::IsTerminal;
 use std::sync::{Arc, Mutex, MutexGuard, RwLock, RwLockWriteGuard};
 
 use agnt_a2a::{AgentCard, Peer, PeerCache, PeerDiscovery, Skill, mdns_instance_name};
@@ -107,6 +108,8 @@ where
         + Send
         + 'static,
 {
+    require_tui_preconditions(prompt.is_some())?;
+
     // Agent events are process-scoped: the channel exists once, and the session's
     // plugins subscribe to it before the start is published.
     let agent_tx = AgentTx::new("agent", 16);
@@ -358,6 +361,28 @@ where
 
 // region:    --- Support
 
+/// Refuse a TUI run whose preconditions the terminal does not meet.
+///
+/// The TUI paints the terminal full-screen and reads its prompts from its own
+/// input pane, so it needs a terminal on both streams and has no room for a
+/// prompt handed in from outside. Neither gap is a fallback: the run is refused
+/// by name, and the caller reruns in `--mode tty` when that is what it wanted.
+fn require_tui_preconditions(prompt_handed_in: bool) -> Result<()> {
+    if prompt_handed_in {
+        return Err(Error::Custom(
+            "the TUI reads its prompts from its input pane; rerun with --mode tty to send one prompt"
+                .to_string(),
+        ));
+    }
+    if std::io::stdin().is_terminal() && std::io::stderr().is_terminal() {
+        return Ok(());
+    }
+    Err(Error::Custom(
+        "the TUI needs a terminal on stdin and stderr; rerun with --mode tty for a piped or redirected run"
+            .to_string(),
+    ))
+}
+
 /// The server's live card, recovered if a writer panicked mid-swap.
 fn lock_card(card_handle: &Arc<RwLock<AgentCard>>) -> RwLockWriteGuard<'_, AgentCard> {
     card_handle.write().unwrap_or_else(|e| e.into_inner())
@@ -369,3 +394,11 @@ fn lock_discovery(discovery: &Arc<Mutex<PeerDiscovery>>) -> MutexGuard<'_, PeerD
 }
 
 // endregion: --- Support
+
+// region:    --- Tests
+
+#[cfg(test)]
+#[path = "../../test/mode/tui.rs"]
+mod tui_test;
+
+// endregion: --- Tests

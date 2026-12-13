@@ -13,6 +13,7 @@ fn test_renderer_streaming_output_reset_paints_the_retry_from_clean()
         UiPolicy {
             quiet: false,
             verbosity: Verbosity::Normal,
+            tier: ContentTier::Bodies,
         },
         false,
         mocha_theme(),
@@ -87,6 +88,7 @@ fn test_renderer_streaming_blank_reason_stop_keeps_the_cursor()
         UiPolicy {
             quiet: false,
             verbosity: Verbosity::Normal,
+            tier: ContentTier::Bodies,
         },
         false,
         mocha_theme(),

@@ -3,7 +3,7 @@ use agnt_kernel::{SessionRecord, TurnRecord};
 use agnt_render::{Theme, ThemeName};
 
 use crate::factory::{StderrUiFactory, UiRendererFactory};
-use crate::policy::{UiPolicy, Verbosity};
+use crate::policy::{ContentTier, UiPolicy, Verbosity};
 
 #[test]
 fn factory_creates_renderer_without_core_loop_changes() {
@@ -15,6 +15,7 @@ fn factory_creates_renderer_without_core_loop_changes() {
     let mut renderer = factory.create(UiPolicy {
         quiet: false,
         verbosity: Verbosity::Normal,
+        tier: ContentTier::Bodies,
     });
 
     renderer.tick();

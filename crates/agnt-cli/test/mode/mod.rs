@@ -9,17 +9,20 @@
 #[path = "a2a.rs"]
 mod a2a;
 
+#[path = "a2a_log.rs"]
+mod a2a_log;
+
 #[path = "lifecycle.rs"]
 mod lifecycle;
 
 #[path = "single_turn.rs"]
 mod single_turn;
 
-#[path = "stderr.rs"]
-mod stderr;
-
 #[path = "support.rs"]
 mod support;
+
+#[path = "tty.rs"]
+mod tty;
 
 // endregion: --- Modules
 

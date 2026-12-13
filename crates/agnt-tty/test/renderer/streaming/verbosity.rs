@@ -11,6 +11,7 @@ fn warning_requires_very_verbose() -> core::result::Result<(), Box<dyn std::erro
         UiPolicy {
             quiet: false,
             verbosity: Verbosity::Verbose,
+            tier: ContentTier::Bodies,
         },
         false,
         mocha_theme(),
@@ -35,6 +36,7 @@ fn warning_requires_very_verbose() -> core::result::Result<(), Box<dyn std::erro
         UiPolicy {
             quiet: false,
             verbosity: Verbosity::VeryVerbose,
+            tier: ContentTier::Bodies,
         },
         false,
         mocha_theme(),
@@ -63,6 +65,7 @@ fn very_verbose_shows_both_warnings_and_streaming()
         UiPolicy {
             quiet: false,
             verbosity: Verbosity::VeryVerbose,
+            tier: ContentTier::Bodies,
         },
         false,
         mocha_theme(),
@@ -109,6 +112,7 @@ fn trace_mode_shows_streaming() -> core::result::Result<(), Box<dyn std::error::
         UiPolicy {
             quiet: false,
             verbosity: Verbosity::Trace,
+            tier: ContentTier::Bodies,
         },
         false,
         mocha_theme(),

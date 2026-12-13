@@ -310,7 +310,12 @@ impl ContentLine {
 /// Classify one raw diff line into the [`StyleHint`] that paints it: hunk
 /// headers, file headers, the no-newline marker, added lines, and removed
 /// lines each take their own hint; every other line is `Normal`.
-pub fn annotate_diff_hint(text: &str) -> StyleHint {
+///
+/// The diff projection reads this while it builds a line's spans — the
+/// classification is part of projecting a diff, not a service a surface asks
+/// for. A surface paints the projected line; it never classifies raw diff text
+/// of its own.
+pub(crate) fn annotate_diff_hint(text: &str) -> StyleHint {
     let trimmed = text.trim_start();
     if trimmed.starts_with("@@ ") {
         return StyleHint::DiffHunk;

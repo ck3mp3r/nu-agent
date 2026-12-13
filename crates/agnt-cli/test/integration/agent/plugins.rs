@@ -109,7 +109,7 @@ async fn test_integration_agent_plugin_tool_reaches_the_catalog_and_stops_at_end
         env.llm().uri()
     ))?;
     agnt_testkit::mount_text_response(env.llm(), "plugin ok", None).await;
-    let cli = support::parse_cli(&["hello"])?;
+    let cli = support::parse_cli(&["--mode", "tty", "hello"])?;
 
     // -- Exec
     dispatch::run_agent(&cli.args, cli.prompt.clone(), &cli.ui)
@@ -158,7 +158,7 @@ async fn test_integration_agent_plugin_session_beat_lands_before_the_stop() -> R
         env.llm().uri()
     ))?;
     agnt_testkit::mount_text_response(env.llm(), "ordering ok", None).await;
-    let cli = support::parse_cli(&["hello"])?;
+    let cli = support::parse_cli(&["--mode", "tty", "hello"])?;
 
     // -- Exec
     dispatch::run_agent(&cli.args, cli.prompt.clone(), &cli.ui)

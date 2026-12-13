@@ -231,6 +231,39 @@ fn tool_preview_replayed_request_attaches_its_card_without_a_prompt() -> Result<
     Ok(())
 }
 
+/// WHEN a live gate record carries the producer's content, THE TUI SHALL draw the
+/// card that content and the call derive — the one derivation, unchanged.
+///
+/// The tuiless surfaces compute the same card on demand while the call runs; this
+/// surface keeps the gate's own path, so the two cannot drift.
+#[test]
+fn tool_preview_live_card_is_the_shared_derivation() -> Result<()> {
+    // -- Setup & Fixtures: an `edit` whose gate planned a diff.
+    let arguments = r#"{"path":"a.rs"}"#;
+    let diff = "--- a/a.rs\n+++ b/a.rs\n@@ -1 +1 @@\n-old\n+new\n";
+    let mut state = AppState::default();
+    reduce_ui(&mut state, crate::test_support::session_switched());
+    reduce_ui(&mut state, started("edit", arguments));
+    let call = tool_call("edit", arguments);
+
+    // -- Exec
+    reduce_ui(
+        &mut state,
+        SessionRecord::Permission(permission_requested(call.clone(), Some(diff))),
+    );
+
+    // -- Check: the card is the display the shared behavior derives from the call
+    // and the producer's content.
+    let (_, card, _) = row_outcome(&state)?;
+    let expected = call.preview_body(Some(diff)).ok_or("an edit card")?;
+    assert_eq!(
+        card.ok_or("the gate record draws its card")?,
+        display_lines(&expected),
+        "the TUI draws the shared derivation"
+    );
+    Ok(())
+}
+
 /// WHEN a live `Requested` record folds, THE arm SHALL keep today's prompt: the
 /// card attaches and the question opens.
 #[test]

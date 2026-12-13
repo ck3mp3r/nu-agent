@@ -1,16 +1,21 @@
-//! Execution-mode selection shared by the plugin and the CLI.
+//! The execution-mode vocabulary the surfaces select from.
 //!
-//! The plugin and the CLI both decide between TUI and stderr rendering from
-//! the same inputs (piped prompt, stdin TTY, stderr TTY). The decision logic
-//! lives here so neither binary duplicates it.
+//! The mode is chosen explicitly on the command line — `--mode <tui|tty|headless>`,
+//! defaulting to `tui` — and is never inferred from the terminal state. The mode
+//! names what the user asked for; whether the selected body can run is that
+//! body's own precondition.
 
 // region:    --- Types
 
-/// How the agent runtime renders its output.
+/// How the agent runtime renders its output and what drives its turns.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AgentMode {
+    /// Full-screen interactive terminal UI.
     Tui,
-    Stderr,
+    /// Interactive plain-text prompt and renderer, in the user's terminal.
+    Tty,
+    /// Non-interactive standing log of A2A activity: the container form.
+    Headless,
 }
 
 impl AgentMode {
@@ -25,23 +30,10 @@ impl AgentMode {
 
 /// Whether the caller should request terminal foreground ownership to receive SIGINT.
 ///
-/// True for TUI (always needs it) and for stderr mode when stderr is a TTY
-/// (the user has a terminal and may press Ctrl+C).
-pub fn should_enter_foreground(mode: AgentMode, stderr_is_tty: bool) -> bool {
-    mode.is_tui() || stderr_is_tty
-}
-
-/// Select the execution mode from the input and terminal state.
-pub fn resolve_agent_mode(
-    input_is_nothing: bool,
-    stdin_is_tty: bool,
-    stderr_is_tty: bool,
-) -> AgentMode {
-    if input_is_nothing && stdin_is_tty && stderr_is_tty {
-        AgentMode::Tui
-    } else {
-        AgentMode::Stderr
-    }
+/// Both interactive modes own the terminal: TUI paints it full-screen and TTY
+/// runs its prompt in it. Headless serves a standing log and asks for nothing.
+pub fn should_enter_foreground(mode: AgentMode) -> bool {
+    matches!(mode, AgentMode::Tui | AgentMode::Tty)
 }
 
 // endregion: --- Functions

@@ -16,7 +16,11 @@ fn renderer_with_policy(
 ) -> StderrUiRenderer<SharedSink> {
     StderrUiRenderer::new(
         sink.clone(),
-        UiPolicy { quiet, verbosity },
+        UiPolicy {
+            quiet,
+            verbosity,
+            tier: ContentTier::Bodies,
+        },
         stderr_is_tty,
         mocha_theme(),
     )
@@ -94,8 +98,9 @@ fn normal_mode_prints_each_chunk_new_suffix() -> Result<()> {
     // -- Check: nothing printed before the first chunk.
     assert_eq!(renderer.streaming_printed_len, 0, "nothing printed yet");
 
-    // -- Exec & Check: every chunk advances the printed length by its own
-    // suffix and the sink holds exactly the accumulated text so far.
+    // -- Exec & Check: every chunk advances the consumed length by its own
+    // suffix, and the projection's one open row stays off screen until the block
+    // closes.
     for (index, (delta, aggregated)) in chunks.iter().enumerate() {
         narrate(
             &mut renderer,
@@ -108,19 +113,20 @@ fn normal_mode_prints_each_chunk_new_suffix() -> Result<()> {
         assert_eq!(
             renderer.streaming_printed_len,
             aggregated.len(),
-            "printed length after chunk {index}"
+            "consumed length after chunk {index}"
         );
-        assert_eq!(sink.snapshot(), *aggregated, "output after chunk {index}");
+        assert_eq!(sink.snapshot(), "", "nothing is final yet, chunk {index}");
     }
 
     // -- Exec: the turn closes.
     draw(&mut renderer, turn_completed_record());
     renderer.flush();
 
-    // -- Check: the accumulated text is emitted once and closed by the
-    // completion newline; the turn footer follows it.
+    // -- Check: the accumulated text is emitted once under the block's own
+    // attribution, and closed by the completion newline; the turn footer follows
+    // it.
     let out = sink.snapshot();
-    assert!(out.starts_with("hello world\n"), "got {out:?}");
+    assert!(out.starts_with("[assistant] hello world\n"), "got {out:?}");
     assert_eq!(out.matches("hello world").count(), 1, "got {out:?}");
     Ok(())
 }
@@ -179,12 +185,21 @@ fn streaming_completed_resets_state() -> Result<()> {
         },
     );
 
-    // -- Check: the first sequence printed its text and advanced its length.
-    assert_eq!(sink.snapshot(), "first");
+    // -- Check: one open row, so nothing is painted yet.
+    assert_eq!(sink.snapshot(), "");
     assert_eq!(renderer.streaming_printed_len, "first".len());
 
     // -- Exec: close the sequence, then start a second one.
     draw(&mut renderer, turn_completed_record());
+
+    // -- Check: the close painted the first block's row under its attribution,
+    // then the turn's own row.
+    assert_eq!(
+        sink.snapshot(),
+        "[assistant] first\n✓ completed (tools=0)\n"
+    );
+
+    // -- Exec
     draw(
         &mut renderer,
         SessionRecord::Inference(InferenceRecord::Started {
@@ -200,13 +215,14 @@ fn streaming_completed_resets_state() -> Result<()> {
         },
     );
 
-    // -- Check: the reset makes the second sequence print from its own first
-    // byte instead of being sliced against the first sequence's length.
+    // -- Check: the reset makes the second sequence consume its own bytes
+    // instead of being sliced against the first sequence's length, and its own
+    // block starts from a clean count.
     assert_eq!(renderer.streaming_printed_len, "second".len());
-    assert!(
-        sink.snapshot().ends_with("second"),
-        "the second sequence must print its own text, got {:?}",
-        sink.snapshot()
+    assert_eq!(
+        sink.snapshot(),
+        "[assistant] first\n✓ completed (tools=0)\n",
+        "the second block is not final yet"
     );
 
     // -- Exec
@@ -244,8 +260,8 @@ fn normal_mode_incremental_streaming() -> Result<()> {
     // -- Check: nothing printed before the first chunk.
     assert_eq!(renderer.streaming_printed_len, 0, "nothing printed yet");
 
-    // -- Exec & Check: every chunk advances the printed length to its own
-    // accumulated text and the sink holds exactly that text so far.
+    // -- Exec & Check: every chunk advances the consumed length to its own
+    // accumulated text; the one open row is not painted until the block closes.
     for (index, (delta, aggregated)) in chunks.iter().enumerate() {
         narrate(
             &mut renderer,
@@ -258,9 +274,9 @@ fn normal_mode_incremental_streaming() -> Result<()> {
         assert_eq!(
             renderer.streaming_printed_len,
             aggregated.len(),
-            "printed length after chunk {index}"
+            "consumed length after chunk {index}"
         );
-        assert_eq!(sink.snapshot(), *aggregated, "output after chunk {index}");
+        assert_eq!(sink.snapshot(), "", "nothing is final yet, chunk {index}");
     }
 
     // -- Exec: the inference closes.
@@ -270,7 +286,7 @@ fn normal_mode_incremental_streaming() -> Result<()> {
     // -- Check: the accumulated text printed once — no repetition, no lost
     // suffix, no garbage.
     let out = sink.snapshot();
-    assert_eq!(out, "abc\n");
+    assert_eq!(out, "[assistant] abc\n");
     assert_eq!(out.matches("abc").count(), 1);
     assert!(
         !out.contains("aababc"),
@@ -280,52 +296,61 @@ fn normal_mode_incremental_streaming() -> Result<()> {
 }
 
 #[test]
-fn spinner_stops_when_streaming_starts() -> Result<()> {
+fn spinner_stops_when_the_first_row_paints() -> Result<()> {
     // -- Setup & Fixtures
     let sink = SharedSink::new();
     let mut renderer = renderer_with_policy(&sink, false, Verbosity::Normal, true);
 
-    // -- Exec: the spinner starts with the inference call.
+    // -- Exec: the spinner starts with the inference call and owns the line while
+    // the projection is still open.
     draw(
         &mut renderer,
         SessionRecord::Inference(InferenceRecord::Started {
             inference: InferenceId::mint(),
         }),
     );
-
-    // -- Check: the spinner owns the line before the first chunk.
-    assert_eq!(renderer.streaming_printed_len, 0);
-
-    // -- Exec: the first chunk stops the spinner and prints the text.
     narrate(
         &mut renderer,
         NarrationEvent::InferenceChunk {
             inference: InferenceId::mint(),
-            delta: "streaming text".to_string(),
-            aggregated: "streaming text".to_string(),
+            delta: "# Title\n\n".to_string(),
+            aggregated: "# Title\n\n".to_string(),
         },
     );
 
-    // -- Check
-    assert_eq!(renderer.streaming_printed_len, "streaming text".len());
-    assert!(sink.snapshot().contains("streaming text"));
+    // -- Check: the heading is the projection's one open row, so the spinner is
+    // still the block's only feedback.
+    assert!(renderer.spinner.is_active(), "the spinner keeps the line");
 
-    // -- Exec: the second chunk appends its suffix only.
+    // -- Exec: a second block starts, which closes the heading's row.
     narrate(
         &mut renderer,
         NarrationEvent::InferenceChunk {
             inference: InferenceId::mint(),
-            delta: " continues".to_string(),
-            aggregated: "streaming text continues".to_string(),
+            delta: "body".to_string(),
+            aggregated: "# Title\n\nbody".to_string(),
         },
     );
+
+    // -- Check: the first painted row takes the line from the spinner.
+    assert!(
+        !renderer.spinner.is_active(),
+        "the first painted row stops the spinner"
+    );
+    assert!(
+        sink.snapshot().contains("Title"),
+        "got {:?}",
+        sink.snapshot()
+    );
+
+    // -- Exec
     draw(&mut renderer, turn_completed_record());
     renderer.flush();
 
-    // -- Check
+    // -- Check: the settled block carries the paragraph too, once.
     let out = sink.snapshot();
-    assert!(out.contains("streaming text continues"));
-    assert_eq!(out.matches("streaming text continues").count(), 1);
+    assert!(out.contains("body"), "got {out:?}");
+    assert_eq!(out.matches("Title").count(), 1, "got {out:?}");
     Ok(())
 }
 

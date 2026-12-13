@@ -1,17 +1,23 @@
-//! TUI and stderr execution modes for the `agent` CLI.
+//! The TUI, TTY, and headless execution modes for the `agent` CLI.
 //!
-//! These functions drive a built `AgentConversationRuntime` through either the
-//! interactive TUI or the stderr renderer. They are the CLI counterpart of the
-//! plugin's `mode_execute` module: the plugin feeds them a Nushell `Value`, the
-//! CLI feeds them a plain prompt string.
+//! These functions drive a built `AgentConversationRuntime` through whichever
+//! mode `--mode` named: the full-screen TUI, the TTY prompt and renderer, or the
+//! headless A2A standing log. They are the CLI counterpart of the plugin's
+//! `mode_execute` module: the plugin feeds them a Nushell `Value`, the CLI feeds
+//! them a plain prompt string.
 
 // region:    --- Modules
 
-mod stderr;
+mod a2a_log;
+mod drain;
+mod log_surface;
+mod tty;
 mod tui;
 mod turn_terminal;
 
-pub use stderr::run_stderr_mode;
+pub(crate) use a2a_log::run_log_mode;
+pub(crate) use log_surface::{LogRenderer, build_renderer};
+pub(crate) use tty::{TtyModeOptions, run_tty_mode};
 pub use tui::run_tui_mode;
 pub use turn_terminal::{TaskTerminal, apply_turn_event_to_store, apply_turn_terminal};
 
@@ -102,6 +108,15 @@ pub(crate) struct A2aExternalTaskGate(Arc<InMemoryTaskStore>);
 pub struct TuiModeOptions {
     pub a2a: A2aContext,
     pub theme_name: agnt_render::ThemeName,
+}
+
+/// The boot-complete datum the standing log opens with.
+///
+/// The A2A subcommand reads it off the server handle it just bound: who came up
+/// and where it answers. How that is drawn is the surface's business.
+pub(crate) struct BootComplete {
+    pub agent: String,
+    pub local_url: String,
 }
 
 // endregion: --- Types

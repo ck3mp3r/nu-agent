@@ -21,6 +21,7 @@ mod list_tasks;
 mod metadata;
 mod peer_cache;
 mod push_notifications;
+mod readiness;
 mod server_lifecycle;
 mod streaming;
 mod tasks_get_cancel;

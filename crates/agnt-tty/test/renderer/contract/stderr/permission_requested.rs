@@ -28,6 +28,7 @@ fn permission_requested_derives_tool_and_source_from_the_call()
             UiPolicy {
                 quiet: false,
                 verbosity: Verbosity::Normal,
+                tier: ContentTier::Bodies,
             },
             false,
             mocha_theme(),

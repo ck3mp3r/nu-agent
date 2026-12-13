@@ -46,6 +46,27 @@ pub(crate) fn pre_authorize_fs_tool(
     })
 }
 
+/// The card a builtin call's raw arguments form, for a surface that holds the
+/// arguments as text.
+///
+/// A surface that is not the interactive gate never has a parsed value in hand:
+/// the completion path carries the arguments as the string the model sent. This
+/// is that door. The classification and the parse stay here, where the JSON
+/// already lives, and both doors end in `pre_authorize_fs_tool` — so a surface
+/// cannot drift from the gate's answer.
+///
+/// `None` when the name is not a builtin, the arguments are not a JSON object, or
+/// the arguments form no card. Nothing is written and no process is spawned.
+pub fn pre_authorize_from_call_arguments(
+    tool_name: &str,
+    arguments: &str,
+    cwd: &std::path::Path,
+) -> Option<PreAuthorizeOutput> {
+    let kind = tool_name.parse::<BuiltinKind>().ok()?;
+    let parsed: JsonValue = serde_json::from_str(arguments).ok()?;
+    pre_authorize_fs_tool(Some(kind), parsed.as_object()?, cwd)
+}
+
 /// The command a `nu` call will run, when its arguments name a non-empty one.
 ///
 /// The command is the card: the producer reads it here, at gate time, and a

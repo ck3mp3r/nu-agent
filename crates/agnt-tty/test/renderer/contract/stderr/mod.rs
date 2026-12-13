@@ -14,17 +14,33 @@ use agnt_kernel::{
     ToolOutcome, ToolRecord, ToolSource, TurnRecord, Usage,
 };
 
-use crate::policy::{UiPolicy, Verbosity};
+use crate::policy::{ContentTier, UiPolicy, Verbosity};
+
+/// The tier a bodies gate names: a surface that draws the bodies sits at the last
+/// rung, and one that withholds them still carries the calls above the signals.
+fn tier_of(bodies: bool) -> ContentTier {
+    if bodies {
+        ContentTier::Bodies
+    } else {
+        ContentTier::Calls
+    }
+}
 
 #[path = "permission_auto_resolved.rs"]
 mod permission_auto_resolved;
 
 // region:    --- Modules
 
+mod boundaries;
+mod conversation;
 mod modes;
 mod permission;
 mod permission_requested;
+mod ready;
 mod spinner;
+mod tool_bodies;
+mod tool_display;
 mod tool_lifecycle;
+mod tool_preview;
 
 // endregion: --- Modules

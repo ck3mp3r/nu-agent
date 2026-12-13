@@ -17,6 +17,7 @@ fn permission_request_cancelled_renders_line_and_quiet_suppresses()
             UiPolicy {
                 quiet: false,
                 verbosity: Verbosity::Normal,
+                tier: ContentTier::Bodies,
             },
             false,
             mocha_theme(),
@@ -31,6 +32,7 @@ fn permission_request_cancelled_renders_line_and_quiet_suppresses()
             UiPolicy {
                 quiet: true,
                 verbosity: Verbosity::Quiet,
+                tier: ContentTier::Bodies,
             },
             false,
             mocha_theme(),
