@@ -318,6 +318,8 @@
   											
   											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#interactive-permission-prompt-behavior-tui">Interactive permission prompt behavior (TUI)</a></li>
   											
+  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#interactive-ask-in-the-tty-loop">Interactive ask in the TTY loop</a></li>
+  											
   											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#non-interactive-ask-fallback">Non-interactive ask fallback</a></li>
   											
   									</ul>
@@ -359,6 +361,8 @@
   											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#compaction-settings">Compaction settings</a></li>
   											
   											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#inline-slash-suggestions-and-slash-commands">Inline slash suggestions and slash commands</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#slash-commands-in-the-tty-loop">Slash commands in the TTY loop</a></li>
   											
   											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#prompt-queue-and-cancel-on-empty-enter">Prompt queue and cancel-on-empty-Enter</a></li>
   											
@@ -453,21 +457,22 @@
         <h1>Usage</h1>
         
         <h2 id="modes">Modes</h2>
-<p>The runtime mode is what <code>--mode</code> names. It is never inferred from the terminal, and the default is <code>tui</code> on both entry points:</p>
+<p>The runtime mode is resolved from three inputs and a built-in default. Highest first: <code>--mode</code>, then <code>AGENT_MODE</code>, then the <code>mode</code> key of <code>config.toml</code>, then the built-in <code>tui</code>. It is never inferred from the terminal, and the default is <code>tui</code> on both entry points:</p>
 <table><thead><tr><th>Mode</th><th>Surface</th></tr></thead><tbody>
 <tr><td><code>tui</code> (default)</td><td>Full-screen interactive terminal UI: transcript, input pane, pickers, permission cards.</td></tr>
 <tr><td><code>tty</code></td><td>Interactive plain-text prompt and the same transcript as text. Without a terminal it renders one single turn with no composer.</td></tr>
 <tr><td><code>headless</code></td><td>Non-interactive standing log of A2A activity — the container mode. Served by <code>agent a2a</code>.</td></tr>
 </tbody></table>
-<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #F9E2AF;font-style: italic;">agent</span><span style="color: #9399B2;font-style: italic;">                     # TUI, whatever the terminal state</span></span>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #F9E2AF;font-style: italic;">agent</span><span style="color: #9399B2;font-style: italic;">                     # TUI when nothing names another mode</span></span>
 <span class="giallo-l"><span style="color: #F9E2AF;font-style: italic;">agent</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">mode</span><span style="color: #A6E3A1;"> tty</span><span style="color: #9399B2;font-style: italic;">          # plain-text prompt</span></span>
-<span class="giallo-l"><span style="color: #F9E2AF;font-style: italic;">agent</span><span style="color: #A6E3A1;"> a2a</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">mode</span><span style="color: #A6E3A1;"> headless</span><span style="color: #9399B2;font-style: italic;"> # the container entry point: a standing A2A log</span></span></code></pre>
+<span class="giallo-l"><span>AGENT_MODE=</span><span style="color: #A6E3A1;">headless</span><span style="color: #F9E2AF;font-style: italic;"> agent</span><span style="color: #A6E3A1;"> a2a</span><span style="color: #9399B2;font-style: italic;">   # the container entry point: a standing A2A log</span></span></code></pre>
 <p>A single-turn run is a <code>tty</code> run, so a piped or positional prompt names it:</p>
 <pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #A6E3A1;">&quot;What is Rust?&quot;</span><span style="color: #CBA6F7;"> |</span><span style="color: #F9E2AF;font-style: italic;"> agent</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">mode</span><span style="color: #A6E3A1;"> tty</span></span>
 <span class="giallo-l"><span style="color: #F9E2AF;font-style: italic;">agent</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">mode</span><span style="color: #A6E3A1;"> tty &quot;What is Rust?&quot;</span></span></code></pre>
-<p>Naming <code>tui</code> in a pipe or a redirect fails with an error instead of falling back to another mode, and so does a prompt handed to the TUI, which reads its prompts from its own input pane. <code>agent a2a --mode tty</code> is refused until the interactive prompt loop over the A2A context lands.</p>
+<p>Naming <code>tui</code> in a pipe or a redirect fails with an error instead of falling back to another mode, and so does a prompt handed to the TUI, which reads its prompts from its own input pane. <code>agent a2a --mode tty</code> hosts the interactive prompt loop over the A2A context, so it needs a terminal to read keys from: without one it is refused by name, and <code>--mode headless</code> is the entry point that needs none.</p>
+<p>The interactive <code>tty</code> loop mirrors the TUI's structure in text. It opens with a startup banner centered on the terminal width, then a rounded input frame whose first column is the mode indicator (<code>❯ </code>), with the draft and its <code>▏</code> caret inside the border and wrapped by display columns. A picker or a permission card takes that frame's place while one is open — the composer is not drawn under it — and the block is bottom-anchored: its last row stands on the row the frame's bottom occupied, directly above the status line. The identity line — busy glyph, agent, model and usage tail — sits under either, with the branch and the working path at its right. The banner is painted once; the composer, the picker and the identity line repaint in place on every key. A running turn's spinner steps through <code>◐◓◑◒</code> once every 150 ms on the loop's own beat, so a silent turn still animates, and a persona that names an icon draws it beside its identity in the agent segment. The usage tail is always drawn: a session no call has settled for yet reads <code>0</code>, or <code>0 (0%)</code> once the model's window is known. The right end is never dropped: when the branch and the path do not fit beside the left end they move to a second row of their own, right-aligned under it. The terminal cursor is hidden for the whole session, as it is in the TUI, and shown again on every way out: the caret inside the frame is the only thing that moves.</p>
 <p>The headless log is a signal ladder, and the rung is what <code>-v</code> selects. At the default it carries the signals alone: the boot row, each turn's prompt and attribution, the answer in full, the task terminators (id, outcome, duration), the turn-end row, permission refusals, compaction, and errors. <code>-v</code> adds the tool call summaries — the call lines, name and outcome, with no payload — and one summed token row per turn. <code>-vv</code> adds the full content: the result or diff body under its settled row, and the pending call's preview card — a body the card already drew is not printed twice. <code>-q</code> still silences everything, in every mode. The interactive surfaces are not on the ladder: TUI and TTY draw every row at every verbosity.</p>
-<p>The conversation is part of that stream. Each turn opens with the incoming prompt as a <code>[user]</code> row, under it the turn's attribution (<code>▶ turn started (task=&lt;id&gt;)</code>), and the answer prints as an <code>[assistant]</code> block: the marker rides the block's first row and the rows follow as the markdown projection closes them, with the last row landing when the call settles. A one-row answer therefore appears at settle rather than while it streams, and it never disappears. The thinking rail prints no row in the standing log — its duration is the turn's, which the terminators already carry — and the interactive surface keeps its live rail.</p>
+<p>The conversation is part of that stream. Each turn opens with the incoming prompt as a <code>[user]</code> row, under it the turn's attribution (<code>▶ turn started (task=&lt;id&gt;)</code>), and the answer prints as an <code>[assistant]</code> block: the marker rides the block's first row and the rows follow as the markdown projection closes them, with the last row landing when the call settles. A markdown table is one block and paints whole, at the width the log is read in, once a line under it closes it — or at settle when the answer ends with it — so its columns never move on screen. A one-row answer therefore appears at settle rather than while it streams, and it never disappears. The thinking rail prints no row in the standing log — its duration is the turn's, which the terminators already carry — and the interactive surface keeps its live rail.</p>
 <p>A headless run opens with one boot row — <code>agent=&lt;name&gt; ready url=&lt;bound url&gt;</code> — drawn once the harness is complete: the server bound, the runtime built, the plugins loaded, and the peer channels bridged. A failed bind exits with the startup error and never prints it, so the row means the agent can serve a peer task.</p>
 <p>The bound port also answers two probes for container deployments, and neither needs an A2A request header: <code>/health</code> is liveness and answers <code>ok</code> as soon as the listener accepts, while <code>/ready</code> answers <code>503 not ready</code> until the boot row's own seam is reached and <code>200 ready</code> from then on. Point a <code>readinessProbe</code> at <code>/ready</code> and a <code>livenessProbe</code> at <code>/health</code>; the same seam flips both the row and the probe, so a ready probe and a printed row mean the same thing. <code>-q</code> suppresses the row, never the probe.</p>
 <p><code>--log-format</code> selects the line shape. Headless defaults to <code>json</code>: one object per line, with a fixed key set — <code>ts</code>, <code>level</code>, <code>event</code>, <code>agent</code>, <code>task_id</code>, <code>tool</code>, <code>outcome</code>, <code>duration_ms</code>, <code>tokens</code>, <code>content</code> — so a collector indexes fields instead of parsing prose, and a fact no record carried is <code>null</code>. The events are <code>boot</code>, <code>turn_started</code>, <code>tool_started</code>, <code>tool_completed</code>, <code>assistant_message</code>, <code>turn_completed</code>, <code>task_completed</code>, <code>task_failed</code>, <code>permission_denied</code>, <code>compaction</code>, <code>warning</code>, and <code>error</code>; <code>level</code> and <code>outcome</code> are drawn from the same enumerated variants. The <code>assistant_message</code> line carries the response text whole; a tool line carries its result body only where the verbosity opens that content. Pass <code>--log-format text</code> for the rows above. The flag serves the headless log: <code>--mode tty</code> is refused when it carries the flag, because the transcript that surface paints is text by definition, and the TUI has no log surface at all.</p>
@@ -776,18 +781,21 @@ request and closes the card.</p>
 <p>Transcript gutters (columns are list-local; column 0 is the transcript list area's first column):</p>
 <ul>
 <li>User messages render a dotted <code>╎</code> rail at column 0 on the first row and on every wrapped row; the text starts at column 2 (the cog column).</li>
+<li>A user turn that recorded its identity closes with a footer: one blank margin row inside the block, then the right-aligned, dimmed <code>agent · model · stamp</code> composition, clipped to the content budget. A turn that recorded no fact draws none, an empty or whitespace identity counts as no fact and leaves no separator behind, and an assistant reply never carries one — the footer describes the prompt that was sent. The interactive TTY loop echoes the prompt block it dispatches with the facts the loop holds — the agent and model identity the session runs as — and leaves the stamp to the record, so a turn that does publish the prompt's record adds the stamp segment to the footer row the echo already drew and never a row: the block keeps its shape as the turn starts and settles.</li>
 <li>Assistant prose starts at column 2 and carries no rail.</li>
-<li>Tool, compaction, and system rows keep the two-column cursor slot: the marker glyph (<code>⚙</code>, <code>~</code>, <code>·</code>) sits at column 2 and the text starts at column 4, on the first row and on every wrapped row.</li>
-<li>The banner stays centered within the pane.</li>
+<li>Tool, compaction, and system rows keep the two-column cursor slot: the marker glyph (<code>⚙</code>, <code>≡</code>, <code>·</code>) sits at column 2 and the text starts at column 4, on the first row and on every wrapped row.</li>
+<li>Every lane's marker paints its lane accent dimmed, on both surfaces: the mark is rail chrome, so its dim belongs to the marker and never to the entry's text — a muted or meta span keeps its slot and no dim.</li>
+<li>The banner is the pane's boot chrome, not a transcript row: it is painted above the plan, and the block closes on one empty row of its own, so the plan's first row stands one row under the logo. The chrome is the scrollable surface's first rows, so it leaves the viewport as the transcript grows past it — scrolled off row by row like a first item, never pinned above the scrolled plan — while a transcript shorter than the pane still bottom-aligns with the logo just above the input box. A pane that opens with no banner paints none of it, and the clear a new session runs takes the banner with the rows it clears.</li>
 <li>Every entry keeps a two-column right margin: the wrap budget stops short of the list area's right edge, so no line writes into its last two columns. A painted surface — the user turn's background or a display's code surface — still spans the full list width.</li>
+<li>A transcript closes on the last entry's own margin: when the last entry is a user turn the frame ends with one blank row that carries the block's surface and its <code>╎</code> rail, and every other family closes flush. The blank rows between entries are the shared planner's pair table, so the pane and the ANSI transcript end at the same row.</li>
 </ul>
 <p>Nu command rendering:</p>
 <ul>
-<li>A tool call row starts with the tool name, and what follows depends on the call. A builtin with a shaped line keeps it — <code>edit</code> names its path, <code>read</code> its window, <code>glob</code> its pattern, <code>grep</code> its query, <code>http</code> its URL, <code>nu</code> its command — and the <code>nu</code> call line carries the applied timeout as <code>⏱ {timeout}s</code> (120s when the call omits <code>timeout_seconds</code>); the command itself renders only in the entry's display body below it. A tool with no shaped line of its own — a plugin or an MCP tool — shows its arguments as the muted, truncated summary, unless the entry carries content: a permission card or the completion body takes that place, and the row is then the tool name alone (<code>render_mermaid</code>), because the content below already says what the arguments would have. The name carries the tool lane's emphasis style; the summary carries the muted style.</li>
+<li>A tool call row starts with the tool name, and what follows depends on the call. A builtin with a shaped line keeps it — <code>edit</code> names its path, <code>read</code> its window, <code>glob</code> its pattern, <code>grep</code> its query, <code>http</code> its URL, <code>nu</code> its command — and the <code>nu</code> call line carries the applied timeout as <code>⏱ {timeout}s</code> (120s when the call omits <code>timeout_seconds</code>), or the applied time it took once the call settles with a measure; the row reads the same on every surface — the TUI pane, the ANSI drawer, and the plain baseline — because the entry composes it once. The command itself renders only in the entry's display body below it. A tool with no shaped line of its own — a plugin or an MCP tool — shows its arguments as the muted, truncated summary, unless the entry carries content: a permission card or the completion body takes that place, and the row is then the tool name alone (<code>render_mermaid</code>), because the content below already says what the arguments would have. The name carries the tool lane's emphasis style; the summary carries the muted style.</li>
 <li>A tool call is one transcript entry for its whole life. The entry holds a gate preview and a completion result, and the body renders whichever is present, <code>result.or(preview)</code>. A body carrying code or diff content paints on the code surface with one blank padding row above and below, inside the entry's own rect: the command or the diff is never a companion block, and the call row never carries a background or a margin row.</li>
 <li>When the agent calls the <code>nu</code> tool, the command renders as a syntax-highlighted block (language <code>nu</code>) under the tool row. While the call waits at the permission gate the body is the preview, built from the tool-call arguments alone — nothing executes before you approve. The preview arrives before the decision; at completion the result takes over the same slot, and the preview persists when the completion carries no display.</li>
-<li>The edit tool's diff display renders in the same code surface. Each diff body line carries a muted line-number gutter (old and new columns) followed by the syntax-highlighted code body, on a line-level tint: added lines take the theme's dimmed diff-add tint, removed lines the dimmed diff-remove tint, and context lines stay untinted. Hunk headers (<code>@@</code>), file headers (<code>---</code>/<code>+++</code>), and the no-newline marker render as plain meta rows.</li>
-<li>Consecutive tool entries carry no separator row: a tool entry is flush, so the displays' own padding rows supply the spacing. A tool entry next to assistant prose keeps one separator row, in either order. A padding row on the frame's first or last row is clipped, so the frame opens and closes on content rows.</li>
+<li>The edit tool's diff display renders in the same code surface. Each diff body line carries a muted line-number gutter (old and new columns) followed by the syntax-highlighted code body, on a line-level tint: added lines take the theme's dimmed diff-add tint, removed lines the dimmed diff-remove tint, and context lines stay untinted. Hunk headers (<code>@@</code>) are bold in the notice tone; file headers (<code>---</code>/<code>+++</code>) and the no-newline marker render as muted meta rows.</li>
+<li>Consecutive bare tool entries carry no separator row: two calls whose bodies do not band are flush. One blank row stands after a card — an entry whose body carries code or diff content — so two cards read as two cards rather than one merged band. A tool entry next to assistant prose keeps one separator row, in either order. A padding row on the frame's first or last row is clipped, so the frame opens and closes on content rows.</li>
 <li>Other tools keep their existing previews (edit shows a diff, nu shows the command, a plugin tool that declares <code>preview</code> shows its card) or none. A card whose plugin tool also declares <code>redraw</code> follows the terminal it is drawn into: once a resize settles, and on a theme change, the plugin renders that <code>preview</code> again under the new width and palette, and the refreshed card replaces the one on the call in place. By the user's ruling of 2026-12-05, it does not matter whether the gate was approved — a card whose call has since settled re-renders too. The refresh is live-only — nothing is written — and it reaches only a card the plugin renders: a builtin's card and a plugin tool that declares no <code>redraw</code> keep the card they were drawn with, and a re-render that answers nothing leaves the last card in place. The result data of a settled call stays frozen; only the preview view re-derives.</li>
 </ul>
 <p>Lifecycle events emitted by runtime/UI path (all delivered on the single <code>ui_event</code> bus channel):</p>
@@ -799,6 +807,21 @@ request and closes the card.</p>
 <li><code>PermissionRequestCancelled</code></li>
 <li><code>PermissionAutoResolved</code></li>
 </ul>
+<h3 id="interactive-ask-in-the-tty-loop">Interactive ask in the TTY loop</h3>
+<p>A <code>tty</code> run with no prompt and a terminal hosts the prompt loop, and a call the
+policy marks <code>ask</code> opens a gate block in place of the prompt line:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="plain"><span class="giallo-l"><span>[permission] {&quot;path&quot;:&quot;src/plan.rs&quot;}</span></span>
+<span class="giallo-l"><span>  a allow once · A allow always · d deny</span></span></code></pre>
+<ul>
+<li><code>a</code> =&gt; <code>allow_once</code></li>
+<li><code>A</code> =&gt; <code>allow_always</code> (session-only)</li>
+<li><code>d</code> =&gt; <code>deny</code></li>
+<li><code>Esc</code> collapses the block without answering: the ask then ends at the decision timeout and the call is denied</li>
+<li>Decision timeout: an unanswered gate auto-denies after <code>decision_timeout_secs</code>; the tool is skipped and the turn continues</li>
+<li>The block shows the call's summary, and under it the preview the call's producer computes: an edit's proposed diff, the <code>nu</code> command the call would run, or a plugin tool's card. A call whose producer computes no preview draws the summary alone</li>
+</ul>
+<p>A single-turn <code>tty</code> run (a positional or piped prompt) has no loop to ask, so its
+<code>ask</code> resolves to deny; see the fallback below.</p>
 <h3 id="non-interactive-ask-fallback">Non-interactive ask fallback</h3>
 <p>In non-interactive mode (<code>stderr</code> mode), a tool call the policy marks <code>ask</code> resolves to deny. No prompt is shown, the tool is skipped, and the turn continues.</p>
 <p>There is no separate key for it: <code>ask</code> is a policy action everywhere, and the non-interactive resolver converts it to deny. To allow a call in that mode, allow it in the policy itself:</p>
@@ -1160,25 +1183,26 @@ the store that was dropped.</p>
 <li><code>Tab</code> and <code>Enter</code> both accept the highlighted suggestion and submit it; the accepted command is not echoed into the transcript.</li>
 <li>Commands a loaded plugin declared are offered beside the built-in ones, under the same <code>/</code> label. A plugin row reads <code>/name — &lt;description&gt;</code>, with the description the manifest declares beside the label; a row wider than the popup is cut with an ellipsis and never wrapped. Accepting a plugin command fills the input with <code>/name </code> and submits nothing: write the arguments after it, then press <code>Enter</code>. A submission whose first word names a plugin command runs as a turn, so the user row appears in the transcript; any other unmatched <code>/</code> text is dropped with a warning.</li>
 <li><code>Esc</code> closes the suggestion list.</li>
-<li>Supported slash commands:
+<li>Supported slash commands, each with the bucket the tty loop serves it in:
 <ul>
-<li><code>/compact</code></li>
-<li><code>/uncompact</code></li>
-<li><code>/mcp</code></li>
-<li><code>/help</code></li>
-<li><code>/status</code></li>
-<li><code>/skills</code></li>
-<li><code>/models</code></li>
-<li><code>/agent</code></li>
-<li><code>/new</code></li>
-<li><code>/session</code></li>
-<li><code>/theme</code></li>
-<li><code>/stats</code></li>
-<li><code>/plugins</code></li>
-<li>any command a loaded plugin declares, as <code>/&lt;name&gt;</code></li>
+<li><code>/compact</code> — dispatch</li>
+<li><code>/uncompact</code> — dispatch</li>
+<li><code>/mcp</code> — panel</li>
+<li><code>/help</code> — panel</li>
+<li><code>/status</code> — panel</li>
+<li><code>/skills</code> — panel</li>
+<li><code>/models</code> — open picker</li>
+<li><code>/agent</code> — open picker</li>
+<li><code>/new</code> — dispatch</li>
+<li><code>/session</code> — open picker, and <code>/session &lt;id&gt;</code> switches to that session in place</li>
+<li><code>/theme</code> — open picker</li>
+<li><code>/stats</code> — stats toggle</li>
+<li><code>/plugins</code> — panel</li>
+<li>any command a loaded plugin declares, as <code>/&lt;name&gt;</code> — turn</li>
 </ul>
 </li>
-<li><code>/help</code>, <code>/status</code>, <code>/mcp</code>, <code>/skills</code>, and <code>/plugins</code> route to the same action handlers as Ctrl-P entries.</li>
+<li>The tty loop serves each of those in exactly one bucket: a dispatch reaches the worker through the command router, a panel reads the runtime's own cells and paints them in the composer's place, an open picker opens the loop's picker over the pool the command names, a panel is the loop's own rows, the stats toggle flips the band under the status line, and a plugin command becomes a turn.</li>
+<li><code>/help</code>, <code>/status</code>, <code>/mcp</code>, <code>/skills</code>, and <code>/plugins</code> route to the same action handlers as Ctrl-P entries. In the tty loop each one opens its panel in the composer's place: the panel's title with its controls line, its column names, one row per entry with the highlighted one marked, and the highlighted entry's details — see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#slash-commands-in-the-tty-loop">Slash commands in the TTY loop</a>.</li>
 <li><code>/models</code> and Ctrl-P <code>Models</code> route to the same shared model-picker action handler.</li>
 <li><code>/stats</code> toggles the render-stats band: it sits under the status line at the screen bottom, two rows tall — a data row of counters plus a legend row decoding them — never covers the input box, the status line, or the transcript, and only <code>/stats</code> turns it on or off.</li>
 <li><code>/new</code> clears the transcript, starts a new session, and shows the startup logo.</li>
@@ -1193,6 +1217,60 @@ the store that was dropped.</p>
 <li>Input soft-wraps at word boundaries; the input box grows up to 6 rows, then scrolls internally keeping the caret visible.</li>
 <li>The input caret is a buffer cell, not the terminal cursor. Insert mode paints a <code>▏</code> bar in the input text style; normal/visual mode reverses the character under the caret. The terminal cursor stays hidden, so the caret does not flicker when the pane repaints.</li>
 <li>A modifier+letter key with no binding never inserts text: <code>Ctrl</code>/<code>Alt</code>/<code>Super</code>+letter (for example <code>Ctrl-F</code>, <code>Alt-B</code>) leaves the input unchanged, while <code>Shift</code>+letter still types the capital and the bound <code>Ctrl</code> letters (<code>Ctrl-C</code>, <code>Ctrl-U</code>, <code>Ctrl-D</code>, <code>Ctrl-P</code>, <code>Ctrl-N</code>, <code>Ctrl-J</code>, <code>Ctrl-K</code>) keep their actions.</li>
+</ul>
+<h3 id="slash-commands-in-the-tty-loop">Slash commands in the TTY loop</h3>
+<p>A <code>tty</code> run with no prompt and a terminal hosts the prompt loop. Its input starts a command palette on the first <code>/</code>, and every character typed after it narrows the list. <code>Up</code>/<code>Down</code> move the highlight, <code>Enter</code> or <code>Tab</code> confirms, and <code>Esc</code> closes the palette and drops the draft.</p>
+<ul>
+<li>
+<p><code>Ctrl-P</code> opens the launcher: the palette's action rows <code>Help</code>, <code>Status</code>, <code>MCPs</code>, <code>Skills</code>, <code>Plugins</code>, <code>Models</code>, <code>Agents</code>, <code>Sessions</code>, and <code>Theme</code>, drawn as the TUI's palette table — the column names <code>Action</code> and <code>Summary</code>, and one row per action, the highlighted one wearing <code>❯</code>, with the action's label in the first column and its sentence in the second. A typed letter narrows the rows and <code>Up</code>/<code>Down</code> (<code>Ctrl-P</code>/<code>Ctrl-N</code>) move the highlight. <code>Enter</code> hands the action to the same handler the matching slash command reaches: <code>Help</code>, <code>Status</code>, <code>MCPs</code>, <code>Skills</code>, and <code>Plugins</code> open their panel, and <code>Models</code>, <code>Agents</code>, <code>Sessions</code>, and <code>Theme</code> open their picker. <code>Esc</code> closes the launcher and gives the draft back untouched — the launcher's query is its own, so <code>/</code> stays the slash palette's trigger and the two entries remain distinct surfaces.</p>
+</li>
+<li>
+<p><code>/models</code>, <code>/agent</code>, <code>/session</code>, and <code>/theme</code> open their picker, and the confirmed row switches the model, the persona, the session, or the theme.</p>
+</li>
+<li>
+<p>Typing the argument with the command keeps it: <code>/session &lt;id&gt;</code> submits as a switch to that session and paints that session's transcript, or <code>[session] attached nothing: &lt;reason&gt;</code> when nothing attaches. No picker opens and the argument is not dropped.</p>
+</li>
+<li>
+<p>A confirmed row that applied paints no row of its own: the status line under the composer names the model, the persona, and the session the surface runs as, so the applied switch is read there, and an applied theme's confirmation is the new colors themselves. A switch that applied nothing names the reason — <code>[model] switched nothing: &lt;reason&gt;</code>, <code>[agent] switched nothing: &lt;reason&gt;</code>, <code>[session] attached nothing: &lt;reason&gt;</code>, or <code>[theme] switched nothing: &lt;reason&gt;</code> — so the confirmed pick never clears the line in silence.</p>
+</li>
+<li>
+<p>A session switch paints the attached session's transcript, so the terminal shows the history the next prompt joins. The rows already printed above that block stay in scrollback: the loop erases the live block it owns, never the terminal's history.</p>
+</li>
+<li>
+<p>A theme switch applies the theme the confirmed picker row names: the preference is stored in the theme file (mode 0600) in its canonical kebab-case spelling, every frame folded after it is drawn in the new theme, and the loop's own rows repaint in it. A theme whose preference does not save is not applied, and <code>[theme] switched nothing: &lt;reason&gt;</code> says why.</p>
+</li>
+<li>
+<p><code>/mcp</code> opens the MCPs panel in the composer's place and keeps it until <code>Esc</code>: the head <code>MCPs (↑/↓ select · type to filter · Enter/Space toggle · Esc close)</code>, the column names <code>Name | Visible tools | Status</code>, and one row per server — its name, the tools it makes visible to the model, and the icon its state settles as (<code>🟢</code> enabled, <code>⚪</code> disabled, <code>🔴</code> failed) — then a blank row and the highlighted server's details. The highlighted row wears <code>❯</code>. <code>Up</code>/<code>Down</code> move the highlight and clamp at both ends, and the details follow it. A typed letter narrows the rows and the head becomes <code>Query: &lt;text&gt;</code>; <code>Backspace</code> widens them again. <code>Enter</code> or <code>Space</code> toggles the highlighted server through the runtime: an enabled or failed server is asked off, a disabled one is asked on, and the refreshed table paints the new icon, its tool count, and its details. A toggle the runtime refuses paints its reason as a row and leaves the panel open. A server's details are <code>Server: &lt;name&gt; (&lt;enabled|disabled|failed&gt;)</code>, <code>Error: &lt;reason&gt;</code> or <code>Error: None</code>, and <code>Tools: a, b, c</code> with the callable names sorted, or <code>Tools: None</code>; a tool list longer than the details pane holds ends with the deterministic cue <code>+N more</code>, and a failure reason longer than the details rows hold ends with <code>… full reason in the log</code> under the reason's head instead of a silent tail cut.</p>
+</li>
+<li>
+<p><code>/plugins</code> opens the Plugins panel in the composer's place: the head <code>Plugins (↑/↓ select · type to filter · Esc close)</code>, the column names <code>Name | Version | State</code>, and one row per plugin in load order. A plugin the host skipped reads <code>—</code> in its version cell and <code>skipped</code>, and its whole row is drawn in the error style. The highlighted row wears <code>❯</code>, and <code>Up</code>/<code>Down</code> and a typed filter move it over the rows exactly as they do in <code>/mcp</code>. The highlighted plugin's details follow under a blank row: <code>Plugin: &lt;name&gt; (&lt;loaded|skipped&gt;)</code> and, for a plugin that runs, <code>Version:</code>, <code>Capabilities:</code>, <code>Tools:</code>, and <code>Commands:</code> — or, for one the host skipped, <code>Error: &lt;reason&gt;</code>. A declaration a plugin does not carry prints <code>—</code>. <code>Enter</code> and <code>Space</code> do nothing: the table is read-only.</p>
+</li>
+<li>
+<p><code>/skills</code>, <code>/help</code>, and <code>/status</code> open their panel in the composer's place and answer no key but <code>Esc</code>: the skills rows, the loop's own commands and keys, and the session's facts are a static body, so no filter, highlight, or action key moves them.</p>
+</li>
+<li>
+<p>A table is cut to the terminal: a paint width too narrow for the full table drops the middle column first, so the state column survives and no row is wider than the terminal.</p>
+</li>
+<li>
+<p>A panel is what the user is reading, so it takes the composer's place while it is open and the input frame is not painted: <code>Esc</code> closes the panel and the composer returns. The scroll keys a controls line names in the TUI are not bound here — a panel paints its whole body, and <code>Esc</code> gives the line back.</p>
+</li>
+<li>
+<p><code>/stats</code> toggles the render-stats band: two rows under the status line at the screen's bottom, the counters on the first and the legend that decodes them on the second. The counters are the ones the loop holds — the newest call's total tokens, the model's context window, the session's spend, the prompts queued behind the turn, and the entries the running turn is still growing — and a counter the loop does not hold says <code>unreported</code>, <code>unknown</code>, or <code>unpriced</code>. A row narrower than its text drops leading segments and keeps the tail. No other command or key moves the band.</p>
+</li>
+<li>
+<p>Every other submission is answered rather than cleared: a <code>/</code> line that names no command, including one given an argument this loop applies nowhere, prints <code>Unknown slash command: &lt;text&gt;</code> above the prompt line, the words the stage refuses it with; a submission that is no slash command at all prints <code>&lt;text&gt; is not run by this surface</code>.</p>
+</li>
+</ul>
+<p>Every picker and every info panel draws the TUI's table as plain text in the prompt frame's place: the frame is not painted while one of them is open — the slash palette, the launcher, each picker and the level popup, the permission card, and every panel take the place the composer would — and it returns exactly when the last of them closes. One row per option grows downward from the top, no row wider than the terminal. <code>/stats</code> is the one surface that is no overlay: its band toggles beside the composer and never covers the input, so the frame stays.</p>
+<p>The picker opens on a <code>Query: &lt;text&gt;</code> line instead of a title naming the pool, so the block says what the query selects. The slash palette's query is the draft the user typed, without the leading <code>/</code>; every other picker keeps its own query, and the theme picker shows the sentence <code>Select a color theme</code> under the query line.</p>
+<ul>
+<li>The model picker draws the columns <code>MODEL</code>, <code>CTX</code>, and <code>PRICE</code>, then one cell per marker. A row is the model identity indented one step, the context window in thousands, the price as <code>$in/$out</code> per million tokens, <code>*</code> when the session runs that model, and <code>◆</code> when the configuration declares it. One head row opens every contiguous run of one provider and carries that provider's display name. A model that the session's newest call no longer fits is dimmed; the active model never dims. The selected row's identity is repeated under the table.</li>
+<li>The agent picker draws the columns <code>Agent</code>, <code>Description</code>, and <code>A</code>, with <code>*</code> in <code>A</code> for the persona the session runs as. The selected row's name and description are repeated under the table as <code>&lt;name&gt; — &lt;description&gt;</code>, or as the name alone when the persona carries no description.</li>
+<li>The session picker groups its rows by day under one head each: <code>Today</code>, <code>Yesterday</code>, or the day's date (<code>Sep 30</code>, and <code>Sep 30, 2024</code> for an earlier year). Each row is the stored title, indented one step under its head, and a session with no stored title draws an empty row. Sessions are listed most recent first, and sessions with no recorded time come last.</li>
+<li>The theme picker shows the sentence <code>Select a color theme</code> above a single <code>Theme</code> column, and each row is the theme's display name. The row confirms the theme's canonical name, which is the value the preference file stores.</li>
+<li>The reasoning-level popup opens from a model that lists levels. It shows a single <code>Level</code> column, with <code>Default</code> first and then the levels the model lists. <code>Default</code> switches to <code>provider/model</code>; a level switches to <code>provider/model#&lt;level&gt;</code>.</li>
+<li>A picker with no row to show says so in its own words instead of drawing an empty block: the model, agent, session, and theme pickers and the level popup each name their own reason.</li>
+<li>In the level step, <code>Esc</code> returns to the model list with the selection kept. <code>Esc</code> in any other picker closes it and drops the draft — the palette's rule above applies to the palette alone. <code>Esc</code> closes an open panel and the composer returns. <code>Ctrl-C</code> closes an open picker or panel without arming the quit confirmation.</li>
 </ul>
 <h3 id="prompt-queue-and-cancel-on-empty-enter">Prompt queue and cancel-on-empty-Enter</h3>
 <ul>
@@ -1209,7 +1287,7 @@ the store that was dropped.</p>
 <h3 id="ctrl-c-quit-guard">Ctrl-C quit guard</h3>
 <ul>
 <li><code>Ctrl-C</code> is intercepted globally, before any popup or mode routing. Each press does exactly one thing.</li>
-<li>A permission prompt open: <code>Ctrl-C</code> arms the quit confirmation and leaves the prompt untouched. <code>d</code> owns <code>deny</code>; with a card up, <code>Esc</code> behaves as usual (mode exit; an expanded thinking rail folds first; otherwise it arms the turn-cancel confirmation). A confirmed cancel auto-denies the pending request and closes the card.</li>
+<li>A permission card open: <code>Ctrl-C</code> answers the ask with <code>deny</code> and closes the card, exactly as the TTY loop does — a cancel's disposition is the timeout's, so no cancel lands as a grant. The session keeps running: the press does not arm or quit. <code>d</code> is the plain deny key; with a card up, <code>Esc</code> behaves as usual (mode exit; an expanded thinking rail folds first; otherwise it arms the turn-cancel confirmation). A confirmed cancel auto-denies the pending request and closes the card.</li>
 <li>Any other popup open (picker, info panel, inline slash): <code>Ctrl-C</code> closes it without arming and without changing the draft.</li>
 <li>No popup and a non-empty draft: <code>Ctrl-C</code> clears the draft without arming. The turn state is unchanged, so a busy turn keeps running.</li>
 <li>No popup and an empty draft: <code>Ctrl-C</code> arms the quit confirmation and shows <code>Ctrl-C again to quit</code>.</li>
@@ -1236,7 +1314,7 @@ the store that was dropped.</p>
 </ul>
 <h3 id="mcp-panel-error-presentation">MCP panel error presentation</h3>
 <ul>
-<li>MCP table stays compact: <code>Status</code>, <code>Name</code>, <code>Visible tools</code>.</li>
+<li>MCP table stays compact: <code>Name</code>, <code>Visible tools</code>, <code>Status</code>.</li>
 <li><code>Status</code> is iconized with UTF-8 emoji for quick scan: <code>🟢</code> enabled, <code>⚪</code> disabled, <code>🔴</code> failed.</li>
 <li><code>Visible tools</code> is derived from live LLM-visible MCP tool mapping per server (not gated by row state text).</li>
 <li>Full error text is shown below the table for the currently selected MCP row.</li>
@@ -1245,7 +1323,8 @@ the store that was dropped.</p>
 <li>When tool names exceed the details line budget, tools remain comma-separated and end with deterministic truncation cue: <code>+N more</code>.</li>
 <li>If selected row has no error reason, details pane shows <code>Error: None</code>.</li>
 <li>Keyboard selection behavior is unchanged; moving selection updates the details pane.</li>
-<li>Top legend line is removed; controls remain compact (<code>Session-only toggles | Enter/Space toggle | Esc close</code>).</li>
+<li>The controls line is <code>↑/↓ select · type to filter · Enter/Space toggle · Esc close</code>; the top legend line is removed.</li>
+<li>The tty loop prints the same facts as text from the same cells: the table with its icons and the first row's details, in the same words (<code>Error: None</code>, <code>Tools: None</code>, <code>+N more</code>) — see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#slash-commands-in-the-tty-loop">Slash commands in the TTY loop</a>.</li>
 </ul>
 <h3 id="plugins-panel">Plugins panel</h3>
 <ul>
@@ -1255,6 +1334,7 @@ the store that was dropped.</p>
 <li>The details pane follows the selected row: a running plugin shows its version, capabilities, tools, and commands; a skipped plugin shows the error that stopped it.</li>
 <li>The pane wraps a long row to its width and cuts the stack head-first at its height, so the identity row and the reason always survive.</li>
 <li>Type to filter the rows, <code>Up</code>/<code>Down</code> (<code>Ctrl-P</code>/<code>Ctrl-K</code>, <code>Ctrl-N</code>/<code>Ctrl-J</code>) to move, <code>PgUp</code>/<code>PgDn</code> to page, <code>Backspace</code> to widen, <code>Esc</code> to clear the query and close.</li>
+<li>The tty loop prints the same table as text from the same cells, with the first row's details and the same <code>—</code> cells and error style — see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#slash-commands-in-the-tty-loop">Slash commands in the TTY loop</a>.</li>
 </ul>
 <h2 id="permission-based-tool-visibility">Permission-based tool visibility</h2>
 <p>Permissions control both <strong>visibility</strong> and <strong>authorization</strong>. A tool is hidden
@@ -1295,7 +1375,7 @@ should never be available:</p>
 <span class="giallo-l"><span>edit</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;deny&quot;</span></span></code></pre><h2 id="flag-reference">Flag reference</h2>
 <p><code>agent</code> (TUI unless <code>--mode</code> names another mode):</p>
 <ul>
-<li><code>--mode &lt;tui|tty|headless&gt;</code> — execution mode; <code>tui</code> by default (see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#modes">Modes</a>)</li>
+<li><code>--mode &lt;tui|tty|headless&gt;</code> — execution mode; resolved <code>--mode</code> &gt; <code>AGENT_MODE</code> &gt; the <code>mode</code> key of <code>config.toml</code> &gt; <code>tui</code> (see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#modes">Modes</a>)</li>
 <li><code>--model &lt;provider/model&gt;</code> / <code>-m</code> — model to use in <code>provider/model</code> format</li>
 <li><code>--api-key &lt;string&gt;</code> — API key override for the provider</li>
 <li><code>--base-url &lt;string&gt;</code> — custom API endpoint URL</li>
@@ -1365,7 +1445,7 @@ should never be available:</p>
 <p><code>agent a2a</code> serves this agent on the mesh. A mesh peer must be launched with <code>--agent &lt;name&gt;</code>; without it the peer refuses to serve, because its identity, hook envelopes, facts, and agent card all stamp from the persona.</p>
 <ul>
 <li><code>--mesh-key &lt;string&gt;</code> — mesh isolation key; agents only discover peers with the same key (default: SHA-256 of cwd)</li>
-<li><code>--mode &lt;tui|headless&gt;</code> — <code>tui</code> (default) serves the peer and paints the A2A lanes in the full-screen UI; <code>headless</code> serves the peer and paints them as the standing log, which is the container (Docker, k8s) form</li>
+<li><code>--mode &lt;tui|headless&gt;</code> — <code>tui</code> (the default when nothing names a mode) serves the peer and paints the A2A lanes in the full-screen UI; <code>headless</code> serves the peer and paints them as the standing log, which is the container (Docker, k8s) form. The mode resolves the same way here: <code>--mode</code> &gt; <code>AGENT_MODE</code> &gt; the <code>mode</code> key of <code>config.toml</code> &gt; <code>tui</code></li>
 </ul>
 <h3 id="a2a-mesh-details">A2A mesh details</h3>
 <p>A mesh key isolates one mesh from another: agents discover only peers that use
@@ -1484,21 +1564,45 @@ the transcript.</li>
 </ul>
 <p>The fallback behavior keeps transcript output predictable even when model output
 contains malformed markdown or uncommon language identifiers.</p>
-<p>In TTY mode the same elements are approximated with ANSI-16 SGR codes, because
-truecolor is not guaranteed. The codes are:</p>
-<table><thead><tr><th>Element</th><th>SGR</th></tr></thead><tbody>
-<tr><td>Heading level 1-6</td><td><code>1;31</code>, <code>1;33</code>, <code>1;33</code>, <code>1;32</code>, <code>1;36</code>, <code>1;95</code></td></tr>
-<tr><td>Table header cells</td><td><code>1;34</code></td></tr>
-<tr><td>Bold / italic / bold italic</td><td><code>1;31</code> / <code>3;31</code> / <code>1;3;31</code></td></tr>
-<tr><td>Block quote</td><td><code>35</code></td></tr>
-<tr><td>Link label / URL suffix</td><td><code>95</code> / <code>3;4;34</code></td></tr>
-<tr><td>Inline code</td><td><code>32</code></td></tr>
-<tr><td>List markers</td><td><code>36</code></td></tr>
-<tr><td>Code keyword / type / function</td><td><code>35</code> / <code>33</code> / <code>34</code></td></tr>
-<tr><td>Code variable / constant</td><td><code>39</code> / <code>33</code></td></tr>
-<tr><td>Code string / number / operator</td><td><code>32</code> / <code>33</code> / <code>36</code></td></tr>
-<tr><td>Code punctuation / comment</td><td><code>90</code> / <code>3;90</code></td></tr>
+<p>In TTY mode the same elements are painted in the same slots: each SGR run selects
+the theme's own truecolor foreground (<code>38;2;R;G;B</code>), so a palette change moves
+both surfaces together. Only the attributes are fixed:</p>
+<table><thead><tr><th>Element</th><th>SGR attributes</th><th>Theme slot</th></tr></thead><tbody>
+<tr><td>Heading level 1-6</td><td><code>1</code></td><td>the heading slot for that level</td></tr>
+<tr><td>Bold / italic / bold italic</td><td><code>1</code> / <code>3</code> / <code>1;3</code></td><td><code>markdown.emphasis</code></td></tr>
+<tr><td>Link label / URL suffix</td><td>none / <code>3;4</code></td><td><code>markdown.link</code> / <code>markdown.link_url</code></td></tr>
+<tr><td>Block quote</td><td>none</td><td><code>markdown.quote</code></td></tr>
+<tr><td>Inline code</td><td>none</td><td><code>markdown.inline_code</code></td></tr>
+<tr><td>List markers</td><td>none</td><td><code>markdown.list_marker</code></td></tr>
+<tr><td>Code keyword / type / function</td><td>none</td><td>the matching markdown code slot</td></tr>
+<tr><td>Code variable / constant</td><td>none</td><td>the matching markdown code slot</td></tr>
+<tr><td>Code string / number / operator</td><td>none</td><td>the matching markdown code slot</td></tr>
+<tr><td>Code punctuation / comment</td><td>none / <code>3</code></td><td>the matching markdown code slot</td></tr>
 </tbody></table>
+<p>Every row also carries a background, so the terminal shows the pane the TUI
+paints rather than its own default:</p>
+<ul>
+<li><code>base</code> behind every row: the pane's own background.</li>
+<li>the user surface under a user turn — every row of it, the gutter included.</li>
+<li>the code surface under a banded code or diff body, with its diff lines taking
+the add and remove tints over that surface.</li>
+<li>a row with no text paints nothing: there is no cell to tint.</li>
+</ul>
+<p>The loop's own blocks paint through the same seam, in the TUI's named slots:</p>
+<ul>
+<li>the footer's indicator takes <code>running</code> while a turn runs and <code>success</code> when none
+does, the agent takes <code>assistant</code>, the <code>┃</code> separators take <code>separator</code>, the model
+and the usage tail take <code>muted</code>, and the branch takes <code>focus</code>;</li>
+<li>the palette's query line, its column names and its rows take <code>muted</code>, and its
+chosen row takes <code>focus</code>;</li>
+<li>the gate card's decision keys take <code>running</code>, and its question and preview
+<code>muted</code>;</li>
+<li>the banner takes <code>banner</code>, and the composer's prompt column takes <code>user_accent</code>;</li>
+<li>a gutter marker takes its lane's slot, and a status glyph takes the slot of the
+state it marks.</li>
+</ul>
+<p>With color off — a pipe or a redirect — every escape is dropped, backgrounds
+included, and the rows are their plain text.</p>
 <h3 id="examples-1">Examples</h3>
 <p>Pipeline-safe capture of final output:</p>
 <pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #CBA6F7;">let</span><span> result</span><span style="color: #CBA6F7;"> =</span><span> (</span><span style="color: #A6E3A1;">&quot;Summarize repo&quot;</span><span style="color: #CBA6F7;"> |</span><span style="color: #F9E2AF;font-style: italic;"> agent</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">quiet</span><span>)</span></span>
@@ -1531,10 +1635,18 @@ of leaving the spinner running, and the next thinking call opens a fresh rail.</
 <li>A resumed session re-emits the rails the store kept, closed and without a
 duration (the store keeps no timing).</li>
 </ul>
-<p>The TTY renderer draws no reasoning rail and writes nothing for it. When the
-wire reports a reasoning-token count, both surfaces show it: the TUI status
-cells add it beside the token totals and the TTY usage line appends it. A wire
-that reports no count shows none, never a zero.</p>
+<p>The TTY draws the same rail, one <code>✻</code> row per call: <code>Thinking</code> while the call
+thinks, then the one-liner with the time the call thought. In the interactive
+loop that rail is part of the live block, so the two keys above reach it there:
+<code>Ctrl-t</code> expands the current rail in place and a busy <code>Esc</code> folds the most recent
+expanded one. The TTY has one constraint the TUI does not: a row the terminal
+already scrolled stays as printed, and the loop rewrites only the block it owns.
+So the rail a key names is one the live block still holds — the call now thinking
+— and a rail that already scrolled into the scrollback keeps its one-liner;
+opening it would be a claim the surface cannot paint. When the wire reports a
+reasoning-token count, both surfaces show it: the TUI status cells add it beside
+the token totals and the TTY usage line appends it. A wire that reports no count
+shows none, never a zero.</p>
 <h3 id="busy-indicator-behavior">Busy indicator behavior</h3>
 <ul>
 <li>Busy state is shown via spinner on interactive TTY stderr.</li>

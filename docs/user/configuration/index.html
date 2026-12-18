@@ -495,6 +495,7 @@
 <li><code>[paths]</code> — base-directory overrides for the data, cache, and state trees (optional, see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#paths">Paths</a>)</li>
 <li><code>a2a_enabled</code> — reported to plugins as <code>a2a-enabled</code> by <code>agent-config</code>
 (default: <code>false</code>); the key switches nothing on, see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#a2a">A2A</a></li>
+<li><code>mode</code> — execution mode the run starts in (optional, see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#execution-mode">Execution mode</a>)</li>
 <li><code>theme</code> — default TUI theme (optional, see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#theme">Theme</a>)</li>
 <li><code>highlight_languages</code> — languages the transcript renderer highlights (optional,
 see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#highlight-languages">Highlight languages</a>)</li>
@@ -504,6 +505,15 @@ handler deadline (optional, see <a href="https://ck3mp3r.github.io/nu-agent/docs
 (optional, default <code>4096</code>, see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#on-prompt-budget"><code>on_prompt</code> budget</a>)</li>
 <li><code>cmd_timeout_secs</code> — timeout in seconds for a <code>cmd:</code> reference (optional, see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#cmd-reference-syntax"><code>cmd:</code> reference syntax</a>)</li>
 </ul>
+<h4 id="execution-mode">Execution mode</h4>
+<p>The <code>mode</code> key sets the surface the run starts in when neither <code>--mode</code> nor
+<code>AGENT_MODE</code> names one. Valid values are <code>tui</code> (full-screen), <code>tty</code> (plain-text
+prompt), and <code>headless</code> (the standing A2A log, served by <code>agent a2a</code>):</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="toml"><span class="giallo-l"><span>mode</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;tty&quot;</span></span></code></pre>
+<p>Precedence, highest first: <code>--mode</code> &gt; <code>AGENT_MODE</code> &gt; <code>mode</code> in <code>config.toml</code> &gt;
+the built-in <code>tui</code>. An empty <code>AGENT_MODE</code> counts as unset. A value no mode
+answers to is a hard error that names its source: the key, with the line it sits
+on, or the variable.</p>
 <h4 id="on-prompt-budget"><code>on_prompt</code> budget</h4>
 <p>A plugin that declares the <code>on_prompt</code> capability adds a turn-scoped section
 to every turn's prompt: the composed text rides the turn's user message, ahead
@@ -1236,6 +1246,7 @@ identifier, so neither mode lists a Kotlin definition.</p>
 <li><code>AGENT_REPETITION_GUARD</code> — enable repetition guard (tool-call + output repetition detection); <code>true</code>/<code>false</code> (default <code>true</code>)</li>
 <li><code>AGENT_READ_TIMEOUT_SECS</code> — HTTP read timeout in seconds (default 120). 0 disables.</li>
 <li><code>AGENT_A2A_ENABLED</code> — the parsed env fallback for <code>a2a_enabled</code>, but nothing reads the value it feeds; the <code>a2a-enabled</code> value plugins read follows <code>a2a_enabled</code> in <code>config.toml</code>, see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#a2a">A2A</a></li>
+<li><code>AGENT_MODE</code> — execution mode: <code>tui</code>, <code>tty</code>, or <code>headless</code>; it outranks <code>mode</code> in <code>config.toml</code> and is outranked by <code>--mode</code> (see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#execution-mode">Execution mode</a>)</li>
 <li><code>AGENT_PLUGIN_PATH</code> — plugin directory; it outranks <code>[plugins].path</code> and is outranked by <code>--plugin-path</code></li>
 <li><code>AGENT_ON_PROMPT_BUDGET_TOKENS</code> — token budget the plugins' <code>on_prompt</code> augmentation may fill (default <code>4096</code>); it outranks <code>on_prompt_budget_tokens</code> in <code>config.toml</code></li>
 <li><code>AGENT_SESSION_STORE_TYPE</code> — <code>sqlite</code> or <code>memory</code></li>
