@@ -1059,7 +1059,12 @@ returned, and its guard is that read's <code>version</code>.</p>
 retry with the fresh token.</p>
 <h2 id="sessions">Sessions</h2>
 <pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># Continue session</span></span>
-<span class="giallo-l"><span style="color: #A6E3A1;">&quot;continue&quot;</span><span style="color: #CBA6F7;"> |</span><span style="color: #F9E2AF;font-style: italic;"> agent</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">session</span><span style="color: #A6E3A1;"> &quot;session-id&quot;</span></span></code></pre><h3 id="session-storage">Session storage</h3>
+<span class="giallo-l"><span style="color: #A6E3A1;">&quot;continue&quot;</span><span style="color: #CBA6F7;"> |</span><span style="color: #F9E2AF;font-style: italic;"> agent</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">session</span><span style="color: #A6E3A1;"> &quot;session-id&quot;</span></span></code></pre>
+<p>Every terminal run owns a session. A TUI or TTY run that names no <code>--session</code>
+creates one at startup, so each turn is written to the store and the session is
+listed by the switcher on the next launch. Only a headless A2A run stays
+session-less until a caller's context or <code>--session</code> names one.</p>
+<h3 id="session-storage">Session storage</h3>
 <p>A session's conversation lives in the session store. The <code>--store</code> flag picks
 the backend:</p>
 <table><thead><tr><th><code>--store</code></th><th>Where the session lives</th></tr></thead><tbody>
