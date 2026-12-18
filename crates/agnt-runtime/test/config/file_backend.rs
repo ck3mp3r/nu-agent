@@ -182,27 +182,6 @@ fn test_file_backend_set_tightens_loose_permissions() -> Result<()> {
 }
 
 #[test]
-fn test_file_backend_set_writes_valid_json_map() -> Result<()> {
-    // -- Setup & Fixtures
-    let dir = tempfile::TempDir::new()?;
-    let path = dir.path().join("secrets.json");
-    let backend = FileBackend::new(path.clone());
-
-    // -- Exec
-    backend.set("provider:openai", "sk-test")?;
-    let raw = std::fs::read_to_string(&path)?;
-    let map: std::collections::HashMap<String, String> = serde_json::from_str(&raw)?;
-
-    // -- Check
-    assert_eq!(
-        map.get("provider:openai").map(String::as_str),
-        Some("sk-test"),
-        "file holds a key -> value JSON map"
-    );
-    Ok(())
-}
-
-#[test]
 fn test_file_backend_concurrent_sets_do_not_lose_keys() -> Result<()> {
     // -- Setup & Fixtures
     let dir = tempfile::TempDir::new()?;

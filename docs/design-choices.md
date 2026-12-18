@@ -262,7 +262,7 @@ pub fn resolve_for_process(config: Option<&PathsConfig>) -> Result<Paths, PathsE
 }
 ```
 
-- ✅ The families already built this way are the pattern, not a backlog: `utils/xdg.rs` (`*_dir_with`), `config/paths.rs` (`resolve_with`, `resolve_for_process_with`, `bootstrap_config_path_with`), `config/resolver.rs` (`resolve_model_with`), `config/vault.rs`'s probes, `session/`'s fact and resolver seams, `a2a/mesh_key.rs` (`resolve_mesh_key_with`), `bus/ring.rs` (`subscribe_with`), and the `load_from` constructors of `theme_pref` and `models_cache`. Do not collapse them into their sugar.
+- ✅ The families already built this way are the pattern, not a backlog: `utils/xdg.rs` (`*_dir_with`), `config/paths.rs` (`resolve_with`, `resolve_for_process_with`, `bootstrap_config_path_with`), `config/resolver.rs` (`resolve_model_with`), `config/vault/selection.rs`'s probes, `session/`'s fact and resolver seams, `a2a/mesh_key.rs` (`resolve_mesh_key_with`), `bus/ring.rs` (`subscribe_with`), and the `load_from` constructors of `theme_pref` and `models_cache`. Do not collapse them into their sugar.
 - ✅ The sugar's body is one call. The moment it branches, the branch belongs in the seam.
 - ❌ Reading `std::env` inside a function that exposes no seam: no test can drive it without mutating process-global state, and no caller can supply a different environment.
 

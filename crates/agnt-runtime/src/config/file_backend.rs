@@ -4,6 +4,11 @@
 //! with 0600 permissions and `fs2` file locking. `APP_DIR_NAME` is
 //! `nu-agent-dev` in debug builds and `nu-agent` in release builds. The Vault
 //! serializes its typed values, so this backend only ever sees strings.
+//!
+//! The file is a versioned record: `{"version": 1, "entries": {key: value}}`.
+//! A marker-less bare `{key: value}` file is format version 1 as well, so files
+//! written before the marker keep reading. Any other shape fails with an error
+//! that names the file, the shape found, and the recovery step.
 
 // region:    --- Modules
 
@@ -12,6 +17,7 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use fs2::FileExt;
+use serde::{Deserialize, Serialize};
 
 use crate::utils::env_map::EnvMap;
 
@@ -24,6 +30,12 @@ use super::vault::{BackendKind, VaultBackend, VaultError};
 /// Secrets file name inside the application directory.
 const SECRETS_FILE: &str = "secrets.json";
 
+/// On-disk format version this build reads and writes.
+const FILE_FORMAT_VERSION: u32 = 1;
+
+/// Top-level key carrying the on-disk format version.
+const VERSION_KEY: &str = "version";
+
 // endregion: --- Constants
 
 // region:    --- Types
@@ -35,6 +47,16 @@ const SECRETS_FILE: &str = "secrets.json";
 #[derive(Debug)]
 pub struct FileBackend {
     path: PathBuf,
+}
+
+/// Versioned on-disk record: the format marker plus the flat entry map.
+///
+/// A marker-less file is format version 1 and holds `entries` bare, at the top
+/// level — the shape this backend wrote before the marker existed.
+#[derive(Debug, Serialize, Deserialize)]
+struct VersionedVault {
+    version: u32,
+    entries: HashMap<String, String>,
 }
 
 // endregion: --- Types
@@ -87,13 +109,13 @@ impl FileBackend {
 
     /// Read the map from an already-open handle. A missing or empty file reads
     /// as empty.
-    fn read_map_from(file: &mut std::fs::File) -> Result<HashMap<String, String>, VaultError> {
+    fn read_map_from(
+        &self,
+        file: &mut std::fs::File,
+    ) -> Result<HashMap<String, String>, VaultError> {
         let mut raw = String::new();
         file.read_to_string(&mut raw)?;
-        if raw.trim().is_empty() {
-            return Ok(HashMap::new());
-        }
-        Ok(serde_json::from_str(&raw)?)
+        Self::decode_map(&self.path, &raw)
     }
 
     /// Open the secrets file for update, creating it when absent.
@@ -139,10 +161,13 @@ impl FileBackend {
         let mut file = self.open_for_update()?;
         file.lock_exclusive()?;
 
-        let mut map = Self::read_map_from(&mut file)?;
+        let mut map = self.read_map_from(&mut file)?;
         mutate(&mut map);
 
-        let content = serde_json::to_string_pretty(&map)?;
+        let content = serde_json::to_string_pretty(&VersionedVault {
+            version: FILE_FORMAT_VERSION,
+            entries: map,
+        })?;
         file.seek(SeekFrom::Start(0))?;
         file.set_len(0)?;
         file.write_all(content.as_bytes())?;
@@ -154,15 +179,75 @@ impl FileBackend {
     /// Read the map. A missing file reads as empty.
     fn load_map(&self) -> Result<HashMap<String, String>, VaultError> {
         match std::fs::read_to_string(&self.path) {
-            Ok(raw) if raw.trim().is_empty() => Ok(HashMap::new()),
-            Ok(raw) => Ok(serde_json::from_str(&raw)?),
+            Ok(raw) => Self::decode_map(&self.path, &raw),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(HashMap::new()),
             Err(e) => Err(VaultError::Io(e)),
         }
     }
+
+    /// Decode one secrets file into the flat entry map.
+    ///
+    /// The version marker is read first and matched against the known versions;
+    /// the body is never sniffed for shape. A marker-less file is format version
+    /// 1 — the bare `key -> value` map this backend wrote before the marker
+    /// existed. An empty file reads as empty. Anything else fails with an error
+    /// that names the file, the shape found, and the recovery step.
+    fn decode_map(path: &Path, raw: &str) -> Result<HashMap<String, String>, VaultError> {
+        if raw.trim().is_empty() {
+            return Ok(HashMap::new());
+        }
+
+        let document: serde_json::Value = serde_json::from_str(raw)
+            .map_err(|e| unknown_format(path, format!("invalid JSON: {e}")))?;
+
+        let Some(marker) = document.get(VERSION_KEY) else {
+            let shape = shape_of(&document);
+            return serde_json::from_value::<HashMap<String, String>>(document)
+                .map_err(|_| unknown_format(path, shape));
+        };
+
+        if marker.as_u64() != Some(u64::from(FILE_FORMAT_VERSION)) {
+            return Err(VaultError::UnknownFileVersion {
+                path: path.to_path_buf(),
+                version: marker.to_string(),
+            });
+        }
+
+        let shape = shape_of(&document);
+        serde_json::from_value::<VersionedVault>(document)
+            .map(|vault| vault.entries)
+            .map_err(|_| unknown_format(path, shape))
+    }
 }
 
 // endregion: --- FileBackend Impl
+
+// region:    --- Support
+
+/// Build the unknown-format error for `path`.
+fn unknown_format(path: &Path, shape: String) -> VaultError {
+    VaultError::UnknownFileFormat {
+        path: path.to_path_buf(),
+        shape,
+    }
+}
+
+/// Describe a document's top-level shape without echoing any stored value.
+fn shape_of(document: &serde_json::Value) -> String {
+    match document {
+        serde_json::Value::Object(fields) => {
+            let keys = fields.keys().cloned().collect::<Vec<_>>().join(", ");
+            format!("object with keys: [{keys}]")
+        }
+        serde_json::Value::Array(_) => "array".to_string(),
+        serde_json::Value::String(_) => "string".to_string(),
+        serde_json::Value::Number(_) => "number".to_string(),
+        serde_json::Value::Bool(_) => "boolean".to_string(),
+        serde_json::Value::Null => "null".to_string(),
+    }
+}
+
+// endregion: --- Support
 
 // region:    --- VaultBackend Impl
 
@@ -202,5 +287,9 @@ impl VaultBackend for FileBackend {
 #[cfg(test)]
 #[path = "../../test/config/file_backend.rs"]
 mod file_backend_test;
+
+#[cfg(test)]
+#[path = "../../test/config/file_backend/format.rs"]
+mod file_backend_format_test;
 
 // endregion: --- Tests
