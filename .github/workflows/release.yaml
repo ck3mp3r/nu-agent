@@ -149,8 +149,6 @@ jobs:
           - os: ubuntu-latest
             nix_system: x86_64-linux
           - os: macos-latest
-            nix_system: x86_64-darwin
-          - os: macos-latest
             nix_system: aarch64-darwin
           - os: ubuntu-24.04-arm
             nix_system: aarch64-linux
@@ -258,10 +256,6 @@ jobs:
             {
               name: "aarch64-linux"
               hash: (open $"./artifacts/nu-agent-assets-aarch64-linux/nu-agent-($version)-aarch64-linux.sha256" | str trim)
-            }
-            {
-              name: "x86_64-darwin"
-              hash: (open $"./artifacts/nu-agent-assets-x86_64-darwin/nu-agent-($version)-x86_64-darwin.sha256" | str trim)
             }
             {
               name: "x86_64-linux"

@@ -7,17 +7,14 @@
   overlays,
   self,
 }: let
-  supportedTargets = ["aarch64-darwin" "aarch64-linux" "x86_64-darwin" "x86_64-linux"];
-
   # Short commit SHA injected into the build environment. Nix builds from a
   # store source without `.git`, so `build.rs` cannot run `git rev-parse`.
   # Nix pins `shortRev`/`dirtyShortRev` to 7 chars, so cut the full revision
   # instead. `dirtyRev` carries a `-dirty` suffix past the 8-char cut.
   gitSha = builtins.substring 0 8 (self.dirtyRev or self.rev or "unknown");
 
-  # Shared by both buildTargetOutputs calls. Identical extraArgs make both
-  # resolve to the same build.nix derivation (extraArgs merges last there), so
-  # cargo runs once and the archive tars that same output.
+  # Final-derivation arguments. Volatile values belong here only: anything
+  # passed as `depsExtraArgs` would key the deps derivation and defeat the cache.
   #
   # libsqlite3-sys: nixpkgs' cargo hook exports LIBSQLITE3_SYS_USE_PKG_CONFIG=1
   # from preConfigureHooks, which outranks sqlx's `bundled` feature. preBuild
@@ -34,102 +31,73 @@
     # crate override lives in nixpkgs' default-crate-overrides, which
     # buildRustPackage does not apply here, so supply the library ourselves.
     buildInputs = [pkgs.aws-lc];
+    nativeBuildInputs = [pkgs.pkg-config pkgs.libgit2 pkgs.gitMinimal pkgs.cacert];
     doCheck = false;
     preBuild = ''export LIBSQLITE3_SYS_USE_PKG_CONFIG=0'';
   };
 
-  # Install data for pre-built releases (will be generated during release)
-  installData = {
-    aarch64-darwin =
-      if builtins.pathExists ../data/aarch64-darwin.json
-      then builtins.fromJSON (builtins.readFile ../data/aarch64-darwin.json)
-      else {};
-    aarch64-linux =
-      if builtins.pathExists ../data/aarch64-linux.json
-      then builtins.fromJSON (builtins.readFile ../data/aarch64-linux.json)
-      else {};
-    x86_64-darwin =
-      if builtins.pathExists ../data/x86_64-darwin.json
-      then builtins.fromJSON (builtins.readFile ../data/x86_64-darwin.json)
-      else {};
-    x86_64-linux =
-      if builtins.pathExists ../data/x86_64-linux.json
-      then builtins.fromJSON (builtins.readFile ../data/x86_64-linux.json)
-      else {};
+  # Check derivations opt-in. Each entry supplies the extra args for one
+  # `craneLib.cargo*` derivation, which reuses the exported deps artifacts.
+  checkSpec = {
+    nextest = {
+      nativeCheckInputs = [pkgs.nushell pkgs.gitMinimal pkgs.cacert];
+      # The suite writes a theme preference under the config dir; the sandbox
+      # leaves `$HOME` unwritable.
+      env = {HOME = "/build";};
+    };
+    clippy = {};
+    fmt = {};
   };
 
-  # Build the entire workspace in one derivation. No `-p` flag means cargo
-  # builds every workspace member, so both binaries land in $out/bin and
-  # every shared crate is compiled once.
-  #
-  # The check phase is off: this derivation exists to fill the binary cache,
-  # so nixpkgs' check hook must not compile and run the test suite inside the
-  # build. Tests gate branch pushes in the `test` job instead.
-  combinedPackages = inputs.rustnix.lib.rust.buildTargetOutputs {
+  # Build the entire workspace once. No `-p` flag means cargo builds every
+  # workspace member, so both binaries land in $out/bin and every shared crate
+  # is compiled once. `bundle = true` also emits the release archive from that
+  # same output.
+  build = inputs.rustnix.lib.rust.buildTargetOutputs {
     inherit
       cargoToml
       cargoLock
       overlays
-      pkgs
       system
-      installData
-      supportedTargets
       ;
     nixpkgs = inputs.nixpkgs;
     src = ../.;
-    workspaceMember = null;
-    packageName = "nu-agent";
-    archiveAndHash = false;
-    nativeBuildInputs = [pkgs.pkg-config pkgs.libgit2 pkgs.gitMinimal pkgs.cacert];
+    pname = "nu-agent";
+    checks = checkSpec;
+    bundle = true;
     extraArgs = buildArgs;
   };
 
-  # Archive the combined derivation: .tgz with both binaries plus hashes.
-  archivePackages = inputs.rustnix.lib.rust.buildTargetOutputs {
-    inherit
-      cargoToml
-      cargoLock
-      overlays
-      pkgs
-      system
-      installData
-      supportedTargets
-      ;
-    nixpkgs = inputs.nixpkgs;
-    src = ../.;
-    workspaceMember = null;
-    packageName = "archive";
-    archiveAndHash = true;
-    nativeBuildInputs = [pkgs.pkg-config pkgs.libgit2 pkgs.gitMinimal pkgs.cacert];
-    extraArgs = buildArgs;
-  };
+  buildPackages = build.packages;
 
   # Named packages symlink into the combined derivation. They reference the
   # same store path, so Nix does not rebuild any Rust code.
   plugin = pkgs.runCommand "nu-agent-plugin" {} ''
     mkdir -p $out/bin
-    ln -s ${combinedPackages.nu-agent}/bin/nu_plugin_agent $out/bin/nu_plugin_agent
+    ln -s ${buildPackages.nu-agent}/bin/nu_plugin_agent $out/bin/nu_plugin_agent
   '';
   agent = pkgs.runCommand "nu-agent-cli" {} ''
     mkdir -p $out/bin
-    ln -s ${combinedPackages.nu-agent}/bin/agent $out/bin/agent
+    ln -s ${buildPackages.nu-agent}/bin/agent $out/bin/agent
   '';
 in {
-  # Export all package outputs. `default` is pinned to the combined binary
-  # derivation so `nix build .#default` yields both binaries in $out/bin.
   packages =
-    combinedPackages
-    // archivePackages
+    buildPackages
     // {
+      # The release workflow builds `.#archive`.
+      archive = buildPackages.bundle;
       inherit plugin agent;
-      default = combinedPackages.nu-agent;
     };
+
+  # Check derivations. They reuse the exported deps artifacts, so they
+  # recompile only the workspace crates.
+  checks = build.checks;
 
   # Export apps
   apps = {
     default = {
       type = "app";
-      program = "${combinedPackages.nu-agent}/bin/agent";
+      program = "${buildPackages.nu-agent}/bin/agent";
     };
   };
 }

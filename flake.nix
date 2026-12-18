@@ -24,7 +24,7 @@
     ...
   }:
     flake-parts.lib.mkFlake {inherit inputs;} {
-      systems = ["aarch64-darwin" "aarch64-linux" "x86_64-darwin" "x86_64-linux"];
+      systems = ["aarch64-darwin" "aarch64-linux" "x86_64-linux"];
       perSystem = {system, ...}: let
         overlays = [
           inputs.base-nixpkgs.overlays.default
@@ -64,7 +64,7 @@
             ;
         };
       in {
-        inherit (packaging) apps packages;
+        inherit (packaging) apps checks packages;
 
         devShells = {
           # Regular shell for development

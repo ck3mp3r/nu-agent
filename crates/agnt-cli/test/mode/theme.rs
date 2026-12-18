@@ -26,7 +26,10 @@ use super::support::*;
 fn applied(dir: &str, name: &str) -> Result<(SwitchReport, Option<String>)> {
     // -- Setup & Fixtures
     let mut runtime = TranscriptRuntime::new(Vec::new());
-    runtime.paths.theme_path = std::path::PathBuf::from(format!("/tmp/agnt-cli-theme/{dir}/theme"));
+    runtime.paths.theme_path = std::env::temp_dir()
+        .join("agnt-cli-theme")
+        .join(dir)
+        .join("theme");
     let mut options = options();
     let (tx, rx) = std::sync::mpsc::channel::<SwitchReport>();
 

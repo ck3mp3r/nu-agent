@@ -8,9 +8,6 @@ class NuAgent < Formula
     if Hardware::CPU.arm?
       url "https://github.com/ck3mp3r/nu-agent/releases/download/v0.1.0/nu-agent-0.1.0-aarch64-darwin.tgz"
       sha256 "0000000000000000000000000000000000000000000000000000000000000000"
-    else
-      url "https://github.com/ck3mp3r/nu-agent/releases/download/v0.1.0/nu-agent-0.1.0-x86_64-darwin.tgz"
-      sha256 "0000000000000000000000000000000000000000000000000000000000000000"
     end
   end
 
