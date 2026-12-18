@@ -1,18 +1,14 @@
 use super::*;
 
-use crate::runtime::status::content::model_activity;
 use crate::test_support::session_switched;
 
 #[test]
 fn hydration_compaction_creates_block_structure() {
     let mut coordinator = RuntimeCoordinator::new(120, 30, Some(true));
-    coordinator.hydrate_transcript_from_messages(
-        vec![UiMessageSnapshot::new(
-            "compaction",
-            "## Summary\n- point one\n- point two",
-        )],
-        None,
-    );
+    coordinator.hydrate_transcript_from_records(reload_log([
+        reloaded_compaction("## Summary\n- point one\n- point two"),
+        reloaded_turn_end(),
+    ]));
 
     // The compaction task line ("Compaction · history") should be present.
     let has_compaction_header = coordinator
@@ -30,13 +26,10 @@ fn hydration_compaction_creates_block_structure() {
 #[test]
 fn hydration_compaction_renders_markdown_body() {
     let mut coordinator = RuntimeCoordinator::new(120, 30, Some(true));
-    coordinator.hydrate_transcript_from_messages(
-        vec![UiMessageSnapshot::new(
-            "compaction",
-            "## Summary\n- alpha\n- beta",
-        )],
-        None,
-    );
+    coordinator.hydrate_transcript_from_records(reload_log([
+        reloaded_compaction("## Summary\n- alpha\n- beta"),
+        reloaded_turn_end(),
+    ]));
 
     // After the raw-markdown refactor, the compaction body is stored as raw markdown.
     // Projection (sanitization + rendering) happens at render time.
@@ -73,13 +66,12 @@ fn hydration_compaction_renders_markdown_body() {
 #[test]
 fn hydration_compaction_fenced_body_renders_markdown_not_raw() {
     let mut coordinator = RuntimeCoordinator::new(120, 30, Some(true));
-    coordinator.hydrate_transcript_from_messages(
-        vec![UiMessageSnapshot::new(
-            "compaction",
+    coordinator.hydrate_transcript_from_records(reload_log([
+        reloaded_compaction(
             "```\n## Work State\n### Completed\n- Mapped `9f01d3aa`; confirmed `d4c19f02`.\n```",
-        )],
-        None,
-    );
+        ),
+        reloaded_turn_end(),
+    ]));
 
     let projected_texts: Vec<String> = coordinator
         .state()
@@ -107,8 +99,10 @@ fn hydration_compaction_fenced_body_renders_markdown_not_raw() {
 #[test]
 fn hydration_compaction_empty_summary_shows_block_only() {
     let mut coordinator = RuntimeCoordinator::new(120, 30, Some(true));
-    coordinator
-        .hydrate_transcript_from_messages(vec![UiMessageSnapshot::new("compaction", "")], None);
+    coordinator.hydrate_transcript_from_records(reload_log([
+        reloaded_compaction(""),
+        reloaded_turn_end(),
+    ]));
 
     let texts: Vec<String> = coordinator
         .state()
@@ -192,7 +186,7 @@ fn switch_settles_the_departed_sessions_compaction_indicator() {
         "the fixture is compacting"
     );
     assert_eq!(
-        model_activity(coordinator.state()).label(),
+        coordinator.state().model_activity().label(),
         "busy",
         "the idle phase still reads busy while a sweep runs"
     );
@@ -206,7 +200,7 @@ fn switch_settles_the_departed_sessions_compaction_indicator() {
         "the departed session's sweep does not cross the boundary"
     );
     assert_eq!(
-        model_activity(coordinator.state()).label(),
+        coordinator.state().model_activity().label(),
         "idle",
         "the busy indicator belongs to the session that left"
     );
@@ -257,12 +251,12 @@ fn hydration_compaction_matches_live_rendering() {
         summary: summary_body.to_string(),
     }));
 
-    // Hydration path: UiMessageSnapshot with role "compaction"
+    // Hydration path: the log a reload decodes, which names no source.
     let mut hydrated = RuntimeCoordinator::new(120, 30, Some(true));
-    hydrated.hydrate_transcript_from_messages(
-        vec![UiMessageSnapshot::new("compaction", summary_body)],
-        None,
-    );
+    hydrated.hydrate_transcript_from_records(reload_log([
+        reloaded_compaction(summary_body),
+        reloaded_turn_end(),
+    ]));
 
     let live_texts: Vec<String> = live
         .state()

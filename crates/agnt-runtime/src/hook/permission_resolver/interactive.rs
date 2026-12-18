@@ -7,33 +7,29 @@ use serde_json::Value as JsonValue;
 
 use agnt_kernel::bus::{CancelEvent, OneshotTx};
 use agnt_kernel::{
-    BuiltinKind, PermissionRecord, RequestId, ToolCall as KernelToolCall,
-    ToolCallId as KernelCallId,
+    PermissionRecord, RequestId, ToolCall as KernelToolCall, ToolCallId as KernelCallId,
 };
 
-use crate::bus::{
-    CancelTx, DispositionsTx, FactsTx, PermissionCard, request_permission, settle_permission,
-};
+use crate::bus::{CancelTx, DispositionsTx, FactsTx, PermissionCard, PermissionGates};
 use crate::hook::turn_tools::TurnToolLog;
 use crate::plugin::PluginPreviews;
 use crate::protocol::event::{
     PermissionDecision as ProtocolPermissionDecision, PermissionRequestContext,
 };
 use crate::tools::authz::{
-    AskApprovalHook, AskChoice, AskContext, PermissionsConfig, SessionGrantCache, apply_ask_choice,
+    AskApprovalHook, AskChoice, AskContext, PermissionsConfig, SessionGrantCache,
 };
 use crate::tools::closure::ClosureRegistry;
 use crate::tools::handler::{
-    AuthorizationFlowContext, McpToolRegistry, ToolSource, enforce_authorization_for_tool_call,
-    pre_authorize_fs_tool,
+    AuthorizationFlowContext, AuthorizationGate, McpToolRegistry, ToolSource,
 };
 use crate::types::{CallId, ToolCall, ToolFunction, ToolName};
 
 use super::gate::{GateOutcome, OpenGate, await_gate_decision};
 use super::{
     AsyncPermissionResolver, DECISION_TIMED_OUT_DENY_REASON, PermissionDecision,
-    TURN_CANCELLED_DENY_REASON, lock_pending, lock_session_grants, publish_auto_resolved,
-    resolve_tool_source, stamp_gate, summarize_ask_payload,
+    TURN_CANCELLED_DENY_REASON, ask_context_for, lock_pending, lock_session_grants,
+    publish_auto_resolved, resolve_tool_source, stamp_gate, summarize_ask_payload,
 };
 
 /// Capturing hook for the interactive resolver: records whether Ask was
@@ -197,30 +193,12 @@ impl AsyncPermissionResolver for InteractivePermissionResolver {
             let call_id = tool_call_id.unwrap_or_else(|| "synthetic".to_string());
             let call_key = CallId::from_wire(call_id);
             let source = resolve_tool_source(&tool_name, &closure_registry, &mcp_registry);
-            // Build the pre-authorize preview (e.g. an edit diff) so the Ask
-            // prompt below can show it before the user decides. The cwd is the
-            // runtime's engine cwd — the same one the tool handlers use — so
-            // relative paths resolve identically here and at execution time.
-            let builtin_context = tool_name
-                .parse::<BuiltinKind>()
-                .ok()
-                .and_then(|kind| {
-                    args_json
-                        .as_object()
-                        .and_then(|args| pre_authorize_fs_tool(Some(kind), args, &cwd))
-                })
-                .map(|output| output.ask_context);
-            // A plugin tool's card is its own `preview` command, called here with
-            // the arguments the model passed: the plugin renders, the gate only
-            // carries the answer. A tool whose manifest names none, and a preview
-            // that fails or times out, answers no card and the gate runs on.
-            let ask_context = match builtin_context {
-                Some(ask_context) => ask_context,
-                None => previews
-                    .ask_context(&tool_name, &args_json)
-                    .await
-                    .unwrap_or_default(),
-            };
+            // The card this call's producer computes — an edit diff, a `nu`
+            // command, a plugin's own render — so the Ask prompt below can show it
+            // before the user decides. The cwd is the runtime's engine cwd — the
+            // same one the tool handlers use — so relative paths resolve
+            // identically here and at execution time.
+            let ask_context = ask_context_for(&tool_name, &args_json, &cwd, &previews).await;
             let Ok(tool_name_typed) = ToolName::new(tool_name.clone()) else {
                 return PermissionDecision::Deny {
                     reason: "Permission denied: empty tool name".to_string(),
@@ -240,15 +218,9 @@ impl AsyncPermissionResolver for InteractivePermissionResolver {
             };
 
             let outcome = {
-                enforce_authorization_for_tool_call(
-                    &tool_call,
-                    source,
-                    &permissions,
-                    Arc::clone(&session_grants),
-                    &flow_context,
-                    &mut capture_hook,
-                )
-                .await
+                AuthorizationGate::new(&permissions, Arc::clone(&session_grants), &flow_context)
+                    .enforce(&tool_call, source, &mut capture_hook)
+                    .await
             };
 
             if !capture_hook.was_called {
@@ -304,7 +276,7 @@ impl AsyncPermissionResolver for InteractivePermissionResolver {
                 // the publish could miss the stop the card provoked.
                 let mut cancel_rx = cancel.subscribe();
                 let gate_cancel_rx = cancel.subscribe();
-                let request_id = match request_permission(&dispositions, &facts, context, card) {
+                let request_id = match (&dispositions, &facts).request_permission(context, card) {
                     Ok((request_id, record)) => {
                         stamp_gate(&turn_tools, &call_key, record);
                         request_id
@@ -391,15 +363,11 @@ impl AsyncPermissionResolver for InteractivePermissionResolver {
                 // decision. A gate whose decision channel closed breaks the
                 // wait above with `Deny`, which is the accurate answer at this
                 // level.
-                settle_permission(
-                    &dispositions,
-                    &facts,
-                    PermissionRecord::Decided {
-                        request_id: request_id.clone(),
-                        decision: protocol_decision,
-                        rule_identity: matched_rule_identity,
-                    },
-                );
+                (&dispositions, &facts).settle_permission(PermissionRecord::Decided {
+                    request_id: request_id.clone(),
+                    decision: protocol_decision,
+                    rule_identity: matched_rule_identity,
+                });
 
                 let ask_choice = match protocol_decision {
                     ProtocolPermissionDecision::AllowOnce => AskChoice::AllowOnce,
@@ -411,8 +379,7 @@ impl AsyncPermissionResolver for InteractivePermissionResolver {
                 // This is the same decision the user was shown — no second evaluation needed.
                 if let Some(auth_decision) = capture_hook.captured_auth_decision {
                     let mut grants = lock_session_grants(&session_grants);
-                    apply_ask_choice(
-                        auth_decision,
+                    let _ = auth_decision.apply_ask_choice(
                         ask_choice,
                         &mut grants,
                         &tool_name,

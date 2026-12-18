@@ -4,7 +4,7 @@
 use agnt_render::Theme;
 use agnt_render::transcript::markdown::render_markdown_lines;
 
-use crate::ansi::styled_line;
+use crate::view::TtyView;
 
 // region:    --- Types
 
@@ -12,15 +12,21 @@ use crate::ansi::styled_line;
 ///
 /// A row is painted once the projection has a row after it, so no row that a
 /// later chunk can still extend is ever on screen. That is deliberate: rewriting
-/// the growing row would need `\r\x1b[2K` and the row again, and a line printer
-/// cannot clear a row the terminal soft-wrapped without knowing its column
-/// width — a width this mode has no source for. Painting only closed rows costs
-/// latency (a paragraph lands when the next row starts, and whatever is still
-/// open lands when the call settles) and never correctness.
+/// the growing row would need `\r\x1b[2K` and the row again, and the row may have
+/// scrolled past the pane's top by the time the next chunk lands. A line printer
+/// holds no frame to address — it knows neither the pane's height nor the row the
+/// block started on — so it cannot climb back to a row it wrote. Painting only the
+/// closed rows costs latency (a paragraph lands when the next row starts, and
+/// whatever is still open lands when the call settles) and never correctness.
 ///
-/// The width the projection runs at is the stream's: none. The mode writes to a
-/// stream whose column count it cannot know, so it leaves the wrap to the
-/// terminal, exactly as it does for a tool display.
+/// The projection runs at the paint width the caller hands in: the terminal's
+/// columns less the lane head and the right margin — the budget the settled entry
+/// wraps at, so the streamed block and the frame it settles into cannot disagree
+/// on a table's column widths. A table whose rows arrive chunk by chunk is the one
+/// block the closed-row rule cannot cover by itself: every row's columns are
+/// measured from the whole table, so a row painted early is a row a later chunk
+/// re-pads. The stream's boundary withholds an open table, so a table reaches this
+/// projection whole and its rows are final as they are painted.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct StreamedMarkdown {
     /// Rows already painted, each one terminated by a newline.
@@ -35,16 +41,28 @@ impl StreamedMarkdown {
     /// The rows `markdown` closes that are not on screen yet, each terminated by
     /// a newline. The projection's last row is left for [`Self::finish`]: a
     /// later chunk can still extend it.
-    pub(crate) fn paint(&mut self, markdown: &str, theme: &Theme, use_color: bool) -> String {
-        let rows = project_rows(markdown, theme, use_color);
+    pub(crate) fn paint(
+        &mut self,
+        markdown: &str,
+        width: usize,
+        theme: &Theme,
+        use_color: bool,
+    ) -> String {
+        let rows = project_rows(markdown, width, theme, use_color);
         let closed = rows.len().saturating_sub(1);
         self.emit(&rows, closed)
     }
 
     /// The block's remaining rows, each terminated by a newline: the call
     /// settled, so the projection's last row is final too.
-    pub(crate) fn finish(&mut self, markdown: &str, theme: &Theme, use_color: bool) -> String {
-        let rows = project_rows(markdown, theme, use_color);
+    pub(crate) fn finish(
+        &mut self,
+        markdown: &str,
+        width: usize,
+        theme: &Theme,
+        use_color: bool,
+    ) -> String {
+        let rows = project_rows(markdown, width, theme, use_color);
         self.emit(&rows, rows.len())
     }
 
@@ -80,12 +98,13 @@ impl StreamedMarkdown {
     }
 }
 
-/// The block's rows: the message family's projection, unwrapped, each line
+/// The block's rows: the message family's projection at `width`, each line
 /// painted through the shared ANSI painter.
-fn project_rows(markdown: &str, theme: &Theme, use_color: bool) -> Vec<String> {
-    render_markdown_lines(markdown, None)
+fn project_rows(markdown: &str, width: usize, theme: &Theme, use_color: bool) -> Vec<String> {
+    let budget = u16::try_from(width.max(1)).unwrap_or(u16::MAX);
+    render_markdown_lines(markdown, Some(budget))
         .iter()
-        .map(|line| styled_line(line, use_color, theme))
+        .map(|line| line.styled_line(use_color, theme))
         .collect()
 }
 

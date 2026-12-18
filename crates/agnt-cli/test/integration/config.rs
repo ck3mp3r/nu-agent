@@ -1,4 +1,4 @@
-//! Integration tests for `dispatch::utility::run_config_command`.
+//! Integration tests for `ConfigCommand::run`.
 //!
 //! `config init` resolves its target path from the XDG config home, so the
 //! tests drive it against the tempdir tree.
@@ -17,7 +17,7 @@ async fn test_integration_config_init_creates_then_refuses_without_force() -> Re
     let command = support::parse_config_command(&["config", "init"])?;
 
     // -- Exec
-    dispatch::run_config_command(&command)?;
+    command.run()?;
 
     // -- Check
     assert!(
@@ -26,7 +26,8 @@ async fn test_integration_config_init_creates_then_refuses_without_force() -> Re
     );
 
     // -- Exec
-    let err = dispatch::run_config_command(&command)
+    let err = command
+        .run()
         .err()
         .ok_or("a second config init must refuse to overwrite")?;
 
@@ -35,7 +36,7 @@ async fn test_integration_config_init_creates_then_refuses_without_force() -> Re
 
     // -- Exec
     let forced = support::parse_config_command(&["config", "init", "--force"])?;
-    dispatch::run_config_command(&forced)?;
+    forced.run()?;
 
     // -- Check
     assert!(
@@ -54,7 +55,7 @@ async fn test_integration_config_init_uses_env_provider_and_model() -> Result<()
     let command = support::parse_config_command(&["config", "init"])?;
 
     // -- Exec
-    dispatch::run_config_command(&command)?;
+    command.run()?;
 
     // -- Check
     let written = std::fs::read_to_string(env.config_path())?;

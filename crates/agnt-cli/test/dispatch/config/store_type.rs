@@ -17,15 +17,12 @@ fn test_dispatch_config_store_type_from_flags() -> Result<()> {
             Some(v) => parse_args(&["--store", v])?,
             None => parse_args(&[])?,
         };
-        assert_eq!(
-            resolve_store_type_from_clap(&args, None)?,
-            expected,
-            "value={value:?}"
-        );
+        assert_eq!(args.store_type(None)?, expected, "value={value:?}");
     }
 
     let args = parse_args(&["--store", "bogus"])?;
-    let err = resolve_store_type_from_clap(&args, None)
+    let err = args
+        .store_type(None)
         .err()
         .ok_or("should reject unknown store")?;
     assert!(err.to_string().contains("Invalid --store value"));
@@ -38,7 +35,7 @@ fn test_dispatch_config_store_type_flag_wins_over_config() -> Result<()> {
     let args = parse_args(&["--store", "memory"])?;
 
     // -- Exec
-    let store_type = resolve_store_type_from_clap(&args, Some(StoreType::Sqlite))?;
+    let store_type = args.store_type(Some(StoreType::Sqlite))?;
 
     // -- Check
     assert_eq!(store_type, StoreType::Memory);
@@ -51,7 +48,7 @@ fn test_dispatch_config_store_type_config_value_when_flag_absent() -> Result<()>
     let args = parse_args(&[])?;
 
     // -- Exec
-    let store_type = resolve_store_type_from_clap(&args, Some(StoreType::Memory))?;
+    let store_type = args.store_type(Some(StoreType::Memory))?;
 
     // -- Check
     assert_eq!(store_type, StoreType::Memory);
@@ -64,7 +61,7 @@ fn test_dispatch_config_store_type_default_when_both_absent() -> Result<()> {
     let args = parse_args(&[])?;
 
     // -- Exec
-    let store_type = resolve_store_type_from_clap(&args, None)?;
+    let store_type = args.store_type(None)?;
 
     // -- Check
     assert_eq!(store_type, StoreType::default());
@@ -78,7 +75,8 @@ fn test_dispatch_config_store_type_invalid_flag_errors_with_config_value() -> Re
     let args = parse_args(&["--store", "bogus"])?;
 
     // -- Exec
-    let err = resolve_store_type_from_clap(&args, Some(StoreType::Memory))
+    let err = args
+        .store_type(Some(StoreType::Memory))
         .err()
         .ok_or("should reject unknown store")?;
 

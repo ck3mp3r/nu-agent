@@ -1,8 +1,6 @@
 use super::*;
 
-use crate::interaction::reducer::{RenderInput, reduce};
-use crate::widgets::RatatuiBackend;
-use agnt_render::RenderBackend;
+use crate::interaction::reducer::RenderInput;
 use agnt_runtime::protocol::events::{SessionRecord, ToolOutcome, ToolRecord};
 
 /// The pane width every fixture renders at. The list area is two columns
@@ -69,7 +67,7 @@ fn test_transcript_display_completion_paints_once_after_a_rebuild() -> Result<()
 /// every planned entry spans exactly its measured rows — no stale metric clips
 /// the body and no wholesale rebuild runs.
 #[test]
-fn test_transcript_display_completion_remeasures_the_height_index() -> Result<()> {
+fn test_transcript_display_completion_remeasures_the_memo() -> Result<()> {
     // -- Setup & Fixtures: a live session with the pane already painted, so a
     // cached metric exists for the entry the completion mutates.
     let mut coord = RuntimeCoordinator::new(COLUMNS, ROWS, None);
@@ -83,7 +81,7 @@ fn test_transcript_display_completion_remeasures_the_height_index() -> Result<()
     // -- Check: the in-place mutation re-measures the entry and leaves the
     // index valid — no wholesale rebuild is needed for the next paint.
     assert!(
-        coord.state.transcript.height_index_valid(width),
+        coord.state.transcript.memo_valid(width),
         "the completion display must re-measure in place, not invalidate"
     );
 
@@ -91,16 +89,11 @@ fn test_transcript_display_completion_remeasures_the_height_index() -> Result<()
     let _ = render_transcript_pane_to_backend(&mut coord, COLUMNS, ROWS, true, 0);
 
     // -- Check: every planned entry spans exactly its measured rows.
-    let plan = coord
-        .state
-        .transcript
-        .frame_plan(0, coord.state.transcript.len(), width);
-    assert!(
-        !plan.entries.is_empty(),
-        "the fixture transcript is planned"
-    );
-    let probe = RatatuiBackend::new(0, 0);
-    for planned in &plan.entries {
+    let plan = coord.state.transcript.frame_plan();
+    assert!(!plan.items.is_empty(), "the fixture transcript is planned");
+    let mut entries = 0;
+    for planned in plan.items.iter().filter(|item| item.entry.is_some()) {
+        entries += 1;
         let entry = coord
             .state
             .transcript
@@ -109,11 +102,16 @@ fn test_transcript_display_completion_remeasures_the_height_index() -> Result<()
             .ok_or("a planned index must address an entry")?;
         assert_eq!(
             planned.rect.rows,
-            probe.measure(entry, width),
+            crate::test_support::entry_rows(entry, width),
             "entry {} must span its measured rows",
             planned.index
         );
     }
+    assert_eq!(
+        entries,
+        coord.state.transcript.len(),
+        "every entry is planned as one block"
+    );
     Ok(())
 }
 
@@ -133,7 +131,7 @@ fn start_call(coord: &mut RuntimeCoordinator) {
     let record = SessionRecord::Tool(ToolRecord::Started {
         call: fixture_call(),
     });
-    let changed = reduce(&mut coord.state, RenderInput::Record(&record), None);
+    let changed = coord.state.reduce(RenderInput::Record(&record), None);
     assert!(changed, "starting a tool call must report a change");
 }
 
@@ -147,7 +145,7 @@ fn complete_call(coord: &mut RuntimeCoordinator) {
         },
         elapsed_millis: Some(5),
     });
-    let changed = reduce(&mut coord.state, RenderInput::Record(&record), None);
+    let changed = coord.state.reduce(RenderInput::Record(&record), None);
     assert!(changed, "completing a tool call must report a change");
 }
 

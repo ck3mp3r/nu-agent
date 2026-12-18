@@ -29,7 +29,6 @@ use dispatch_support::*;
 use crate::{
     interaction::{
         cancel::CancelController,
-        dispatch::dispatch_terminal_event,
         input::{TerminalEvent, TerminalKey, TerminalMouse},
         reducer::{ESC_ABORT_CONFIRM_STATUS, ESC_SETTLED_STATUS},
     },
@@ -79,7 +78,7 @@ fn test_wheel_noop_under_modals() -> Result<()> {
     let mut plain = wheel_state();
 
     // -- Exec
-    dispatch_terminal_event(&mut plain, &wheel_down(), None);
+    plain.reduce_terminal_event(&wheel_down(), None);
 
     // -- Check: the control case proves the hit test passes.
     assert_eq!(plain.scroll.cursor_visual_row, 8);
@@ -89,7 +88,7 @@ fn test_wheel_noop_under_modals() -> Result<()> {
     panel.open_info_panel(InfoPanel::Help);
 
     // -- Exec
-    dispatch_terminal_event(&mut panel, &wheel_down(), None);
+    panel.reduce_terminal_event(&wheel_down(), None);
 
     // -- Check
     assert!(panel.info_panel.is_some());
@@ -102,7 +101,7 @@ fn test_wheel_noop_under_modals() -> Result<()> {
     picker.scroll = wheel_state().scroll;
 
     // -- Exec
-    dispatch_terminal_event(&mut picker, &wheel_down(), None);
+    picker.reduce_terminal_event(&wheel_down(), None);
 
     // -- Check
     assert!(picker.picker.active().is_some());
@@ -113,7 +112,7 @@ fn test_wheel_noop_under_modals() -> Result<()> {
     open_permission_prompt(&mut permission);
 
     // -- Exec
-    dispatch_terminal_event(&mut permission, &wheel_down(), None);
+    permission.reduce_terminal_event(&wheel_down(), None);
 
     // -- Check
     assert!(permission.permission.has_prompt());

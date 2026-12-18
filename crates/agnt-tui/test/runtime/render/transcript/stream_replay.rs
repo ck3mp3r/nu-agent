@@ -1,6 +1,6 @@
 use super::*;
 
-use crate::interaction::reducer::{RenderInput, reduce};
+use crate::interaction::reducer::RenderInput;
 use agnt_runtime::protocol::events::NarrationEvent;
 
 /// Pane width the replay paints at.
@@ -41,11 +41,9 @@ fn test_transcript_stream_replay_paints_identically_to_one_chunk() -> Result<()>
         painted_rows(&once_frame),
         "a streamed replay must paint the same rows as one render of the same text"
     );
-    let width = usize::from(COLUMNS - 2);
-    let len = streamed.state.transcript.len();
     assert_eq!(
-        streamed.state.transcript.frame_plan(0, len, width),
-        once.state.transcript.frame_plan(0, len, width),
+        streamed.state.transcript.frame_plan(),
+        once.state.transcript.frame_plan(),
         "the streamed session must plan the same geometry as the one-chunk render"
     );
     assert_eq!(
@@ -65,7 +63,7 @@ fn fold_chunk(coord: &mut RuntimeCoordinator, aggregated: &str) {
         delta: aggregated.to_string(),
         aggregated: aggregated.to_string(),
     };
-    let changed = reduce(&mut coord.state, RenderInput::Narration(&event), None);
+    let changed = coord.state.reduce(RenderInput::Narration(&event), None);
     assert!(changed, "a non-empty chunk must report a change");
 }
 

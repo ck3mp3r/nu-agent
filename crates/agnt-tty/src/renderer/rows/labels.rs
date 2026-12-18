@@ -3,26 +3,68 @@
 //! A record carries the enum and the row carries the words, and the words are
 //! this crate's to choose.
 
-use agnt_kernel::{AutoResolution, CompactionSource};
+use agnt_kernel::{AutoResolution, CompactionSource, ToolErrorKind};
 
-/// The label this drawer prints for a compaction's source.
-///
-/// The mapping is the drawer's: the record carries the enum, and this crate owns
-/// the byte-for-byte text a terminal shows.
-pub(crate) fn compaction_source_text(source: CompactionSource) -> &'static str {
-    match source {
-        CompactionSource::Auto => "auto",
-        CompactionSource::Manual => "slash",
+use crate::view::TtyView;
+
+// region:    --- Labels
+
+/// The label this drawer prints for a compaction's source. The mapping is the
+/// drawer's: the record carries the enum, and this crate owns the byte-for-byte
+/// text a terminal shows.
+impl TtyView for CompactionSource {
+    fn label(&self) -> &'static str {
+        match self {
+            CompactionSource::Auto => "auto",
+            CompactionSource::Manual => "slash",
+        }
     }
 }
 
 /// The label this drawer prints for a policy resolution.
-pub(super) fn auto_resolution_text(action: AutoResolution) -> &'static str {
-    match action {
-        AutoResolution::Allow => "allow",
-        AutoResolution::Deny => "deny",
+impl TtyView for AutoResolution {
+    fn label(&self) -> &'static str {
+        match self {
+            AutoResolution::Allow => "allow",
+            AutoResolution::Deny => "deny",
+        }
     }
 }
+
+/// The label this drawer prints for a tool-error kind.
+impl TtyView for ToolErrorKind {
+    fn label(&self) -> &'static str {
+        match self {
+            ToolErrorKind::InvalidArgs => "invalid_args",
+            ToolErrorKind::Timeout => "timeout",
+            ToolErrorKind::Cancelled => "cancelled",
+            ToolErrorKind::NotFound => "not_found",
+            ToolErrorKind::PermissionDenied => "permission_denied",
+            ToolErrorKind::RateLimited => "rate_limited",
+            ToolErrorKind::Provider => "provider",
+            ToolErrorKind::Network => "network",
+            ToolErrorKind::Other => "other",
+            ToolErrorKind::ToolResultError => "tool_result_error",
+            ToolErrorKind::Denied => "denied",
+        }
+    }
+}
+
+/// The label this renderer prints for a tool source.
+impl TtyView for agnt_runtime::tools::handler::ToolSource {
+    fn label(&self) -> &'static str {
+        match self {
+            Self::Closure => "closure",
+            Self::Mcp => "mcp",
+            Self::Builtin => "builtin",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+// endregion: --- Labels
+
+// region:    --- Rows
 
 /// The row that opens a turn's block.
 ///
@@ -37,40 +79,9 @@ pub(super) fn turn_open_row(task_id: Option<&str>) -> String {
     }
 }
 
-/// The label this drawer prints for a tool-error kind.
-pub(super) fn tool_error_text(kind: agnt_kernel::ToolErrorKind) -> &'static str {
-    match kind {
-        agnt_kernel::ToolErrorKind::InvalidArgs => "invalid_args",
-        agnt_kernel::ToolErrorKind::Timeout => "timeout",
-        agnt_kernel::ToolErrorKind::Cancelled => "cancelled",
-        agnt_kernel::ToolErrorKind::NotFound => "not_found",
-        agnt_kernel::ToolErrorKind::PermissionDenied => "permission_denied",
-        agnt_kernel::ToolErrorKind::RateLimited => "rate_limited",
-        agnt_kernel::ToolErrorKind::Provider => "provider",
-        agnt_kernel::ToolErrorKind::Network => "network",
-        agnt_kernel::ToolErrorKind::Other => "other",
-        agnt_kernel::ToolErrorKind::ToolResultError => "tool_result_error",
-        agnt_kernel::ToolErrorKind::Denied => "denied",
-    }
-}
-
 /// The head of a compaction summary, as a terminal row shows it.
 pub(super) fn summary_preview(summary: &str) -> String {
     summary.chars().take(200).collect()
 }
 
-/// The label this renderer prints for a tool source.
-pub(super) trait ToolSourceLabel {
-    fn label(self) -> &'static str;
-}
-
-impl ToolSourceLabel for agnt_runtime::tools::handler::ToolSource {
-    fn label(self) -> &'static str {
-        match self {
-            Self::Closure => "closure",
-            Self::Mcp => "mcp",
-            Self::Builtin => "builtin",
-            Self::Unknown => "unknown",
-        }
-    }
-}
+// endregion: --- Rows

@@ -1,11 +1,11 @@
 use super::*;
 
-// ── DisplayStats::format_stats_line ─────────────────────────────────────────
+// ── DisplayStats::stats_row ────────────────────────────────────────────────
 
 /// Present counters format in fixed order, space-separated; `Some(false)`
 /// truncation carries no value and must not render.
 #[test]
-fn display_stats_format_line_table() {
+fn display_stats_stats_row_table() {
     // -- Setup & Fixtures
     let cases = [
         ("all none", DisplayStats::default(), None),
@@ -46,7 +46,7 @@ fn display_stats_format_line_table() {
     // -- Exec & Check
     for (label, stats, expected) in cases {
         assert_eq!(
-            format_stats_line(&stats).as_deref(),
+            stats.stats_row().as_deref(),
             expected,
             "{label} formatted wrong"
         );

@@ -9,7 +9,7 @@ use std::future::Future;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use crate::agent::builder::{apply_peer_event, forward_peer_events};
+use crate::agent::builder::forward_peer_events;
 use crate::discovery::{PeerDiscovery, PeerEvent};
 use crate::peer::{Peer, PeerCache};
 
@@ -35,8 +35,8 @@ pub(crate) trait PeerRefresher {
 ///
 /// One refresh starts a fresh browse (`rediscover`) and listens to it for
 /// [`PEER_REFRESH_TIMEOUT`]. Every event consumed while waiting lands in the
-/// cache through [`apply_peer_event`], so the refresh drops no discovery; the
-/// rest of the new browse keeps feeding the cache exactly as the periodic
+/// cache through [`PeerCache::apply_event`], so the refresh drops no discovery;
+/// the rest of the new browse keeps feeding the cache exactly as the periodic
 /// rediscover does.
 pub(crate) struct DiscoveryPeerRefresher {
     discovery: Arc<Mutex<PeerDiscovery>>,
@@ -71,7 +71,7 @@ impl PeerRefresher for DiscoveryPeerRefresher {
         loop {
             match tokio::time::timeout_at(deadline, rx.recv()).await {
                 Ok(Some(event)) => {
-                    apply_peer_event(&self.cache, &self.own_url, &event);
+                    self.cache.apply_event(&self.own_url, &event);
                     if let PeerEvent::PeerDiscovered(peer) = &event
                         && peer.name == instance_name
                     {

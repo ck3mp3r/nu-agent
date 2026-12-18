@@ -1,6 +1,6 @@
 use super::*;
 
-use agnt_runtime::protocol::contracts::UiMessageSnapshot;
+use crate::test_support::{reload_log, reloaded_prompt, reloaded_turn_end};
 
 /// A rehydrated transcript whose first entry is a user message bottom-aligns
 /// with padding rows. Those padding rows must stay on the base background —
@@ -14,7 +14,7 @@ fn test_padding_rows_do_not_inherit_entry_zero_surface() -> Result<()> {
     let viewport = rows as usize;
     // Hydration without a leading logo leaves the user message as entry 0, the
     // entry whose turn paints the user surface.
-    coord.hydrate_transcript_from_messages(vec![UiMessageSnapshot::new("user", "hi")], None);
+    coord.hydrate_transcript_from_records(reload_log([reloaded_prompt("hi"), reloaded_turn_end()]));
     assert_eq!(coord.state.transcript.len(), 1, "one hydrated entry");
     assert!(
         matches!(
@@ -23,8 +23,8 @@ fn test_padding_rows_do_not_inherit_entry_zero_surface() -> Result<()> {
         ),
         "entry 0 must be a user message"
     );
-    // One content row plus the user turn's trailing separator row.
-    let content_rows = 2usize;
+    // The user block's own two bled margins and its content row.
+    let content_rows = 3usize;
     let padding = viewport - content_rows;
     let top_padding = padding / 2;
     let user_row = top_padding;

@@ -3,6 +3,7 @@
 use std::path::Path;
 use std::time::Duration;
 
+use crate::conversation::mode_logic::AgentMode;
 use crate::utils::env_map::{EnvMap, process_env};
 
 use super::PluginConfig;
@@ -44,6 +45,22 @@ impl PluginConfig {
         let path = Paths::bootstrap_config_path().map_err(paths_error)?;
         let timeout = resolve_cmd_timeout(&path, &process_env())?;
         Self::load_from(&path, &ProcessCmdRunner::new(timeout))
+    }
+
+    /// The `mode` key of the config.toml at `path`, read on its own.
+    ///
+    /// The mode selects the surface the process runs, so it must be known
+    /// before the run's full load: this read parses the file and keeps one key.
+    /// It runs no `cmd:` reference and no validation, so a run that only asks
+    /// for the mode pays for nothing else. `Ok(None)` means the file is absent
+    /// or the key is unset; an unknown value is the parse error naming the key.
+    pub fn load_mode(path: &Path) -> Result<Option<AgentMode>, TomlConfigError> {
+        if !path.exists() {
+            return Ok(None);
+        }
+        let contents = std::fs::read_to_string(path).map_err(TomlConfigError::Io)?;
+        let config: Self = toml::from_str(&contents).map_err(TomlConfigError::Parse)?;
+        Ok(config.mode)
     }
 }
 

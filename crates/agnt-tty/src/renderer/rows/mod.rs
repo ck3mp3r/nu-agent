@@ -19,19 +19,17 @@ use agnt_kernel::{
     ToolRecord, ToolStatus,
 };
 use agnt_render::tool_view::ToolView;
-use agnt_render::transcript::ir::{Display, StyleHint};
+use agnt_render::transcript::ir::{ContentLine, Display, RowSurface, Span, StyleHint};
 use agnt_render::transcript::renderer::ItemStatus;
 
-use crate::ansi::{style_text, styled_line};
 use crate::formatter::ToolEndView;
 use crate::policy::Verbosity;
+use crate::view::TtyView;
 
-use super::backend::{USER_PREFIX, tool_call_row, tool_head, tool_status};
+use agnt_render::catalog::{LaneKind, LaneLine};
+
 use super::{RenderInput, StderrUiRenderer};
-use labels::{
-    ToolSourceLabel, auto_resolution_text, compaction_source_text, summary_preview,
-    tool_error_text, turn_open_row,
-};
+use labels::{summary_preview, turn_open_row};
 
 // region:    --- Rows
 
@@ -44,16 +42,26 @@ impl<W: Write> StderrUiRenderer<W> {
                 } else {
                     // The row the entry-model backends draw for a running call:
                     // the family decoration, the shared running glyph, and the
-                    // tool's own call line. The source joins it at the verbose
-                    // levels, where it is a diagnostic.
-                    let row = styled_line(&tool_call_row(call, false), self.use_color, &self.theme);
-                    let head = tool_head(ItemStatus::InProgress, self.now_millis());
+                    // tool's own call line. The head is a cell of the row, painted
+                    // over the row's own background. The source joins it at the
+                    // verbose levels, where it is a diagnostic.
+                    let line = call.call_row(false, &call.call_line());
+                    let head = LaneLine::new(LaneKind::Tool)
+                        .head(
+                            Some(ItemStatus::InProgress.indicator_char(self.now_millis())),
+                            false,
+                        )
+                        .with_glyph_hint(ItemStatus::InProgress.hint());
                     let source = if self.policy.verbosity >= Verbosity::Verbose {
                         format!(" ({})", call.source.label())
                     } else {
                         String::new()
                     };
-                    Some(format!("{head}{row}{source}"))
+                    Some(format!(
+                        "{}{row}{source}",
+                        line.styled_head(&head, self.use_color, &self.theme),
+                        row = line.styled_line(self.use_color, &self.theme)
+                    ))
                 }
             }
             RenderInput::Record(SessionRecord::Tool(ToolRecord::Completed {
@@ -70,13 +78,15 @@ impl<W: Write> StderrUiRenderer<W> {
                     // already drew exactly this body, which would be the same
                     // text twice.
                     let display = call.result_body(Some(outcome.text()), outcome.status());
-                    let row = styled_line(
-                        &tool_call_row(call, display.is_some()),
-                        self.use_color,
-                        &self.theme,
+                    let line = call.call_row(display.is_some(), &call.call_line());
+                    let head = LaneLine::new(LaneKind::Tool)
+                        .head(Some(outcome.status().status().indicator_char(0)), false)
+                        .with_glyph_hint(outcome.status().status().hint());
+                    let row = format!(
+                        "{}{}",
+                        line.styled_head(&head, self.use_color, &self.theme),
+                        line.styled_line(self.use_color, &self.theme)
                     );
-                    let head = tool_head(tool_status(outcome.status()), 0);
-                    let row = format!("{head}{row}");
                     Some(
                         ToolEndView {
                             row: &row,
@@ -86,7 +96,7 @@ impl<W: Write> StderrUiRenderer<W> {
                             success: outcome.status() == ToolStatus::Success,
                             arguments: &call.arguments,
                             result: outcome.text(),
-                            error_kind: outcome.error().map(|error| tool_error_text(error.kind)),
+                            error_kind: outcome.error().map(|error| error.kind.label()),
                             message: outcome.error().map(|error| error.message.as_str()),
                         }
                         .format(),
@@ -133,14 +143,11 @@ impl<W: Write> StderrUiRenderer<W> {
                 if self.policy.quiet {
                     None
                 } else {
-                    Some(style_text(
-                        &format!(
-                            "compaction: source={} status=running",
-                            compaction_source_text(*source)
-                        ),
-                        &StyleHint::Muted,
+                    Some(StyleHint::Muted.style(
+                        &format!("compaction: source={} status=running", source.label()),
                         &self.theme,
                         self.use_color,
+                        None,
                     ))
                 }
             }
@@ -152,44 +159,52 @@ impl<W: Write> StderrUiRenderer<W> {
             RenderInput::Lifecycle(LifecycleEvent::TurnStarted { prompt, task_id })
                 if !self.policy.quiet =>
             {
-                let prompt_row = style_text(
-                    &format!("{USER_PREFIX}{prompt}"),
-                    &StyleHint::Normal,
-                    &self.theme,
-                    self.use_color,
+                // The prompt's row is the user block's: the rail and the prose are
+                // cells of one surface, so the head is composed as spans and painted
+                // through the same seam the prose is, never prepended as text.
+                let line = ContentLine {
+                    spans: vec![Span::new(prompt.clone(), StyleHint::Normal)],
+                    surface: Some(RowSurface::User),
+                    ..ContentLine::default()
+                };
+                let head = LaneLine::new(LaneKind::User).head(None, false);
+                let prompt_row = format!(
+                    "{}{}",
+                    line.styled_head(&head, self.use_color, &self.theme),
+                    line.styled_line(self.use_color, &self.theme)
                 );
-                let boundary = style_text(
+                let boundary = StyleHint::Muted.style(
                     &turn_open_row(task_id.as_deref()),
-                    &StyleHint::Muted,
                     &self.theme,
                     self.use_color,
+                    None,
                 );
                 Some(format!("{prompt_row}\n{boundary}"))
             }
             RenderInput::Lifecycle(LifecycleEvent::TaskCompleted { task_id, .. })
                 if !self.policy.quiet =>
             {
-                Some(style_text(
+                Some(StyleHint::Success.style(
                     &format!(
                         "{} task completed (task={task_id})",
                         ItemStatus::Done.indicator_char(0)
                     ),
-                    &StyleHint::Success,
                     &self.theme,
                     self.use_color,
+                    None,
                 ))
             }
             RenderInput::Lifecycle(LifecycleEvent::TaskFailed { task_id, error })
                 if !self.policy.quiet =>
             {
-                Some(style_text(
+                Some(StyleHint::Error.style(
                     &format!(
                         "{} task failed (task={task_id}) error={error}",
                         ItemStatus::Failed.indicator_char(0)
                     ),
-                    &StyleHint::Error,
                     &self.theme,
                     self.use_color,
+                    None,
                 ))
             }
             RenderInput::Lifecycle(_) => None,
@@ -250,11 +265,11 @@ impl<W: Write> StderrUiRenderer<W> {
                 AutoResolution::Deny => Some(match reason {
                     Some(reason) => format!(
                         "permission auto-resolved: rule={rule_identity} action={} reason={reason}",
-                        auto_resolution_text(*action)
+                        action.label()
                     ),
                     None => format!(
                         "permission auto-resolved: rule={rule_identity} action={}",
-                        auto_resolution_text(*action)
+                        action.label()
                     ),
                 }),
             },
@@ -266,14 +281,11 @@ impl<W: Write> StderrUiRenderer<W> {
     fn compaction_line(&self, record: &CompactionRecord) -> Option<String> {
         match record {
             CompactionRecord::Requested { .. } | CompactionRecord::SummaryChunk { .. } => None,
-            CompactionRecord::Started { source } => Some(style_text(
-                &format!(
-                    "compaction: source={} status=running",
-                    compaction_source_text(*source)
-                ),
-                &StyleHint::Muted,
+            CompactionRecord::Started { source } => Some(StyleHint::Muted.style(
+                &format!("compaction: source={} status=running", source.label()),
                 &self.theme,
                 self.use_color,
+                None,
             )),
             CompactionRecord::Completed { source, summary } => {
                 // A record that names no source is a replayed one: the row shows
@@ -281,36 +293,27 @@ impl<W: Write> StderrUiRenderer<W> {
                 // from.
                 let preview = summary_preview(summary);
                 let line = match source {
-                    Some(source) => format!(
-                        "compaction: source={} preview={preview}",
-                        compaction_source_text(*source)
-                    ),
+                    Some(source) => {
+                        format!("compaction: source={} preview={preview}", source.label())
+                    }
                     None => format!("compaction: preview={preview}"),
                 };
-                Some(style_text(
-                    &line,
-                    &StyleHint::Success,
-                    &self.theme,
-                    self.use_color,
-                ))
+                Some(StyleHint::Success.style(&line, &self.theme, self.use_color, None))
             }
-            CompactionRecord::Failed { source, message } => Some(style_text(
+            CompactionRecord::Failed { source, message } => Some(StyleHint::Error.style(
                 &format!(
                     "compaction: source={} status=failed message={message}",
-                    compaction_source_text(*source)
+                    source.label()
                 ),
-                &StyleHint::Error,
                 &self.theme,
                 self.use_color,
+                None,
             )),
-            CompactionRecord::Uncompacted { source } => Some(style_text(
-                &format!(
-                    "compaction: source={} status=undone",
-                    compaction_source_text(*source)
-                ),
-                &StyleHint::Muted,
+            CompactionRecord::Uncompacted { source } => Some(StyleHint::Muted.style(
+                &format!("compaction: source={} status=undone", source.label()),
                 &self.theme,
                 self.use_color,
+                None,
             )),
         }
     }
@@ -327,18 +330,21 @@ impl<W: Write> StderrUiRenderer<W> {
     }
 
     /// Render a tool's display: the shared `Display` projection, painted row by
-    /// row through the same ANSI painter the entry-model backend uses. The
-    /// projection is where the title, label and stats rows are built and where
-    /// each `ContentKind` routes — diff bodies through syntect, code through its
-    /// token channels, verbatim text untouched — so this surface draws what the
-    /// TUI draws, and no row is a raw line scan of the section text.
+    /// row through the same ANSI painter the entry-model backend uses, under the
+    /// tool lane's own continuation head. The projection is where the title,
+    /// label and stats rows are built and where each `ContentKind` routes — diff
+    /// bodies through syntect, code through its token channels, verbatim text
+    /// untouched — so this surface draws what the TUI draws, and no row is a raw
+    /// line scan of the section text.
     pub(super) fn render_tool_display(&mut self, display: &Display) {
         if !self.policy.shows_tool_bodies() {
             return;
         }
+        let head = LaneLine::new(LaneKind::Tool).head(None, true);
         for line in display.project_lines() {
-            let row = styled_line(&line, self.use_color, &self.theme);
-            self.write_line(&row);
+            let row = line.styled_line(self.use_color, &self.theme);
+            let head = line.styled_head(&head, self.use_color, &self.theme);
+            self.write_line(&format!("{head}{row}"));
         }
     }
 
@@ -419,7 +425,7 @@ impl<W: Write> StderrUiRenderer<W> {
             "  {total_tokens} tokens ({} in + {} out){thinking}",
             usage.input_tokens, usage.output_tokens
         );
-        let styled = style_text(&line, &StyleHint::Muted, &self.theme, self.use_color);
+        let styled = StyleHint::Muted.style(&line, &self.theme, self.use_color, None);
         self.with_persistent_line(&styled);
     }
 

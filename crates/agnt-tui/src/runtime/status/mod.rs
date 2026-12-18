@@ -11,6 +11,14 @@ pub(crate) use git::*;
 pub(crate) mod test;
 
 #[cfg(test)]
+#[path = "../../../test/runtime/status/format.rs"]
+pub(crate) mod format_test;
+
+#[cfg(test)]
+#[path = "../../../test/runtime/status/cost.rs"]
+pub(crate) mod cost_test;
+
+#[cfg(test)]
 #[path = "../../../test/runtime/status/help.rs"]
 pub(crate) mod help_test;
 

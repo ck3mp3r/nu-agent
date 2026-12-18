@@ -1,7 +1,7 @@
 //! The `[plugins]` table: where a session discovers its plugins, and the
 //! deadline one lifecycle handler is bounded by.
 //!
-//! The table is plain data. [`PluginsConfig::resolve_dir`] turns it into the
+//! The table is plain data. `PluginsConfig::resolve_dir` turns it into the
 //! directory the host scans for plugin subdirectories, and the host bounds each
 //! handler's evaluation with [`PluginsConfig::exec_timeout`] over the built-in
 //! default.

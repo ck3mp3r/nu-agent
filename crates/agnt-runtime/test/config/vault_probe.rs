@@ -27,20 +27,20 @@ fn test_vault_probe_auto_chain_keychain_ok_skips_file_probe() -> Result<()> {
     let file_calls = Arc::clone(&calls);
     let probes = VaultProbes {
         keychain_deadline: PROBE_DEADLINE,
-        keychain: Box::new(move || {
+        keychain: move || {
             keychain_calls
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .push("keychain");
             Ok(KeychainBackend)
-        }),
-        file: Box::new(move |_| {
+        },
+        file: move |_: &Path| {
             file_calls
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .push("file");
             Ok(FileBackend::new("/nonexistent"))
-        }),
+        },
     };
 
     // -- Exec
@@ -66,8 +66,8 @@ fn test_vault_probe_auto_chain_no_backend_then_file_ok() -> Result<()> {
     // (probes are the fixtures — no real keychain or filesystem is touched)
     let probes = VaultProbes {
         keychain_deadline: PROBE_DEADLINE,
-        keychain: Box::new(|| Err(VaultError::NoBackend)),
-        file: Box::new(|_| Ok(FileBackend::new("/nonexistent"))),
+        keychain: || Err(VaultError::NoBackend),
+        file: |_: &Path| Ok(FileBackend::new("/nonexistent")),
     };
 
     // -- Exec
@@ -87,8 +87,8 @@ fn test_vault_probe_auto_chain_no_backend_then_file_err_falls_back_to_env_only()
     // (probes are the fixtures — no real keychain or filesystem is touched)
     let probes = VaultProbes {
         keychain_deadline: PROBE_DEADLINE,
-        keychain: Box::new(|| Err(VaultError::NoBackend)),
-        file: Box::new(|_| Err(VaultError::NoDataDir)),
+        keychain: || Err(VaultError::NoBackend),
+        file: |_: &Path| Err(VaultError::NoDataDir),
     };
 
     // -- Exec
@@ -108,8 +108,8 @@ fn test_vault_probe_auto_chain_keychain_locked_is_backend_unavailable() -> Resul
     // (probes are the fixtures — no real keychain or filesystem is touched)
     let probes = VaultProbes {
         keychain_deadline: PROBE_DEADLINE,
-        keychain: Box::new(|| Err(VaultError::Keychain("locked".to_string()))),
-        file: Box::new(|_| Ok(FileBackend::new("/nonexistent"))),
+        keychain: || Err(VaultError::Keychain("locked".to_string())),
+        file: |_: &Path| Ok(FileBackend::new("/nonexistent")),
     };
 
     // -- Exec
@@ -133,13 +133,13 @@ fn test_vault_probe_auto_select_file_choice_ok_and_err() -> Result<()> {
     let env = EnvMap::from([("AGENT_VAULT_BACKEND".to_string(), "file".to_string())]);
     let available = VaultProbes {
         keychain_deadline: PROBE_DEADLINE,
-        keychain: Box::new(|| Err(VaultError::NoBackend)),
-        file: Box::new(|_| Ok(FileBackend::new("/nonexistent"))),
+        keychain: || Err(VaultError::NoBackend),
+        file: |_: &Path| Ok(FileBackend::new("/nonexistent")),
     };
     let unavailable = VaultProbes {
         keychain_deadline: PROBE_DEADLINE,
-        keychain: Box::new(|| Err(VaultError::NoBackend)),
-        file: Box::new(|_| Err(VaultError::NoDataDir)),
+        keychain: || Err(VaultError::NoBackend),
+        file: |_: &Path| Err(VaultError::NoDataDir),
     };
 
     // -- Exec
@@ -167,20 +167,20 @@ fn test_vault_probe_auto_select_env_only_choice_skips_probes() -> Result<()> {
     let file_calls = Arc::clone(&calls);
     let probes = VaultProbes {
         keychain_deadline: PROBE_DEADLINE,
-        keychain: Box::new(move || {
+        keychain: move || {
             keychain_calls
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .push("keychain");
             Ok(KeychainBackend)
-        }),
-        file: Box::new(move |_| {
+        },
+        file: move |_: &Path| {
             file_calls
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .push("file");
             Ok(FileBackend::new("/nonexistent"))
-        }),
+        },
     };
 
     // -- Exec

@@ -212,6 +212,8 @@ pub(crate) struct StreamArmTiming {
     records: u64,
     bytes: u128,
     folds: BTreeMap<&'static str, (u64, u128)>,
+    /// Entries the transcript cap dropped while the arm folded.
+    evicted: usize,
     store_baseline: (u128, u64, u128, u64),
     stale_remeasure: (u128, u64),
     diff_gate: (u128, u64),
@@ -269,7 +271,9 @@ impl StreamArmTiming {
         stale: (u128, u64),
         gate: (u128, u64),
         stale_index: Option<usize>,
+        evicted: usize,
     ) {
+        self.evicted = evicted;
         self.stale_remeasure = (
             stale.0.saturating_sub(self.store_baseline.0),
             stale.1.saturating_sub(self.store_baseline.1),
@@ -314,7 +318,7 @@ impl StreamArmTiming {
         format!(
             "tui-stream-breakdown: text={}ms narr={}ms drain={}ms fold={}ms flush={}ms sum={}ms \
 arm={arm_ms}ms gap={gap_ms}ms records={} bytes={} folds={folds} stale-remeasure={}ms/{}@{} \
-diff-gate={}ms/{}",
+diff-gate={}ms/{} evicted={}",
             self.text_lane_ms,
             self.narration_lane_ms,
             self.drain_ms,
@@ -330,6 +334,7 @@ diff-gate={}ms/{}",
                 .unwrap_or_else(|| "-".to_string()),
             self.diff_gate.0,
             self.diff_gate.1,
+            self.evicted,
         )
     }
 }

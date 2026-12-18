@@ -27,7 +27,7 @@ fn measured_store(count: usize) -> TranscriptStore {
     for index in 0..count {
         store.push_entry(user_entry(&format!("entry {index}")));
     }
-    store.ensure_height_index(40);
+    store.ensure_memo(40);
     store
 }
 
@@ -52,7 +52,7 @@ fn test_transcript_store_displaced_mark_defers_and_the_frame_pays_once() -> Resu
     );
 
     // -- Exec: the frame reads the index.
-    store.ensure_height_index(40);
+    store.ensure_memo(40);
 
     // -- Check: both pending entries were measured, once each.
     assert_eq!(
@@ -73,7 +73,7 @@ fn test_transcript_store_pending_marks_dedupe() -> Result<()> {
     // -- Exec
     store.mark_stale(0);
     store.mark_stale(0);
-    store.ensure_height_index(40);
+    store.ensure_memo(40);
 
     // -- Check
     assert_eq!(
@@ -105,7 +105,7 @@ fn test_transcript_store_pending_set_overflows_at_the_cap() -> Result<()> {
     );
 
     // -- Exec: the frame drains the rest.
-    store.ensure_height_index(40);
+    store.ensure_memo(40);
 
     // -- Check: nine marks, nine measures — one in-fold, eight at the frame.
     assert_eq!(
@@ -128,7 +128,7 @@ fn test_transcript_store_pending_marks_survive_an_eviction_shift() -> Result<()>
 
     // -- Exec: one entry evicted from the front; entry 2 is now entry 1.
     store.shift_indices_after_eviction(1);
-    store.ensure_height_index(40);
+    store.ensure_memo(40);
 
     // -- Check: the evicted mark is gone, the survivor measured.
     assert_eq!(
@@ -149,7 +149,7 @@ fn test_transcript_store_pending_mark_past_a_truncate_is_dropped() -> Result<()>
 
     // -- Exec: drop the entry the mark names.
     store.truncate(2);
-    store.ensure_height_index(40);
+    store.ensure_memo(40);
 
     // -- Check: nothing was measured for a dead index.
     assert_eq!(
@@ -167,7 +167,7 @@ fn test_transcript_store_pending_window_keeps_the_stale_approximation() -> Resul
     // -- Setup & Fixtures: one measured entry, then a much longer in-place body.
     let mut store = measured_store(1);
     let rows_before = store.total_visual_rows();
-    store.entries_mut()[0] = user_entry(&"line\n".repeat(40));
+    store.entries[0] = user_entry(&"line\n".repeat(40));
 
     // -- Exec: the fold marks it stale and measures nothing.
     store.mark_stale(0);
@@ -180,7 +180,7 @@ fn test_transcript_store_pending_window_keeps_the_stale_approximation() -> Resul
     );
 
     // -- Exec: the frame pays.
-    store.ensure_height_index(40);
+    store.ensure_memo(40);
 
     // -- Check: the real geometry landed.
     assert!(
@@ -206,9 +206,9 @@ fn test_transcript_store_nonzero_baselines_render_the_arm_deltas() -> Result<()>
         .state
         .transcript
         .push_entry(user_entry("entry 0"));
-    coordinator.state.transcript.ensure_height_index(40);
+    coordinator.state.transcript.ensure_memo(40);
     coordinator.state.transcript.mark_stale(0);
-    coordinator.state.transcript.ensure_height_index(40);
+    coordinator.state.transcript.ensure_memo(40);
     let stale_baseline = coordinator.state.transcript.remeasure_cost();
     assert!(
         stale_baseline.1 > 0,
@@ -218,7 +218,7 @@ fn test_transcript_store_nonzero_baselines_render_the_arm_deltas() -> Result<()>
     // -- Exec: the arm grows the counter by one, then closes.
     coordinator.begin_stream_arm();
     coordinator.state.transcript.mark_stale(0);
-    coordinator.state.transcript.ensure_height_index(40);
+    coordinator.state.transcript.ensure_memo(40);
     let line = coordinator.stream_arm_breakdown(4);
 
     // -- Check: the field carries this arm's delta, never the store's total.

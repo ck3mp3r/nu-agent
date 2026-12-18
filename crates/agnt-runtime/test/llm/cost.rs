@@ -17,8 +17,8 @@ fn usage() -> Usage {
 
 // endregion: --- Test Support
 
-/// The label sums every priced call, so the displayed figure is the session
-/// total rather than the last call's.
+/// The recorded money sums every priced call, so the surface prints the
+/// session total rather than the last call's.
 #[test]
 fn test_llm_session_cost_accumulates_priced_calls() -> Result<()> {
     // -- Setup & Fixtures
@@ -29,12 +29,18 @@ fn test_llm_session_cost_accumulates_priced_calls() -> Result<()> {
     cost.record(Some(0.002), true);
 
     // -- Check
-    assert_eq!(cost.label().as_deref(), Some("$0.003"));
+    assert_eq!(
+        cost.total(),
+        SessionCostTotal::Priced {
+            total: 0.003,
+            lower_bound: false,
+        }
+    );
     Ok(())
 }
 
-/// A priced call beside an unpriced one keeps the priced total and marks the
-/// label a lower bound with the `+` suffix.
+/// A priced call beside an unpriced one keeps the priced sum and marks it a
+/// lower bound.
 #[test]
 fn test_llm_session_cost_mixed_priced_and_unpriced_calls() -> Result<()> {
     // -- Setup & Fixtures
@@ -45,14 +51,20 @@ fn test_llm_session_cost_mixed_priced_and_unpriced_calls() -> Result<()> {
     cost.record(None, false);
 
     // -- Check
-    assert_eq!(cost.label().as_deref(), Some("$0.001+"));
+    assert_eq!(
+        cost.total(),
+        SessionCostTotal::Priced {
+            total: 0.001,
+            lower_bound: true,
+        }
+    );
     Ok(())
 }
 
-/// A session nothing priced has no label, so the status line shows the token
+/// A session nothing priced carries no money, so the surface shows the token
 /// count alone instead of a `$0.000` placeholder.
 #[test]
-fn test_llm_session_cost_unpriced_calls_have_no_label() -> Result<()> {
+fn test_llm_session_cost_unpriced_calls_have_no_cost() -> Result<()> {
     // -- Setup & Fixtures
     let mut cost = SessionCost::default();
 
@@ -61,13 +73,13 @@ fn test_llm_session_cost_unpriced_calls_have_no_label() -> Result<()> {
     cost.record(None, false);
 
     // -- Check
-    assert_eq!(cost.label(), None);
+    assert_eq!(cost.total(), SessionCostTotal::Unpriced);
     Ok(())
 }
 
-/// A price that covers only part of a call still counts toward the total, and
-/// marks the label a lower bound. A session whose every price is partial still
-/// has a lower bound worth showing, so it gets the `+` label too.
+/// A price that covers only part of a call still counts toward the sum, and
+/// marks it a lower bound. A session whose every price is partial still has a
+/// lower bound worth showing.
 #[test]
 fn test_llm_session_cost_incomplete_price_is_a_lower_bound() -> Result<()> {
     // -- Setup & Fixtures
@@ -80,13 +92,25 @@ fn test_llm_session_cost_incomplete_price_is_a_lower_bound() -> Result<()> {
     partial_only.record(Some(0.004), false);
 
     // -- Check
-    assert_eq!(mixed.label().as_deref(), Some("$0.005+"));
-    assert_eq!(partial_only.label().as_deref(), Some("$0.004+"));
+    assert_eq!(
+        mixed.total(),
+        SessionCostTotal::Priced {
+            total: 0.005,
+            lower_bound: true,
+        }
+    );
+    assert_eq!(
+        partial_only.total(),
+        SessionCostTotal::Priced {
+            total: 0.004,
+            lower_bound: true,
+        }
+    );
     Ok(())
 }
 
-/// A session whose calls were all priced but incomplete sums its lower bounds
-/// and marks the label `+`, so a cache-hit-heavy session still shows a price.
+/// A session whose calls were all priced but incomplete sums its lower bounds,
+/// so a cache-hit-heavy session still carries a price.
 #[test]
 fn test_llm_session_cost_all_incomplete_sums_lower_bounds() -> Result<()> {
     // -- Setup & Fixtures
@@ -97,14 +121,20 @@ fn test_llm_session_cost_all_incomplete_sums_lower_bounds() -> Result<()> {
     cost.record(Some(0.002), false);
 
     // -- Check
-    assert_eq!(cost.label().as_deref(), Some("$0.003+"));
+    assert_eq!(
+        cost.total(),
+        SessionCostTotal::Priced {
+            total: 0.003,
+            lower_bound: true,
+        }
+    );
     Ok(())
 }
 
 /// An all-incomplete session whose summed cost is zero has no lower bound to
 /// show, so it stays tokens-only.
 #[test]
-fn test_llm_session_cost_all_incomplete_zero_cost_has_no_label() -> Result<()> {
+fn test_llm_session_cost_all_incomplete_zero_cost_has_no_cost() -> Result<()> {
     // -- Setup & Fixtures
     let mut cost = SessionCost::default();
 
@@ -112,33 +142,39 @@ fn test_llm_session_cost_all_incomplete_zero_cost_has_no_label() -> Result<()> {
     cost.record(Some(0.0), false);
 
     // -- Check
-    assert_eq!(cost.label(), None);
+    assert_eq!(cost.total(), SessionCostTotal::Unpriced);
     Ok(())
 }
 
-/// A session with no recorded call has no label.
+/// A call priced in full at zero carries money: the surface prints the zero
+/// amount rather than falling back to a tokens-only line.
 #[test]
-fn test_llm_session_cost_empty_has_no_label() -> Result<()> {
-    // -- Setup & Fixtures
-    let cost = SessionCost::default();
-
-    // -- Exec & Check
-    assert_eq!(cost.label(), None);
-    Ok(())
-}
-
-/// A lower bound at or above one dollar formats with cents, matching rig's own
-/// formatter.
-#[test]
-fn test_llm_session_cost_lower_bound_formats_cents_above_a_dollar() -> Result<()> {
+fn test_llm_session_cost_free_priced_call_carries_a_zero_total() -> Result<()> {
     // -- Setup & Fixtures
     let mut cost = SessionCost::default();
 
     // -- Exec
-    cost.record(Some(1.5), false);
+    cost.record(Some(0.0), true);
 
     // -- Check
-    assert_eq!(cost.label().as_deref(), Some("$1.50+"));
+    assert_eq!(
+        cost.total(),
+        SessionCostTotal::Priced {
+            total: 0.0,
+            lower_bound: false,
+        }
+    );
+    Ok(())
+}
+
+/// A session with no recorded call carries no money.
+#[test]
+fn test_llm_session_cost_empty_has_no_cost() -> Result<()> {
+    // -- Setup & Fixtures
+    let cost = SessionCost::default();
+
+    // -- Exec & Check
+    assert_eq!(cost.total(), SessionCostTotal::Unpriced);
     Ok(())
 }
 

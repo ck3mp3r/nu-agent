@@ -10,8 +10,7 @@ fn clear_empties_all_grants() {
     // Insert grants for multiple tools
     let shell_args = args_map!({"command": "echo one"});
     let shell_decision = parsed.evaluate("shell", &shell_args);
-    let _ = apply_ask_choice(
-        shell_decision,
+    let _ = shell_decision.apply_ask_choice(
         AskChoice::AllowAlways,
         &mut cache,
         "shell",
@@ -21,8 +20,7 @@ fn clear_empties_all_grants() {
 
     let read_args = args_map!({"filePath": "README.md"});
     let read_decision = parsed.evaluate("read", &read_args);
-    let _ = apply_ask_choice(
-        read_decision,
+    let _ = read_decision.apply_ask_choice(
         AskChoice::AllowAlways,
         &mut cache,
         "read",
@@ -32,8 +30,7 @@ fn clear_empties_all_grants() {
 
     let glob_args = args_map!({"pattern": "**/*.rs"});
     let glob_decision = parsed.evaluate("glob", &glob_args);
-    let _ = apply_ask_choice(
-        glob_decision,
+    let _ = glob_decision.apply_ask_choice(
         AskChoice::AllowAlways,
         &mut cache,
         "glob",
@@ -44,20 +41,16 @@ fn clear_empties_all_grants() {
     // Verify grants exist before clear
     let shell_check = parsed.evaluate("shell", &shell_args);
     assert_eq!(
-        apply_session_grant_override(
-            shell_check,
-            &cache,
-            "shell",
-            ToolSource::Closure,
-            &shell_args
-        )
-        .action,
+        cache
+            .override_decision(shell_check, "shell", ToolSource::Closure, &shell_args)
+            .action,
         PermissionAction::Allow
     );
 
     let glob_check = parsed.evaluate("glob", &glob_args);
     assert_eq!(
-        apply_session_grant_override(glob_check, &cache, "glob", ToolSource::Closure, &glob_args)
+        cache
+            .override_decision(glob_check, "glob", ToolSource::Closure, &glob_args)
             .action,
         PermissionAction::Allow
     );
@@ -70,20 +63,16 @@ fn clear_empties_all_grants() {
     // after cache clear — that's correct behavior, not a cache leak)
     let shell_after = parsed.evaluate("shell", &shell_args);
     assert_eq!(
-        apply_session_grant_override(
-            shell_after,
-            &cache,
-            "shell",
-            ToolSource::Closure,
-            &shell_args
-        )
-        .action,
+        cache
+            .override_decision(shell_after, "shell", ToolSource::Closure, &shell_args)
+            .action,
         PermissionAction::Ask
     );
 
     let glob_after = parsed.evaluate("glob", &glob_args);
     assert_eq!(
-        apply_session_grant_override(glob_after, &cache, "glob", ToolSource::Closure, &glob_args)
+        cache
+            .override_decision(glob_after, "glob", ToolSource::Closure, &glob_args)
             .action,
         PermissionAction::Ask
     );
@@ -101,7 +90,9 @@ fn clear_on_empty_cache() {
     let args = args_map!({"command": "echo test"});
     let decision = parsed.evaluate("shell", &args);
     assert_eq!(
-        apply_session_grant_override(decision, &cache, "shell", ToolSource::Closure, &args).action,
+        cache
+            .override_decision(decision, "shell", ToolSource::Closure, &args)
+            .action,
         PermissionAction::Ask
     );
 }
@@ -217,8 +208,7 @@ fn clear_server_table() {
         let mut cache = SessionGrantCache::default();
         for grant in &case.grants {
             let decision = parsed.evaluate(grant.tool, &grant.args);
-            let _ = apply_ask_choice(
-                decision,
+            let _ = decision.apply_ask_choice(
                 AskChoice::AllowAlways,
                 &mut cache,
                 grant.tool,
@@ -231,14 +221,9 @@ fn clear_server_table() {
         for grant in &case.grants {
             let decision = parsed.evaluate(grant.tool, &grant.args);
             assert_eq!(
-                apply_session_grant_override(
-                    decision,
-                    &cache,
-                    grant.tool,
-                    grant.source,
-                    &grant.args
-                )
-                .action,
+                cache
+                    .override_decision(decision, grant.tool, grant.source, &grant.args)
+                    .action,
                 PermissionAction::Allow,
                 "case '{}': {} must hold a grant before clear_server",
                 case.name,
@@ -257,7 +242,9 @@ fn clear_server_table() {
                 .unwrap_or_else(|| args_map!({"command": "echo test"}));
             let decision = parsed.evaluate(tool, &args);
             assert_eq!(
-                apply_session_grant_override(decision, &cache, tool, *source, &args).action,
+                cache
+                    .override_decision(decision, tool, *source, &args)
+                    .action,
                 *expected,
                 "case '{}': {tool} must be {expected:?} after clear_server",
                 case.name
@@ -320,8 +307,7 @@ fn grant_covers_call_with_different_mode() {
             "case '{}': granted call must start as Ask",
             case.name
         );
-        let _ = apply_ask_choice(
-            granted,
+        let _ = granted.apply_ask_choice(
             AskChoice::AllowAlways,
             &mut cache,
             case.tool,
@@ -330,13 +316,8 @@ fn grant_covers_call_with_different_mode() {
         );
 
         let checked = parsed.evaluate(case.tool, &case.checked_args);
-        let overridden = apply_session_grant_override(
-            checked,
-            &cache,
-            case.tool,
-            ToolSource::Closure,
-            &case.checked_args,
-        );
+        let overridden =
+            cache.override_decision(checked, case.tool, ToolSource::Closure, &case.checked_args);
         assert_eq!(
             overridden.action,
             PermissionAction::Allow,

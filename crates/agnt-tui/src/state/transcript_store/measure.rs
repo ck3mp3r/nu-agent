@@ -2,7 +2,7 @@
 //! deferral, the in-place re-measure, and the height-index measure engine.
 //!
 //! One `impl TranscriptStore` block, split out of `mod.rs` for the file-size law.
-//! The measurement itself stays in `height_index.rs`: these methods wire it to the
+//! The measurement itself stays in `memo.rs`: these methods wire it to the
 //! frame that reads it.
 
 use std::time::Instant;
@@ -16,7 +16,7 @@ const PENDING_MEASURE_CAP: usize = 8;
 
 impl TranscriptStore {
     /// Mark one entry's cached rows stale: the frame that paints it re-measures
-    /// it ([`Self::ensure_height_index`]). A mark never measures — a second entry
+    /// it ([`Self::ensure_memo`]). A mark never measures — a second entry
     /// marked while one is pending must not pay a projection inside the fold, so
     /// both wait for the frame's single flush.
     ///
@@ -47,56 +47,56 @@ impl TranscriptStore {
             self.remeasure_entry_at(index);
             measured = true;
         }
-        measured && self.height_index_width.is_some()
+        measured && self.memo_width.is_some()
     }
 
-    /// Append the pending metrics for the entry just pushed and hand that entry
-    /// to the frame's deferred measure ([`Self::ensure_height_index`]).
+    /// Append the memo slot for the entry just pushed and hand that entry to the
+    /// frame's deferred measure ([`Self::ensure_memo`]).
     ///
-    /// The family and the padding are entry data, so the gap walk keeps the real
-    /// entry shape; only the content rows wait for the frame. The mark joins the
-    /// same pending set as a streamed fold, so a push that lands while another
-    /// entry is pending defers both — nothing is measured in-fold.
+    /// The slot counts zero rows until the frame measures it, so the plan around
+    /// it is already right — only its own block waits. The mark joins the same
+    /// pending set as a streamed fold, so a push that lands while another entry is
+    /// pending defers both — nothing is measured in-fold.
     /// No-op when no index is live: the next rebuild measures everything.
     pub(super) fn defer_pushed_entry(&mut self) {
-        if self.height_index_width.is_none() {
+        if self.memo_width.is_none() {
             return;
         }
-        let Some(entry) = self.entries.last() else {
+        if self.entries.is_empty() {
             return;
-        };
+        }
         let index = self.entries.len() - 1;
-        self.height_index.metrics.push(pending_metrics(entry));
-        self.height_index.derive();
+        self.memo.metrics.push(0);
+        self.rebuild_plan();
         self.mark_stale(index);
     }
 
-    /// Re-measure one entry mutated in place at the indexed width, then
-    /// re-derive the offsets. No-op when the index is stale — the next
-    /// `rebuild_height_index` re-measures everything.
+    /// Re-measure one entry mutated in place at the indexed width, then rebuild the
+    /// plan. No-op when the index is stale — the next `rebuild_memo`
+    /// re-measures everything.
     ///
     /// The entry's revision moves first: it is the content that changed, and
     /// that fact holds whether or not an index is live to re-measure it.
     pub(crate) fn remeasure_entry_at(&mut self, index: usize) {
         self.bump_revision(index);
-        let Some(width) = self.height_index_width else {
+        let Some(width) = self.memo_width else {
             return;
         };
         let Some(entry) = self.entries.get(index) else {
             return;
         };
         let started = Instant::now();
-        let metrics = entry_metrics(entry, width, self.is_reasoning_expanded(index));
+        let rows = MeasureMemo::measure(entry, width, self.is_reasoning_expanded(index));
         self.remeasure_millis = self
             .remeasure_millis
             .saturating_add(started.elapsed().as_millis());
         self.remeasure_calls = self.remeasure_calls.saturating_add(1);
         self.last_remeasure_index = Some(index);
-        let Some(slot) = self.height_index.metrics.get_mut(index) else {
+        let Some(slot) = self.memo.metrics.get_mut(index) else {
             return;
         };
-        *slot = metrics;
-        self.height_index.derive();
+        *slot = rows;
+        self.rebuild_plan();
         self.remeasured_total = self.remeasured_total.saturating_add(1);
         if let Some(position) = self
             .stale_entries
@@ -107,15 +107,28 @@ impl TranscriptStore {
         }
     }
 
-    /// Rebuild the height index from the backend's `measure(entry, width)` for
-    /// every entry, at the expansion each entry's rail carries.
-    pub(crate) fn rebuild_height_index(&mut self, width: usize) {
+    /// Re-measure every entry at `width` and rebuild the plan from the result.
+    pub(crate) fn rebuild_memo(&mut self, width: usize) {
         let expanded: Vec<bool> = (0..self.entries.len())
             .map(|index| self.is_reasoning_expanded(index))
             .collect();
-        self.height_index = HeightIndex::rebuild(&self.entries, width, &expanded);
-        self.height_index_width = Some(width);
+        self.memo = MeasureMemo::rebuild(&self.entries, width, &expanded);
+        self.memo_width = Some(width);
         self.stale_entries.clear();
+        self.rebuild_plan();
+    }
+
+    /// Build the frame plan from the memo, and re-index it.
+    ///
+    /// The one place the store plans a frame: the manager's spacer rules and the
+    /// memo's row counts go in, and the plan that comes out is the geometry the
+    /// scroll math, the window queries and the paint all read. Nothing else may
+    /// place a row.
+    pub(super) fn rebuild_plan(&mut self) {
+        let Some(width) = self.memo_width else {
+            return;
+        };
+        self.frame_plan = self.memo.plan(&self.entries, width);
     }
 
     /// Bring the height index to the frame that is about to read it.
@@ -126,9 +139,9 @@ impl TranscriptStore {
     /// never the whole list — so a burst of chunks or a pushed entry costs the
     /// frame its measurements and the fold none; the call also opens the window
     /// the fold's whole-text projection runs in.
-    pub(crate) fn ensure_height_index(&mut self, width: usize) {
-        if !self.height_index_valid(width) {
-            self.rebuild_height_index(width);
+    pub(crate) fn ensure_memo(&mut self, width: usize) {
+        if !self.memo_valid(width) {
+            self.rebuild_memo(width);
         }
         let measured = self.flush_pending_entries();
         self.measure_epoch = self.measure_epoch.saturating_add(1);

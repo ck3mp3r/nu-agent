@@ -3,7 +3,7 @@
 
 use super::*;
 
-use crate::interaction::reducer::{RenderInput, reduce};
+use crate::interaction::reducer::RenderInput;
 use agnt_kernel::{InferenceId, InferenceRecord, SessionRecord};
 use agnt_render::transcript::entry::{MessageEntry, ReasoningEntry, TranscriptEntry};
 use agnt_render::transcript::ir::MessageRole;
@@ -20,7 +20,7 @@ fn fold_rail(state: &mut AppState, thinking: &str, elapsed_millis: Option<u64>) 
         redacted: false,
         elapsed_millis,
     });
-    let _ = reduce(state, RenderInput::Record(&record), None);
+    let _ = state.reduce(RenderInput::Record(&record), None);
     state
         .transcript
         .len()
@@ -43,15 +43,23 @@ fn measured_state() -> AppState {
         }));
     state.scroll.transcript_area = Rect::new(0, 0, 80, 30);
     state.scroll.scroll_offset = 0;
-    state.transcript.rebuild_height_index(80);
+    state.transcript.rebuild_memo(80);
     state
 }
 
 /// A click at the first row of entry `index`.
 fn click_on(state: &AppState, index: usize) -> TerminalEvent {
+    let row = state
+        .transcript
+        .frame_plan()
+        .items
+        .iter()
+        .filter(|item| item.rows.is_empty())
+        .find(|item| item.index == index)
+        .map_or(0, |item| item.rect.row);
     TerminalEvent::Click {
         column: 1,
-        row: u16::try_from(state.transcript.start_row_of(index)).unwrap_or(u16::MAX),
+        row: u16::try_from(row).unwrap_or(u16::MAX),
     }
 }
 
@@ -64,12 +72,12 @@ fn test_reasoning_rail_click_toggles_only_the_clicked_rail() -> Result<()> {
     // -- Setup & Fixtures: one message row, then a rail.
     let mut state = measured_state();
     let rail = fold_rail(&mut state, "a thought", Some(1_200))?;
-    state.transcript.rebuild_height_index(80);
+    state.transcript.rebuild_memo(80);
     assert!(!state.transcript.is_reasoning_expanded(rail));
 
     // -- Exec: a click on the message row above the rail.
     let on_message = click_on(&state, 0);
-    let changed = dispatch_terminal_event(&mut state, &on_message, None);
+    let changed = state.reduce_terminal_event(&on_message, None);
 
     // -- Check: an ordinary row is inert.
     assert!(!changed, "a click on a message row does nothing");
@@ -77,7 +85,7 @@ fn test_reasoning_rail_click_toggles_only_the_clicked_rail() -> Result<()> {
 
     // -- Exec: a click outside the transcript pane.
     let outside = TerminalEvent::Click { column: 1, row: 40 };
-    let changed = dispatch_terminal_event(&mut state, &outside, None);
+    let changed = state.reduce_terminal_event(&outside, None);
 
     // -- Check
     assert!(!changed, "a click outside the pane does nothing");
@@ -85,12 +93,12 @@ fn test_reasoning_rail_click_toggles_only_the_clicked_rail() -> Result<()> {
 
     // -- Exec: a click on the rail.
     let on_rail = click_on(&state, rail);
-    let changed = dispatch_terminal_event(&mut state, &on_rail, None);
+    let changed = state.reduce_terminal_event(&on_rail, None);
 
     // -- Check: it opens, and a second click closes it.
     assert!(changed, "a click on a rail repaints");
     assert!(state.transcript.is_reasoning_expanded(rail));
-    dispatch_terminal_event(&mut state, &on_rail, None);
+    state.reduce_terminal_event(&on_rail, None);
     assert!(!state.transcript.is_reasoning_expanded(rail));
     Ok(())
 }
@@ -103,11 +111,10 @@ fn test_reasoning_rail_state_is_independent_per_rail() -> Result<()> {
     let mut state = measured_state();
     let first = fold_rail(&mut state, "first thought", Some(800))?;
     let second = fold_rail(&mut state, "second thought", Some(1_600))?;
-    state.transcript.rebuild_height_index(80);
+    state.transcript.rebuild_memo(80);
 
     // -- Exec: `Ctrl-t` opens the newest rail only.
-    let changed =
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlT), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlT), None);
 
     // -- Check
     assert!(changed);
@@ -119,7 +126,7 @@ fn test_reasoning_rail_state_is_independent_per_rail() -> Result<()> {
 
     // -- Exec: a click on the first rail opens it too, leaving the second open.
     let on_first = click_on(&state, first);
-    dispatch_terminal_event(&mut state, &on_first, None);
+    state.reduce_terminal_event(&on_first, None);
 
     // -- Check
     assert!(state.transcript.is_reasoning_expanded(first));
@@ -129,7 +136,7 @@ fn test_reasoning_rail_state_is_independent_per_rail() -> Result<()> {
     );
 
     // -- Exec & Check: `Ctrl-t` again closes the newest and leaves the first.
-    dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlT), None);
+    state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlT), None);
     assert!(!state.transcript.is_reasoning_expanded(second));
     assert!(state.transcript.is_reasoning_expanded(first));
     Ok(())

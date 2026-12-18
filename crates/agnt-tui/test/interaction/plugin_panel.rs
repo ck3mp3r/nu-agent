@@ -23,7 +23,7 @@ fn plugins_action_and_palette_row_open_the_same_panel() {
     );
 
     // -- Exec & Check: Esc closes it.
-    let changed = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Esc), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Esc), None);
     assert!(changed);
     assert_eq!(state.info_panel, None);
 }
@@ -38,8 +38,7 @@ fn plugins_panel_type_to_filter_through_the_dispatcher() -> Result<()> {
 
     // -- Exec: type "c7".
     for ch in "c7".chars() {
-        let changed =
-            dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Char(ch)), None);
+        let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Char(ch)), None);
         assert!(changed, "typing must repaint: {ch}");
     }
 
@@ -56,11 +55,7 @@ fn plugins_panel_type_to_filter_through_the_dispatcher() -> Result<()> {
     assert_eq!(state.status.plugin.selection, 0);
 
     // -- Exec: Space filters, because the read-only panel has no action key.
-    dispatch_terminal_event(
-        &mut state,
-        &TerminalEvent::Key(TerminalKey::Char(' ')),
-        None,
-    );
+    state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Char(' ')), None);
 
     // -- Check: the space joined the query and nothing was toggled.
     assert_eq!(state.status.plugin.query(), "c7 ");
@@ -70,15 +65,11 @@ fn plugins_panel_type_to_filter_through_the_dispatcher() -> Result<()> {
     );
 
     // -- Exec & Check: Backspace erases the last query character.
-    dispatch_terminal_event(
-        &mut state,
-        &TerminalEvent::Key(TerminalKey::Backspace),
-        None,
-    );
+    state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Backspace), None);
     assert_eq!(state.status.plugin.query(), "c7");
 
     // -- Exec & Check: Esc closes the panel and discards the query.
-    dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Esc), None);
+    state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Esc), None);
     assert_eq!(state.info_panel, None);
     assert_eq!(state.status.plugin.query(), "");
     Ok(())
@@ -98,7 +89,7 @@ fn plugins_panel_moves_walk_the_filtered_rows() -> Result<()> {
     state.open_info_panel(InfoPanel::Plugins);
 
     // -- Exec & Check: one Down steps one row, and the details follow it.
-    dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Down), None);
+    state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Down), None);
     assert_eq!(state.status.plugin.selection, 1);
     let selected = state
         .status
@@ -108,20 +99,20 @@ fn plugins_panel_moves_walk_the_filtered_rows() -> Result<()> {
     assert_eq!(selected.name, "beta");
 
     // -- Exec & Check: Up off the top row wraps onto the last row.
-    dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Up), None);
-    dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Up), None);
+    state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Up), None);
+    state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Up), None);
     assert_eq!(state.status.plugin.selection, 3);
 
     // -- Exec & Check: a page up clamps on the first row and a page down on the
     // last.
-    dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::PageUp), None);
+    state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::PageUp), None);
     assert_eq!(state.status.plugin.selection, 0);
-    dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::PageDown), None);
+    state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::PageDown), None);
     assert_eq!(state.status.plugin.selection, 3);
 
     // -- Exec & Check: with a query active the moves walk the filtered rows.
     for ch in "ta".chars() {
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Char(ch)), None);
+        state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Char(ch)), None);
     }
     let names = state
         .status
@@ -138,7 +129,7 @@ fn plugins_panel_moves_walk_the_filtered_rows() -> Result<()> {
         .selected_plugin()
         .ok_or("should select a plugin")?;
     assert_eq!(selected.name, "beta");
-    dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Down), None);
+    state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Down), None);
     let selected = state
         .status
         .plugin

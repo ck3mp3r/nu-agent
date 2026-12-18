@@ -9,8 +9,7 @@ fn idle_escape_table() {
     // Escape in idle does not request cancellation.
     let mut state = AppState::default();
     let cancel_controller = CancelController::default();
-    let changed = dispatch_terminal_event(
-        &mut state,
+    let changed = state.reduce_terminal_event(
         &TerminalEvent::Key(TerminalKey::Esc),
         Some(&cancel_controller),
     );
@@ -25,7 +24,7 @@ fn idle_escape_table() {
         input: InputState::default().with_mode(InputMode::Normal),
         ..Default::default()
     };
-    let changed = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Esc), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Esc), None);
     assert!(!changed);
     assert!(!state.abort.pending);
 }
@@ -36,8 +35,7 @@ fn typing_remains_available_while_prompt_is_active() {
     let cancel_controller = CancelController::default();
 
     state.input.pending_submit_text = Some("f".to_string());
-    dispatch_terminal_event(
-        &mut state,
+    state.reduce_terminal_event(
         &TerminalEvent::Key(TerminalKey::Enter),
         Some(&cancel_controller),
     );
@@ -45,8 +43,7 @@ fn typing_remains_available_while_prompt_is_active() {
     let _ = state.take_next_prompt_for_execution();
 
     // Typing in insert mode is handled by the coordinator, not the dispatch path.
-    let changed = dispatch_terminal_event(
-        &mut state,
+    let changed = state.reduce_terminal_event(
         &TerminalEvent::Key(TerminalKey::Char('s')),
         Some(&cancel_controller),
     );
@@ -65,8 +62,7 @@ fn test_interaction_abort_cancel_idle_esc_unchanged() -> Result<()> {
     assert_eq!(state.input.mode, InputMode::Insert);
 
     // -- Exec
-    let changed = dispatch_terminal_event(
-        &mut state,
+    let changed = state.reduce_terminal_event(
         &TerminalEvent::Key(TerminalKey::Esc),
         Some(&cancel_controller),
     );

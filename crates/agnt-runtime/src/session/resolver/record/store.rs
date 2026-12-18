@@ -48,6 +48,27 @@ pub(super) async fn open_store(rig: &RigStoreConfig) -> Result<Arc<Storage>, Lab
         .map_err(|e| LabeledError::new(format!("failed to open the fact tables: {e}")))
 }
 
+/// The session's transcript rows, and none when the store cannot answer.
+///
+/// A store that will not open, and a read it refuses, are logged and answer no
+/// row: the reload then draws the decode the store's writer folds.
+pub(super) async fn read_rows(rig: &RigStoreConfig, session_id: &str) -> Vec<TranscriptRecord> {
+    let storage = match open_store(rig).await {
+        Ok(storage) => storage,
+        Err(error) => {
+            log::warn!("failed to open the session's fact tables: {error}");
+            return Vec::new();
+        }
+    };
+    match read_transcript(storage, session_id).await {
+        Ok(rows) => rows,
+        Err(error) => {
+            log::warn!("failed to read the transcript of '{session_id}': {error}");
+            Vec::new()
+        }
+    }
+}
+
 /// The session's transcript rows, as the store reads them.
 pub(super) async fn read_transcript(
     storage: Arc<Storage>,

@@ -68,7 +68,7 @@ fn test_state_llm_discard_streamed_drops_the_block_and_closes_the_cursor() -> Re
         .ok_or("the chunk must open the streamed block")?;
 
     // -- Exec
-    let discarded = state.llm.discard_streamed(&mut state.transcript);
+    let discarded = state.discard_streamed();
 
     // -- Check
     assert!(discarded, "the open block is discarded");

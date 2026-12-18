@@ -13,7 +13,7 @@ use rig::tool::{DynamicTool, ToolExecutionError, ToolOutput};
 use crate::bus::{CancelEvent, FactRecord};
 use crate::config::defaults;
 use crate::protocol::slash::SLASH_COMMAND_ORDER;
-use crate::tools::handler::execution_error_for_kind;
+use crate::tools::handler::ExecutionErrorFromKind;
 use crate::types::ToolName;
 
 use super::super::discovery::MOD_SCRIPT;
@@ -263,7 +263,7 @@ pub(super) fn dynamic_tool(
 /// rig `Other`, exactly as the table produced it before the record existed.
 pub(super) fn execution_error(error: &EngineError) -> ToolExecutionError {
     let record = ErrorRecord::from(error);
-    execution_error_for_kind(record.kind, record.message)
+    ToolExecutionError::for_kind(record.kind, record.message)
 }
 
 /// The name the plugin directory `plugin` gives the plugin.

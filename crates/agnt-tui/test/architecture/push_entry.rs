@@ -1,8 +1,8 @@
 //! Architecture ban: `push_entry` is the transcript store's sole push API.
 //!
-//! Design note `6ad10855` §3.3/§4.4: one entry per fact, pushed through one
-//! API. The two-block preview work added a second push path (`insert_block_at`)
-//! and its caller (`push_block`); both are deleted. This ban keeps them out.
+//! One entry per fact, pushed through one API. A preview block travels inside its
+//! entry, so the store exposes no second push path (`insert_block_at`) and no
+//! caller of one (`push_block`); this ban keeps them out.
 
 use std::path::{Path, PathBuf};
 
@@ -11,7 +11,7 @@ type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 /// The store module that owns the push API.
 const STORE: &str = "state/transcript_store.rs";
 
-/// Push APIs the store no longer has. Only the store module may name them.
+/// Push APIs the store must not expose. Only the store module may name them.
 const FORBIDDEN_PUSH_APIS: [&str; 2] = ["push_block", "insert_block_at"];
 
 #[test]

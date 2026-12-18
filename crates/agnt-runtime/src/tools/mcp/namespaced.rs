@@ -15,7 +15,7 @@ const DEFAULT_MCP_TOOL_TIMEOUT: Duration = Duration::from_secs(300);
 
 /// Build a DynamicTool that calls an MCP server tool via its ServerSink.
 ///
-/// This replaces the old pattern of wrapping rig's (now private) `McpTool` in a
+/// The handler is rig's `DynamicTool`, so no `McpTool` is wrapped in a
 /// `NamespacedTool`. The tool name is already namespaced (e.g. `server__tool`).
 ///
 /// # Errors

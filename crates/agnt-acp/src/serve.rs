@@ -17,7 +17,7 @@ use agnt_runtime::config::{ModelsCache, PluginConfig};
 
 use crate::{
     AcpError, AcpSessionManager, ClientFsState, DefaultRuntimeBuilder, Result, agent_capabilities,
-    agent_info, handle_set_config_option, mcp_server_config, prompt_text, to_acp_error,
+    agent_info, mcp_server_config, prompt_text, to_acp_error,
 };
 
 // endregion: --- Modules
@@ -132,7 +132,7 @@ pub async fn serve(agent: Option<String>) -> Result<()> {
             {
                 let sessions = Arc::clone(&sessions);
                 async move |request: SetSessionConfigOptionRequest, responder, _connection| {
-                    match handle_set_config_option(&sessions, request).await {
+                    match sessions.set_config_option(request).await {
                         Ok(response) => responder.respond(response),
                         Err(err) => responder.respond_with_error(to_acp_error(err)),
                     }

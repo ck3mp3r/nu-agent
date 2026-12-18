@@ -9,9 +9,9 @@ use chrono::{DateTime, Utc};
 use serde_json::json;
 
 use crate::orchestrator::external::{
-    BindingRefusal, ExternalArtifact, ExternalCompletion, ExternalDataContent, ExternalFileContent,
-    ExternalMessage, ExternalPart, ExternalRole, ExternalTaskRecord, ExternalTaskState,
-    ExternalTaskStatus,
+    A2aTaskRecord, BindingRefusal, CompletionPrompt, ExternalArtifact, ExternalCompletion,
+    ExternalDataContent, ExternalFileContent, ExternalMessage, ExternalPart, ExternalRole,
+    ExternalTaskRecord, ExternalTaskState, ExternalTaskStatus,
 };
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
@@ -364,7 +364,70 @@ fn test_external_completion_produces_record_and_payload_when_bound() -> Result<(
     Ok(())
 }
 
+// ---------------------------------------------------------------------------
+// The completion's prompt
+// ---------------------------------------------------------------------------
+
+/// WHEN a completion's record carries a long task id, THE turn's prompt SHALL
+/// name the short id, the peer and the state, in one sentence.
+#[test]
+fn test_external_completion_prompt_names_the_task_the_peer_and_the_state() -> Result<()> {
+    // -- Setup & Fixtures: the record's id is longer than the short prefix.
+    let record = task_record(
+        "afa1fbf3-1111-2222-3333-444444444444",
+        ExternalTaskState::Rejected,
+    )?;
+
+    // -- Exec
+    let prompt = record.prompt_text();
+
+    // -- Check
+    assert_eq!(prompt, "[A2A] Task afa1fbf3 by peer: REJECTED.");
+    Ok(())
+}
+
+/// WHEN any of the nine states is carried, THE turn's prompt SHALL name it in its
+/// short uppercase form, read through the enum.
+#[test]
+fn test_external_completion_prompt_labels_every_state() -> Result<()> {
+    // -- Setup & Fixtures
+    let cases = [
+        (ExternalTaskState::Unspecified, "UNSPECIFIED"),
+        (ExternalTaskState::Submitted, "SUBMITTED"),
+        (ExternalTaskState::Working, "WORKING"),
+        (ExternalTaskState::InputRequired, "INPUT_REQUIRED"),
+        (ExternalTaskState::Completed, "COMPLETED"),
+        (ExternalTaskState::Failed, "FAILED"),
+        (ExternalTaskState::Canceled, "CANCELED"),
+        (ExternalTaskState::Rejected, "REJECTED"),
+        (ExternalTaskState::AuthRequired, "AUTH_REQUIRED"),
+    ];
+
+    // -- Exec & Check
+    for (state, label) in cases {
+        let record = task_record("task-2", state)?;
+        assert_eq!(
+            record.prompt_text(),
+            format!("[A2A] Task task-2 by peer: {label}."),
+            "{state:?} must render its short label"
+        );
+    }
+    Ok(())
+}
+
 // region:    --- Test Support
+
+/// A completion record whose task names `id`, whose state is `state`, and whose
+/// peer is labelled `peer`.
+fn task_record(id: &str, state: ExternalTaskState) -> Result<A2aTaskRecord> {
+    let mut task = full_record()?;
+    task.id = id.to_string();
+    task.status.state = state;
+    Ok(A2aTaskRecord {
+        task,
+        agent_label: "peer".to_string(),
+    })
+}
 
 /// A terminal completion naming `task_id` whose carried record names
 /// `record_id`, with its status message named `message_id` when one is given.

@@ -17,8 +17,7 @@ fn visual_mode_entry_table() -> Result<()> {
     state.scroll.scroll_offset = 2;
     state.scroll.cursor_visual_row = 3;
     state.scroll.total_visual_rows = 5;
-    reduce(
-        &mut state,
+    state.reduce(
         UiInput::KeyPressed {
             key: Key::Char('v'),
         },
@@ -40,8 +39,7 @@ fn visual_mode_entry_table() -> Result<()> {
         },
         ..Default::default()
     };
-    reduce(
-        &mut state,
+    state.reduce(
         UiInput::KeyPressed {
             key: Key::Char('v'),
         },
@@ -62,8 +60,7 @@ fn visual_mode_entry_table() -> Result<()> {
         },
         ..Default::default()
     };
-    reduce(
-        &mut state,
+    state.reduce(
         UiInput::KeyPressed {
             key: Key::Char('v'),
         },
@@ -81,8 +78,7 @@ fn visual_mode_entry_table() -> Result<()> {
         phase: UiPhase::Busy,
         ..Default::default()
     };
-    reduce(
-        &mut state,
+    state.reduce(
         UiInput::KeyPressed {
             key: Key::Char('v'),
         },
@@ -107,8 +103,7 @@ fn visual_mode_extension_table() -> Result<()> {
     for i in 0..5 {
         push_user_line(&mut state, format!("line {i}"));
     }
-    reduce(
-        &mut state,
+    state.reduce(
         UiInput::KeyPressed {
             key: Key::Char('j'),
         },
@@ -131,8 +126,7 @@ fn visual_mode_extension_table() -> Result<()> {
         },
         ..Default::default()
     };
-    reduce(
-        &mut state,
+    state.reduce(
         UiInput::KeyPressed {
             key: Key::Char('k'),
         },
@@ -149,8 +143,9 @@ fn visual_mode_extension_table() -> Result<()> {
 #[test]
 fn visual_yank_table() {
     // Yank copies the selected rows and exits visual mode. Three user blocks
-    // render as: row 0 = "line 0", rows 1-2 = separators, row 3 = "line 1",
-    // rows 4-5 = separators, row 6 = "line 2", row 7 = trailing separator.
+    // render as: row 0 = the block's top margin, row 1 = "line 0", row 2 = its
+    // bottom margin, then row 3 = the next block's top margin, row 4 = "line 1",
+    // and so on — each block its own three rows, with no spacer between them.
     let mut state = AppState {
         input: InputState::default().with_mode(InputMode::Visual),
         scroll: ScrollState {
@@ -162,10 +157,9 @@ fn visual_yank_table() {
     for i in 0..3 {
         push_user_line(&mut state, format!("line {i}"));
     }
-    state.transcript.rebuild_height_index(78);
-    state.scroll.selection = Some(TranscriptSelection::new(0));
-    reduce(
-        &mut state,
+    state.transcript.rebuild_memo(78);
+    state.scroll.selection = Some(TranscriptSelection::new(1));
+    state.reduce(
         UiInput::KeyPressed {
             key: Key::Char('y'),
         },
@@ -188,10 +182,9 @@ fn visual_yank_table() {
     for i in 0..3 {
         push_user_line(&mut state, format!("line {i}"));
     }
-    state.transcript.rebuild_height_index(78);
-    state.scroll.selection = Some(TranscriptSelection::new(3));
-    reduce(
-        &mut state,
+    state.transcript.rebuild_memo(78);
+    state.scroll.selection = Some(TranscriptSelection::new(4));
+    state.reduce(
         UiInput::KeyPressed {
             key: Key::Char('y'),
         },
@@ -218,20 +211,19 @@ fn visual_yank_table() {
     for i in 0..3 {
         push_user_line(&mut state, format!("line {i}"));
     }
-    state.transcript.rebuild_height_index(78);
-    let mut sel = TranscriptSelection::new(3);
-    sel.set_cursor(4);
+    state.transcript.rebuild_memo(78);
+    let mut sel = TranscriptSelection::new(4);
+    sel.set_cursor(5);
     state.scroll.selection = Some(sel);
-    reduce(
-        &mut state,
+    state.reduce(
         UiInput::KeyPressed {
             key: Key::Char('y'),
         },
         None,
     );
     let clipboard = state.input.take_clipboard_request();
-    // Row 4 is the bleed separator row below the user block, which carries the
-    // user rail (task 4d99956c), so the payload keeps the rail glyph.
+    // Row 5 is the block's own bled margin below the prose, which carries the
+    // user rail, so the payload keeps the rail glyph.
     assert_eq!(clipboard, Some("╎ line 1\n╎".to_string()));
     assert!(state.scroll.selection.is_none());
     assert_eq!(state.input.mode, InputMode::Normal);
@@ -246,8 +238,7 @@ fn visual_yank_table() {
         },
         ..Default::default()
     };
-    reduce(
-        &mut state,
+    state.reduce(
         UiInput::KeyPressed {
             key: Key::Char('y'),
         },
@@ -260,8 +251,7 @@ fn visual_yank_table() {
 
     // An empty selection is a no-op.
     let mut state = AppState::default();
-    reduce(
-        &mut state,
+    state.reduce(
         UiInput::KeyPressed {
             key: Key::Char('y'),
         },
@@ -281,7 +271,7 @@ fn visual_mode_exit_and_jump_table() -> Result<()> {
         },
         ..Default::default()
     };
-    reduce(&mut state, UiInput::KeyPressed { key: Key::Esc }, None);
+    state.reduce(UiInput::KeyPressed { key: Key::Esc }, None);
     assert!(state.scroll.selection.is_none());
     assert_eq!(state.input.mode, InputMode::Normal);
 
@@ -295,8 +285,7 @@ fn visual_mode_exit_and_jump_table() -> Result<()> {
         ..Default::default()
     };
     for _ in 0..2 {
-        reduce(
-            &mut state,
+        state.reduce(
             UiInput::KeyPressed {
                 key: Key::Char('g'),
             },
@@ -321,8 +310,7 @@ fn visual_mode_exit_and_jump_table() -> Result<()> {
     for i in 0..5 {
         push_user_line(&mut state, format!("line {i}"));
     }
-    reduce(
-        &mut state,
+    state.reduce(
         UiInput::KeyPressed {
             key: Key::Char('G'),
         },

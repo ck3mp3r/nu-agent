@@ -24,18 +24,13 @@ fn test_interaction_session_records_switched_clears_and_banners() -> Result<()> 
 
     // -- Check
     assert!(changed, "a session switch is a fold the surface handles");
-    let entries = state.transcript.entries();
-    assert_eq!(
-        entries.len(),
-        1,
-        "the transcript holds exactly the startup banner"
-    );
-    let Some(entry) = entries.first() else {
-        return Err("expected the startup banner".into());
-    };
     assert!(
-        matches!(entry, TranscriptEntry::Banner(_)),
-        "the rows of the session that left are gone and the banner marks the new one"
+        state.transcript.entries().is_empty(),
+        "the rows of the session that left are gone"
+    );
+    assert!(
+        shows_boot_banner(&state),
+        "the banner marks the new session"
     );
     Ok(())
 }
@@ -56,27 +51,25 @@ fn test_interaction_session_records_switched_prompt_after_switched_follows_banne
         prompt_record("new", Some(1_700_000_000_500), None, None),
     );
 
-    // -- Check
+    // -- Check: the replayed prompt is the first row under the banner.
     assert!(changed, "the replayed prompt is a row the fold places");
     let entries = state.transcript.entries();
     assert_eq!(
         entries.len(),
-        2,
-        "the replayed prompt lands after the banner, not below the old session"
+        1,
+        "the replayed prompt lands under the banner, not below the old session"
     );
     assert!(
-        entries
-            .first()
-            .is_some_and(|entry| matches!(entry, TranscriptEntry::Banner(_))),
-        "the banner keeps its place at the head of the new session"
+        shows_boot_banner(&state),
+        "the banner heads the new session"
     );
-    let Some(entry) = entries.get(1) else {
+    let Some(entry) = entries.first() else {
         return Err("expected the replayed prompt row".into());
     };
     assert_eq!(
         entry_text(entry),
         "new",
-        "the row that follows the banner is the replayed prompt"
+        "the row under the banner is the replayed prompt"
     );
     Ok(())
 }
@@ -107,10 +100,8 @@ fn test_interaction_session_records_switched_siblings_make_no_change() -> Result
         "the one prompt row is all the transcript holds"
     );
     assert!(
-        entries
-            .iter()
-            .all(|entry| !matches!(entry, TranscriptEntry::Banner(_))),
-        "no sibling record pushes a banner"
+        !shows_boot_banner(&state),
+        "no sibling record shows a banner"
     );
     let Some(entry) = entries.first() else {
         return Err("expected the prompt row".into());

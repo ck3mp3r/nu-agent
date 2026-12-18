@@ -51,7 +51,7 @@ fn set_picker_options_sorting_and_open() -> Result<()> {
                 display: "old".to_string(),
                 search_text: "old".to_string(),
                 section: Some(
-                    crate::state::session_day(now - chrono::Duration::days(1)).to_string(),
+                    agnt_render::catalog::SessionDay::of(now - chrono::Duration::days(1)).key(),
                 ),
                 sort_key: vec![PickerSortKeyPart::Recent(std::cmp::Reverse(
                     now - chrono::Duration::days(1),
@@ -68,7 +68,7 @@ fn set_picker_options_sorting_and_open() -> Result<()> {
                 id: "new".to_string(),
                 display: "new".to_string(),
                 search_text: "new".to_string(),
-                section: Some(crate::state::session_day(now).to_string()),
+                section: Some(agnt_render::catalog::SessionDay::of(now).key()),
                 sort_key: vec![PickerSortKeyPart::Recent(std::cmp::Reverse(now))],
                 payload: PickerPayload::Session {
                     session_id: "new".to_string(),

@@ -41,12 +41,12 @@ pub(super) fn fold_key(
     key: Key,
     controller: Option<&CancelController>,
 ) -> bool {
-    reduce(state, UiInput::KeyPressed { key }, controller)
+    state.reduce(UiInput::KeyPressed { key }, controller)
 }
 
 /// Fold one wheel notch through the reducer.
 pub(super) fn fold_wheel(state: &mut AppState, up: bool, column: u16, row: u16) -> bool {
-    reduce(state, UiInput::WheelScrolled { up, column, row }, None)
+    state.reduce(UiInput::WheelScrolled { up, column, row }, None)
 }
 
 /// The active picker's filter query.

@@ -30,3 +30,6 @@ notify = { workspace = true }
 tempfile = { workspace = true }
 # `start_paused` drives the quit-delivery deadline test without real time.
 tokio = { workspace = true, features = ["test-util"] }
+# The cross-surface golden renders the same records through both surfaces, so it
+# is the one test that reads `agnt-tty`'s drawer as well as this crate's widgets.
+agnt-tty = { workspace = true }

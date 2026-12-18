@@ -23,9 +23,7 @@ mod types;
 mod wire;
 
 pub(crate) use drain::{TurnReceivers, run_turn_with_notifications};
-pub use drain::{
-    drain_bus_to_notifications, drain_receiver_to_notifications, flush_receiver_to_notifications,
-};
+pub use drain::{drain_receiver_to_notifications, flush_receiver_to_notifications};
 pub use types::{EventTranslator, SessionUpdateSink, TranslateInput, TurnSources};
 
 pub(crate) use wire::content_from_display;

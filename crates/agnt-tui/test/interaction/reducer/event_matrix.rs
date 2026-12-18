@@ -155,7 +155,7 @@ fn table_driven_ui_event_matrix_covers_all_variants() {
                 reduce_narration(&mut state, event);
             }
             CaseEvent::Lifecycle(event) => {
-                reduce(&mut state, RenderInput::Lifecycle(&event), None);
+                state.reduce(RenderInput::Lifecycle(&event), None);
             }
         }
 

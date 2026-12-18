@@ -9,8 +9,7 @@ fn ask_choices_apply_once_always_and_deny() {
     let base = parsed.evaluate("shell", &args);
     assert_eq!(base.action, PermissionAction::Ask);
 
-    let once = apply_ask_choice(
-        base.clone(),
+    let once = base.clone().apply_ask_choice(
         AskChoice::AllowOnce,
         &mut cache,
         "shell",
@@ -24,8 +23,7 @@ fn ask_choices_apply_once_always_and_deny() {
             .is_none()
     );
 
-    let always = apply_ask_choice(
-        base.clone(),
+    let always = base.clone().apply_ask_choice(
         AskChoice::AllowAlways,
         &mut cache,
         "shell",
@@ -38,8 +36,7 @@ fn ask_choices_apply_once_always_and_deny() {
         Some(PermissionAction::Allow)
     );
 
-    let denied = apply_ask_choice(
-        base.clone(),
+    let denied = base.clone().apply_ask_choice(
         AskChoice::Deny,
         &mut cache,
         "shell",
@@ -60,8 +57,7 @@ fn session_grants_are_keyed_by_scoped_request_context_not_call_arguments() {
     let second = parsed.evaluate("shell", &second_args);
     assert_eq!(first.matched_rule.identity, second.matched_rule.identity);
 
-    let _ = apply_ask_choice(
-        first.clone(),
+    let _ = first.clone().apply_ask_choice(
         AskChoice::AllowAlways,
         &mut cache,
         "shell",
@@ -69,8 +65,7 @@ fn session_grants_are_keyed_by_scoped_request_context_not_call_arguments() {
         &first_args,
     );
 
-    let overridden =
-        apply_session_grant_override(second, &cache, "shell", ToolSource::Closure, &second_args);
+    let overridden = cache.override_decision(second, "shell", ToolSource::Closure, &second_args);
     assert_eq!(overridden.action, PermissionAction::Allow);
 }
 
@@ -168,8 +163,7 @@ fn session_grant_scope_isolation_table() -> core::result::Result<(), Box<dyn std
             "case '{}': granted rule identity",
             case.name
         );
-        let _ = apply_ask_choice(
-            granted,
+        let _ = granted.apply_ask_choice(
             AskChoice::AllowAlways,
             &mut cache,
             case.granted_tool,
@@ -183,9 +177,8 @@ fn session_grant_scope_isolation_table() -> core::result::Result<(), Box<dyn std
             "case '{}': checked rule identity",
             case.name
         );
-        let overridden = apply_session_grant_override(
+        let overridden = cache.override_decision(
             checked,
-            &cache,
             case.checked_tool,
             case.checked_source,
             &case.checked_args,

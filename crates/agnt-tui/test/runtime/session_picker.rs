@@ -1,10 +1,8 @@
 use chrono::{Datelike, TimeZone};
 
-use crate::runtime::render::section_head_count;
-use crate::runtime::session_picker::{
-    day_header_label, relative_timestamp, session_picker_table_model,
-};
+use crate::runtime::session_picker::relative_timestamp;
 use crate::state::{ActivePicker, AppState, PickerOption, PickerPayload, PickerSortKeyPart};
+use crate::view::TuiView;
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -59,24 +57,6 @@ fn test_session_picker_relative_timestamp_years() {
     assert_eq!(relative_timestamp(ts, now), "1y ago");
 }
 
-/// The day head names the current day and its predecessor, shortens a day of
-/// the current year, and carries the year for any earlier one.
-#[test]
-fn test_session_picker_day_header_label_reads_relative_to_today() -> Result<()> {
-    // -- Setup & Fixtures
-    let today = chrono::NaiveDate::from_ymd_opt(2025, 10, 31).ok_or("should build a date")?;
-    let yesterday = chrono::NaiveDate::from_ymd_opt(2025, 10, 30).ok_or("should build a date")?;
-    let same_year = chrono::NaiveDate::from_ymd_opt(2025, 9, 30).ok_or("should build a date")?;
-    let other_year = chrono::NaiveDate::from_ymd_opt(2024, 9, 30).ok_or("should build a date")?;
-
-    // -- Exec & Check
-    assert_eq!(day_header_label(today, today), "Today");
-    assert_eq!(day_header_label(yesterday, today), "Yesterday");
-    assert_eq!(day_header_label(same_year, today), "Sep 30");
-    assert_eq!(day_header_label(other_year, today), "Sep 30, 2024");
-    Ok(())
-}
-
 #[test]
 fn test_session_picker_table_model_empty() -> Result<()> {
     // -- Setup & Fixtures
@@ -84,7 +64,7 @@ fn test_session_picker_table_model_empty() -> Result<()> {
     state.picker.open(ActivePicker::Session);
 
     // -- Exec
-    let model = session_picker_table_model(&state, 20, 80);
+    let model = state.picker.session_picker_table_model(20, 80);
 
     // -- Check
     assert!(model.options.is_empty());
@@ -109,12 +89,12 @@ fn test_session_picker_table_model_single_day_single_head() -> Result<()> {
     state.picker.open(ActivePicker::Session);
 
     // -- Exec
-    let model = session_picker_table_model(&state, 20, 80);
+    let model = state.picker.session_picker_table_model(20, 80);
 
     // -- Check
     assert_eq!(model.options.len(), 3);
     assert_eq!(
-        section_head_count(&model.options),
+        model.options.section_head_count(),
         1,
         "one day group renders one head row"
     );
@@ -139,11 +119,11 @@ fn test_session_picker_table_model_heads_one_per_day() -> Result<()> {
     state.picker.open(ActivePicker::Session);
 
     // -- Exec
-    let model = session_picker_table_model(&state, 20, 80);
+    let model = state.picker.session_picker_table_model(20, 80);
 
     // -- Check: one head per day, newest day first, and the options keep the
     // titles the rows render.
-    assert_eq!(section_head_count(&model.options), 3);
+    assert_eq!(model.options.section_head_count(), 3);
     assert_eq!(
         section_keys(&model.options),
         vec![today.to_string(), yesterday.to_string(), older.to_string(),]
@@ -182,7 +162,7 @@ fn test_session_picker_table_model_selected_is_the_option_index() -> Result<()> 
         .selection = 1;
 
     // -- Exec
-    let model = session_picker_table_model(&state, 20, 80);
+    let model = state.picker.session_picker_table_model(20, 80);
 
     // -- Check
     assert_eq!(model.options.len(), 2);
@@ -212,7 +192,7 @@ fn test_session_picker_table_model_overflow_cue_accounts_for_footer_rows() -> Re
     // A 10-row popup leaves inner height 8, so the details ladder reserves two
     // footer rows. The render path passes popup.height - dh = 8 → inner 6 →
     // query=1, header=1 → available_rows=4, minus one day head → 3 rows.
-    let model = session_picker_table_model(&state, 8, 80);
+    let model = state.picker.session_picker_table_model(8, 80);
 
     // -- Check
     assert_eq!(model.overflow_cue, Some("3 of 5".to_string()));
@@ -240,10 +220,10 @@ fn test_session_picker_table_model_overflow_cue_counts_session_rows() -> Result<
     // -- Exec
     // popup_height=8 → inner_height=6 → query=1, header=1 → available_rows=4
     // One day group → 1 head row → 3 session rows fit.
-    let model = session_picker_table_model(&state, 8, 80);
+    let model = state.picker.session_picker_table_model(8, 80);
 
     // -- Check
-    assert_eq!(section_head_count(&model.options), 1);
+    assert_eq!(model.options.section_head_count(), 1);
     assert_eq!(model.overflow_cue, Some("3 of 5".to_string()));
     Ok(())
 }
@@ -276,10 +256,10 @@ fn test_session_picker_table_model_overflow_cue_accounts_for_head_rows() -> Resu
     // -- Exec
     // popup_height=8 → available_rows=4. Three day groups → 3 head rows, so
     // only 1 session row fits even though 3 sessions <= 4 available rows.
-    let model = session_picker_table_model(&state, 8, 80);
+    let model = state.picker.session_picker_table_model(8, 80);
 
     // -- Check
-    assert_eq!(section_head_count(&model.options), 3);
+    assert_eq!(model.options.section_head_count(), 3);
     assert_eq!(model.overflow_cue, Some("1 of 3".to_string()));
     Ok(())
 }
@@ -306,10 +286,10 @@ fn test_session_picker_table_model_no_overflow_cue_when_all_rows_fit() -> Result
     // -- Exec
     // popup_height=8 → available_rows=4. Two day groups → 2 head rows, so 2
     // session rows fit and both sessions are visible.
-    let model = session_picker_table_model(&state, 8, 80);
+    let model = state.picker.session_picker_table_model(8, 80);
 
     // -- Check
-    assert_eq!(section_head_count(&model.options), 2);
+    assert_eq!(model.options.section_head_count(), 2);
     assert_eq!(model.overflow_cue, None);
     Ok(())
 }
@@ -329,7 +309,7 @@ fn test_session_picker_table_model_title_budget_leaves_the_columns() -> Result<(
     state.picker.open(ActivePicker::Session);
 
     // -- Exec
-    let model = session_picker_table_model(&state, 20, 80);
+    let model = state.picker.session_picker_table_model(20, 80);
 
     // -- Check
     // 80 columns minus the When (13), Agent (12) and Msgs (6) columns, their
@@ -380,7 +360,7 @@ fn session_option(
         id: id.to_string(),
         display: display.clone(),
         search_text: display,
-        section: Some(crate::state::session_day(created_at).to_string()),
+        section: Some(agnt_render::catalog::SessionDay::of(created_at).key()),
         sort_key: vec![PickerSortKeyPart::Recent(std::cmp::Reverse(created_at))],
         payload: PickerPayload::Session {
             session_id: id.to_string(),

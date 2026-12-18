@@ -28,7 +28,12 @@ pub struct ScrollState {
     pub following_tail: bool,
     pub cursor_visual_row: usize,
     pub viewport_height: usize,
+    /// The rows the pane paints its boot chrome in: the scrollable surface's first
+    /// rows, ahead of the plan's own.
+    pub chrome_rows: usize,
     pub max_scroll: usize,
+    /// The scrollable surface's rows: the pane's boot chrome and the plan's rows
+    /// together, because the offset measures both.
     pub total_visual_rows: usize,
     pub selection: Option<TranscriptSelection>,
     pub pane_focus: PaneFocus,
@@ -42,6 +47,7 @@ impl Default for ScrollState {
             following_tail: true,
             cursor_visual_row: 0,
             viewport_height: 0,
+            chrome_rows: 0,
             max_scroll: 0,
             total_visual_rows: 0,
             selection: None,
@@ -251,10 +257,13 @@ impl ScrollState {
     // region:    --- Render sync
 
     /// Applies the viewport metrics computed by the transcript renderer during
-    /// the current frame: total visual rows, derived max scroll, and the
-    /// tail-follow cursor pin (the cursor rides the last visual row while
+    /// the current frame: the scrollable surface's total rows, derived max scroll,
+    /// and the tail-follow cursor pin (the cursor rides the last visual row while
     /// following the tail). Returns the clamped max scroll offset for the
     /// renderer's effective-offset computation.
+    ///
+    /// The total is the scrollable surface's: the pane's boot chrome rows and the
+    /// plan's rows together, because the offset measures both.
     pub fn sync_after_render(&mut self, total_visual_rows: usize) -> usize {
         self.total_visual_rows = total_visual_rows;
         let max_scroll = total_visual_rows.saturating_sub(self.viewport_height);
@@ -282,13 +291,23 @@ impl ScrollState {
 
     /// The transcript row a frame row covers, as the last render placed it.
     ///
-    /// `None` for a row outside the pane: a click elsewhere names no entry.
+    /// `None` for a row outside the pane or for one of the boot chrome's rows: the
+    /// chrome is the scrollable surface's first rows and names no transcript entry.
     pub(crate) fn transcript_visual_row(&self, row: u16) -> Option<usize> {
         let top = self.transcript_area.y;
         if row < top || row >= self.transcript_area.bottom() {
             return None;
         }
-        Some(self.scroll_offset + usize::from(row - top))
+        self.plan_row(self.scroll_offset + usize::from(row - top))
+    }
+
+    /// The transcript row a scroll-domain row names, when that row is one of the
+    /// transcript's.
+    ///
+    /// The boot chrome holds the scroll domain's first rows and the store's rows
+    /// start after them, so every read the store answers translates here.
+    pub(crate) fn plan_row(&self, joint_row: usize) -> Option<usize> {
+        joint_row.checked_sub(self.chrome_rows)
     }
 
     pub fn scroll_transcript_line_up(&mut self) {

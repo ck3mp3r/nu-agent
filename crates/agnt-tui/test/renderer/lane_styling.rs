@@ -6,6 +6,7 @@
 use super::support::*;
 use agnt_render::transcript::ir::{MessageRole, NoticeKind};
 use agnt_render::transcript::renderer::ItemStatus;
+use ratatui::style::Modifier;
 
 // region:    --- Text surfaces
 
@@ -123,14 +124,14 @@ fn test_renderer_lane_styling_user_prose_paints_body_on_the_user_surface() -> Re
     // -- Exec
     let (backend, _) = render_at(&entry, 0)?;
 
-    // -- Check
+    // -- Check: the prose sits under the block's own top margin.
     assert_eq!(
-        cell_fg(&backend, 2, 0),
+        cell_fg(&backend, 2, 1),
         Some(terminal(theme.text)),
         "user prose paints the body color"
     );
     assert_eq!(
-        cell_bg(&backend, 2, 0),
+        cell_bg(&backend, 2, 1),
         Some(terminal(theme.user_surface)),
         "user prose paints the user surface"
     );
@@ -141,10 +142,10 @@ fn test_renderer_lane_styling_user_prose_paints_body_on_the_user_surface() -> Re
 
 // region:    --- Marker surfaces
 
-/// WHEN the marker lanes render, EACH marker SHALL paint its lane accent: the
-/// tool marker the tool accent, the user marker the user lane accent, the
+/// WHEN the marker lanes render, EACH marker SHALL paint its lane accent, dimmed:
+/// the tool marker the tool accent, the user marker the user lane accent, the
 /// compaction and assistant markers the muted color, the notice markers the
-/// notice color.
+/// notice color — and the dim is the render layer's answer, not this surface's.
 #[test]
 fn test_renderer_lane_styling_markers_paint_their_lane_accent() -> Result<()> {
     // -- Setup & Fixtures
@@ -159,10 +160,15 @@ fn test_renderer_lane_styling_markers_paint_their_lane_accent() -> Result<()> {
     // -- Exec & Check
     for (entry, column, expected) in cases {
         let (backend, _) = render_at(&entry, 0)?;
+        let cell = backend.buffer()[(column, 0)].style();
         assert_eq!(
-            cell_fg(&backend, column, 0),
+            cell.fg,
             Some(terminal(expected)),
             "the marker at column {column} must paint its lane accent"
+        );
+        assert!(
+            cell.add_modifier.contains(Modifier::DIM),
+            "the marker at column {column} must wear the rail's dim: {cell:?}"
         );
     }
     Ok(())

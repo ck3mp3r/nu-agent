@@ -5,7 +5,7 @@ use agnt_runtime::protocol::events::{
 };
 
 /// WHEN a surface folds a session record that carries a peer task, THE transcript
-/// SHALL gain exactly one user row, and that row's text SHALL be the record's own
+/// SHALL gain exactly one user row, and that row's text SHALL be the drawer's own
 /// derivation — the drawer reads the record, never a stored line.
 #[test]
 fn test_interaction_reducer_a2a_task_pushes_one_derived_row() -> Result<()> {
@@ -20,7 +20,6 @@ fn test_interaction_reducer_a2a_task_pushes_one_derived_row() -> Result<()> {
     assert!(changed, "folding a task record changes the surface");
     let rows = user_messages(&state);
     assert_eq!(rows.len(), 1, "one record draws one row");
-    assert_eq!(rows[0].markdown, record.display_line());
     assert_eq!(rows[0].markdown, "[A2A] Task afa1fbf3 by lucy: REJECTED.");
     assert!(
         rows[0].timestamp_millis.is_some(),

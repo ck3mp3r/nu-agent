@@ -29,8 +29,7 @@ fn fold_rail(state: &mut AppState, thinking: &str) -> Result<usize> {
 
 /// One Esc through the dispatch lane.
 fn esc(state: &mut AppState, cancel_controller: &CancelController) -> bool {
-    dispatch_terminal_event(
-        state,
+    state.reduce_terminal_event(
         &TerminalEvent::Key(TerminalKey::Esc),
         Some(cancel_controller),
     )
@@ -38,7 +37,7 @@ fn esc(state: &mut AppState, cancel_controller: &CancelController) -> bool {
 
 /// One `Ctrl-t` through the dispatch lane: the rail toggle.
 fn ctrl_t(state: &mut AppState) -> bool {
-    dispatch_terminal_event(state, &TerminalEvent::Key(TerminalKey::CtrlT), None)
+    state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlT), None)
 }
 
 // endregion: --- Test Support

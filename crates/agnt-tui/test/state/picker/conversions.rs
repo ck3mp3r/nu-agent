@@ -5,8 +5,8 @@ use super::*;
 #[test]
 fn picker_option_from_carries_payload_fields() -> Result<()> {
     // -- Setup & Fixtures
-    let model =
-        |configured: bool, context_window: Option<u32>, cost: Option<String>| ModelPickerOption {
+    let model = |configured: bool, context_window: Option<u32>, cost: Option<ModelPrice>| {
+        ModelPickerOption {
             provider: "openai".to_string(),
             model: "gpt-4o-mini".to_string(),
             identity: "openai/gpt-4o-mini".to_string(),
@@ -18,7 +18,8 @@ fn picker_option_from_carries_payload_fields() -> Result<()> {
             provider_display_name: String::new(),
             levels: Vec::new(),
             cost,
-        };
+        }
+    };
 
     // -- Exec & Check: the configured flag is forwarded.
     for configured in [true, false] {
@@ -44,8 +45,8 @@ fn picker_option_from_carries_payload_fields() -> Result<()> {
     }
 
     // -- Exec & Check: the cost is forwarded.
-    for cost in [Some("$3.00/$15.00".to_string()), None] {
-        let option = PickerOption::from(model(true, None, cost.clone()));
+    for cost in [Some(price_per_mtok(3.0, 15.0)), None] {
+        let option = PickerOption::from(model(true, None, cost));
         match option.payload {
             PickerPayload::Model { cost: actual, .. } => assert_eq!(actual, cost),
             _ => return Err("expected PickerPayload::Model".into()),
@@ -115,7 +116,7 @@ fn picker_option_from_carries_the_section_key() -> Result<()> {
     assert_eq!(agent_section, None);
     assert_eq!(
         session_section,
-        Some(crate::state::session_day(last_active).to_string())
+        Some(agnt_render::catalog::SessionDay::of(last_active).key())
     );
     Ok(())
 }

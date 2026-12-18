@@ -29,7 +29,7 @@ impl RigAdapter {
     ///
     /// # Errors
     ///
-    /// [`StorageError`] when the engine is gone, SQLite refuses the read, or a
+    /// [`StorageError`](crate::StorageError) when the engine is gone, SQLite refuses the read, or a
     /// stored row carries a shape, or an id, its content does not derive.
     pub fn transcript(&self) -> crate::error::Result<Vec<TranscriptRecord>> {
         self.storage.call_blocking(ReadTranscript {

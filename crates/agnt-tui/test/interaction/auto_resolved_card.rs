@@ -9,7 +9,7 @@
 //! The negatives: a denial, a call with no card, a record that names no call,
 //! and a call nothing is tracking under the key all paint nothing.
 
-use crate::interaction::reducer::{RenderInput, reduce};
+use crate::interaction::reducer::RenderInput;
 use crate::state::AppState;
 use crate::test_support::{fold_record, tool_completed, tool_started};
 use agnt_render::transcript::entry::TranscriptEntry;
@@ -150,11 +150,7 @@ fn test_interaction_auto_resolved_card_matches_gate_card() -> Result<()> {
         &mut auto,
         auto_resolved(AutoResolution::Allow, Some(nu_key()), true, Some("ls")),
     );
-    let _ = reduce(
-        &mut gate,
-        RenderInput::Record(&gate_record(true, Some("ls"))),
-        None,
-    );
+    let _ = gate.reduce(RenderInput::Record(&gate_record(true, Some("ls"))), None);
 
     // -- Check
     let auto_card = only_tool_preview(&auto)?;

@@ -7,10 +7,12 @@ use agnt_a2a::InMemoryTaskStore;
 use agnt_runtime::bus::{Bus, LifecycleEvent};
 use nu_protocol::{Span, Value};
 
+use crate::mode::{TaskTerminal, TaskTerminalRow};
+
 // region:    --- Tests
 
 #[test]
-fn test_integration_mode_apply_turn_terminal_unknown_task_is_non_fatal() {
+fn test_integration_mode_write_terminal_unknown_task_is_non_fatal() {
     // -- Setup & Fixtures
     let store = InMemoryTaskStore::default();
     let bus = Bus::default();
@@ -18,18 +20,8 @@ fn test_integration_mode_apply_turn_terminal_unknown_task_is_non_fatal() {
     let err: crate::error::Result<Value> = Err(crate::error::Error::Custom("boom".to_string()));
 
     // -- Exec
-    crate::mode::apply_turn_terminal(
-        &store,
-        bus.lifecycle(),
-        "missing",
-        crate::mode::TaskTerminal::from_result(&ok),
-    );
-    crate::mode::apply_turn_terminal(
-        &store,
-        bus.lifecycle(),
-        "missing",
-        crate::mode::TaskTerminal::from_result(&err),
-    );
+    TaskTerminal::from_result(&ok).write_terminal(&store, bus.lifecycle(), "missing");
+    TaskTerminal::from_result(&err).write_terminal(&store, bus.lifecycle(), "missing");
 
     // -- Check
     assert!(
@@ -39,25 +31,21 @@ fn test_integration_mode_apply_turn_terminal_unknown_task_is_non_fatal() {
 }
 
 #[test]
-fn test_integration_mode_apply_turn_event_unknown_task_is_non_fatal() {
+fn test_integration_mode_apply_terminal_unknown_task_is_non_fatal() {
     // -- Setup & Fixtures
     let store = InMemoryTaskStore::default();
 
     // -- Exec
-    crate::mode::apply_turn_event_to_store(
-        &store,
-        &LifecycleEvent::TaskCompleted {
-            output: "ok".to_string(),
-            task_id: "missing".to_string(),
-        },
-    );
-    crate::mode::apply_turn_event_to_store(
-        &store,
-        &LifecycleEvent::TaskFailed {
-            task_id: "missing".to_string(),
-            error: "boom".to_string(),
-        },
-    );
+    let completed = LifecycleEvent::TaskCompleted {
+        output: "ok".to_string(),
+        task_id: "missing".to_string(),
+    };
+    completed.apply_terminal(&store);
+    let failed = LifecycleEvent::TaskFailed {
+        task_id: "missing".to_string(),
+        error: "boom".to_string(),
+    };
+    failed.apply_terminal(&store);
 
     // -- Check
     assert!(

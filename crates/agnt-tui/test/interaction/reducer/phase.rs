@@ -10,7 +10,7 @@ fn submit_and_lock_table() {
         input: InputState::default().with_pending_submit_text("status pods".to_string()),
         ..Default::default()
     };
-    reduce(&mut state, UiInput::KeyPressed { key: Key::Enter }, None);
+    state.reduce(UiInput::KeyPressed { key: Key::Enter }, None);
 
     assert_eq!(state.phase, UiPhase::Busy);
     assert!(!state.input_locked);
@@ -24,10 +24,10 @@ fn submit_and_lock_table() {
         input: InputState::default().with_pending_submit_text("first".to_string()),
         ..Default::default()
     };
-    reduce(&mut state, UiInput::KeyPressed { key: Key::Enter }, None);
+    state.reduce(UiInput::KeyPressed { key: Key::Enter }, None);
 
     state.input.pending_submit_text = Some("second".to_string());
-    reduce(&mut state, UiInput::KeyPressed { key: Key::Enter }, None);
+    state.reduce(UiInput::KeyPressed { key: Key::Enter }, None);
 
     // Activate both prompts coalesced
     let result = state.take_next_prompt_for_execution();
@@ -46,7 +46,7 @@ fn submit_and_lock_table() {
         ..Default::default()
     };
 
-    reduce(&mut state, UiInput::KeyPressed { key: Key::Enter }, None);
+    state.reduce(UiInput::KeyPressed { key: Key::Enter }, None);
 
     assert_eq!(state.phase, UiPhase::Idle);
     assert!(!state.input_locked);
@@ -60,16 +60,16 @@ fn abort_flow_table() {
         input: InputState::default().with_pending_submit_text("do work".to_string()),
         ..Default::default()
     };
-    reduce(&mut state, UiInput::KeyPressed { key: Key::Enter }, None);
+    state.reduce(UiInput::KeyPressed { key: Key::Enter }, None);
     let _ = state.activate_next_prompt();
 
-    reduce(&mut state, UiInput::KeyPressed { key: Key::Esc }, None);
+    state.reduce(UiInput::KeyPressed { key: Key::Esc }, None);
     assert_eq!(state.phase, UiPhase::AbortPending);
     assert!(state.abort.pending);
     assert_eq!(state.status.message.status_line(), ESC_ABORT_CONFIRM_STATUS);
 
     let before_markers = state.transcript.len();
-    reduce(&mut state, UiInput::KeyPressed { key: Key::Esc }, None);
+    state.reduce(UiInput::KeyPressed { key: Key::Esc }, None);
     assert_eq!(state.phase, UiPhase::Idle);
     assert!(!state.abort.pending);
     assert_eq!(state.input.mode, InputMode::Insert);
@@ -83,10 +83,10 @@ fn abort_flow_table() {
         input: InputState::default().with_pending_submit_text("race".to_string()),
         ..Default::default()
     };
-    reduce(&mut state, UiInput::KeyPressed { key: Key::Enter }, None);
+    state.reduce(UiInput::KeyPressed { key: Key::Enter }, None);
     let _ = state.activate_next_prompt();
 
-    reduce(&mut state, UiInput::KeyPressed { key: Key::Esc }, None);
+    state.reduce(UiInput::KeyPressed { key: Key::Esc }, None);
     assert_eq!(state.phase, UiPhase::AbortPending);
 
     fold_turn_completed(&mut state);
@@ -94,7 +94,7 @@ fn abort_flow_table() {
     assert!(!state.abort.pending);
 
     let transcript_before = state.transcript.entries().to_vec();
-    reduce(&mut state, UiInput::KeyPressed { key: Key::Esc }, None);
+    state.reduce(UiInput::KeyPressed { key: Key::Esc }, None);
     assert_eq!(state.phase, UiPhase::Idle);
     assert!(!state.abort.pending);
     assert_eq!(state.transcript.entries(), transcript_before);
@@ -202,7 +202,7 @@ fn completion_finalize_table() {
         input: InputState::default().with_pending_submit_text("prompt".to_string()),
         ..Default::default()
     };
-    reduce(&mut state, UiInput::KeyPressed { key: Key::Enter }, None);
+    state.reduce(UiInput::KeyPressed { key: Key::Enter }, None);
     let _ = state.activate_next_prompt();
 
     let cases = [
@@ -252,9 +252,9 @@ fn completion_finalize_table() {
         input: InputState::default().with_pending_submit_text("do work".to_string()),
         ..Default::default()
     };
-    reduce(&mut state, UiInput::KeyPressed { key: Key::Enter }, None);
+    state.reduce(UiInput::KeyPressed { key: Key::Enter }, None);
     let _ = state.activate_next_prompt();
-    reduce(&mut state, UiInput::KeyPressed { key: Key::Esc }, None);
+    state.reduce(UiInput::KeyPressed { key: Key::Esc }, None);
 
     fold_turn_completed(&mut state);
 
@@ -268,9 +268,9 @@ fn completion_finalize_table() {
         input: InputState::default().with_pending_submit_text("finalize".to_string()),
         ..Default::default()
     };
-    reduce(&mut state, UiInput::KeyPressed { key: Key::Enter }, None);
+    state.reduce(UiInput::KeyPressed { key: Key::Enter }, None);
     let _ = state.activate_next_prompt();
-    reduce(&mut state, UiInput::KeyPressed { key: Key::Esc }, None);
+    state.reduce(UiInput::KeyPressed { key: Key::Esc }, None);
 
     fold_turn_completed(&mut state);
 
@@ -310,7 +310,7 @@ fn completion_finalize_table() {
     );
 
     state.input.pending_submit_text = Some("retry".to_string());
-    reduce(&mut state, UiInput::KeyPressed { key: Key::Enter }, None);
+    state.reduce(UiInput::KeyPressed { key: Key::Enter }, None);
     assert_eq!(state.phase, UiPhase::Busy);
     let _ = state.take_next_prompt_for_execution();
     assert!(
@@ -339,7 +339,7 @@ fn test_interaction_reducer_locked_enter_enqueues_pending_prompt() -> Result<()>
     assert!(pending_prompt_ids(&state).is_empty());
 
     // -- Exec
-    let changed = reduce(&mut state, UiInput::KeyPressed { key: Key::Enter }, None);
+    let changed = state.reduce(UiInput::KeyPressed { key: Key::Enter }, None);
 
     // -- Check: one queued prompt, no residue.
     assert!(changed, "a locked submit queues the dispatched draft");

@@ -10,18 +10,13 @@ use crate::bus::RequestCancel;
 use crate::conversation::turn::TurnEnd;
 use crate::orchestrator::events::{OrchestratorEvent, WorkerCommand};
 use crate::orchestrator::external::ExternalTaskStore;
-use crate::orchestrator::handlers::{
-    CANCELLED_BY_USER_REASON, WORKER_BUSY_REASON, dispatch_pending_completions,
-    dispatch_queued_external_prompt, submit_command, submit_prompt,
-};
+use crate::orchestrator::handlers::{CANCELLED_BY_USER_REASON, WORKER_BUSY_REASON};
 use crate::orchestrator::r#loop::{QuitArm, QuitStep};
 use crate::orchestrator::stages::{
     OrchestrationContext, PermissionHandler, SessionHandler, SlashHandler, UiRequestHandler,
 };
 use crate::orchestrator::{
-    CompletionBuffer, ExternalQueue, PendingRewrites, dispatch_compaction, dispatch_uncompact,
-    handle_external_cancel, handle_worker_result, recv_or_pending, reject_external_task,
-    submit_deferred_prompt,
+    CompletionBuffer, ExternalQueue, PendingRewrites, recv_or_pending, reject_external_task,
 };
 use crate::protocol::contracts::CoreRuntime;
 use agnt_kernel::CompactionSource;
@@ -148,10 +143,10 @@ where
                         // Drain a queued transcript rewrite, if any: a
                         // compaction first, then an uncompaction.
                         if let Some(source) = pending.compaction.take() {
-                            dispatch_compaction(source, ctx, &mut pending, active_sweep.is_some())
+                            ctx.dispatch_compaction(source, &mut pending, active_sweep.is_some())
                                 .await;
                         } else if let Some(source) = pending.uncompaction.take() {
-                            dispatch_uncompact(source, ctx, &mut pending, active_sweep.is_some())
+                            ctx.dispatch_uncompact(source, &mut pending, active_sweep.is_some())
                                 .await;
                         }
                         // If a quit was requested while a rewrite was in
@@ -163,11 +158,10 @@ where
                             if pending_completions.is_empty() {
                                 break;
                             }
-                            dispatch_pending_completions(
+                            ctx.dispatch_pending_completions(
                                 &mut pending_completions,
                                 slash,
                                 ui_request,
-                                ctx,
                             )
                             .await;
                         }
@@ -193,7 +187,7 @@ where
                         // A submit from the surface belongs to no external task:
                         // the loop's own queue is the only road an attributed
                         // prompt travels. The prompt runs on its own turn.
-                        submit_prompt(text, slash, ui_request, &mut deferred_prompt, ctx).await;
+                        ctx.submit_prompt(text, slash, ui_request, &mut deferred_prompt).await;
                     }
                     OrchestratorEvent::CommandSubmitted { text } => {
                         // The surface named this text a command at its own submit
@@ -201,7 +195,7 @@ where
                         // lanes apart. A command owns no turn: the stage applies
                         // it now, or queues its effect and says so, whatever the
                         // worker is doing.
-                        submit_command(text, slash, ctx).await;
+                        ctx.submit_command(text, slash).await;
                     }
                     OrchestratorEvent::PermissionDecision { decision } => {
                         permission.handle(decision, ctx).await;
@@ -263,9 +257,8 @@ where
 
             outcome = sources.worker_result_rx.recv() => {
                 let Some(outcome) = outcome else { break };
-                if handle_worker_result(
+                if ctx.handle_worker_result(
                     outcome,
-                    ctx,
                     ui_request,
                     session,
                     &mut pending,
@@ -285,15 +278,14 @@ where
                 // for a turn. That statement order IS the per-cycle priority: one
                 // turn per idle cycle, and each stage's guard keeps the later
                 // ones out while a turn is running.
-                submit_deferred_prompt(&mut deferred_prompt, quit_pending, slash, ui_request, ctx).await;
-                dispatch_pending_completions(&mut pending_completions, slash, ui_request, ctx).await;
-                dispatch_queued_external_prompt(
+                ctx.submit_deferred_prompt(&mut deferred_prompt, quit_pending, slash, ui_request).await;
+                ctx.dispatch_pending_completions(&mut pending_completions, slash, ui_request).await;
+                ctx.dispatch_queued_external_prompt(
                     &mut external_queue,
                     quit_pending,
                     slash,
                     ui_request,
                     external_task_store,
-                    ctx,
                 )
                 .await;
             }
@@ -309,15 +301,14 @@ where
                 // deferred while it was pending, dispatch the completion that
                 // has waited longest, then reach the prompts the loop holds for a
                 // turn.
-                submit_deferred_prompt(&mut deferred_prompt, quit_pending, slash, ui_request, ctx).await;
-                dispatch_pending_completions(&mut pending_completions, slash, ui_request, ctx).await;
-                dispatch_queued_external_prompt(
+                ctx.submit_deferred_prompt(&mut deferred_prompt, quit_pending, slash, ui_request).await;
+                ctx.dispatch_pending_completions(&mut pending_completions, slash, ui_request).await;
+                ctx.dispatch_queued_external_prompt(
                     &mut external_queue,
                     quit_pending,
                     slash,
                     ui_request,
                     external_task_store,
-                    ctx,
                 )
                 .await;
                 // A quit may exit only once every buffered completion has run its
@@ -348,7 +339,7 @@ where
                     break;
                 }
                 if quit_pending {
-                    dispatch_pending_completions(&mut pending_completions, slash, ui_request, ctx).await;
+                    ctx.dispatch_pending_completions(&mut pending_completions, slash, ui_request).await;
                 }
             }
 
@@ -358,14 +349,14 @@ where
                     // the only source that reaches the worker: the automatic
                     // ladder completes the compaction on the turn itself.
                     Ok(ControlCommand::CompactionRequested { source }) => {
-                        dispatch_compaction(source, ctx, &mut pending, active_sweep.is_some())
+                        ctx.dispatch_compaction(source, &mut pending, active_sweep.is_some())
                             .await;
                     }
                     // Owned by the loop: `/uncompact` asked to undo the newest
                     // compaction. It travels the same spine as a manual
                     // compaction; the worker rewrites the transcript.
                     Ok(ControlCommand::UncompactRequested { source }) => {
-                        dispatch_uncompact(source, ctx, &mut pending, active_sweep.is_some()).await;
+                        ctx.dispatch_uncompact(source, &mut pending, active_sweep.is_some()).await;
                     }
                     // Owned by the loop: a prompt arrived from outside the
                     // surface. The boundary that accepted it already published
@@ -379,13 +370,12 @@ where
                             );
                             continue;
                         }
-                        dispatch_queued_external_prompt(
+                        ctx.dispatch_queued_external_prompt(
                             &mut external_queue,
                             quit_pending,
                             slash,
                             ui_request,
                             external_task_store,
-                            ctx,
                         )
                         .await;
                     }
@@ -414,7 +404,7 @@ where
 
             task_id = task_cancel_rx.recv() => {
                 let Some(task_id) = task_id else { break };
-                handle_external_cancel(task_id, &mut external_queue, ctx).await;
+                ctx.handle_external_cancel(task_id, &mut external_queue).await;
             }
             incoming = recv_or_pending(&mut external_task_rx_opt) => {
                 let Some(incoming) = incoming else { break };
@@ -464,7 +454,7 @@ where
                 if *ctx.worker_active {
                     continue;
                 }
-                dispatch_pending_completions(&mut pending_completions, slash, ui_request, ctx).await;
+                ctx.dispatch_pending_completions(&mut pending_completions, slash, ui_request).await;
             }
         }
 

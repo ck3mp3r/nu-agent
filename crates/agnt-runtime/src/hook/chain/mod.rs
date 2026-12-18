@@ -23,12 +23,10 @@ mod outcome;
 mod wiring;
 
 pub use compaction::CompactionPath;
-pub(crate) use compaction::run_compaction;
 pub use in_place::PendingSummary;
 pub(crate) use in_place::Supersede;
 pub use not_run::{
     CANCELLED_DISPATCH_MESSAGE, CANCELLED_STOP_REASON, NotRunCall, NotRunOutcome, NotRunStart,
-    emit_not_run_dispatch,
 };
 
 // endregion: --- Modules

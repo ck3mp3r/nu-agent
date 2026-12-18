@@ -20,7 +20,7 @@ pub(crate) fn project_server_lifecycle(
             configured: true,
             enabled: server.enabled,
             connected: connected_servers.contains(&server.name),
-            visible_tool_count: 0,
+            visible_tool_names: Vec::new(),
             failure_reason: None,
         })
         .collect();

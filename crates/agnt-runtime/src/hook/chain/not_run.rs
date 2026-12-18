@@ -59,50 +59,45 @@ pub struct NotRunCall<'a> {
     pub elapsed_millis: Option<u64>,
 }
 
-/// Publish the live sequence for a call that never ran: `ToolStarted` (unless
-/// the caller already published it), then `ToolCompleted` carrying the
-/// outcome's kind and message.
-///
-/// The cancel arm's `stop` and the doom stop both fail the dispatch before
-/// `on_outcome` fires — nothing settles the call's started record — so this
-/// completion is its only settle. A permission denial is not this family: it
-/// skips the call, and rig reports the skipped outcome, so its settle belongs
-/// to `settle_outcome` alone.
-///
-/// The executor's cancel arm shares this shape for the batch's siblings the
-/// stop left undispatched. Those calls never dispatched, so no started record
-/// precedes them and the emitter publishes it here (`NotRunStart::Publish`).
-///
-/// The gate card content rides the gate's own record, never this pair: a
-/// `PermissionRecord` is the call's card, and the drawer joins it by the call
-/// id it names.
-pub async fn emit_not_run_dispatch(stream: &Stream, call: NotRunCall<'_>, outcome: NotRunOutcome) {
-    let NotRunCall {
-        tool_name,
-        source,
-        arguments,
-        start,
-        elapsed_millis,
-    } = call;
-    let publish_start = matches!(start, NotRunStart::Publish);
-    if publish_start {
-        let _ = stream.publish(SessionRecord::Tool(ToolRecord::Started {
-            call: StreamToolCall::new(tool_name, source, arguments),
+impl NotRunCall<'_> {
+    /// Publish the live sequence for a call that never ran: `ToolStarted` (unless
+    /// the caller already published it), then `ToolCompleted` carrying the
+    /// outcome's kind and message.
+    ///
+    /// The cancel arm's `stop` and the doom stop both fail the dispatch before
+    /// `on_outcome` fires — nothing settles the call's started record — so this
+    /// completion is its only settle. A permission denial is not this family: it
+    /// skips the call, and rig reports the skipped outcome, so its settle belongs
+    /// to `settle_outcome` alone.
+    ///
+    /// The executor's cancel arm shares this shape for the batch's siblings the
+    /// stop left undispatched. Those calls never dispatched, so no started record
+    /// precedes them and the emitter publishes it here (`NotRunStart::Publish`).
+    ///
+    /// The gate card content rides the gate's own record, never this pair: a
+    /// `PermissionRecord` is the call's card, and the drawer joins it by the call
+    /// id it names.
+    pub(crate) async fn emit(&self, stream: &Stream, outcome: NotRunOutcome) {
+        let publish_start = matches!(self.start, NotRunStart::Publish);
+        if publish_start {
+            let _ = stream.publish(SessionRecord::Tool(ToolRecord::Started {
+                call: StreamToolCall::new(self.tool_name, self.source, self.arguments),
+            }));
+        }
+        let message = match outcome {
+            NotRunOutcome::Cancelled => CANCELLED_DISPATCH_MESSAGE,
+        };
+        let _ = stream.publish(SessionRecord::Tool(ToolRecord::Completed {
+            call: StreamToolCall::new(self.tool_name, self.source, self.arguments),
+            outcome: StreamToolOutcome::Cancelled {
+                text: String::new(),
+                error: ErrorRecord {
+                    kind: StreamToolErrorKind::Cancelled,
+                    message: message.to_string(),
+                    details: None,
+                },
+            },
+            elapsed_millis: self.elapsed_millis,
         }));
     }
-    let message = match outcome {
-        NotRunOutcome::Cancelled => CANCELLED_DISPATCH_MESSAGE,
-    };
-    let _ = stream.publish(SessionRecord::Tool(ToolRecord::Completed {
-        call: StreamToolCall::new(tool_name, source, arguments),
-        outcome: StreamToolOutcome::Cancelled {
-            text: String::new(),
-            error: ErrorRecord {
-                kind: StreamToolErrorKind::Cancelled,
-                message: message.to_string(),
-                details: None,
-            },
-        },
-        elapsed_millis,
-    }));
 }

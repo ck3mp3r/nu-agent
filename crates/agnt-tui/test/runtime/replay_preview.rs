@@ -9,14 +9,10 @@
 use super::*;
 
 use crate::interaction::reducer::RenderInput;
-use crate::runtime::status::content::model_activity;
 use crate::test_support::{inference_completed, session_switched};
 use agnt_render::transcript::entry::{ToolEntry, TranscriptEntry};
 use agnt_render::transcript::ir::Display;
 use agnt_runtime::bus::LifecycleEvent;
-use agnt_runtime::protocol::contracts::{
-    UiMessageSnapshot, UiMessageUsageSnapshot, project_snapshots,
-};
 use agnt_runtime::protocol::events::InferenceRecord;
 
 /// The text one display projects to, line by line.
@@ -32,17 +28,6 @@ fn display_text(display: &Display) -> String {
         })
         .collect::<Vec<_>>()
         .join("\n")
-}
-
-/// One persisted tool row: the call as data and the result the store recorded.
-fn tool_row(name: &str, arguments: &str, result: &str) -> UiMessageSnapshot {
-    UiMessageSnapshot::new("tool", String::new())
-        .with_tool_name(name.to_string())
-        .with_tool_details(
-            Some(arguments.to_string()),
-            Some(result.to_string()),
-            Some(true),
-        )
 }
 
 /// The replayed tool entries, in transcript order.
@@ -69,18 +54,33 @@ fn test_runtime_replay_preview_lands_rows_and_bodies_across_every_turn() -> Resu
     // -- Setup & Fixtures: a two-turn session, projected as the switch publishes
     // it: a nu call in the first turn, an edit and a second nu call in the
     // second.
-    let messages = vec![
-        UiMessageSnapshot::new("user", "first question"),
-        tool_row("nu", r#"{"command":"ls"}"#, "a.txt"),
-        UiMessageSnapshot::new("user", "second question"),
-        tool_row(
+    let records = reload_log([
+        reloaded_prompt("first question"),
+        reloaded_tool(
+            "nu",
+            r#"{"command":"ls"}"#,
+            ToolOutcome::Success {
+                text: "a.txt".to_string(),
+            },
+        ),
+        reloaded_turn_end(),
+        reloaded_prompt("second question"),
+        reloaded_tool(
             "edit",
             r#"{"path":"a.rs"}"#,
-            r#"{"path":"a.rs","diff":"+++ b"}"#,
+            ToolOutcome::Success {
+                text: r#"{"path":"a.rs","diff":"+++ b"}"#.to_string(),
+            },
         ),
-        tool_row("nu", r#"{"command":"pwd"}"#, "/tmp"),
-    ];
-    let (records, _total) = project_snapshots(messages);
+        reloaded_tool(
+            "nu",
+            r#"{"command":"pwd"}"#,
+            ToolOutcome::Success {
+                text: "/tmp".to_string(),
+            },
+        ),
+        reloaded_turn_end(),
+    ]);
     let mut coordinator = RuntimeCoordinator::new(120, 30, Some(true));
 
     // -- Exec: the switch marker, then the whole projected session.
@@ -160,22 +160,17 @@ fn test_runtime_replay_preview_lands_rows_and_bodies_across_every_turn() -> Resu
 fn test_runtime_replay_preview_repeated_switch_holds_the_figures() -> Result<()> {
     // -- Setup & Fixtures: one persisted answered prompt, with the usage the
     // store recorded for it, and one live priced call on the surface.
-    let messages = vec![
-        UiMessageSnapshot::new("user", "first question"),
-        assistant(
-            "first answer",
-            Some(UiMessageUsageSnapshot {
-                input_tokens: Some(40),
-                output_tokens: Some(20),
-                total_tokens: Some(60),
-            }),
-        ),
-    ];
-    let (records, _total) = project_snapshots(messages);
+    let records = reload_log([
+        reloaded_prompt("first question"),
+        reloaded_assistant_totals("first answer", 40, 20, 60),
+        reloaded_turn_end(),
+    ]);
     let mut coordinator = RuntimeCoordinator::new(120, 30, Some(true));
     coordinator.fold_record(&inference_completed(40, 20, Some(60), Some(0.002), true));
     let mut displayed = vec![coordinator.state.status.tokens.latest_total_tokens];
-    let mut labels = vec![coordinator.state.status.tokens.session_cost.label()];
+    let mut labels = vec![crate::test_support::cost_label(
+        &coordinator.state.status.tokens.session_cost,
+    )];
 
     // -- Exec: the switch marker and the whole projected session, twice — the
     // shape a user switching back and forth produces.
@@ -185,7 +180,9 @@ fn test_runtime_replay_preview_repeated_switch_holds_the_figures() -> Result<()>
             coordinator.fold_record(record);
         }
         displayed.push(coordinator.state.status.tokens.latest_total_tokens);
-        labels.push(coordinator.state.status.tokens.session_cost.label());
+        labels.push(crate::test_support::cost_label(
+            &coordinator.state.status.tokens.session_cost,
+        ));
     }
 
     // -- Check: the token figure re-places on every switch and accumulates none.
@@ -225,24 +222,11 @@ fn test_runtime_replay_preview_repeated_switch_holds_the_figures() -> Result<()>
     // -- Check: the boundary reset nothing — the live call summed onto the
     // accumulated figure.
     assert_eq!(
-        coordinator
-            .state
-            .status
-            .tokens
-            .session_cost
-            .label()
-            .as_deref(),
+        crate::test_support::cost_label(&coordinator.state.status.tokens.session_cost).as_deref(),
         Some("$0.004+"),
         "a live priced call adds to the figure the boundary carried over"
     );
     Ok(())
-}
-
-/// One persisted assistant row carrying the usage the store recorded for it.
-fn assistant(text: &str, usage: Option<UiMessageUsageSnapshot>) -> UiMessageSnapshot {
-    let mut snapshot = UiMessageSnapshot::new("assistant", text);
-    snapshot.usage = usage;
-    snapshot
 }
 
 /// WHEN a switch replays a session whose history holds an answered prompt, THE
@@ -252,11 +236,11 @@ fn assistant(text: &str, usage: Option<UiMessageUsageSnapshot>) -> UiMessageSnap
 #[test]
 fn test_runtime_replay_preview_switch_into_history_lands_at_rest() -> Result<()> {
     // -- Setup & Fixtures: one answered prompt in the store.
-    let messages = vec![
-        UiMessageSnapshot::new("user", "first question"),
-        UiMessageSnapshot::new("assistant", "first answer"),
-    ];
-    let (records, _total) = project_snapshots(messages);
+    let records = reload_log([
+        reloaded_prompt("first question"),
+        reloaded_assistant("first answer"),
+        reloaded_turn_end(),
+    ]);
     let mut coordinator = RuntimeCoordinator::new(120, 30, Some(true));
 
     // -- Exec: the switch marker, then the whole projected session.
@@ -292,7 +276,7 @@ fn test_runtime_replay_preview_switch_into_history_lands_at_rest() -> Result<()>
         "no turn cycle survives the replay"
     );
     assert_eq!(
-        model_activity(&coordinator.state).label(),
+        coordinator.state.model_activity().label(),
         "idle",
         "the busy spinner the switch used to strand stays off"
     );

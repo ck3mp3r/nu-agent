@@ -17,22 +17,32 @@ use crate::translator::SessionUpdateSink;
 
 use super::types::StopCategory;
 
-/// The agent config options of a locked session runtime.
-pub(super) fn agent_options(runtime: &AgentConversationRuntime) -> Vec<SessionConfigOption> {
-    build_agent_config_options(
-        runtime.agents_config(),
-        runtime.cwd(),
-        runtime.agents_dir(),
-        runtime.agent_identity(),
-    )
+/// The config selectors one session runtime advertises to the ACP client.
+///
+/// The runtime is `agnt-runtime`'s, so this local trait implemented for it is the
+/// orphan-legal seam: the two projections read the runtime's own accessors and
+/// answer the ACP wire options, and every call site holds the concrete type.
+pub(super) trait SessionOptions {
+    /// The agent selector.
+    fn agent_config_options(&self) -> Vec<SessionConfigOption>;
+
+    /// The model selector.
+    fn model_config_options(&self, models_cache: Option<&ModelsCache>) -> Vec<SessionConfigOption>;
 }
 
-/// The model config options of a locked session runtime.
-pub(super) fn model_options(
-    runtime: &AgentConversationRuntime,
-    models_cache: Option<&ModelsCache>,
-) -> Vec<SessionConfigOption> {
-    build_model_config_options(runtime.provider_config(), models_cache)
+impl SessionOptions for AgentConversationRuntime {
+    fn agent_config_options(&self) -> Vec<SessionConfigOption> {
+        build_agent_config_options(
+            self.agents_config(),
+            self.cwd(),
+            self.agents_dir(),
+            self.agent_identity(),
+        )
+    }
+
+    fn model_config_options(&self, models_cache: Option<&ModelsCache>) -> Vec<SessionConfigOption> {
+        build_model_config_options(self.provider_config(), models_cache)
+    }
 }
 
 /// Replay the stored conversation of `session_id` to `sink`.
@@ -115,19 +125,21 @@ pub(super) fn select_values(options: &[SessionConfigOption]) -> Vec<String> {
 /// failure names the budget that ended it, and everything else completed. A
 /// failed turn is logged before it is mapped, so a swallowed error is never
 /// silent.
-pub(super) fn stop_category(session_id: &str, end: &TurnEnd) -> StopCategory {
-    match end {
-        TurnEnd::Completed { .. } => StopCategory::Completed,
-        TurnEnd::Cancelled { .. } => StopCategory::Cancelled,
-        TurnEnd::Failed(failure) => {
-            log::warn!(
-                "session {session_id}: prompt turn failed: {}",
-                failure.error.msg
-            );
-            match failure.budget {
-                Some(TurnBudget::MaxTurns { .. }) => StopCategory::MaxTurns,
-                Some(TurnBudget::MaxTokens) => StopCategory::MaxTokens,
-                None => StopCategory::Completed,
+impl StopCategory {
+    pub(super) fn from_turn_end(session_id: &str, end: &TurnEnd) -> Self {
+        match end {
+            TurnEnd::Completed { .. } => Self::Completed,
+            TurnEnd::Cancelled { .. } => Self::Cancelled,
+            TurnEnd::Failed(failure) => {
+                log::warn!(
+                    "session {session_id}: prompt turn failed: {}",
+                    failure.error.msg
+                );
+                match failure.budget {
+                    Some(TurnBudget::MaxTurns { .. }) => Self::MaxTurns,
+                    Some(TurnBudget::MaxTokens) => Self::MaxTokens,
+                    None => Self::Completed,
+                }
             }
         }
     }

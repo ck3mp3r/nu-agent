@@ -61,15 +61,9 @@ async fn config_tools_follow_permission_flow_table() -> Result<()> {
         let mut ask_hook = AlwaysDenyHook;
         let tool_call = make_tool_call(tool_name)?;
 
-        let outcome = enforce_authorization_for_tool_call(
-            &tool_call,
-            ToolSource::Builtin,
-            &permissions,
-            Arc::clone(&grant_cache),
-            &flow_context,
-            &mut ask_hook,
-        )
-        .await;
+        let outcome = AuthorizationGate::new(&permissions, Arc::clone(&grant_cache), &flow_context)
+            .enforce(&tool_call, ToolSource::Builtin, &mut ask_hook)
+            .await;
 
         assert_eq!(
             outcome.deny_reason.is_none(),
@@ -123,15 +117,9 @@ async fn non_builtin_tools_go_through_permission_flow() -> Result<()> {
 
     // An unknown MCP tool with deny hook should be denied
     let tool_call = make_tool_call("some_mcp_tool")?;
-    let outcome = enforce_authorization_for_tool_call(
-        &tool_call,
-        ToolSource::Mcp,
-        &permissions,
-        Arc::clone(&grant_cache),
-        &flow_context,
-        &mut ask_hook,
-    )
-    .await;
+    let outcome = AuthorizationGate::new(&permissions, Arc::clone(&grant_cache), &flow_context)
+        .enforce(&tool_call, ToolSource::Mcp, &mut ask_hook)
+        .await;
     assert!(
         outcome.deny_reason.is_some(),
         "non-builtin tool should go through permission flow and be denied",
@@ -180,15 +168,9 @@ async fn session_grant_override_returns_allow_with_grant_rule() -> Result<()> {
         );
 
     // -- Exec
-    let outcome = enforce_authorization_for_tool_call(
-        &tool_call,
-        ToolSource::Builtin,
-        &permissions,
-        Arc::clone(&grant_cache),
-        &flow_context,
-        &mut ask_hook,
-    )
-    .await;
+    let outcome = AuthorizationGate::new(&permissions, Arc::clone(&grant_cache), &flow_context)
+        .enforce(&tool_call, ToolSource::Builtin, &mut ask_hook)
+        .await;
 
     // -- Check
     assert_eq!(

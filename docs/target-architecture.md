@@ -48,6 +48,8 @@ Each property has one assertion and one observable failure. Assertions are numbe
 **ARCH-2.** `agnt-runtime` must not contain rendering vocabulary and `agnt-render` must not contain orchestration vocabulary.
 *Measured by:* a symbol scan for a maintained term list over each crate's public API.
 
+*Ruled:* the orchestration half does not measure the record → item fold under `agnt-render/src/transcript/`. `agnt-render` owns that fold, and the fold's input is a `SessionRecord`, so a signature that takes the record names the fold's own vocabulary rather than a leak from the orchestration side. The exemption is by path and by nothing else — the term stays on the list, and every drawer file outside `transcript/` is measured exactly as before.
+
 ### OCP — one crate owns each extensible axis
 
 **ARCH-3.** Adding a builtin tool changes `agnt-runtime` and, only if the tool draws something, `agnt-render`. Adding a surface changes that surface crate and `agnt-cli`. Adding an event variant changes `agnt-kernel` plus the consumers that act on it.
@@ -64,7 +66,7 @@ Each property has one assertion and one observable failure. Assertions are numbe
 ### ISP — a consumer imports only what it uses
 
 **ARCH-6.** Every `pub` item has at least one production consumer outside its own crate, or is a documented entry point with a named caller.
-*Measured by:* a public-surface census. Current known violations: the `UiRenderer` trait, whose consumer set is a single surface, and orphaned items left by earlier moves.
+*Measured by:* a public-surface census. A `pub` type is consumed when another crate's `src` names it, when it is a variant payload of a consumed `pub` enum, or when it is a `pub` field type of a consumed type — one step, in the declaring crate. Current known violations: the `UiRenderer` trait, whose consumer set is a single surface, and orphaned items left by earlier moves.
 
 **ARCH-7.** No consumer is required to satisfy a capability it never calls. A fake implements only what its test exercises.
 *Measured by:* for each trait a fake implements, at least one test must reach each method, or the trait is split.
@@ -87,6 +89,11 @@ Each property has one assertion and one observable failure. Assertions are numbe
 
 **ARCH-12.** `agnt-kernel` has zero non-test workspace dependencies.
 *Measured by:* `cargo tree`.
+
+### The surfaces' own boundary
+
+**ARCH-13.** `agnt-tui` and `agnt-tty` hold the transcript and encode its rows; every spacer the frame carries, the manager's pair table and the planner's walk decide — zero spacing logic exists outside `agnt-render`.
+*Measured by:* a symbol scan over the two surfaces' `src/` trees for the rule producers' call positions and spacer construction.
 
 ---
 
@@ -116,6 +123,7 @@ An architecture test suite, run in the existing CI profile, that reads the works
 - The ledger direction is build-enforced, and review-enforced at its exemptions. `crates/agnt-testkit/src/architecture/monotonicity.rs` compares every recorded row — the per-crate ARCH-6 files the census index declares and the `BASELINES` table; the index itself records no rows and is never read as a ledger — to the rows at the branch point (`git merge-base main HEAD`), and fails the build when a row appears that the branch point did not record. Rows are keyed without their line number, so legitimate drift passes. Three exemptions, each stated in the failure: a ledger file absent at the branch point, a branch that changes the walk under `crates/agnt-testkit/src/architecture/` (all-or-nothing — one touched file exempts every ledger, not only the crates the change re-measured), and a same-file swap. The driver skips with a printed reason when git, `main` or a full clone is unavailable. It is the suite's one sanctioned git reader; the check itself takes injected inputs and runs no process. The reviewer's half is the same diff taken by row: a row the branch point did not record is a review finding, including the same-file swap the gate exempts, unless a re-measure commit or a recorded ruling accounts for it.
 - One rule reads paths instead of sources: `crates/agnt-testkit/src/architecture/assertions/filenames.rs` fails when a Rust file name under `crates/` carries a banned implementation marker (`*_impl.rs`, `impl_*.rs`), naming the path and no line. It is zero-tolerance by design and holds no baseline row — a file name is cheap to fix, and a filename ledger would let a violation be recorded instead of removed.
 - Its twin reads declarations: `crates/agnt-testkit/src/architecture/assertions/type_names.rs` fails when a parsed type name carries the `Impl` segment, naming the declaration line. The rule is the segment, never the letters (`Simple` passes), and it too holds no baseline row.
+- The surfaces' spacing is the third rowless check: `crates/agnt-testkit/src/architecture/assertions/spacing.rs` fails when `agnt-tui` or `agnt-tty` names a transcript-spacing rule or constructs a spacer. It reads each surface's full source, not its public API — the rules are `pub(crate)` or private — and matches the final segment of a call path, a method-call name, a struct literal, a declaration name, and the `Spacer::…` constructor path: never a bare identifier, a field name, a string or a comment. It holds no baseline row either: the invariant needs the full-source read, not a dropped term.
 - Assertions that cannot be mechanical yet are listed as review checks, not silently dropped.
 
 A precedent already exists in the tree: a TUI test that pins a structural invariant by reading source. The suite generalises that pattern.
@@ -133,14 +141,14 @@ A precedent already exists in the tree: a TUI test that pins a structural invari
 
 ## 6. Sequence forced by the assertions
 
-The order is a dependency claim, to be verified against the assertions rather than assumed. It has largely landed: the status after each row states what is installed today, taken from the test kit's `BASELINES` array.
+The order is a dependency claim, to be verified against the assertions rather than assumed. Each row's *Status* clause states what is installed today, taken from the test kit's `BASELINES` array.
 
-1. **ARCH-4 and ARCH-11** — one tool-error type, no display on a record. Mechanical, small blast radius, and they remove ambiguity the later slices would otherwise have to navigate. *Status: landed for the mechanical halves — `ARCH_4` ratchets twelve declarations over six names (each declared twice), two of them the ruled parallel `RenderInput` drawer types, `ARCH_11.a` holds an empty baseline, and so does `ARCH_11.b`; `ARCH-11`'s enum-variant half stays a review row.*
-2. **ARCH-8** — bus capability parameters. Mechanical, and it shrinks what the loop slice has to carry. *Status: landed and covered — the checker matches every shape (`&Bus` in any spelling, an owned `Bus`, and an `Arc<Bus>`/`Box<Bus>` wrapper) at all three positions (parameter, return type, struct field); `ARCH_8`'s baseline is the 17-site ratchet, which only ever shrinks, and the two assembly files (`conversation/runtime/mod.rs`, `conversation/runtime_parts.rs`) are exempt as the composition root. The nine hook-layer sites that took `&Bus` were re-cut to the narrow hands their bodies publish on, so no hook-layer signature carries the whole bus. The measured list and its exemptions are the `ARCH-8` block of the test kit's `REVIEW_CHECKS`.*
-3. **ARCH-9 and ARCH-10** — the composition-root gate and consumer naming. *Status: landed as ratchets — `ARCH_9.a` is empty, `ARCH_9.b` locks ten construction sites (seven `agnt-runtime` rows — six for the shared-client factory and one installer body —, two `agnt-cli` rows — the A2A transport's client construction and the binary's own provider install —, and one `agnt-plugin` row for the plugin binary's own composition root; `agnt-a2a` declares none, since its browse thread fetches through the transport its composition root hands down), and `ARCH_10` locks the nine recorded acp sites with the CLI drained. The rows are re-recorded from an executed run, so their line numbers follow the files they point at.*
-4. **The loop owner** — phases and one entry; depends on 8 and 10 being settled. *Status: landed — `crates/agnt-runtime/src/orchestrator/loop/mod.rs` holds the `Loop`, its named phases, and the single `run` entry.*
-5. **ARCH-6** — public-surface census, applied continuously as crates lift. *Status: landed for the census half — the checker pins every declared `pub` item no other crate reaches, ratcheted per crate under `test/architecture/baselines_arch6/`, and the baseline only ever shrinks; the judgement half ("documented entry point with a named caller") stays a review row until the drain ruling.*
-6. **`agnt-core` deletion** — last, gated by ARCH-1 through ARCH-12 together. *Status: landed — no `agnt-core` member remains and `cargo tree -p agnt-cli --edges normal` names none.*
+1. **ARCH-4 and ARCH-11** — one tool-error type, no display on a record. Mechanical, small blast radius, and they remove ambiguity the later slices would otherwise have to navigate. *Status: installed for the mechanical halves — `ARCH_4` ratchets twelve declarations over six names (each declared twice), two of them the ruled parallel `RenderInput` drawer types, `ARCH_11.a` holds an empty baseline, and so does `ARCH_11.b`; `ARCH-11`'s enum-variant half stays a review row.*
+2. **ARCH-8** — bus capability parameters. Mechanical, and it shrinks what the loop slice has to carry. *Status: installed and covered — the checker matches every shape (`&Bus` in any spelling, an owned `Bus`, and an `Arc<Bus>`/`Box<Bus>` wrapper) at all three positions (parameter, return type, struct field); `ARCH_8`'s baseline is the 17-site ratchet, which only ever shrinks, and the two assembly files (`conversation/runtime/mod.rs`, `conversation/runtime_parts.rs`) are exempt as the composition root. No hook-layer signature carries the whole bus: each of the nine hook-layer sites takes the narrow hands its body publishes on. The measured list and its exemptions are the `ARCH-8` block of the test kit's `REVIEW_CHECKS`.*
+3. **ARCH-9 and ARCH-10** — the composition-root gate and consumer naming. *Status: installed as ratchets — `ARCH_9.a` is empty, `ARCH_9.b` locks ten construction sites (seven `agnt-runtime` rows — six for the shared-client factory and one installer body —, two `agnt-cli` rows — the A2A transport's client construction and the binary's own provider install —, and one `agnt-plugin` row for the plugin binary's own composition root; `agnt-a2a` declares none, since its browse thread fetches through the transport its composition root hands down), and `ARCH_10` locks the nine recorded acp sites with the CLI drained. The rows are re-recorded from an executed run, so their line numbers follow the files they point at.*
+4. **The loop owner** — phases and one entry; depends on 8 and 10 being settled. *Status: installed — `crates/agnt-runtime/src/orchestrator/loop/mod.rs` holds the `Loop`, its named phases, and the single `run` entry.*
+5. **ARCH-6** — public-surface census, applied continuously as crates lift. *Status: installed for the census half — the checker pins every declared `pub` item no other crate reaches, ratcheted per crate under `test/architecture/baselines_arch6/`, and the baseline only ever shrinks; the judgement half ("documented entry point with a named caller") stays a review row until the drain ruling.*
+6. **`agnt-core` deletion** — last, gated by ARCH-1 through ARCH-12 together. *Status: installed — no `agnt-core` member remains and `cargo tree -p agnt-cli --edges normal` names none.*
 
 ---
 

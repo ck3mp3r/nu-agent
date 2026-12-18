@@ -2,7 +2,7 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use super::{CardFetcher, SWEEP_MAX_FAILURES, sweep_peers};
+use super::{CardFetcher, SWEEP_MAX_FAILURES};
 use crate::{A2aError, AgentCard, Peer, PeerCache};
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
@@ -90,7 +90,7 @@ async fn test_sweep_pass_refresh_updates_entry_in_place() -> Result<()> {
 
     // -- Exec
     let started = Instant::now();
-    sweep_peers(&cache, &own.url, &fetcher, &mut failures).await;
+    cache.sweep_peers(&own.url, &fetcher, &mut failures).await;
     let elapsed = started.elapsed();
 
     // -- Check
@@ -126,11 +126,11 @@ async fn test_sweep_pass_evicts_after_max_consecutive_failures() -> Result<()> {
     let mut failures = HashMap::new();
 
     // -- Exec
-    sweep_peers(&cache, &own.url, &fetcher, &mut failures).await;
+    cache.sweep_peers(&own.url, &fetcher, &mut failures).await;
     let after_first = cache.get("ghost-51999").is_some();
-    sweep_peers(&cache, &own.url, &fetcher, &mut failures).await;
+    cache.sweep_peers(&own.url, &fetcher, &mut failures).await;
     let after_second = cache.get("ghost-51999").is_some();
-    sweep_peers(&cache, &own.url, &fetcher, &mut failures).await;
+    cache.sweep_peers(&own.url, &fetcher, &mut failures).await;
     let after_third = cache.get("ghost-51999").is_some();
 
     // -- Check
@@ -155,7 +155,7 @@ async fn test_sweep_pass_skips_own_url() -> Result<()> {
     let mut failures = HashMap::new();
 
     // -- Exec
-    sweep_peers(&cache, &own.url, &fetcher, &mut failures).await;
+    cache.sweep_peers(&own.url, &fetcher, &mut failures).await;
 
     // -- Check
     assert_eq!(
@@ -183,7 +183,7 @@ async fn test_sweep_pass_empty_cache_makes_no_fetch() -> Result<()> {
     let mut failures = HashMap::new();
 
     // -- Exec
-    sweep_peers(&cache, &own.url, &fetcher, &mut failures).await;
+    cache.sweep_peers(&own.url, &fetcher, &mut failures).await;
 
     // -- Check
     assert!(fetcher.requested_urls().is_empty());

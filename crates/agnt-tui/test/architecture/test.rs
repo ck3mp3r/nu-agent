@@ -1,6 +1,6 @@
 //! Architecture ban: the event fold is the single writer.
 //!
-//! Design note `6ad10855` §4.4 and decision 14: the event-fold state — the
+//! The event fold is the only writer: the event-fold state — the
 //! transcript store, the permission prompts, the prompt queue, the phase, the
 //! input lock, and the streaming bookkeeping — is written only inside
 //! `reduce`. The input-domain lenses keep their own state (pending keys, panel

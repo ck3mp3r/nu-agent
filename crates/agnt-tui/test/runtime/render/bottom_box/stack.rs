@@ -1,12 +1,11 @@
 //! Queued-message stack rendering: position, wrapping, rail, and height.
 
+use agnt_render::Theme;
 use agnt_render::transcript::entry::{MessageEntry, TranscriptEntry};
 use agnt_render::transcript::ir::MessageRole;
-use agnt_render::{RenderBackend, Theme};
 
 use super::bottom_box_support::*;
 use crate::runtime::render::bottom_box::stacked_messages_height;
-use crate::widgets::RatatuiBackend;
 
 /// WHEN two or more prompts are stacked, THE bottom box SHALL render one
 /// `row_user_bg` padding row, the message rows back to back with a continuous
@@ -43,11 +42,11 @@ async fn test_bottom_box_queued_stack_paints_user_rows_gap_and_footer_status() -
         .ok_or("should find the second stack row")? as u16;
     assert_eq!(
         second,
-        first + 1,
-        "stacked messages must sit back to back with no row between them"
+        first + 3,
+        "each queued block carries its own two bled margins"
     );
-    let padding_top = first - 1;
-    let padding_bottom = second + 1;
+    let padding_top = first - 2;
+    let padding_bottom = second + 2;
     let gap = padding_top - 1;
     for y in [padding_top, first, second, padding_bottom] {
         assert_eq!(
@@ -121,8 +120,8 @@ async fn test_bottom_box_queued_stack_paints_user_rows_gap_and_footer_status() -
 
 /// WHEN a queued prompt is wider than the wrap width, THE bottom box SHALL wrap
 /// it onto consecutive `row_user_bg` rows, SHALL carry the `╎` rail on every
-/// wrapped row, SHALL bracket the text with one `row_user_bg` padding row on
-/// each side, and SHALL render every word (no `…` truncation).
+/// wrapped row, SHALL bracket it with the block's own bled margin and the stack's
+/// padding row on each side, and SHALL render every word (no `…` truncation).
 #[tokio::test]
 async fn test_bottom_box_long_queued_prompt_wraps_with_rail_and_no_truncation() -> Result<()> {
     // -- Setup & Fixtures: 40 short words — far wider than the text budget at
@@ -175,8 +174,8 @@ async fn test_bottom_box_long_queued_prompt_wraps_with_rail_and_no_truncation() 
         !lines[first as usize].contains('…'),
         "the stack must not truncate a long prompt\n{buffer}"
     );
-    let padding_top = first - 1;
-    let padding_bottom = last + 1;
+    let padding_top = first - 2;
+    let padding_bottom = last + 2;
     let rail_col = lines[first as usize]
         .chars()
         .position(|c| c == '╎')
@@ -276,13 +275,12 @@ fn test_stacked_messages_height_matches_rendered_rows_and_blanks() -> Result<()>
             })
         })
         .collect();
-    let probe = RatatuiBackend::new(0, 0);
 
     // -- Exec
     let height = stacked_messages_height(&entries, width);
     let rendered = entries
         .iter()
-        .map(|entry| probe.measure(entry, width))
+        .map(|entry| crate::test_support::entry_rows(entry, width))
         .sum::<usize>()
         + 2;
 

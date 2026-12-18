@@ -218,20 +218,14 @@ fn double_history_replay_pushes_one_done_line_per_completion() -> Result<()> {
     let mut state = AppState::default();
 
     // -- Exec
-    replay_records(
-        &mut state,
-        [compaction_completed(
-            CompactionSource::Auto,
-            "## Summary\n- one",
-        )],
-    );
-    replay_records(
-        &mut state,
-        [compaction_completed(
-            CompactionSource::Auto,
-            "## Summary\n- two",
-        )],
-    );
+    state.replay_records([compaction_completed(
+        CompactionSource::Auto,
+        "## Summary\n- one",
+    )]);
+    state.replay_records([compaction_completed(
+        CompactionSource::Auto,
+        "## Summary\n- two",
+    )]);
 
     // -- Check
     let lines = task_lines(&state);
@@ -255,13 +249,10 @@ fn replayed_completion_pushes_a_done_line_directly() -> Result<()> {
     let mut state = AppState::default();
 
     // -- Exec: the history replay folds the completion alone
-    replay_records(
-        &mut state,
-        [compaction_completed(
-            CompactionSource::Auto,
-            "## Summary\n- one",
-        )],
-    );
+    state.replay_records([compaction_completed(
+        CompactionSource::Auto,
+        "## Summary\n- one",
+    )]);
 
     // -- Check
     let lines = task_lines(&state);

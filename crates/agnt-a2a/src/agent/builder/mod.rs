@@ -16,7 +16,7 @@ use crate::*;
 /// What an arriving peer event does to the cache.
 mod forwarding;
 
-pub(crate) use forwarding::{apply_peer_event, forward_peer_events};
+pub(crate) use forwarding::forward_peer_events;
 
 // endregion: --- Modules
 
@@ -290,7 +290,8 @@ impl AgentBuilder {
                         break;
                     }
                     _ = interval.tick() => {
-                        sweep_peers(&sweep_cache, &sweep_own_url, &sweep_fetcher, &mut failures)
+                        sweep_cache
+                            .sweep_peers(&sweep_own_url, &sweep_fetcher, &mut failures)
                             .await;
                     }
                 }
@@ -403,63 +404,58 @@ impl CardFetcher for HttpCardFetcher {
     }
 }
 
-/// Run one health-sweep pass over the cached peers.
-///
-/// Every peer except the agent itself gets a card fetch. A successful fetch
-/// replaces the entry in place under its existing key — the mDNS instance
-/// name, never the card's name, which may lack the port suffix — with a fresh
-/// `discovered_at`, and clears its failure count. A peer is evicted after
-/// [`SWEEP_MAX_FAILURES`] consecutive failures. `failures` is owned by the
-/// sweep task so counts survive between passes.
-pub(crate) async fn sweep_peers<F>(
-    cache: &PeerCache,
-    own_url: &str,
-    fetcher: &F,
-    failures: &mut HashMap<String, u32>,
-) where
-    F: CardFetcher,
-{
-    let peers: Vec<Peer> = cache
-        .list()
-        .into_iter()
-        .filter(|peer| peer.url != own_url)
-        .collect();
+impl PeerCache {
+    /// Run one health-sweep pass over the cached peers.
+    ///
+    /// Every peer except the agent itself gets a card fetch. A successful fetch
+    /// replaces the entry in place under its existing key — the mDNS instance
+    /// name, never the card's name, which may lack the port suffix — with a
+    /// fresh `discovered_at`, and clears its failure count. A peer is evicted
+    /// after [`SWEEP_MAX_FAILURES`] consecutive failures. `failures` is owned by
+    /// the sweep task so counts survive between passes.
+    pub(crate) async fn sweep_peers<F>(
+        &self,
+        own_url: &str,
+        fetcher: &F,
+        failures: &mut HashMap<String, u32>,
+    ) where
+        F: CardFetcher,
+    {
+        let peers: Vec<Peer> = self
+            .list()
+            .into_iter()
+            .filter(|peer| peer.url != own_url)
+            .collect();
 
-    if peers.is_empty() {
-        return;
-    }
+        if peers.is_empty() {
+            return;
+        }
 
-    for peer in peers {
-        let name = peer.name.clone();
-        let url = peer.url.clone();
+        for peer in peers {
+            let name = peer.name.clone();
+            let url = peer.url.clone();
 
-        match fetcher.fetch_card(&url).await {
-            Ok(card) => {
-                log::debug!("peer sweep refreshed {name} ({url})");
-                failures.insert(name.clone(), 0);
-                cache.add_or_update(Peer {
-                    name,
-                    url,
-                    host: peer.host,
-                    port: peer.port,
-                    card: Some(card),
-                    discovered_at: std::time::Instant::now(),
-                });
-            }
-            Err(err) => {
-                let consecutive = failures.entry(name.clone()).or_insert(0);
-                *consecutive += 1;
-                if *consecutive >= SWEEP_MAX_FAILURES {
-                    failures.remove(&name);
-                    cache.remove(&name);
-                    log::warn!(
-                        "peer sweep evicted peer {} ({}) after {} failed card fetches: {err}",
-                        name,
-                        url,
-                        SWEEP_MAX_FAILURES
-                    );
-                } else {
-                    log::debug!("peer sweep card fetch failed for {name} ({url}): {err}");
+            match fetcher.fetch_card(&url).await {
+                Ok(card) => {
+                    log::debug!("peer sweep refreshed {name} ({url})");
+                    failures.insert(name.clone(), 0);
+                    self.add_or_update(peer.with_card(card));
+                }
+                Err(err) => {
+                    let consecutive = failures.entry(name.clone()).or_insert(0);
+                    *consecutive += 1;
+                    if *consecutive >= SWEEP_MAX_FAILURES {
+                        failures.remove(&name);
+                        self.remove(&name);
+                        log::warn!(
+                            "peer sweep evicted peer {} ({}) after {} failed card fetches: {err}",
+                            name,
+                            url,
+                            SWEEP_MAX_FAILURES
+                        );
+                    } else {
+                        log::debug!("peer sweep card fetch failed for {name} ({url}): {err}");
+                    }
                 }
             }
         }

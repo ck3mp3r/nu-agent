@@ -23,13 +23,21 @@ pub fn dir_prefix(path: &Path) -> String {
     hash_hex(path).chars().take(16).collect()
 }
 
-/// Filters sessions to those whose ID starts with the prefix derived from
-/// `cwd`. Used by both the CLI command and the TUI popup so they produce
-/// identical results.
-pub fn filter_sessions_by_cwd(sessions: Vec<SessionInfo>, cwd: &Path) -> Vec<SessionInfo> {
-    let prefix = dir_prefix(cwd);
-    sessions
-        .into_iter()
-        .filter(|info| info.id.starts_with(&prefix))
-        .collect()
+/// CWD scoping for a session listing.
+///
+/// Used by both the CLI command and the TUI popup, through the catalog, so they
+/// produce identical results.
+pub(crate) trait SessionsInCwd {
+    /// The sessions whose id carries the prefix derived from `cwd`.
+    fn in_cwd(&self, cwd: &Path) -> Vec<SessionInfo>;
+}
+
+impl SessionsInCwd for [SessionInfo] {
+    fn in_cwd(&self, cwd: &Path) -> Vec<SessionInfo> {
+        let prefix = dir_prefix(cwd);
+        self.iter()
+            .filter(|info| info.id.starts_with(&prefix))
+            .cloned()
+            .collect()
+    }
 }

@@ -32,14 +32,13 @@ pub(super) fn resolve_effective_permissions_config(
     // Build permission chain: base → agent_overlay → CLI
     // CLI always wins (highest precedence). The plugin runs in a pipeline, not
     // a Headless log: it keeps every rule but `deny` visible, exactly as before.
-    let (base, effective, startup_message) =
-        agnt_runtime::tools::authz::resolve_effective_permissions(
-            plugin_config,
-            agent_overlay,
-            cli_overlay.as_ref(),
-            interactive,
-            ToolVisibility::DenyExcluded,
-        );
+    let (base, effective, startup_message) = PermissionsConfig::resolve_effective(
+        plugin_config,
+        agent_overlay,
+        cli_overlay.as_ref(),
+        interactive,
+        ToolVisibility::DenyExcluded,
+    );
 
     Ok((base, effective, cli_overlay, startup_message))
 }

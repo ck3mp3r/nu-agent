@@ -30,4 +30,15 @@ pub trait UiRenderer {
     /// task that drives this renderer calls it on its interval. A renderer with
     /// no animation leaves the default.
     fn tick(&mut self) {}
+
+    /// The rows the fold answered beyond the ones it already handed over, split
+    /// where the frame stops being final.
+    ///
+    /// A renderer that owns its own screen answers nothing: it paints its own
+    /// frame. A renderer whose rows another surface paints answers what it has
+    /// not handed over yet, so that surface prints the finished rows and keeps
+    /// the open tail live.
+    fn stream(&mut self) -> Option<crate::transcript_view::StreamedRows> {
+        None
+    }
 }

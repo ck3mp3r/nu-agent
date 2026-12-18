@@ -133,6 +133,38 @@ fn json_renderer_draws_the_failed_tool_completed_line() -> Result<()> {
     Ok(())
 }
 
+/// WHEN a call produced no result, THEN the line's level is the warning and the
+/// outcome names the cancellation.
+#[test]
+fn json_renderer_draws_the_cancelled_tool_completed_line() -> Result<()> {
+    // -- Setup & Fixtures
+    let mut bytes = Vec::new();
+    let expected = concat!(
+        r#"{"ts":1734100000000,"level":"warn","event":"tool_completed","agent":"planner","#,
+        r#""task_id":null,"tool":"grep","outcome":"cancelled","duration_ms":null,"tokens":null,"#,
+        r#""summary":"stopped","content":"stopped"}"#
+    );
+    let settled = SessionRecord::Tool(ToolRecord::Completed {
+        call: tool_call("grep"),
+        outcome: ToolOutcome::Cancelled {
+            text: "stopped".to_string(),
+            error: ErrorRecord::new(ToolErrorKind::Cancelled, "stopped"),
+        },
+        elapsed_millis: None,
+    });
+
+    // -- Exec
+    {
+        let mut renderer = renderer(&mut bytes, policy(true));
+        renderer.draw_ready("planner", "http://127.0.0.1:7788");
+        renderer.draw(RenderInput::Record(&settled));
+    }
+
+    // -- Check
+    assert_eq!(last_line(&output(bytes)?)?, expected);
+    Ok(())
+}
+
 /// WHEN a call completes, THEN one line carries the answer's text whole, and the
 /// call's own totals are not the line's: they ride the turn's own line.
 #[test]

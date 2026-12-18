@@ -1,12 +1,15 @@
 //! The session's config options: read them, and switch model or agent.
 
-use agent_client_protocol::schema::v1::SessionConfigOption;
+use agent_client_protocol::schema::v1::{
+    SessionConfigOption, SetSessionConfigOptionRequest, SetSessionConfigOptionResponse,
+};
 use agnt_runtime::bus::LifecycleEvent;
 use agnt_runtime::protocol::model_switching::ModelSwitching;
 
 use crate::error::{AcpError, Result};
+use crate::runtime::{AGENT_CONFIG_ID, MODEL_CONFIG_ID};
 
-use super::support::{agent_options, model_options, select_values};
+use super::support::{SessionOptions, select_values};
 use super::types::{AcpSessionManager, RuntimeBuilder};
 
 impl<R: RuntimeBuilder> AcpSessionManager<R> {
@@ -16,7 +19,7 @@ impl<R: RuntimeBuilder> AcpSessionManager<R> {
     pub async fn model_config_options(&self, session_id: &str) -> Result<Vec<SessionConfigOption>> {
         let session = self.session(session_id)?;
         let runtime = session.runtime.lock().await;
-        Ok(model_options(&runtime, self.models_cache.as_deref()))
+        Ok(runtime.model_config_options(self.models_cache.as_deref()))
     }
 
     /// The agent config options advertised for `session_id`.
@@ -25,7 +28,7 @@ impl<R: RuntimeBuilder> AcpSessionManager<R> {
     pub async fn agent_config_options(&self, session_id: &str) -> Result<Vec<SessionConfigOption>> {
         let session = self.session(session_id)?;
         let runtime = session.runtime.lock().await;
-        Ok(agent_options(&runtime))
+        Ok(runtime.agent_config_options())
     }
 
     /// The agent and model config options advertised for `session_id`.
@@ -36,8 +39,8 @@ impl<R: RuntimeBuilder> AcpSessionManager<R> {
     pub async fn config_options(&self, session_id: &str) -> Result<Vec<SessionConfigOption>> {
         let session = self.session(session_id)?;
         let runtime = session.runtime.lock().await;
-        let mut options = agent_options(&runtime);
-        options.extend(model_options(&runtime, self.models_cache.as_deref()));
+        let mut options = runtime.agent_config_options();
+        options.extend(runtime.model_config_options(self.models_cache.as_deref()));
         Ok(options)
     }
 
@@ -55,7 +58,7 @@ impl<R: RuntimeBuilder> AcpSessionManager<R> {
     ) -> Result<Vec<SessionConfigOption>> {
         let session = self.session(session_id)?;
         let mut runtime = session.runtime.lock().await;
-        let options = model_options(&runtime, self.models_cache.as_deref());
+        let options = runtime.model_config_options(self.models_cache.as_deref());
         if !select_values(&options)
             .iter()
             .any(|value| value == model_value)
@@ -104,8 +107,8 @@ impl<R: RuntimeBuilder> AcpSessionManager<R> {
             .bus
             .lifecycle()
             .publish(LifecycleEvent::ModelSwitched { from, to });
-        let mut options = model_options(&runtime, self.models_cache.as_deref());
-        options.extend(agent_options(&runtime));
+        let mut options = runtime.model_config_options(self.models_cache.as_deref());
+        options.extend(runtime.agent_config_options());
         Ok(options)
     }
 
@@ -128,8 +131,40 @@ impl<R: RuntimeBuilder> AcpSessionManager<R> {
             .switch_agent(agent_name)
             .await
             .map_err(AcpError::Config)?;
-        let mut options = agent_options(&runtime);
-        options.extend(model_options(&runtime, self.models_cache.as_deref()));
+        let mut options = runtime.agent_config_options();
+        options.extend(runtime.model_config_options(self.models_cache.as_deref()));
         Ok(options)
+    }
+
+    /// Apply one `session/set_config_option` request and build its response.
+    ///
+    /// The model and agent selectors are supported; any other config id is
+    /// rejected. The requested value must be one of the advertised values of the
+    /// addressed selector.
+    pub(crate) async fn set_config_option(
+        &self,
+        request: SetSessionConfigOptionRequest,
+    ) -> Result<SetSessionConfigOptionResponse> {
+        let config_id = request.config_id.to_string();
+        if config_id != MODEL_CONFIG_ID && config_id != AGENT_CONFIG_ID {
+            return Err(AcpError::Config(format!(
+                "unknown config option '{}'",
+                request.config_id
+            )));
+        }
+        let value = request
+            .value
+            .as_value_id()
+            .map(|id| id.to_string())
+            .ok_or_else(|| {
+                AcpError::Config("config option value must be a string id".to_string())
+            })?;
+        let session_id = request.session_id.to_string();
+        let options = if config_id == AGENT_CONFIG_ID {
+            self.set_agent(&session_id, &value).await?
+        } else {
+            self.set_model(&session_id, &value).await?
+        };
+        Ok(SetSessionConfigOptionResponse::new(options))
     }
 }

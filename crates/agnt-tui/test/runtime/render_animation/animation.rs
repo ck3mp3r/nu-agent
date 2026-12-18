@@ -1,5 +1,8 @@
 use super::*;
 
+use crate::test_support::fold_record;
+use agnt_runtime::protocol::events::{CompactionRecord, CompactionSource, SessionRecord};
+
 /// `has_active_animation` is true while busy, abort-pending, compacting, or
 /// holding an in-progress entry, and false when idle or holding only finished
 /// entries.
@@ -13,10 +16,12 @@ fn has_active_animation_matrix() -> Result<()> {
     aborting.state.phase = UiPhase::AbortPending;
 
     let mut compacting = RuntimeCoordinator::new(80, 24, None);
-    compacting
-        .state
-        .compaction
-        .start_block(&mut compacting.state.transcript, "test");
+    fold_record(
+        &mut compacting.state,
+        SessionRecord::Compaction(CompactionRecord::Started {
+            source: CompactionSource::Auto,
+        }),
+    );
 
     let mut in_progress = RuntimeCoordinator::new(80, 24, None);
     push_entry(&mut in_progress, Some(ItemStatus::InProgress));

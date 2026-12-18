@@ -6,11 +6,7 @@ type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 fn agent_picker_lifecycle_table() -> Result<()> {
     // Open + insert char appends to the query.
     let mut state = setup_agent_picker_open();
-    let changed = dispatch_terminal_event(
-        &mut state,
-        &TerminalEvent::Key(TerminalKey::Char('a')),
-        None,
-    );
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Char('a')), None);
     assert!(changed);
     assert_eq!(
         state
@@ -24,15 +20,14 @@ fn agent_picker_lifecycle_table() -> Result<()> {
 
     // Open + Esc closes the picker.
     let mut state = setup_agent_picker_open();
-    let changed = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Esc), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Esc), None);
     assert!(changed);
     assert_ne!(state.picker.render_kind(), Some(PickerRenderKind::Agent));
 
     // Open + submit queues a switch request and closes.
     let mut state = setup_agent_picker_open();
-    let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Down), None);
-    let changed =
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Enter), None);
+    let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Down), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Enter), None);
     assert!(changed);
     assert_ne!(state.picker.render_kind(), Some(PickerRenderKind::Agent));
     assert_eq!(
@@ -52,17 +47,13 @@ fn agent_picker_lifecycle_table() -> Result<()> {
         }],
     );
     assert_ne!(state.picker.render_kind(), Some(PickerRenderKind::Agent));
-    let changed = dispatch_terminal_event(
-        &mut state,
-        &TerminalEvent::Key(TerminalKey::Char('x')),
-        None,
-    );
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Char('x')), None);
     assert!(!changed);
     assert_ne!(state.picker.render_kind(), Some(PickerRenderKind::Agent));
 
     // Ctrl-P moves the selection up.
     let mut state = setup_agent_picker_open();
-    let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Down), None);
+    let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Down), None);
     assert_eq!(
         state
             .picker
@@ -71,8 +62,7 @@ fn agent_picker_lifecycle_table() -> Result<()> {
             .selection,
         1
     );
-    let changed =
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlP), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlP), None);
     assert!(changed);
     assert_eq!(
         state
@@ -95,7 +85,7 @@ fn agent_picker_tab_table() {
     state.set_active_agent_identity("planner");
     assert_ne!(state.picker.render_kind(), Some(PickerRenderKind::Agent));
     assert_ne!(state.picker.render_kind(), Some(PickerRenderKind::Model));
-    let changed = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Tab), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Tab), None);
     assert!(changed);
     assert_eq!(
         state.take_next_switch_request(),
@@ -107,7 +97,7 @@ fn agent_picker_tab_table() {
     state.enter_normal_mode();
     state.status.identity.agent_cycle_names = vec!["planner".to_string(), "maker".to_string()];
     state.set_active_agent_identity("planner");
-    let changed = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Tab), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Tab), None);
     assert!(changed);
     assert_eq!(state.take_next_switch_request(), None);
     assert_eq!(state.scroll.pane_focus, crate::state::PaneFocus::Input);
@@ -116,7 +106,7 @@ fn agent_picker_tab_table() {
     let mut state = AppState::default();
     assert_eq!(state.input.mode, InputMode::Insert);
     state.status.identity.agent_cycle_names = Vec::new();
-    let _changed = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Tab), None);
+    let _changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Tab), None);
     assert_eq!(state.take_next_switch_request(), None);
 }
 
@@ -127,11 +117,7 @@ fn agent_slash_and_palette_share_same_action_handler() -> Result<()> {
         input: InputState::default().with_pending_submit_text("/agent".to_string()),
         ..Default::default()
     };
-    let _ = dispatch_terminal_event(
-        &mut slash_state,
-        &TerminalEvent::Key(TerminalKey::Enter),
-        None,
-    );
+    let _ = slash_state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Enter), None);
     assert_eq!(
         slash_state.picker.render_kind(),
         Some(crate::state::PickerRenderKind::Agent)
@@ -140,17 +126,9 @@ fn agent_slash_and_palette_share_same_action_handler() -> Result<()> {
 
     // The command palette Agents action triggers the same path.
     let mut palette_state = AppState::default();
-    let _ = dispatch_terminal_event(
-        &mut palette_state,
-        &TerminalEvent::Key(TerminalKey::CtrlP),
-        None,
-    );
+    let _ = palette_state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlP), None);
     for _ in 0..6 {
-        let _ = dispatch_terminal_event(
-            &mut palette_state,
-            &TerminalEvent::Key(TerminalKey::Down),
-            None,
-        );
+        let _ = palette_state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Down), None);
     }
     let selected = palette_state
         .picker
@@ -159,11 +137,7 @@ fn agent_slash_and_palette_share_same_action_handler() -> Result<()> {
         .selected()
         .ok_or("should have a selection")?;
     assert_eq!(selected.id, "Agents");
-    let _ = dispatch_terminal_event(
-        &mut palette_state,
-        &TerminalEvent::Key(TerminalKey::Enter),
-        None,
-    );
+    let _ = palette_state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Enter), None);
     assert_eq!(
         palette_state.picker.render_kind(),
         Some(crate::state::PickerRenderKind::Agent)

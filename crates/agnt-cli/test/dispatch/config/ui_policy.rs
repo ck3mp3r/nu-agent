@@ -1,8 +1,7 @@
-use super::*;
-
 use super::config_support_test::{Result, parse_args};
 
 use agnt_runtime::conversation::mode_logic::AgentMode;
+use agnt_tty::policy::ContentTier;
 use agnt_tty::policy::Verbosity;
 
 #[test]
@@ -22,7 +21,7 @@ fn test_dispatch_config_ui_policy_from_flags() -> Result<()> {
     for (flags, quiet, verbosity) in cases {
         for mode in [AgentMode::Tui, AgentMode::Tty, AgentMode::Headless] {
             let args = parse_args(flags)?;
-            let policy = resolve_ui_policy_from_clap(&args, mode);
+            let policy = args.ui_policy(mode);
             assert_eq!(policy.quiet, quiet, "flags={flags:?} mode={mode:?}");
             assert_eq!(policy.verbosity, verbosity, "flags={flags:?} mode={mode:?}");
         }
@@ -50,7 +49,7 @@ fn test_dispatch_config_ui_policy_tool_bodies_follow_the_mode() -> Result<()> {
     // -- Exec & Check
     for (flags, mode, expected) in cases {
         let args = parse_args(flags)?;
-        let policy = resolve_ui_policy_from_clap(&args, mode);
+        let policy = args.ui_policy(mode);
         assert_eq!(policy.tier, expected, "flags={flags:?} mode={mode:?}");
     }
     Ok(())

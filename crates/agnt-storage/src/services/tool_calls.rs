@@ -52,6 +52,20 @@ pub struct ToolCalls {
 
 // endregion: --- Types
 
+// region:    --- Froms
+
+impl From<agnt_kernel::ToolStatus> for ToolCallStatus {
+    fn from(status: agnt_kernel::ToolStatus) -> Self {
+        match status {
+            agnt_kernel::ToolStatus::Success => Self::Success,
+            agnt_kernel::ToolStatus::Failed => Self::Failed,
+            agnt_kernel::ToolStatus::Cancelled => Self::Cancelled,
+        }
+    }
+}
+
+// endregion: --- Froms
+
 // region:    --- Constructors
 
 impl ToolCalls {
@@ -91,6 +105,44 @@ impl ToolCalls {
 }
 
 // endregion: --- Operations
+
+// region:    --- Outcome
+
+impl ToolCallStatus {
+    /// The outcome a row that recorded this disposition, `text` and
+    /// `error_kind` describes.
+    ///
+    /// The classification is the kind the row recorded. A row that recorded
+    /// none — a success, or one written before the column existed — names the
+    /// fallback its disposition carries: a success carries no failure record, a
+    /// failure classifies as `Other`, and a call that produced no result
+    /// classifies as `Cancelled`.
+    ///
+    /// The sentence is the result text, and only when a classification was
+    /// recorded: the store keeps no producer message, and a row that recorded no
+    /// kind states no sentence of its own.
+    pub(crate) fn outcome(
+        self,
+        text: String,
+        error_kind: Option<agnt_kernel::ToolErrorKind>,
+    ) -> agnt_kernel::ToolOutcome {
+        use agnt_kernel::{ErrorRecord, ToolErrorKind, ToolOutcome};
+        let message = error_kind.map(|_| text.clone()).unwrap_or_default();
+        match self {
+            Self::Success => ToolOutcome::Success { text },
+            Self::Failed => ToolOutcome::Failed {
+                text,
+                error: ErrorRecord::new(error_kind.unwrap_or(ToolErrorKind::Other), message),
+            },
+            Self::Cancelled => ToolOutcome::Cancelled {
+                text,
+                error: ErrorRecord::new(error_kind.unwrap_or(ToolErrorKind::Cancelled), message),
+            },
+        }
+    }
+}
+
+// endregion: --- Outcome
 
 // region:    --- Support
 

@@ -34,14 +34,14 @@ fn test_tool_result_edit_creates_display_snapshot() -> Result<()> {
         },
     ];
 
-    let snapshots = hydrate(&entries, std::path::Path::new("."));
+    let records = hydrate(&entries);
 
     assert_eq!(
-        snapshots.len(),
-        1,
-        "one snapshot per call: the surface derives the display from the data"
+        row_kinds(&records),
+        vec!["tool"],
+        "one row per call: the surface derives the display from the data"
     );
-    assert_eq!(snapshots[0].role(), "tool");
+    assert_eq!(started_record(&records)?.name.0, "edit");
 
     Ok(())
 }
@@ -71,20 +71,19 @@ fn test_tool_result_nu_creates_display_snapshot_from_arguments() -> Result<()> {
         },
     ];
 
-    let snapshots = hydrate(&entries, std::path::Path::new("."));
+    let records = hydrate(&entries);
 
     assert_eq!(
-        snapshots.len(),
-        1,
-        "one snapshot per call, got {}",
-        snapshots.len()
+        row_kinds(&records),
+        vec!["tool"],
+        "one row per call, got {:?}",
+        row_kinds(&records)
     );
-    assert_eq!(snapshots[0].role(), "tool");
-    assert_eq!(snapshots[0].tool_name(), Some("nu"));
+    let call = started_record(&records)?;
+    assert_eq!(call.name.0, "nu");
     assert_eq!(
-        snapshots[0].tool_arguments(),
-        Some(r#"{"command":"ls | sort"}"#),
-        "the snapshot carries the call's raw arguments; the drawer derives the code block"
+        call.arguments, r#"{"command":"ls | sort"}"#,
+        "the record carries the call's raw arguments; the drawer derives the code block"
     );
     Ok(())
 }
@@ -126,17 +125,17 @@ fn test_tool_result_nu_explicit_display_wins_over_fallback() -> Result<()> {
         },
     ];
 
-    let snapshots = hydrate(&entries, std::path::Path::new("."));
+    let records = hydrate(&entries);
 
     assert_eq!(
-        snapshots.len(),
-        1,
-        "a `display` key in the result is data the drawer ignores: one snapshot per call"
+        row_kinds(&records),
+        vec!["tool"],
+        "a `display` key in the result is data the drawer ignores: one row per call"
     );
     Ok(())
 }
 
-/// Cases that must NOT emit a `tool_display` snapshot: a non-previewable
+/// Cases that must NOT emit a display row of their own: a non-previewable
 /// tool, an empty `nu` command, a missing `nu` command, and a non-JSON
 /// result.
 #[test]
@@ -189,13 +188,12 @@ fn test_tool_result_no_display_cases() -> Result<()> {
             },
         ];
 
-        let snapshots = hydrate(&entries, std::path::Path::new("."));
+        let records = hydrate(&entries);
         assert_eq!(
-            snapshots.len(),
-            1,
-            "{name}: only the tool invocation snapshot is expected"
+            row_kinds(&records),
+            vec!["tool"],
+            "{name}: only the tool row is expected"
         );
-        assert_eq!(snapshots[0].role(), "tool", "{name}");
     }
     Ok(())
 }
@@ -231,12 +229,12 @@ fn test_tool_result_with_explicit_display_key() -> Result<()> {
         },
     ];
 
-    let snapshots = hydrate(&entries, std::path::Path::new("."));
+    let records = hydrate(&entries);
 
     assert_eq!(
-        snapshots.len(),
-        1,
-        "one snapshot per call: an embedded title is data the drawer ignores"
+        row_kinds(&records),
+        vec!["tool"],
+        "one row per call: an embedded title is data the drawer ignores"
     );
 
     Ok(())
@@ -283,36 +281,31 @@ fn test_tool_result_cancelled_rows_rehydrate_as_cancelled() -> Result<()> {
             },
         ];
         let statuses = cancelled_status("call_cancelled");
-        let snapshots = hydrate_with_statuses(&entries, std::path::Path::new("."), &statuses);
+        let records = hydrate_with_statuses(&entries, &statuses);
 
         assert_eq!(
-            snapshots.len(),
-            1,
-            "{name}: one snapshot per row — the preview is derived, never persisted"
+            row_kinds(&records),
+            vec!["tool"],
+            "{name}: one row per call — the preview is derived, never persisted"
         );
-        assert_eq!(snapshots[0].role(), "tool", "{name}");
         assert_eq!(
-            snapshots[0].tool_status(),
+            outcomes(&records).first().map(|outcome| outcome.status()),
             Some(ToolStatus::Cancelled),
             "{name}: the row carries the store's variant"
         );
-        // The display is derived by the surface from these fields; the fold
-        // carries data only, so the cancelled class is the single verdict.
-        assert_eq!(snapshots.len(), 1, "{name}: one snapshot per call");
     }
 
-    // A non-Previewable tool emits no display snapshot.
+    // A non-Previewable tool emits no display row.
     let entries = tool_call_entries("call_cancelled_read", NO_RESULT_PROVIDED, true)?;
     let statuses = cancelled_status("call_cancelled_read");
-    let snapshots = hydrate_with_statuses(&entries, std::path::Path::new("."), &statuses);
+    let records = hydrate_with_statuses(&entries, &statuses);
     assert_eq!(
-        snapshots.len(),
-        1,
-        "read_file: only the tool snapshot is expected"
+        row_kinds(&records),
+        vec!["tool"],
+        "read_file: only the tool row is expected"
     );
-    assert_eq!(snapshots[0].role(), "tool");
     assert_eq!(
-        snapshots[0].tool_status(),
+        outcomes(&records).first().map(|outcome| outcome.status()),
         Some(ToolStatus::Cancelled),
         "read_file: the row carries the store's variant"
     );
@@ -324,41 +317,50 @@ fn test_tool_result_cancelled_rows_rehydrate_as_cancelled() -> Result<()> {
 #[test]
 fn test_tool_result_other_rows_keep_the_verdict_mapping() -> Result<()> {
     // -- Setup & Fixtures
-    // (name, result text, persisted is_error, expected tool_success)
-    let cases: Vec<(&str, &str, bool, Option<bool>)> = vec![
+    // (name, result text, persisted is_error, expected status)
+    let cases: Vec<(&str, &str, bool, ToolStatus)> = vec![
         (
             "real failure",
             "read failed: No such file or directory (os error 2)",
             true,
-            Some(false),
+            ToolStatus::Failed,
         ),
-        ("real success", "file contents here", false, Some(true)),
+        (
+            "real success",
+            "file contents here",
+            false,
+            ToolStatus::Success,
+        ),
     ];
 
     // -- Exec & Check
-    for (name, text, is_error, expected_success) in cases {
+    for (name, text, is_error, expected_status) in cases {
         let entries = tool_call_entries("call_other", text, is_error)?;
-        let snapshots = hydrate(&entries, std::path::Path::new("."));
+        let records = hydrate(&entries);
 
         assert_eq!(
-            snapshots.len(),
-            1,
-            "{name}: only the tool snapshot is expected"
+            row_kinds(&records),
+            vec!["tool"],
+            "{name}: only the tool row is expected"
         );
-        assert_eq!(snapshots[0].role(), "tool", "{name}");
-        assert_eq!(snapshots[0].tool_success(), expected_success, "{name}");
-        let expected_status = if is_error {
-            ToolStatus::Failed
-        } else {
-            ToolStatus::Success
-        };
         assert_eq!(
-            snapshots[0].tool_status(),
+            outcomes(&records).first().map(|outcome| outcome.status()),
             Some(expected_status),
-            "{name}: a row with no recorded status reads its stored verdict"
+            "{name}: a call with no recorded status reads its stored verdict"
         );
     }
     Ok(())
+}
+
+/// The call the log's one start record carries.
+fn started_record(records: &[SessionRecord]) -> Result<&agnt_kernel::ToolCall> {
+    records
+        .iter()
+        .find_map(|record| match record {
+            SessionRecord::Tool(ToolRecord::Started { call }) => Some(call),
+            _ => None,
+        })
+        .ok_or_else(|| "the log must start the call".into())
 }
 
 /// The status the store carries for one call.

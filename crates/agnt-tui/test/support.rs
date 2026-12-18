@@ -6,15 +6,34 @@ use agnt_render::transcript::entry::TranscriptEntry;
 use agnt_runtime::bus::{CommandFacts, CompactionAvailability, FactRecord, LifecycleEvent};
 use agnt_runtime::protocol::events::{
     CompactionRecord, CompactionSource, InferenceId, InferenceRecord, NarrationEvent, NoticeKind,
-    PromptRecord, PromptStamps, SessionId, SessionLifecycle, SessionRecord, SummaryStage, ToolCall,
-    ToolOutcome, ToolRecord, TurnRecord, Usage,
+    NoticeRecord, PromptRecord, PromptStamps, SessionId, SessionLifecycle, SessionRecord,
+    SummaryStage, ToolCall, ToolOutcome, ToolRecord, TurnRecord, Usage,
 };
 
 use crate::interaction::cancel::CancelController;
-use crate::interaction::reducer::{RenderInput, reduce};
+use crate::interaction::reducer::RenderInput;
 use crate::state::{
     ActivePicker, AppState, CommandPaletteAction, OutboundDelivery, PickerOption, PickerPayload,
 };
+
+/// Whether the pane holds a boot banner: the block it paints above the plan.
+pub(crate) fn shows_boot_banner(state: &AppState) -> bool {
+    !state
+        .boot_chrome
+        .rows(&agnt_render::transcript::render::RowContext::new(
+            80, false, 0,
+        ))
+        .is_empty()
+}
+
+/// The money label a session's cost prints: the shared footer composition, read
+/// from the cost datum the drawer answers.
+pub(crate) fn cost_label(cost: &agnt_runtime::llm::SessionCost) -> Option<String> {
+    use crate::view::TuiView;
+
+    cost.cost_total()
+        .map(|total| agnt_render::footer::cost_label(total.total, total.lower_bound))
+}
 
 /// Every effect the state has queued, delivered in production order through the
 /// loop's own non-blocking path into a test channel.
@@ -34,12 +53,12 @@ pub(crate) fn deliver_outbound(
 
 /// Fold one stream record through the reducer, exactly as the render loop does.
 pub(crate) fn fold_record(state: &mut AppState, record: SessionRecord) -> bool {
-    reduce(state, RenderInput::Record(&record), None)
+    state.reduce(RenderInput::Record(&record), None)
 }
 
 /// Fold one narration event through the reducer.
 pub(crate) fn fold_narration(state: &mut AppState, event: NarrationEvent) -> bool {
-    reduce(state, RenderInput::Narration(&event), None)
+    state.reduce(RenderInput::Narration(&event), None)
 }
 
 /// The turn-end step the strict spine carries: published on a successful turn
@@ -56,7 +75,7 @@ pub(crate) fn spine_turn_completed() -> LifecycleEvent {
 /// display-only.
 pub(crate) fn fold_turn_completed(state: &mut AppState) -> bool {
     let event = spine_turn_completed();
-    reduce(state, RenderInput::Lifecycle(&event), None)
+    state.reduce(RenderInput::Lifecycle(&event), None)
 }
 
 /// The pair the runtime publishes when both gated commands have work to do.
@@ -69,6 +88,41 @@ pub(crate) fn both_commands_available() -> CommandFacts {
         compact: CompactionAvailability::Available,
         uncompact: CompactionAvailability::Available,
     }
+}
+
+/// One planned block carrying `entry`'s rows at `width`.
+pub(crate) fn entry_item(
+    entry: &TranscriptEntry,
+    width: usize,
+) -> agnt_render::planner::PlannedItem {
+    use agnt_render::transcript::render::{FamilyRender, RowContext};
+
+    let rows = entry.rows(&RowContext::new(width, false, 0));
+    agnt_render::planner::PlannedItem {
+        index: 0,
+        entry: Some(agnt_render::planner::EntryFamily::of(entry)),
+        rect: agnt_render::RowRect::new(0, width, rows.len()),
+        rows,
+    }
+}
+
+/// The rows one entry's block spans at `width`, under a closed rail.
+pub(crate) fn entry_rows(entry: &TranscriptEntry, width: usize) -> usize {
+    entry_item(entry, width).rows.len()
+}
+
+/// Paint one entry's block at `rect` into `backend`.
+pub(crate) fn paint_entry(
+    backend: &mut crate::widgets::RatatuiBackend,
+    entry: &TranscriptEntry,
+    rect: agnt_render::RowRect,
+    theme: &agnt_render::Theme,
+) {
+    use agnt_render::TranscriptBackend;
+
+    let mut block = entry_item(entry, rect.width);
+    block.rect = rect;
+    backend.paint_item(&block, theme);
 }
 
 /// The description the fixtures' `team` command carries.
@@ -328,6 +382,140 @@ pub(crate) fn compaction_failed(
         message: message.into(),
     })
 }
+
+// region:    --- Reload logs
+
+// One persisted row, as the reload decodes it: the record log a resumed session
+// folds. The builders mirror the decode's own shapes, so a fixture hands the
+// fold exactly what a store's rows hand it.
+
+/// The record log a reload decodes from one stored prompt.
+pub(crate) fn reloaded_prompt(text: impl Into<String>) -> Vec<SessionRecord> {
+    vec![prompt_record(text, None, None, None)]
+}
+
+/// The record log a reload decodes from one stored prompt whose turn recorded
+/// its submit instant and the identities it ran under.
+pub(crate) fn reloaded_prompt_stamped(
+    text: impl Into<String>,
+    millis: i64,
+    model: &str,
+    agent: &str,
+) -> Vec<SessionRecord> {
+    vec![prompt_record(
+        text,
+        Some(millis),
+        Some(model.to_string()),
+        Some(agent.to_string()),
+    )]
+}
+
+/// The record log a reload decodes from one stored assistant text: the call
+/// opened, the whole text in both chunk fields, and the call completed with no
+/// totals.
+pub(crate) fn reloaded_assistant(text: impl Into<String>) -> Vec<SessionRecord> {
+    reloaded_assistant_usage(text, 0, 0, None)
+}
+
+/// The record log a reload decodes from one stored assistant text, with the
+/// totals the store recorded for its call.
+pub(crate) fn reloaded_assistant_totals(
+    text: impl Into<String>,
+    input_tokens: u64,
+    output_tokens: u64,
+    total_tokens: u64,
+) -> Vec<SessionRecord> {
+    reloaded_assistant_usage(text, input_tokens, output_tokens, Some(total_tokens))
+}
+
+/// The record log a reload decodes from one stored call: its start and its
+/// completion, with no elapsed measure and the outcome the store recorded.
+pub(crate) fn reloaded_tool(
+    name: impl Into<String>,
+    arguments: &str,
+    outcome: ToolOutcome,
+) -> Vec<SessionRecord> {
+    // The store records no source for a call: a reloaded call carries none.
+    let call = ToolCall::new(name.into(), agnt_kernel::ToolSource::Unknown, arguments);
+    vec![
+        tool_started(call.clone()),
+        SessionRecord::Tool(ToolRecord::Completed {
+            call,
+            outcome,
+            elapsed_millis: None,
+        }),
+    ]
+}
+
+/// The record log a reload decodes from one stored compaction summary.
+pub(crate) fn reloaded_compaction(summary: impl Into<String>) -> Vec<SessionRecord> {
+    vec![SessionRecord::Compaction(CompactionRecord::Completed {
+        // The store persists the summary, not where the sweep came from.
+        source: None,
+        summary: summary.into(),
+    })]
+}
+
+/// The record log a reload decodes from one stored system line.
+pub(crate) fn reloaded_notice(text: impl Into<String>) -> Vec<SessionRecord> {
+    vec![SessionRecord::Notice(NoticeRecord {
+        kind: NoticeKind::System,
+        text: text.into(),
+    })]
+}
+
+/// The turn-at-rest marker a reload's log carries at every turn boundary.
+pub(crate) fn reloaded_turn_end() -> Vec<SessionRecord> {
+    vec![turn_completed(0)]
+}
+
+/// The one log a reload hands the fold, from the per-row logs that make it.
+pub(crate) fn reload_log(rows: impl IntoIterator<Item = Vec<SessionRecord>>) -> Vec<SessionRecord> {
+    rows.into_iter().flatten().collect()
+}
+
+/// The totals a reloaded call reports: none. The store keeps no usage, and an
+/// absent total stays absent rather than collapsing to zero.
+fn unrecorded_usage() -> Usage {
+    Usage {
+        input_tokens: 0,
+        output_tokens: 0,
+        total_tokens: None,
+        reasoning_tokens: None,
+        cost: None,
+        cost_complete: false,
+    }
+}
+
+/// The record log one stored assistant text is, with the totals its call
+/// recorded.
+fn reloaded_assistant_usage(
+    text: impl Into<String>,
+    input_tokens: u64,
+    output_tokens: u64,
+    total_tokens: Option<u64>,
+) -> Vec<SessionRecord> {
+    let inference = InferenceId::mint();
+    let text = text.into();
+    vec![
+        SessionRecord::Inference(InferenceRecord::Started { inference }),
+        SessionRecord::Inference(InferenceRecord::Chunk {
+            inference,
+            delta: text.clone(),
+            aggregated: text,
+        }),
+        SessionRecord::Inference(InferenceRecord::Completed {
+            usage: Usage {
+                input_tokens,
+                output_tokens,
+                total_tokens,
+                ..unrecorded_usage()
+            },
+        }),
+    ]
+}
+
+// endregion: --- Reload logs
 
 /// Flatten one entry to plain text: the markdown body, the tool call line,
 /// the task call line, or the notice/banner text.

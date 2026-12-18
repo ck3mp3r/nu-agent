@@ -11,8 +11,7 @@ fn test_interaction_abort_cancel_expired_arm_rearms_on_press() -> Result<()> {
     // -- Setup & Fixtures: a running turn whose arm window is already over.
     let (mut state, cancel_controller) = busy_state_with_controller();
     state.abort.arm_window = std::time::Duration::ZERO;
-    dispatch_terminal_event(
-        &mut state,
+    state.reduce_terminal_event(
         &TerminalEvent::Key(TerminalKey::Esc),
         Some(&cancel_controller),
     );
@@ -21,8 +20,7 @@ fn test_interaction_abort_cancel_expired_arm_rearms_on_press() -> Result<()> {
     assert!(!state.abort.arm_live(), "the window is over");
 
     // -- Exec: the press that would have confirmed lands after the window.
-    let changed = dispatch_terminal_event(
-        &mut state,
+    let changed = state.reduce_terminal_event(
         &TerminalEvent::Key(TerminalKey::Esc),
         Some(&cancel_controller),
     );
@@ -45,8 +43,7 @@ fn test_interaction_abort_cancel_expired_arm_rearms_on_press() -> Result<()> {
     state.abort.arm_window = std::time::Duration::from_secs(5);
 
     // -- Exec: the next bare Esc.
-    let changed = dispatch_terminal_event(
-        &mut state,
+    let changed = state.reduce_terminal_event(
         &TerminalEvent::Key(TerminalKey::Esc),
         Some(&cancel_controller),
     );

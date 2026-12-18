@@ -15,9 +15,8 @@ pub use agnt_kernel::bus::{
     OneshotRx, OneshotTx, PublishError, ReceiveError, SharedUiAction, Stream, StrictSubscription,
     Subscription, TryReceiveError, TryRecvError,
 };
-pub use domain::{
-    PermissionCard, RequestCancel, auto_resolve_permission, request_permission, settle_permission,
-};
+pub(crate) use domain::PermissionGates;
+pub use domain::{PermissionCard, RequestCancel};
 pub use hub::Bus;
 
 // endregion: --- Modules

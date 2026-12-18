@@ -35,7 +35,13 @@ fn test_state_tool_settle_measure_lands_on_the_entry() -> Result<()> {
     let entry = tool_entry_at(&state, 0)?;
     assert_eq!(entry.status, ItemStatus::Done);
     assert_eq!(entry.elapsed_millis, Some(5));
-    assert_eq!(entry.nu_summary().as_deref(), Some("⏱ 5ms"));
+    let row: String = entry
+        .call_row()
+        .spans
+        .iter()
+        .map(|span| span.text.as_str())
+        .collect();
+    assert_eq!(row, "nu ⏱ 5ms", "the entry's own row reads the measure");
     Ok(())
 }
 
@@ -49,28 +55,22 @@ const EDIT_ARGUMENTS: &str = r#"{"path":"a.rs"}"#;
 /// The diff content the producer supplies for the edit cards these tests attach.
 const EDIT_DIFF: &str = "--- a/a.rs\n+++ b/a.rs\n";
 
-/// `start_tool_call` creates exactly one tool entry; `finish_tool_call` and
-/// `set_tool_preview` mutate that entry in place without pushing a new one.
+/// A dispatched call creates exactly one tool entry; its completion and its
+/// preview mutate that entry in place without pushing a new one.
 #[test]
 fn start_finish_and_preview_mutate_one_entry_in_place() -> Result<()> {
     // -- Setup & Fixtures
     let mut state = AppState::default();
 
     // -- Exec
-    state
-        .tool
-        .start_tool_call(&mut state.transcript, &tool_call("read", "{}"));
+    start_tool(&mut state, &tool_call("read", "{}"));
 
     // -- Check: one entry only — no separate spacer, no separate display entry.
     assert_eq!(state.transcript.len(), 1);
     assert_eq!(tool_entry_at(&state, 0)?.status, ItemStatus::InProgress);
 
     // -- Exec
-    state.tool.finish_tool_call(
-        &mut state.transcript,
-        &ToolCallId::new("read", "{}"),
-        Some(ToolStatus::Success),
-    );
+    finish_tool(&mut state, &tool_call("read", "{}"), ToolStatus::Success);
 
     // -- Check: finish must not push a new entry.
     assert_eq!(state.transcript.len(), 1);
@@ -79,14 +79,11 @@ fn start_finish_and_preview_mutate_one_entry_in_place() -> Result<()> {
     // -- Setup & Fixtures: a preview set with a valid height index.
     let mut preview_state = AppState::default();
     let width = 80usize;
-    preview_state.tool.start_tool_call(
-        &mut preview_state.transcript,
-        &tool_call("edit", EDIT_ARGUMENTS),
-    );
-    preview_state.transcript.rebuild_height_index(width);
+    start_tool(&mut preview_state, &tool_call("edit", EDIT_ARGUMENTS));
+    preview_state.transcript.rebuild_memo(width);
     let rows_before = preview_state.transcript.total_visual_rows();
     assert!(
-        preview_state.transcript.height_index_valid(width),
+        preview_state.transcript.memo_valid(width),
         "precondition: index must be valid before the preview is set"
     );
 
@@ -106,10 +103,10 @@ fn start_finish_and_preview_mutate_one_entry_in_place() -> Result<()> {
     // -- Check: the in-place mutation defers its measure, so the index stays
     // valid and the frame's flush carries the preview rows.
     assert!(
-        preview_state.transcript.height_index_valid(width),
+        preview_state.transcript.memo_valid(width),
         "an in-place preview mutation must keep the height index valid"
     );
-    preview_state.transcript.ensure_height_index(width);
+    preview_state.transcript.ensure_memo(width);
     assert!(
         preview_state.transcript.total_visual_rows() > rows_before,
         "the preview content must add visual rows"
@@ -130,12 +127,10 @@ fn set_tool_preview_defers_to_the_frame_that_matches_a_wholesale_index() -> Resu
     // -- Setup & Fixtures: a tool call with a valid index at width 80.
     let width = 80usize;
     let mut state = AppState::default();
-    state
-        .tool
-        .start_tool_call(&mut state.transcript, &tool_call("edit", EDIT_ARGUMENTS));
-    state.transcript.rebuild_height_index(width);
+    start_tool(&mut state, &tool_call("edit", EDIT_ARGUMENTS));
+    state.transcript.rebuild_memo(width);
     assert!(
-        state.transcript.height_index_valid(width),
+        state.transcript.memo_valid(width),
         "precondition: index must be valid before the preview is set"
     );
 
@@ -149,8 +144,8 @@ fn set_tool_preview_defers_to_the_frame_that_matches_a_wholesale_index() -> Resu
     // -- Check: one entry, index still valid, and the frame's flush matches a
     // wholesale rebuild.
     assert_eq!(state.transcript.len(), 1);
-    assert!(state.transcript.height_index_valid(width));
-    state.transcript.ensure_height_index(width);
+    assert!(state.transcript.memo_valid(width));
+    state.transcript.ensure_memo(width);
     assert_eq!(
         state.transcript.total_visual_rows(),
         wholesale_total_rows(&state, width),
@@ -159,8 +154,7 @@ fn set_tool_preview_defers_to_the_frame_that_matches_a_wholesale_index() -> Resu
 
     // -- Setup & Fixtures: a user entry after the tool entry.
     let mut mid = AppState::default();
-    mid.tool
-        .start_tool_call(&mut mid.transcript, &tool_call("edit", EDIT_ARGUMENTS));
+    start_tool(&mut mid, &tool_call("edit", EDIT_ARGUMENTS));
     mid.transcript
         .push_entry(TranscriptEntry::Message(MessageEntry {
             role: MessageRole::User,
@@ -169,9 +163,9 @@ fn set_tool_preview_defers_to_the_frame_that_matches_a_wholesale_index() -> Resu
             model: None,
             agent: None,
         }));
-    mid.transcript.rebuild_height_index(width);
+    mid.transcript.rebuild_memo(width);
     assert!(
-        mid.transcript.height_index_valid(width),
+        mid.transcript.memo_valid(width),
         "precondition: index must be valid before the preview is set"
     );
 
@@ -185,8 +179,8 @@ fn set_tool_preview_defers_to_the_frame_that_matches_a_wholesale_index() -> Resu
     // -- Check: the mutation keeps the entry count, leaves the index valid, and
     // the frame's flush matches a wholesale rebuild.
     assert_eq!(mid.transcript.len(), 2);
-    assert!(mid.transcript.height_index_valid(width));
-    mid.transcript.ensure_height_index(width);
+    assert!(mid.transcript.memo_valid(width));
+    mid.transcript.ensure_memo(width);
     assert_eq!(
         mid.transcript.total_visual_rows(),
         wholesale_total_rows(&mid, width),
@@ -205,9 +199,7 @@ fn card_attach_lands_on_the_calls_own_entry() -> Result<()> {
     // entry is not the tail.
     let width = 80usize;
     let mut state = AppState::default();
-    state
-        .tool
-        .start_tool_call(&mut state.transcript, &tool_call("edit", EDIT_ARGUMENTS));
+    start_tool(&mut state, &tool_call("edit", EDIT_ARGUMENTS));
     state
         .transcript
         .push_entry(TranscriptEntry::Message(MessageEntry {
@@ -217,7 +209,7 @@ fn card_attach_lands_on_the_calls_own_entry() -> Result<()> {
             model: None,
             agent: None,
         }));
-    state.transcript.rebuild_height_index(width);
+    state.transcript.rebuild_memo(width);
 
     // -- Exec: the card arrives with the call the gate saw, and the diff the
     // producer computed.
@@ -267,6 +259,6 @@ fn edit_preview() -> Display {
 /// Total visual rows a wholesale rebuild of the same blocks produces.
 fn wholesale_total_rows(state: &AppState, width: usize) -> usize {
     let mut wholesale = state.transcript.clone();
-    wholesale.rebuild_height_index(width);
+    wholesale.rebuild_memo(width);
     wholesale.total_visual_rows()
 }

@@ -99,6 +99,18 @@ impl crate::conversation::contracts::RuntimeAccess for AgentConversationRuntime 
     }
 }
 
+impl crate::conversation::contracts::GateChannelSource for AgentConversationRuntime {
+    /// Hand the runtime the gate's two ends, or take them back with `None`.
+    ///
+    /// `Some` installs the surface's channels: the turn's permission resolver
+    /// publishes the card on the ask end and waits for the record the surface
+    /// settles on the answer end. `None` keeps the pre-determined policy, where
+    /// `ask` resolves to deny.
+    fn set_gate_channels(&mut self, channels: Option<crate::hook::GateChannels>) {
+        self.gate_channels = channels;
+    }
+}
+
 impl crate::conversation::contracts::PluginSession for AgentConversationRuntime {
     async fn load_plugins(&mut self) {
         Self::load_plugins(self).await

@@ -24,23 +24,6 @@ pub(super) fn model_level_options(model: &str, levels: &[String]) -> Vec<PickerO
     options
 }
 
-/// The row of `options` confirming `active`, else the first row.
-///
-/// The match runs on the data the rows carry: a `none` level is a word like
-/// any other, and a model whose active level the row no longer lists falls back
-/// to Default.
-pub(super) fn level_selection(options: &[PickerOption], active: &ActiveModel) -> usize {
-    options
-        .iter()
-        .position(|option| match &option.payload {
-            PickerPayload::ModelLevel { model, level } => {
-                model == &active.model && level == &active.level
-            }
-            _ => false,
-        })
-        .unwrap_or(0)
-}
-
 // endregion: --- Functions
 
 // region:    --- Support

@@ -73,34 +73,36 @@ impl<B: VaultBackend> PartialEq for Vault<B> {
 
 // -- VaultProbes
 
-/// A probe that returns the OS keychain backend, or why it is unavailable.
-type KeychainProbe = Box<dyn FnOnce() -> Result<KeychainBackend, VaultError> + Send>;
-
-/// A probe that returns the file backend at the given secrets path, or why it
-/// is unavailable.
-type FileProbe = Box<dyn FnOnce(&Path) -> Result<FileBackend, VaultError>>;
-
 /// The probes backend selection runs, injected so tests touch no OS keychain
 /// and no real secrets file.
 ///
+/// Each probe is a type parameter, so a probe is called without being boxed:
+/// production runs the two function items [`Default`] names, and a test names
+/// the closure or the struct it wants to observe. `K` answers the OS keychain
+/// backend or why it is unavailable, `F` answers the file backend at the
+/// secrets path it is given.
+///
 /// Production takes [`Default`]: the keychain probe bounded by
-/// [`KEYCHAIN_PROBE_TIMEOUT_SECS`], then the file probe at the resolved secrets
+/// `KEYCHAIN_PROBE_TIMEOUT_SECS`, then the file probe at the resolved secrets
 /// path.
-pub struct VaultProbes {
+pub struct VaultProbes<
+    K = fn() -> Result<KeychainBackend, VaultError>,
+    F = fn(&Path) -> Result<FileBackend, VaultError>,
+> {
     /// How long the keychain probe may run before selection gives up.
     keychain_deadline: Duration,
     /// Probes the OS keychain.
-    keychain: KeychainProbe,
+    keychain: K,
     /// Probes the file backend at the secrets path it is given.
-    file: FileProbe,
+    file: F,
 }
 
 impl Default for VaultProbes {
     fn default() -> Self {
         Self {
             keychain_deadline: Duration::from_secs(KEYCHAIN_PROBE_TIMEOUT_SECS),
-            keychain: Box::new(KeychainBackend::probe),
-            file: Box::new(FileBackend::probe),
+            keychain: KeychainBackend::probe,
+            file: FileBackend::probe,
         }
     }
 }
@@ -266,11 +268,15 @@ impl Vault<VaultBackendKind> {
     /// - [`VaultError::BackendUnavailable`] when the keychain probe fails with
     ///   anything other than [`VaultError::NoBackend`], the probe exceeding its
     ///   bound included
-    pub fn auto_select(
+    pub fn auto_select<K, F>(
         env: &EnvMap,
         secrets_path: &Path,
-        probes: VaultProbes,
-    ) -> Result<Self, VaultError> {
+        probes: VaultProbes<K, F>,
+    ) -> Result<Self, VaultError>
+    where
+        K: FnOnce() -> Result<KeychainBackend, VaultError> + Send + 'static,
+        F: FnOnce(&Path) -> Result<FileBackend, VaultError>,
+    {
         let VaultProbes {
             keychain_deadline,
             keychain,

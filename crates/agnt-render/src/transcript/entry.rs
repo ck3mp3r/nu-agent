@@ -4,10 +4,15 @@
 //! the entry carries the permission-gate `preview` and the completion
 //! `result` in place, so no companion block is pushed.
 
-use super::ir::{Display, MessageRole, NoticeKind};
+use super::ir::{ContentLine, Display, MessageRole, NoticeKind, RowSurface, Span, StyleHint};
+use super::markdown::render_markdown_lines;
 use super::renderer::ItemStatus;
 use agnt_kernel::ToolCall;
 use agnt_kernel::builtin::{BuiltinKind, ToolKind};
+use chrono::{DateTime, Local};
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+
+use crate::tool_view::ToolView;
 
 // region:    --- Types
 
@@ -57,6 +62,25 @@ pub struct MessageEntry {
     pub agent: Option<String>,
 }
 
+/// The facts a prose entry's footer shows: who answered, with which model, and
+/// when.
+///
+/// The facts are the entry's own, carried verbatim from the record that
+/// produced it, so a live prompt and a replayed one carry the same values. How
+/// they read is the render layer's business, so the composition is derived here
+/// on use, once: `agent · model · stamp` in that ruled order, each segment
+/// present only when its fact renders, and an absent segment leaves no
+/// separator behind.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FooterFacts {
+    /// The agent identity the entry was produced with, as recorded.
+    pub agent: Option<String>,
+    /// The model identity the entry was produced with, as recorded.
+    pub model: Option<String>,
+    /// When the entry was made, in Unix milliseconds.
+    pub timestamp_millis: Option<i64>,
+}
+
 /// A compaction or system notice.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NoticeEntry {
@@ -88,6 +112,13 @@ pub struct BannerEntry {
     pub text: String,
 }
 
+/// The startup banners a session opens with, embedded at compile time.
+///
+/// The pool is content data — the text a [`BannerEntry`] carries — so it lives
+/// beside the entry, and every surface that opens a session paints the same set
+/// in its own vocabulary.
+pub const STARTUP_LOGOS: &[&str] = &[include_str!("logos/00.txt")];
+
 /// A model's reasoning rail: the live spinner while the call thinks, then the
 /// settled one-liner.
 ///
@@ -115,6 +146,10 @@ pub struct ReasoningEntry {
     pub elapsed_millis: Option<u64>,
 }
 
+/// The label a reasoning rail's one-liner carries: the entry's own word for the
+/// row it draws, so every surface prints the same one.
+const REASONING_NAME: &str = "Thinking";
+
 impl ToolEntry {
     /// The display the entry renders, if it has one: the completion result
     /// takes over at completion; the preview shows while the call is pending
@@ -123,25 +158,50 @@ impl ToolEntry {
         self.result.as_ref().or(self.preview.as_ref())
     }
 
-    /// Blank rows this entry carries above and below its content.
+    /// The row every surface draws for this call: the tool's identity and the
+    /// entry's own summary, or the compact identity rail when the content under
+    /// the row takes the rail's place.
     ///
-    /// A gate preview that renders a code or diff surface is a banded region:
-    /// it closes with one blank row, so the next tool call reads apart from it
-    /// exactly as the pre-wave block boundary spaced it. A completion display
-    /// closes with a row only when it carries a diff body, whose rows sit in
-    /// the same band its preview painted; a completion body with no diff
-    /// carries none. Every other entry is flush.
-    pub fn padding(&self) -> (usize, usize) {
-        let bottom = match (&self.result, &self.preview) {
-            (None, Some(preview)) => usize::from(preview.bands()),
-            (Some(result), _) => usize::from(result.has_diff()),
-            (None, None) => 0,
-        };
-        (0, bottom)
+    /// One composition, composed by the entry, so the same record cannot draw a
+    /// different call row where its measure is known: the pane widget, the ANSI
+    /// drawer, and the plain baseline all print this row.
+    pub fn call_row(&self) -> ContentLine {
+        self.call
+            .call_row(self.display().is_some(), &self.call_summary())
     }
 }
 
 impl ReasoningEntry {
+    /// The rail's one-liner: the name and, beside it, the elapsed measure the
+    /// producer recorded or the withheld placeholder.
+    ///
+    /// One composition, composed by the entry, so the same record cannot draw a
+    /// different rail where its measure is known: the pane widget, the ANSI
+    /// drawer, and the plain baseline all print this row.
+    pub fn call_row(&self) -> ContentLine {
+        let summary = self.summary();
+        let mut spans = vec![Span::new(REASONING_NAME.to_string(), StyleHint::Emphasis)];
+        if !summary.is_empty() {
+            spans.push(Span::new(format!(" · {summary}"), StyleHint::Muted));
+        }
+        ContentLine::from_spans(spans)
+    }
+
+    /// The full thinking text, one content line per source line. A closed rail,
+    /// a withheld block, and a call that streamed no delta have no text to draw:
+    /// the one-liner is the whole entry.
+    pub(crate) fn expansion(&self, expanded: bool) -> Vec<ContentLine> {
+        if !expanded {
+            return Vec::new();
+        }
+        let Some(text) = self.thinking.as_deref() else {
+            return Vec::new();
+        };
+        text.lines()
+            .map(|line| ContentLine::single(line.to_string(), StyleHint::Muted))
+            .collect()
+    }
+
     /// The text a settled line shows after the name: the call's elapsed thinking
     /// time, or the withheld placeholder for a redacted block.
     ///
@@ -159,11 +219,45 @@ impl ReasoningEntry {
     }
 }
 
+impl TaskEntry {
+    /// The row the task's line draws: the task's name in emphasis and the
+    /// subject it works on after the `·` separator.
+    ///
+    /// One composition, composed by the entry, so the same record cannot draw a
+    /// different line where its status is known: the pane widget, the ANSI
+    /// drawer, and the plain baseline all print this row.
+    pub fn call_row(&self) -> ContentLine {
+        ContentLine::from_spans(vec![
+            Span::new(self.name.clone(), StyleHint::Emphasis),
+            Span::new(format!(" · {}", self.summary), StyleHint::Muted),
+        ])
+    }
+}
+
 impl MessageEntry {
-    /// Whether the entry has any footer fact to show. False only when all three
-    /// slots are absent: the entry then renders footerless.
-    pub fn has_footer(&self) -> bool {
-        self.timestamp_millis.is_some() || self.model.is_some() || self.agent.is_some()
+    /// Whether the entry has a footer fact to show. False only when its
+    /// composition renders nothing: every slot is absent, holds an empty
+    /// identity, or the stamp names no instant a calendar can spell. The entry
+    /// then renders footerless.
+    pub(crate) fn has_footer(&self) -> bool {
+        FooterFacts::of_message(self).text().is_some()
+    }
+
+    /// This entry's rows at `canvas_width`: its markdown, projected.
+    ///
+    /// A user turn's rows carry the user surface, so every surface paints the
+    /// block the pane paints — the A2A completion rows drawn on the user lane
+    /// are user turns and take it too. Assistant prose is untinted and names no
+    /// surface.
+    pub fn lines(&self, canvas_width: Option<u16>) -> Vec<ContentLine> {
+        let lines = render_markdown_lines(&self.markdown, canvas_width);
+        match self.role {
+            MessageRole::User => lines
+                .into_iter()
+                .map(|line| line.with_surface(RowSurface::User))
+                .collect(),
+            MessageRole::Assistant => lines,
+        }
     }
 }
 
@@ -179,30 +273,102 @@ pub enum TranscriptEntry {
     Banner(BannerEntry),
 }
 
-impl TranscriptEntry {
-    /// Blank rows this entry carries above and below its content, as
-    /// `(top, bottom)`. Prose, notices, and banners are flush: the planner's
-    /// pair table already carries their spacing. A tool entry adds the blank
-    /// row its own display needs. The planner subtracts the adjacent paddings
-    /// from the pair gap and adds the realized rows to the entry's rect, so the
-    /// entry itself owns the blank rows around its content.
-    pub fn padding(&self) -> (usize, usize) {
-        match self {
-            Self::Tool(tool) => tool.padding(),
-            Self::Message(_)
-            | Self::Task(_)
-            | Self::Reasoning(_)
-            | Self::Notice(_)
-            | Self::Banner(_) => (0, 0),
+// endregion: --- Types
+
+// region:    --- FooterFacts
+
+impl FooterFacts {
+    /// The footer facts a prose entry shows: the user turn's own stamps.
+    ///
+    /// An assistant reply shows none. Its footer would describe the prompt that
+    /// was sent, not the reply the reader is looking at, so the ruled
+    /// composition belongs to the user lane alone.
+    pub(crate) fn of_message(message: &MessageEntry) -> Self {
+        match message.role {
+            MessageRole::User => Self {
+                agent: message.agent.clone(),
+                model: message.model.clone(),
+                timestamp_millis: message.timestamp_millis,
+            },
+            MessageRole::Assistant => Self::default(),
         }
+    }
+
+    /// The footer's text: the present facts in the ruled order, or `None` when
+    /// no fact renders.
+    ///
+    /// A slot holding an empty or whitespace identity is unknown, not a segment
+    /// with no word in it, so it is skipped like an absent one: the composition
+    /// never opens with a separator.
+    pub fn text(&self) -> Option<String> {
+        let mut segments: Vec<String> = Vec::new();
+        if let Some(agent) = self
+            .agent
+            .as_deref()
+            .filter(|agent| !agent.trim().is_empty())
+        {
+            segments.push(agent.to_string());
+        }
+        if let Some(model) = self
+            .model
+            .as_deref()
+            .filter(|model| !model.trim().is_empty())
+        {
+            segments.push(model.to_string());
+        }
+        if let Some(stamp) = self.timestamp_millis.and_then(stamp_text) {
+            segments.push(stamp);
+        }
+        (!segments.is_empty()).then(|| segments.join(FOOTER_SEPARATOR))
+    }
+
+    /// The footer's row body at `budget` columns: the text right-aligned to the
+    /// budget and clipped to it, or `None` when no fact renders.
+    ///
+    /// A composition wider than the budget stops at it: the footer never wraps
+    /// and never spends a second row.
+    pub(crate) fn row_text(&self, budget: usize) -> Option<String> {
+        let text = self.text()?;
+        let text = clip_to_budget(&text, budget);
+        let pad = budget.saturating_sub(UnicodeWidthStr::width(text.as_str()));
+        Some(format!("{}{text}", " ".repeat(pad)))
     }
 }
 
-// endregion: --- Types
+// endregion: --- FooterFacts
 
 // region:    --- Support
 
 impl ToolEntry {
+    /// The band this call's card opened, where the display the entry shows now
+    /// names none of its own.
+    ///
+    /// The preview is the card the gate held the call on: a display of a banded
+    /// kind painted its rows on a surface, and the completion that replaced that
+    /// body with a surface-less one does not un-open it. Read on use, and only
+    /// where the current display names no surface, so a card that never banded
+    /// stays flush and the common case pays no projection.
+    pub(crate) fn card_band(&self) -> Option<RowSurface> {
+        self.preview
+            .as_ref()?
+            .project_lines()
+            .into_iter()
+            .find_map(|line| line.surface)
+    }
+
+    /// The summary this entry's call row carries after the tool's identity: the
+    /// entry's own timing line when it derives one, and the call's drawn line
+    /// otherwise.
+    ///
+    /// The entry owns the timing line because it is the one holder that knows the
+    /// producer's measure. A surface composing the summary itself would read the
+    /// bound where the measure is known — the same record drawing one row on one
+    /// surface and another row on the next — which is the drift this source
+    /// closes. One source, one row.
+    fn call_summary(&self) -> String {
+        self.nu_summary().unwrap_or_else(|| self.call.call_line())
+    }
+
     /// The `nu` rail's summary: the time the command took, or the bound it was
     /// given.
     ///
@@ -213,11 +379,11 @@ impl ToolEntry {
     ///
     /// `None` when the entry is not a `nu` call that names a command: that rail
     /// has no timing line to draw, so its row keeps the drawer's own summary.
-    pub fn nu_summary(&self) -> Option<String> {
+    pub(crate) fn nu_summary(&self) -> Option<String> {
         if self.call.kind() != ToolKind::Builtin(BuiltinKind::Nu) {
             return None;
         }
-        let bound = crate::call_line::nu_bound(&self.call.arguments)?;
+        let bound = self.call.nu_bound()?;
         Some(match self.elapsed_millis {
             Some(elapsed) => format!("⏱ {}", Self::format_elapsed(elapsed)),
             None => format!("⏱ {bound}s"),
@@ -241,6 +407,38 @@ impl ToolEntry {
         let seconds = millis / 1_000;
         format!("{}m{:02}s", seconds / 60, seconds % 60)
     }
+}
+
+/// The separator between two footer segments.
+const FOOTER_SEPARATOR: &str = " · ";
+
+/// How a footer stamp reads: the local wall clock, minute resolution.
+const STAMP_FORMAT: &str = "%Y-%m-%d %H:%M";
+
+/// The stamp a footer shows for `millis`: the local wall clock at minute
+/// resolution, or `None` when the value is not a representable instant.
+fn stamp_text(millis: i64) -> Option<String> {
+    let stamp = DateTime::from_timestamp_millis(millis)?;
+    Some(stamp.with_timezone(&Local).format(STAMP_FORMAT).to_string())
+}
+
+/// `text` cut to at most `budget` display columns, on a character boundary: a
+/// footer never wraps and never spills past the budget it is given.
+fn clip_to_budget(text: &str, budget: usize) -> String {
+    if UnicodeWidthStr::width(text) <= budget {
+        return text.to_string();
+    }
+    let mut clipped = String::new();
+    let mut used = 0usize;
+    for ch in text.chars() {
+        let width = UnicodeWidthChar::width(ch).unwrap_or(0);
+        if used + width > budget {
+            break;
+        }
+        used += width;
+        clipped.push(ch);
+    }
+    clipped
 }
 
 // endregion: --- Support

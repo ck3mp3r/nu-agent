@@ -9,8 +9,6 @@ use super::*;
 
 use crate::interaction::input::{TerminalEvent, TerminalKey, TerminalResize};
 use crate::state::{PickerPayload, PickerRenderKind};
-use crate::widgets::RatatuiBackend;
-use agnt_render::RenderBackend;
 use agnt_render::ThemeName;
 use agnt_render::transcript::entry::{ToolEntry, TranscriptEntry};
 use agnt_render::transcript::ir::{ContentKind, Display, DisplaySection, ToolName};
@@ -190,7 +188,7 @@ fn test_runtime_coordinator_published_width_paints_without_folding() -> Result<(
     // -- Exec: the card, measured at the width the paint path gives the entry
     // list.
     let list_width = usize::from(super::paint::transcript_list_columns(COLUMNS, false));
-    let rows = RatatuiBackend::new(COLUMNS, ROWS).measure(&plugin_card(BODY_COLUMNS), list_width);
+    let rows = crate::test_support::entry_rows(&plugin_card(BODY_COLUMNS), list_width);
 
     // -- Check: the call row and the band's two margins, then one row per card
     // row — not the two rows a published-width row would take inside the pane.

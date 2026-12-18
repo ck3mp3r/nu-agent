@@ -18,7 +18,7 @@ fn make_txt_props(props: &[(&str, &str)]) -> TxtProperties {
 #[test]
 fn test_mesh_key_filter_rejects_different_key() {
     let props = make_txt_props(&[("mesh_key", "key-a")]);
-    let result = check_mesh_key_filter("key-b", &props);
+    let result = Filter::MeshKey("key-b".to_string()).check(&props, 0, false);
     assert!(
         matches!(
             result,
@@ -31,14 +31,14 @@ fn test_mesh_key_filter_rejects_different_key() {
 #[test]
 fn test_mesh_key_filter_accepts_matching_key() {
     let props = make_txt_props(&[("mesh_key", "key-a")]);
-    let result = check_mesh_key_filter("key-a", &props);
+    let result = Filter::MeshKey("key-a".to_string()).check(&props, 0, false);
     assert_eq!(result, FilterDecision::Accept);
 }
 
 #[test]
 fn test_mesh_key_filter_rejects_missing_key() {
     let props = TxtProperties::new();
-    let result = check_mesh_key_filter("any", &props);
+    let result = Filter::MeshKey("any".to_string()).check(&props, 0, false);
     assert!(
         matches!(
             result,
@@ -165,7 +165,7 @@ fn test_filter_rejection_display_self_port_match() {
 
 #[test]
 fn test_self_port_filter_rejects_localhost_match() {
-    let result = check_self_port_filter(52095, 52095, true);
+    let result = Filter::SelfPort(52095).check(&TxtProperties::new(), 52095, true);
     assert!(
         matches!(
             result,
@@ -177,18 +177,18 @@ fn test_self_port_filter_rejects_localhost_match() {
 
 #[test]
 fn test_self_port_filter_accepts_different_port() {
-    let result = check_self_port_filter(52095, 52096, true);
+    let result = Filter::SelfPort(52095).check(&TxtProperties::new(), 52096, true);
     assert_eq!(result, FilterDecision::Accept);
 }
 
 #[test]
 fn test_self_port_filter_accepts_no_localhost() {
-    let result = check_self_port_filter(52095, 52095, false);
+    let result = Filter::SelfPort(52095).check(&TxtProperties::new(), 52095, false);
     assert_eq!(result, FilterDecision::Accept);
 }
 
 #[test]
 fn test_self_port_filter_accepts_different_port_no_localhost() {
-    let result = check_self_port_filter(52095, 52096, false);
+    let result = Filter::SelfPort(52095).check(&TxtProperties::new(), 52096, false);
     assert_eq!(result, FilterDecision::Accept);
 }

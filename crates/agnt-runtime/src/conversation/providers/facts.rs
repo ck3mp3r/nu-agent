@@ -118,9 +118,31 @@ pub(super) fn base_spec(
         spec = spec.with_max_input_tokens(input);
     }
     if let Some(modalities) = &cache_spec.modalities {
-        apply_modalities(&mut spec, modalities);
+        modalities.apply_modalities(&mut spec);
     }
     spec
+}
+
+/// The cache row's input modalities, copied onto the spec a wire reads.
+///
+/// A local trait on the cache row rather than an inherent impl in `config`: the
+/// row is data, and rig's spec is the wire vocabulary, so the module that knows
+/// both carries the copy.
+trait ApplyModalities {
+    /// Copy the row's input modalities onto the spec, so a wire that filters
+    /// images reads the same answer the cache lists.
+    fn apply_modalities(&self, spec: &mut RigModelSpec);
+}
+
+impl ApplyModalities for CacheModalities {
+    fn apply_modalities(&self, spec: &mut RigModelSpec) {
+        let reads = |name: &str| self.input.iter().any(|listed| listed == name);
+        spec.input.text = reads("text");
+        spec.input.image = reads("image");
+        spec.input.audio = reads("audio");
+        spec.input.video = reads("video");
+        spec.input.pdf = reads("pdf");
+    }
 }
 
 /// rig's view of the reasoning the cache row lists.
@@ -150,15 +172,4 @@ fn reasoning_support(cache_spec: &CacheModelSpec) -> ReasoningSupport {
         can_disable,
         default: None,
     }
-}
-
-/// Copy the cache row's input modalities onto the spec, so a wire that filters
-/// images reads the same answer the cache lists.
-fn apply_modalities(spec: &mut RigModelSpec, modalities: &CacheModalities) {
-    let reads = |name: &str| modalities.input.iter().any(|listed| listed == name);
-    spec.input.text = reads("text");
-    spec.input.image = reads("image");
-    spec.input.audio = reads("audio");
-    spec.input.video = reads("video");
-    spec.input.pdf = reads("pdf");
 }

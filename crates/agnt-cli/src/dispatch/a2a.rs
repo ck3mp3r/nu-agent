@@ -27,18 +27,19 @@ use agnt_runtime::tools::closure::{ClosureEvaluator, ClosureRegistry};
 use agnt_runtime::tools::handler::McpToolRegistry;
 use agnt_runtime::tools::mcp::config::McpConfig;
 use agnt_runtime::types::{ToolAnnotations, ToolDefinition, ToolName, ToolServer};
+use agnt_runtime::utils::process_env;
 use nu_protocol::{Signals, Span};
 
 use crate::A2aArgs;
 use crate::AgentArgs;
 use crate::error::{Error, Result};
-use crate::mode::{A2aContext, TuiHydrationInput, TuiModeOptions, run_log_mode, run_tui_mode};
-
-use super::config::{
-    apply_cli_flags_from_clap, extract_tool_timeout_from_clap, init_highlight_languages,
-    resolve_config_from_clap, resolve_log_surface_from_clap, resolve_store_type_from_clap,
-    resolve_theme_from_clap, resolve_ui_policy_from_clap,
+use crate::mode::{
+    A2aContext, TerminalLoop, TtyModeOptions, TuiHydrationInput, TuiModeOptions, run_log_mode,
+    run_tty_loop_mode, run_tui_mode,
 };
+
+use super::config::init_highlight_languages;
+use super::mode_policy::ModePolicy;
 use super::permissions::resolve_effective_permissions_from_clap;
 use super::persona::resolve_peer_persona_from_clap;
 
@@ -46,31 +47,34 @@ use super::persona::resolve_peer_persona_from_clap;
 
 /// Start the A2A agent server and run the selected mode's body over it.
 ///
-/// The A2A subcommand takes no prompt: TUI mode starts the interactive loop with
-/// the server's lanes bridged into it, and the headless mode stands on the same
-/// lanes as a promptless log. TTY mode over the A2A context lands with the
-/// interactive prompt loop and is refused here, before the server binds, until
-/// then. The A2A server is shut down after the body ends.
+/// The subcommand takes no prompt: TUI draws the screen, TTY hosts the prompt
+/// loop, and headless stands on the same lanes as a promptless log. The server
+/// shuts down after the body ends.
 pub async fn run_a2a(args: &AgentArgs, a2a: &A2aArgs) -> Result<()> {
-    let mode = args.mode;
-    ensure_a2a_mode_served(mode)?;
+    // Discovery comes first: the file the ladder selects carries both the `mode`
+    // key the surface selection reads and the `[paths]` values the full
+    // resolution below applies.
+    let discovery = agnt_runtime::config::Paths::resolve_for_process(None)
+        .map_err(|e| Error::Custom(format!("Failed to resolve application paths: {e}")))?;
+    let mode = args.resolve_mode(&process_env(), &discovery.config_path)?;
+    mode.ensure_a2a_entry_served()?;
+    args.ensure_log_format_served(mode)?;
+    // The TTY arm hosts the prompt loop and takes no prompt to fall back to, so a
+    // run with no terminal to read keys from has nothing to host.
+    mode.ensure_surface_served(std::io::stdin().is_terminal())?;
     let cwd = std::env::current_dir()
         .map_err(|e| Error::Custom(format!("Failed to resolve working directory: {e}")))?;
-    let ui_policy = resolve_ui_policy_from_clap(args, mode);
+    let ui_policy = args.ui_policy(mode);
 
     let session_id = args.session.clone();
 
-    // Discovery comes first: the file the ladder selects carries the `[paths]`
-    // values the full resolution below applies.
-    let discovery = agnt_runtime::config::Paths::resolve_for_process(None)
-        .map_err(|e| Error::Custom(format!("Failed to resolve application paths: {e}")))?;
-    let (mut config, plugin_config) = resolve_config_from_clap(args, &discovery.config_path, true)?;
+    let (mut config, plugin_config) = args.resolve_config(&discovery.config_path, true)?;
 
     // The renderer resolves every language hint against one syntax set; install
     // the configured one before the first transcript is drawn.
     init_highlight_languages(&plugin_config);
 
-    let store_type = resolve_store_type_from_clap(args, config.session_store_type)?;
+    let store_type = args.store_type(config.session_store_type)?;
     let paths = agnt_runtime::config::Paths::resolve_for_process(plugin_config.paths.as_ref())
         .map_err(|e| Error::Custom(format!("Failed to resolve application paths: {e}")))?;
     // `[paths].state_home` and `[paths].cache_home` only become known now: the
@@ -89,7 +93,7 @@ pub async fn run_a2a(args: &AgentArgs, a2a: &A2aArgs) -> Result<()> {
         config.max_tool_turns = Some(20);
     }
 
-    let tool_timeout = extract_tool_timeout_from_clap(args)?;
+    let tool_timeout = args.tool_timeout()?;
 
     // The CLI has no closure tools.
     let closure_registry = ClosureRegistry::default();
@@ -131,7 +135,7 @@ pub async fn run_a2a(args: &AgentArgs, a2a: &A2aArgs) -> Result<()> {
         apply_persona_config(&mut config, p, args.max_turns.is_some());
     }
 
-    apply_cli_flags_from_clap(&mut config, args);
+    args.apply_overrides(&mut config);
 
     let (
         base_permissions,
@@ -149,8 +153,8 @@ pub async fn run_a2a(args: &AgentArgs, a2a: &A2aArgs) -> Result<()> {
     let mesh_key = agnt_a2a::mesh_key::resolve_mesh_key(a2a.mesh_key.clone(), &cwd);
 
     // The composition root owns the transport: one client, built here, threaded
-    // into every A2A call and push delivery. The header policy that used to sit
-    // in the crate's own pool lives in `A2aClient` as a per-request stamp. The
+    // into every A2A call and push delivery. `A2aClient` stamps the protocol
+    // headers on each request, so the transport carries no per-call policy. The
     // process-wide TLS provider is installed once in `main`, before any
     // dispatch reaches this point.
     let transport = reqwest::Client::builder()
@@ -390,8 +394,7 @@ pub async fn run_a2a(args: &AgentArgs, a2a: &A2aArgs) -> Result<()> {
 
     let result = match mode {
         AgentMode::Tui => {
-            let theme_name =
-                resolve_theme_from_clap(a2a.ui.theme.as_deref(), &plugin_config, &theme_path)?;
+            let theme_name = a2a.ui.theme_name(&plugin_config, &theme_path)?;
             run_tui_mode(
                 runtime,
                 None,
@@ -399,8 +402,7 @@ pub async fn run_a2a(args: &AgentArgs, a2a: &A2aArgs) -> Result<()> {
                 ui_policy,
                 TuiHydrationInput {
                     should_hydrate: session_resolution.should_hydrate_transcript,
-                    initial_messages: session_resolution.initial_messages,
-                    last_total_tokens: session_resolution.last_total_tokens,
+                    initial_records: session_resolution.initial_records,
                 },
                 TuiModeOptions {
                     a2a: a2a_context,
@@ -416,9 +418,8 @@ pub async fn run_a2a(args: &AgentArgs, a2a: &A2aArgs) -> Result<()> {
             // with the same renderer the interactive mode uses. `use_color`
             // gates the renderer only; it selects nothing.
             let use_color = std::io::stderr().is_terminal();
-            let surface = resolve_log_surface_from_clap(args, mode, use_color);
-            let theme_name =
-                resolve_theme_from_clap(a2a.ui.theme.as_deref(), &plugin_config, &theme_path)?;
+            let surface = args.log_surface(mode, use_color);
+            let theme_name = a2a.ui.theme_name(&plugin_config, &theme_path)?;
             let theme = agnt_render::Theme::from(&theme_name.resolve());
             let boot = crate::mode::BootComplete {
                 agent: a2a_agent_name.to_string(),
@@ -428,9 +429,28 @@ pub async fn run_a2a(args: &AgentArgs, a2a: &A2aArgs) -> Result<()> {
                 .await
                 .map(|_| ())
         }
-        // Refused at entry, before the server binds; it reports the same error
-        // so the two paths cannot disagree.
-        AgentMode::Tty => ensure_a2a_mode_served(mode),
+        AgentMode::Tty => {
+            // No prompt to serve, so the loop is the body: it hosts the session the
+            // server's lanes feed. The URL the server bound is non-visual readiness —
+            // the process log, `/ready`, and the spawn flow's file — so no row of it
+            // paints above the composer. A loop session carries no history hydration.
+            let stderr_is_tty = std::io::stderr().is_terminal();
+            let theme_name = a2a.ui.theme_name(&plugin_config, &theme_path)?;
+            let options = TtyModeOptions {
+                ui_policy,
+                is_terminal: stderr_is_tty,
+                theme_name,
+            };
+            run_tty_loop_mode(
+                &mut runtime,
+                options,
+                a2a_context,
+                std::io::stderr(),
+                TerminalLoop,
+            )
+            .await
+            .map(|_| ())
+        }
     };
 
     // Shut down the A2A agent after the interactive loop ends.
@@ -443,21 +463,6 @@ pub async fn run_a2a(args: &AgentArgs, a2a: &A2aArgs) -> Result<()> {
 // endregion: --- Functions
 
 // region:    --- Support
-
-/// Refuse a mode the A2A entry point does not serve.
-///
-/// TTY mode runs its prompt loop in the user's terminal and has no loop over
-/// the A2A context yet, so the run is refused before the server binds. The
-/// refusal names the two modes this entry point does serve.
-fn ensure_a2a_mode_served(mode: AgentMode) -> Result<()> {
-    match mode {
-        AgentMode::Tty => Err(Error::Custom(
-            "`agent a2a --mode tty` is not wired yet; use --mode tui or --mode headless"
-                .to_string(),
-        )),
-        AgentMode::Tui | AgentMode::Headless => Ok(()),
-    }
-}
 
 /// Map the A2A peer tool registry into rig tool definitions.
 ///

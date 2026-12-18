@@ -19,7 +19,7 @@ pub struct HistorySnapshot {
 
 impl HistorySnapshot {
     /// Overwrite the snapshot with `history + [prompt]`.
-    pub fn update(&self, history: &[Message], prompt: &Message) {
+    pub(crate) fn update(&self, history: &[Message], prompt: &Message) {
         let mut snapshot = history.to_vec();
         snapshot.push(prompt.clone());
         *self.lock_history() = snapshot;

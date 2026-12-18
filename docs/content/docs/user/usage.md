@@ -10,7 +10,7 @@ toc = true
 
 ## Modes
 
-The runtime mode is what `--mode` names. It is never inferred from the terminal, and the default is `tui` on both entry points:
+The runtime mode is resolved from three inputs and a built-in default. Highest first: `--mode`, then `AGENT_MODE`, then the `mode` key of `config.toml`, then the built-in `tui`. It is never inferred from the terminal, and the default is `tui` on both entry points:
 
 | Mode | Surface |
 |------|---------|
@@ -19,9 +19,9 @@ The runtime mode is what `--mode` names. It is never inferred from the terminal,
 | `headless` | Non-interactive standing log of A2A activity — the container mode. Served by `agent a2a`. |
 
 ```nu
-agent                     # TUI, whatever the terminal state
+agent                     # TUI when nothing names another mode
 agent --mode tty          # plain-text prompt
-agent a2a --mode headless # the container entry point: a standing A2A log
+AGENT_MODE=headless agent a2a   # the container entry point: a standing A2A log
 ```
 
 A single-turn run is a `tty` run, so a piped or positional prompt names it:
@@ -31,11 +31,13 @@ A single-turn run is a `tty` run, so a piped or positional prompt names it:
 agent --mode tty "What is Rust?"
 ```
 
-Naming `tui` in a pipe or a redirect fails with an error instead of falling back to another mode, and so does a prompt handed to the TUI, which reads its prompts from its own input pane. `agent a2a --mode tty` is refused until the interactive prompt loop over the A2A context lands.
+Naming `tui` in a pipe or a redirect fails with an error instead of falling back to another mode, and so does a prompt handed to the TUI, which reads its prompts from its own input pane. `agent a2a --mode tty` hosts the interactive prompt loop over the A2A context, so it needs a terminal to read keys from: without one it is refused by name, and `--mode headless` is the entry point that needs none.
+
+The interactive `tty` loop mirrors the TUI's structure in text. It opens with a startup banner centered on the terminal width, then a rounded input frame whose first column is the mode indicator (`❯ `), with the draft and its `▏` caret inside the border and wrapped by display columns. A picker or a permission card takes that frame's place while one is open — the composer is not drawn under it — and the block is bottom-anchored: its last row stands on the row the frame's bottom occupied, directly above the status line. The identity line — busy glyph, agent, model and usage tail — sits under either, with the branch and the working path at its right. The banner is painted once; the composer, the picker and the identity line repaint in place on every key. A running turn's spinner steps through `◐◓◑◒` once every 150 ms on the loop's own beat, so a silent turn still animates, and a persona that names an icon draws it beside its identity in the agent segment. The usage tail is always drawn: a session no call has settled for yet reads `0`, or `0 (0%)` once the model's window is known. The right end is never dropped: when the branch and the path do not fit beside the left end they move to a second row of their own, right-aligned under it. The terminal cursor is hidden for the whole session, as it is in the TUI, and shown again on every way out: the caret inside the frame is the only thing that moves.
 
 The headless log is a signal ladder, and the rung is what `-v` selects. At the default it carries the signals alone: the boot row, each turn's prompt and attribution, the answer in full, the task terminators (id, outcome, duration), the turn-end row, permission refusals, compaction, and errors. `-v` adds the tool call summaries — the call lines, name and outcome, with no payload — and one summed token row per turn. `-vv` adds the full content: the result or diff body under its settled row, and the pending call's preview card — a body the card already drew is not printed twice. `-q` still silences everything, in every mode. The interactive surfaces are not on the ladder: TUI and TTY draw every row at every verbosity.
 
-The conversation is part of that stream. Each turn opens with the incoming prompt as a `[user]` row, under it the turn's attribution (`▶ turn started (task=<id>)`), and the answer prints as an `[assistant]` block: the marker rides the block's first row and the rows follow as the markdown projection closes them, with the last row landing when the call settles. A one-row answer therefore appears at settle rather than while it streams, and it never disappears. The thinking rail prints no row in the standing log — its duration is the turn's, which the terminators already carry — and the interactive surface keeps its live rail.
+The conversation is part of that stream. Each turn opens with the incoming prompt as a `[user]` row, under it the turn's attribution (`▶ turn started (task=<id>)`), and the answer prints as an `[assistant]` block: the marker rides the block's first row and the rows follow as the markdown projection closes them, with the last row landing when the call settles. A markdown table is one block and paints whole, at the width the log is read in, once a line under it closes it — or at settle when the answer ends with it — so its columns never move on screen. A one-row answer therefore appears at settle rather than while it streams, and it never disappears. The thinking rail prints no row in the standing log — its duration is the turn's, which the terminators already carry — and the interactive surface keeps its live rail.
 
 A headless run opens with one boot row — `agent=<name> ready url=<bound url>` — drawn once the harness is complete: the server bound, the runtime built, the plugins loaded, and the peer channels bridged. A failed bind exits with the startup error and never prints it, so the row means the agent can serve a peer task.
 
@@ -444,18 +446,21 @@ How the permission card renders:
 Transcript gutters (columns are list-local; column 0 is the transcript list area's first column):
 
 - User messages render a dotted `╎` rail at column 0 on the first row and on every wrapped row; the text starts at column 2 (the cog column).
+- A user turn that recorded its identity closes with a footer: one blank margin row inside the block, then the right-aligned, dimmed `agent · model · stamp` composition, clipped to the content budget. A turn that recorded no fact draws none, an empty or whitespace identity counts as no fact and leaves no separator behind, and an assistant reply never carries one — the footer describes the prompt that was sent. The interactive TTY loop echoes the prompt block it dispatches with the facts the loop holds — the agent and model identity the session runs as — and leaves the stamp to the record, so a turn that does publish the prompt's record adds the stamp segment to the footer row the echo already drew and never a row: the block keeps its shape as the turn starts and settles.
 - Assistant prose starts at column 2 and carries no rail.
-- Tool, compaction, and system rows keep the two-column cursor slot: the marker glyph (`⚙`, `~`, `·`) sits at column 2 and the text starts at column 4, on the first row and on every wrapped row.
-- The banner stays centered within the pane.
+- Tool, compaction, and system rows keep the two-column cursor slot: the marker glyph (`⚙`, `≡`, `·`) sits at column 2 and the text starts at column 4, on the first row and on every wrapped row.
+- Every lane's marker paints its lane accent dimmed, on both surfaces: the mark is rail chrome, so its dim belongs to the marker and never to the entry's text — a muted or meta span keeps its slot and no dim.
+- The banner is the pane's boot chrome, not a transcript row: it is painted above the plan, and the block closes on one empty row of its own, so the plan's first row stands one row under the logo. The chrome is the scrollable surface's first rows, so it leaves the viewport as the transcript grows past it — scrolled off row by row like a first item, never pinned above the scrolled plan — while a transcript shorter than the pane still bottom-aligns with the logo just above the input box. A pane that opens with no banner paints none of it, and the clear a new session runs takes the banner with the rows it clears.
 - Every entry keeps a two-column right margin: the wrap budget stops short of the list area's right edge, so no line writes into its last two columns. A painted surface — the user turn's background or a display's code surface — still spans the full list width.
+- A transcript closes on the last entry's own margin: when the last entry is a user turn the frame ends with one blank row that carries the block's surface and its `╎` rail, and every other family closes flush. The blank rows between entries are the shared planner's pair table, so the pane and the ANSI transcript end at the same row.
 
 Nu command rendering:
 
-- A tool call row starts with the tool name, and what follows depends on the call. A builtin with a shaped line keeps it — `edit` names its path, `read` its window, `glob` its pattern, `grep` its query, `http` its URL, `nu` its command — and the `nu` call line carries the applied timeout as `⏱ {timeout}s` (120s when the call omits `timeout_seconds`); the command itself renders only in the entry's display body below it. A tool with no shaped line of its own — a plugin or an MCP tool — shows its arguments as the muted, truncated summary, unless the entry carries content: a permission card or the completion body takes that place, and the row is then the tool name alone (`render_mermaid`), because the content below already says what the arguments would have. The name carries the tool lane's emphasis style; the summary carries the muted style.
+- A tool call row starts with the tool name, and what follows depends on the call. A builtin with a shaped line keeps it — `edit` names its path, `read` its window, `glob` its pattern, `grep` its query, `http` its URL, `nu` its command — and the `nu` call line carries the applied timeout as `⏱ {timeout}s` (120s when the call omits `timeout_seconds`), or the applied time it took once the call settles with a measure; the row reads the same on every surface — the TUI pane, the ANSI drawer, and the plain baseline — because the entry composes it once. The command itself renders only in the entry's display body below it. A tool with no shaped line of its own — a plugin or an MCP tool — shows its arguments as the muted, truncated summary, unless the entry carries content: a permission card or the completion body takes that place, and the row is then the tool name alone (`render_mermaid`), because the content below already says what the arguments would have. The name carries the tool lane's emphasis style; the summary carries the muted style.
 - A tool call is one transcript entry for its whole life. The entry holds a gate preview and a completion result, and the body renders whichever is present, `result.or(preview)`. A body carrying code or diff content paints on the code surface with one blank padding row above and below, inside the entry's own rect: the command or the diff is never a companion block, and the call row never carries a background or a margin row.
 - When the agent calls the `nu` tool, the command renders as a syntax-highlighted block (language `nu`) under the tool row. While the call waits at the permission gate the body is the preview, built from the tool-call arguments alone — nothing executes before you approve. The preview arrives before the decision; at completion the result takes over the same slot, and the preview persists when the completion carries no display.
-- The edit tool's diff display renders in the same code surface. Each diff body line carries a muted line-number gutter (old and new columns) followed by the syntax-highlighted code body, on a line-level tint: added lines take the theme's dimmed diff-add tint, removed lines the dimmed diff-remove tint, and context lines stay untinted. Hunk headers (`@@`), file headers (`---`/`+++`), and the no-newline marker render as plain meta rows.
-- Consecutive tool entries carry no separator row: a tool entry is flush, so the displays' own padding rows supply the spacing. A tool entry next to assistant prose keeps one separator row, in either order. A padding row on the frame's first or last row is clipped, so the frame opens and closes on content rows.
+- The edit tool's diff display renders in the same code surface. Each diff body line carries a muted line-number gutter (old and new columns) followed by the syntax-highlighted code body, on a line-level tint: added lines take the theme's dimmed diff-add tint, removed lines the dimmed diff-remove tint, and context lines stay untinted. Hunk headers (`@@`) are bold in the notice tone; file headers (`---`/`+++`) and the no-newline marker render as muted meta rows.
+- Consecutive bare tool entries carry no separator row: two calls whose bodies do not band are flush. One blank row stands after a card — an entry whose body carries code or diff content — so two cards read as two cards rather than one merged band. A tool entry next to assistant prose keeps one separator row, in either order. A padding row on the frame's first or last row is clipped, so the frame opens and closes on content rows.
 - Other tools keep their existing previews (edit shows a diff, nu shows the command, a plugin tool that declares `preview` shows its card) or none. A card whose plugin tool also declares `redraw` follows the terminal it is drawn into: once a resize settles, and on a theme change, the plugin renders that `preview` again under the new width and palette, and the refreshed card replaces the one on the call in place. By the user's ruling of 2026-12-05, it does not matter whether the gate was approved — a card whose call has since settled re-renders too. The refresh is live-only — nothing is written — and it reaches only a card the plugin renders: a builtin's card and a plugin tool that declares no `redraw` keep the card they were drawn with, and a re-render that answers nothing leaves the last card in place. The result data of a settled call stays frozen; only the preview view re-derives.
 
 Lifecycle events emitted by runtime/UI path (all delivered on the single `ui_event` bus channel):
@@ -466,6 +471,26 @@ Lifecycle events emitted by runtime/UI path (all delivered on the single `ui_eve
 - `PermissionDecisionIgnored`
 - `PermissionRequestCancelled`
 - `PermissionAutoResolved`
+
+### Interactive ask in the TTY loop
+
+A `tty` run with no prompt and a terminal hosts the prompt loop, and a call the
+policy marks `ask` opens a gate block in place of the prompt line:
+
+```text
+[permission] {"path":"src/plan.rs"}
+  a allow once · A allow always · d deny
+```
+
+- `a` => `allow_once`
+- `A` => `allow_always` (session-only)
+- `d` => `deny`
+- `Esc` collapses the block without answering: the ask then ends at the decision timeout and the call is denied
+- Decision timeout: an unanswered gate auto-denies after `decision_timeout_secs`; the tool is skipped and the turn continues
+- The block shows the call's summary, and under it the preview the call's producer computes: an edit's proposed diff, the `nu` command the call would run, or a plugin tool's card. A call whose producer computes no preview draws the summary alone
+
+A single-turn `tty` run (a positional or piped prompt) has no loop to ask, so its
+`ask` resolves to deny; see the fallback below.
 
 ### Non-interactive ask fallback
 
@@ -907,22 +932,23 @@ CLI flags override config.toml, which overrides built-in defaults.
 - `Tab` and `Enter` both accept the highlighted suggestion and submit it; the accepted command is not echoed into the transcript.
 - Commands a loaded plugin declared are offered beside the built-in ones, under the same `/` label. A plugin row reads `/name — <description>`, with the description the manifest declares beside the label; a row wider than the popup is cut with an ellipsis and never wrapped. Accepting a plugin command fills the input with `/name ` and submits nothing: write the arguments after it, then press `Enter`. A submission whose first word names a plugin command runs as a turn, so the user row appears in the transcript; any other unmatched `/` text is dropped with a warning.
 - `Esc` closes the suggestion list.
-- Supported slash commands:
-  - `/compact`
-  - `/uncompact`
-  - `/mcp`
-  - `/help`
-  - `/status`
-  - `/skills`
-  - `/models`
-  - `/agent`
-  - `/new`
-  - `/session`
-  - `/theme`
-  - `/stats`
-  - `/plugins`
-  - any command a loaded plugin declares, as `/<name>`
-- `/help`, `/status`, `/mcp`, `/skills`, and `/plugins` route to the same action handlers as Ctrl-P entries.
+- Supported slash commands, each with the bucket the tty loop serves it in:
+  - `/compact` — dispatch
+  - `/uncompact` — dispatch
+  - `/mcp` — panel
+  - `/help` — panel
+  - `/status` — panel
+  - `/skills` — panel
+  - `/models` — open picker
+  - `/agent` — open picker
+  - `/new` — dispatch
+  - `/session` — open picker, and `/session <id>` switches to that session in place
+  - `/theme` — open picker
+  - `/stats` — stats toggle
+  - `/plugins` — panel
+  - any command a loaded plugin declares, as `/<name>` — turn
+- The tty loop serves each of those in exactly one bucket: a dispatch reaches the worker through the command router, a panel reads the runtime's own cells and paints them in the composer's place, an open picker opens the loop's picker over the pool the command names, a panel is the loop's own rows, the stats toggle flips the band under the status line, and a plugin command becomes a turn.
+- `/help`, `/status`, `/mcp`, `/skills`, and `/plugins` route to the same action handlers as Ctrl-P entries. In the tty loop each one opens its panel in the composer's place: the panel's title with its controls line, its column names, one row per entry with the highlighted one marked, and the highlighted entry's details — see [Slash commands in the TTY loop](#slash-commands-in-the-tty-loop).
 - `/models` and Ctrl-P `Models` route to the same shared model-picker action handler.
 - `/stats` toggles the render-stats band: it sits under the status line at the screen bottom, two rows tall — a data row of counters plus a legend row decoding them — never covers the input box, the status line, or the transcript, and only `/stats` turns it on or off.
 - `/new` clears the transcript, starts a new session, and shows the startup logo.
@@ -937,6 +963,37 @@ CLI flags override config.toml, which overrides built-in defaults.
 - Input soft-wraps at word boundaries; the input box grows up to 6 rows, then scrolls internally keeping the caret visible.
 - The input caret is a buffer cell, not the terminal cursor. Insert mode paints a `▏` bar in the input text style; normal/visual mode reverses the character under the caret. The terminal cursor stays hidden, so the caret does not flicker when the pane repaints.
 - A modifier+letter key with no binding never inserts text: `Ctrl`/`Alt`/`Super`+letter (for example `Ctrl-F`, `Alt-B`) leaves the input unchanged, while `Shift`+letter still types the capital and the bound `Ctrl` letters (`Ctrl-C`, `Ctrl-U`, `Ctrl-D`, `Ctrl-P`, `Ctrl-N`, `Ctrl-J`, `Ctrl-K`) keep their actions.
+
+### Slash commands in the TTY loop
+
+A `tty` run with no prompt and a terminal hosts the prompt loop. Its input starts a command palette on the first `/`, and every character typed after it narrows the list. `Up`/`Down` move the highlight, `Enter` or `Tab` confirms, and `Esc` closes the palette and drops the draft.
+
+- `Ctrl-P` opens the launcher: the palette's action rows `Help`, `Status`, `MCPs`, `Skills`, `Plugins`, `Models`, `Agents`, `Sessions`, and `Theme`, drawn as the TUI's palette table — the column names `Action` and `Summary`, and one row per action, the highlighted one wearing `❯`, with the action's label in the first column and its sentence in the second. A typed letter narrows the rows and `Up`/`Down` (`Ctrl-P`/`Ctrl-N`) move the highlight. `Enter` hands the action to the same handler the matching slash command reaches: `Help`, `Status`, `MCPs`, `Skills`, and `Plugins` open their panel, and `Models`, `Agents`, `Sessions`, and `Theme` open their picker. `Esc` closes the launcher and gives the draft back untouched — the launcher's query is its own, so `/` stays the slash palette's trigger and the two entries remain distinct surfaces.
+
+- `/models`, `/agent`, `/session`, and `/theme` open their picker, and the confirmed row switches the model, the persona, the session, or the theme.
+- Typing the argument with the command keeps it: `/session <id>` submits as a switch to that session and paints that session's transcript, or `[session] attached nothing: <reason>` when nothing attaches. No picker opens and the argument is not dropped.
+- A confirmed row that applied paints no row of its own: the status line under the composer names the model, the persona, and the session the surface runs as, so the applied switch is read there, and an applied theme's confirmation is the new colors themselves. A switch that applied nothing names the reason — `[model] switched nothing: <reason>`, `[agent] switched nothing: <reason>`, `[session] attached nothing: <reason>`, or `[theme] switched nothing: <reason>` — so the confirmed pick never clears the line in silence.
+- A session switch paints the attached session's transcript, so the terminal shows the history the next prompt joins. The rows already printed above that block stay in scrollback: the loop erases the live block it owns, never the terminal's history.
+- A theme switch applies the theme the confirmed picker row names: the preference is stored in the theme file (mode 0600) in its canonical kebab-case spelling, every frame folded after it is drawn in the new theme, and the loop's own rows repaint in it. A theme whose preference does not save is not applied, and `[theme] switched nothing: <reason>` says why.
+- `/mcp` opens the MCPs panel in the composer's place and keeps it until `Esc`: the head `MCPs (↑/↓ select · type to filter · Enter/Space toggle · Esc close)`, the column names `Name | Visible tools | Status`, and one row per server — its name, the tools it makes visible to the model, and the icon its state settles as (`🟢` enabled, `⚪` disabled, `🔴` failed) — then a blank row and the highlighted server's details. The highlighted row wears `❯`. `Up`/`Down` move the highlight and clamp at both ends, and the details follow it. A typed letter narrows the rows and the head becomes `Query: <text>`; `Backspace` widens them again. `Enter` or `Space` toggles the highlighted server through the runtime: an enabled or failed server is asked off, a disabled one is asked on, and the refreshed table paints the new icon, its tool count, and its details. A toggle the runtime refuses paints its reason as a row and leaves the panel open. A server's details are `Server: <name> (<enabled|disabled|failed>)`, `Error: <reason>` or `Error: None`, and `Tools: a, b, c` with the callable names sorted, or `Tools: None`; a tool list longer than the details pane holds ends with the deterministic cue `+N more`, and a failure reason longer than the details rows hold ends with `… full reason in the log` under the reason's head instead of a silent tail cut.
+- `/plugins` opens the Plugins panel in the composer's place: the head `Plugins (↑/↓ select · type to filter · Esc close)`, the column names `Name | Version | State`, and one row per plugin in load order. A plugin the host skipped reads `—` in its version cell and `skipped`, and its whole row is drawn in the error style. The highlighted row wears `❯`, and `Up`/`Down` and a typed filter move it over the rows exactly as they do in `/mcp`. The highlighted plugin's details follow under a blank row: `Plugin: <name> (<loaded|skipped>)` and, for a plugin that runs, `Version:`, `Capabilities:`, `Tools:`, and `Commands:` — or, for one the host skipped, `Error: <reason>`. A declaration a plugin does not carry prints `—`. `Enter` and `Space` do nothing: the table is read-only.
+- `/skills`, `/help`, and `/status` open their panel in the composer's place and answer no key but `Esc`: the skills rows, the loop's own commands and keys, and the session's facts are a static body, so no filter, highlight, or action key moves them.
+- A table is cut to the terminal: a paint width too narrow for the full table drops the middle column first, so the state column survives and no row is wider than the terminal.
+- A panel is what the user is reading, so it takes the composer's place while it is open and the input frame is not painted: `Esc` closes the panel and the composer returns. The scroll keys a controls line names in the TUI are not bound here — a panel paints its whole body, and `Esc` gives the line back.
+- `/stats` toggles the render-stats band: two rows under the status line at the screen's bottom, the counters on the first and the legend that decodes them on the second. The counters are the ones the loop holds — the newest call's total tokens, the model's context window, the session's spend, the prompts queued behind the turn, and the entries the running turn is still growing — and a counter the loop does not hold says `unreported`, `unknown`, or `unpriced`. A row narrower than its text drops leading segments and keeps the tail. No other command or key moves the band.
+- Every other submission is answered rather than cleared: a `/` line that names no command, including one given an argument this loop applies nowhere, prints `Unknown slash command: <text>` above the prompt line, the words the stage refuses it with; a submission that is no slash command at all prints `<text> is not run by this surface`.
+
+Every picker and every info panel draws the TUI's table as plain text in the prompt frame's place: the frame is not painted while one of them is open — the slash palette, the launcher, each picker and the level popup, the permission card, and every panel take the place the composer would — and it returns exactly when the last of them closes. One row per option grows downward from the top, no row wider than the terminal. `/stats` is the one surface that is no overlay: its band toggles beside the composer and never covers the input, so the frame stays.
+
+The picker opens on a `Query: <text>` line instead of a title naming the pool, so the block says what the query selects. The slash palette's query is the draft the user typed, without the leading `/`; every other picker keeps its own query, and the theme picker shows the sentence `Select a color theme` under the query line.
+
+- The model picker draws the columns `MODEL`, `CTX`, and `PRICE`, then one cell per marker. A row is the model identity indented one step, the context window in thousands, the price as `$in/$out` per million tokens, `*` when the session runs that model, and `◆` when the configuration declares it. One head row opens every contiguous run of one provider and carries that provider's display name. A model that the session's newest call no longer fits is dimmed; the active model never dims. The selected row's identity is repeated under the table.
+- The agent picker draws the columns `Agent`, `Description`, and `A`, with `*` in `A` for the persona the session runs as. The selected row's name and description are repeated under the table as `<name> — <description>`, or as the name alone when the persona carries no description.
+- The session picker groups its rows by day under one head each: `Today`, `Yesterday`, or the day's date (`Sep 30`, and `Sep 30, 2024` for an earlier year). Each row is the stored title, indented one step under its head, and a session with no stored title draws an empty row. Sessions are listed most recent first, and sessions with no recorded time come last.
+- The theme picker shows the sentence `Select a color theme` above a single `Theme` column, and each row is the theme's display name. The row confirms the theme's canonical name, which is the value the preference file stores.
+- The reasoning-level popup opens from a model that lists levels. It shows a single `Level` column, with `Default` first and then the levels the model lists. `Default` switches to `provider/model`; a level switches to `provider/model#<level>`.
+- A picker with no row to show says so in its own words instead of drawing an empty block: the model, agent, session, and theme pickers and the level popup each name their own reason.
+- In the level step, `Esc` returns to the model list with the selection kept. `Esc` in any other picker closes it and drops the draft — the palette's rule above applies to the palette alone. `Esc` closes an open panel and the composer returns. `Ctrl-C` closes an open picker or panel without arming the quit confirmation.
 
 ### Prompt queue and cancel-on-empty-Enter
 
@@ -953,7 +1010,7 @@ CLI flags override config.toml, which overrides built-in defaults.
 ### Ctrl-C quit guard
 
 - `Ctrl-C` is intercepted globally, before any popup or mode routing. Each press does exactly one thing.
-- A permission prompt open: `Ctrl-C` arms the quit confirmation and leaves the prompt untouched. `d` owns `deny`; with a card up, `Esc` behaves as usual (mode exit; an expanded thinking rail folds first; otherwise it arms the turn-cancel confirmation). A confirmed cancel auto-denies the pending request and closes the card.
+- A permission card open: `Ctrl-C` answers the ask with `deny` and closes the card, exactly as the TTY loop does — a cancel's disposition is the timeout's, so no cancel lands as a grant. The session keeps running: the press does not arm or quit. `d` is the plain deny key; with a card up, `Esc` behaves as usual (mode exit; an expanded thinking rail folds first; otherwise it arms the turn-cancel confirmation). A confirmed cancel auto-denies the pending request and closes the card.
 - Any other popup open (picker, info panel, inline slash): `Ctrl-C` closes it without arming and without changing the draft.
 - No popup and a non-empty draft: `Ctrl-C` clears the draft without arming. The turn state is unchanged, so a busy turn keeps running.
 - No popup and an empty draft: `Ctrl-C` arms the quit confirmation and shows `Ctrl-C again to quit`.
@@ -980,7 +1037,7 @@ CLI flags override config.toml, which overrides built-in defaults.
 
 ### MCP panel error presentation
 
-- MCP table stays compact: `Status`, `Name`, `Visible tools`.
+- MCP table stays compact: `Name`, `Visible tools`, `Status`.
 - `Status` is iconized with UTF-8 emoji for quick scan: `🟢` enabled, `⚪` disabled, `🔴` failed.
 - `Visible tools` is derived from live LLM-visible MCP tool mapping per server (not gated by row state text).
 - Full error text is shown below the table for the currently selected MCP row.
@@ -989,7 +1046,8 @@ CLI flags override config.toml, which overrides built-in defaults.
 - When tool names exceed the details line budget, tools remain comma-separated and end with deterministic truncation cue: `+N more`.
 - If selected row has no error reason, details pane shows `Error: None`.
 - Keyboard selection behavior is unchanged; moving selection updates the details pane.
-- Top legend line is removed; controls remain compact (`Session-only toggles | Enter/Space toggle | Esc close`).
+- The controls line is `↑/↓ select · type to filter · Enter/Space toggle · Esc close`; the top legend line is removed.
+- The tty loop prints the same facts as text from the same cells: the table with its icons and the first row's details, in the same words (`Error: None`, `Tools: None`, `+N more`) — see [Slash commands in the TTY loop](#slash-commands-in-the-tty-loop).
 
 ### Plugins panel
 
@@ -999,6 +1057,7 @@ CLI flags override config.toml, which overrides built-in defaults.
 - The details pane follows the selected row: a running plugin shows its version, capabilities, tools, and commands; a skipped plugin shows the error that stopped it.
 - The pane wraps a long row to its width and cuts the stack head-first at its height, so the identity row and the reason always survive.
 - Type to filter the rows, `Up`/`Down` (`Ctrl-P`/`Ctrl-K`, `Ctrl-N`/`Ctrl-J`) to move, `PgUp`/`PgDn` to page, `Backspace` to widen, `Esc` to clear the query and close.
+- The tty loop prints the same table as text from the same cells, with the first row's details and the same `—` cells and error style — see [Slash commands in the TTY loop](#slash-commands-in-the-tty-loop).
 
 ## Permission-based tool visibility
 
@@ -1058,7 +1117,7 @@ edit = "deny"
 
 `agent` (TUI unless `--mode` names another mode):
 
-- `--mode <tui|tty|headless>` — execution mode; `tui` by default (see [Modes](#modes))
+- `--mode <tui|tty|headless>` — execution mode; resolved `--mode` > `AGENT_MODE` > the `mode` key of `config.toml` > `tui` (see [Modes](#modes))
 - `--model <provider/model>` / `-m` — model to use in `provider/model` format
 - `--api-key <string>` — API key override for the provider
 - `--base-url <string>` — custom API endpoint URL
@@ -1137,7 +1196,7 @@ Provider credentials live in the OS keychain, and the startup probe that detects
 `agent a2a` serves this agent on the mesh. A mesh peer must be launched with `--agent <name>`; without it the peer refuses to serve, because its identity, hook envelopes, facts, and agent card all stamp from the persona.
 
 - `--mesh-key <string>` — mesh isolation key; agents only discover peers with the same key (default: SHA-256 of cwd)
-- `--mode <tui|headless>` — `tui` (default) serves the peer and paints the A2A lanes in the full-screen UI; `headless` serves the peer and paints them as the standing log, which is the container (Docker, k8s) form
+- `--mode <tui|headless>` — `tui` (the default when nothing names a mode) serves the peer and paints the A2A lanes in the full-screen UI; `headless` serves the peer and paints them as the standing log, which is the container (Docker, k8s) form. The mode resolves the same way here: `--mode` > `AGENT_MODE` > the `mode` key of `config.toml` > `tui`
 
 ### A2A mesh details
 
@@ -1308,22 +1367,47 @@ concrete RGB values come from the active theme (`--theme`, default
 The fallback behavior keeps transcript output predictable even when model output
 contains malformed markdown or uncommon language identifiers.
 
-In TTY mode the same elements are approximated with ANSI-16 SGR codes, because
-truecolor is not guaranteed. The codes are:
+In TTY mode the same elements are painted in the same slots: each SGR run selects
+the theme's own truecolor foreground (`38;2;R;G;B`), so a palette change moves
+both surfaces together. Only the attributes are fixed:
 
-| Element | SGR |
-|---------|-----|
-| Heading level 1-6 | `1;31`, `1;33`, `1;33`, `1;32`, `1;36`, `1;95` |
-| Table header cells | `1;34` |
-| Bold / italic / bold italic | `1;31` / `3;31` / `1;3;31` |
-| Block quote | `35` |
-| Link label / URL suffix | `95` / `3;4;34` |
-| Inline code | `32` |
-| List markers | `36` |
-| Code keyword / type / function | `35` / `33` / `34` |
-| Code variable / constant | `39` / `33` |
-| Code string / number / operator | `32` / `33` / `36` |
-| Code punctuation / comment | `90` / `3;90` |
+| Element | SGR attributes | Theme slot |
+|---------|----------------|------------|
+| Heading level 1-6 | `1` | the heading slot for that level |
+| Bold / italic / bold italic | `1` / `3` / `1;3` | `markdown.emphasis` |
+| Link label / URL suffix | none / `3;4` | `markdown.link` / `markdown.link_url` |
+| Block quote | none | `markdown.quote` |
+| Inline code | none | `markdown.inline_code` |
+| List markers | none | `markdown.list_marker` |
+| Code keyword / type / function | none | the matching markdown code slot |
+| Code variable / constant | none | the matching markdown code slot |
+| Code string / number / operator | none | the matching markdown code slot |
+| Code punctuation / comment | none / `3` | the matching markdown code slot |
+
+Every row also carries a background, so the terminal shows the pane the TUI
+paints rather than its own default:
+
+- `base` behind every row: the pane's own background.
+- the user surface under a user turn — every row of it, the gutter included.
+- the code surface under a banded code or diff body, with its diff lines taking
+the add and remove tints over that surface.
+- a row with no text paints nothing: there is no cell to tint.
+
+The loop's own blocks paint through the same seam, in the TUI's named slots:
+
+- the footer's indicator takes `running` while a turn runs and `success` when none
+  does, the agent takes `assistant`, the `┃` separators take `separator`, the model
+  and the usage tail take `muted`, and the branch takes `focus`;
+- the palette's query line, its column names and its rows take `muted`, and its
+  chosen row takes `focus`;
+- the gate card's decision keys take `running`, and its question and preview
+  `muted`;
+- the banner takes `banner`, and the composer's prompt column takes `user_accent`;
+- a gutter marker takes its lane's slot, and a status glyph takes the slot of the
+  state it marks.
+
+With color off — a pipe or a redirect — every escape is dropped, backgrounds
+included, and the rows are their plain text.
 
 ### Examples
 
@@ -1368,10 +1452,18 @@ without flooding the transcript:
 - A resumed session re-emits the rails the store kept, closed and without a
   duration (the store keeps no timing).
 
-The TTY renderer draws no reasoning rail and writes nothing for it. When the
-wire reports a reasoning-token count, both surfaces show it: the TUI status
-cells add it beside the token totals and the TTY usage line appends it. A wire
-that reports no count shows none, never a zero.
+The TTY draws the same rail, one `✻` row per call: `Thinking` while the call
+thinks, then the one-liner with the time the call thought. In the interactive
+loop that rail is part of the live block, so the two keys above reach it there:
+`Ctrl-t` expands the current rail in place and a busy `Esc` folds the most recent
+expanded one. The TTY has one constraint the TUI does not: a row the terminal
+already scrolled stays as printed, and the loop rewrites only the block it owns.
+So the rail a key names is one the live block still holds — the call now thinking
+— and a rail that already scrolled into the scrollback keeps its one-liner;
+opening it would be a claim the surface cannot paint. When the wire reports a
+reasoning-token count, both surfaces show it: the TUI status cells add it beside
+the token totals and the TTY usage line appends it. A wire that reports no count
+shows none, never a zero.
 
 ### Busy indicator behavior
 

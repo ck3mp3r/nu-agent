@@ -18,6 +18,7 @@ pub mod resolver;
 pub mod rig_state;
 pub mod settle;
 pub mod tool_status;
+mod transcript;
 
 #[cfg(test)]
 #[path = "../../test/session/blocking.rs"]

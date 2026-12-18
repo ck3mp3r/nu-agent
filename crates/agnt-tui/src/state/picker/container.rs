@@ -3,8 +3,9 @@
 
 use crate::interaction::input::Key;
 use crate::state::CommandPaletteAction;
+use crate::view::TuiView;
 
-use super::levels::{level_selection, model_level_options};
+use super::levels::model_level_options;
 use super::types::{
     ActivePicker, PickerContainer, PickerEntry, PickerItem, PickerKeyOutcome, PickerOption,
     PickerPayload, PickerRenderKind, PickerState, SubmitAction, SwitchRequest,
@@ -253,7 +254,7 @@ impl PickerContainer {
         };
         if let Some((identity, levels)) = levelled {
             let options = model_level_options(&identity, &levels);
-            let selection = level_selection(&options, active_model);
+            let selection = options.level_selection(active_model);
             let entry = self.open(ActivePicker::ModelLevel);
             entry.state.options = options;
             entry.state.query.clear();

@@ -1,4 +1,4 @@
-//! Integration tests for `dispatch::utility::run_provider_command`.
+//! Integration tests for `ProviderCommand::run`.
 //!
 //! The vault is the file backend rooted in the tempdir data home, so the
 //! credential write, list, and delete paths all run without a keychain probe.
@@ -20,7 +20,7 @@ async fn test_integration_provider_status_without_credentials_reports_none() -> 
     let command = support::parse_provider_command(&["provider", "auth", "status"])?;
 
     // -- Exec
-    dispatch::run_provider_command(&command).await?;
+    command.run().await?;
 
     // -- Check
     // The command reports "No stored provider credentials." and returns Ok.
@@ -42,7 +42,7 @@ async fn test_integration_provider_login_status_logout_round_trip() -> Result<()
     ])?;
 
     // -- Exec
-    dispatch::run_provider_command(&login).await?;
+    login.run().await?;
 
     // -- Check
     let secrets = env.data_home_path(&format!("{APP_DIR_NAME}/secrets.json"));
@@ -58,14 +58,14 @@ async fn test_integration_provider_login_status_logout_round_trip() -> Result<()
 
     // -- Exec
     let status = support::parse_provider_command(&["provider", "auth", "status"])?;
-    dispatch::run_provider_command(&status).await?;
+    status.run().await?;
 
     // -- Check
     // The status table lists the stored provider.
 
     // -- Exec
     let logout = support::parse_provider_command(&["provider", "auth", "logout", "openai"])?;
-    dispatch::run_provider_command(&logout).await?;
+    logout.run().await?;
 
     // -- Check
     let stored = std::fs::read_to_string(&secrets)?;
@@ -75,7 +75,7 @@ async fn test_integration_provider_login_status_logout_round_trip() -> Result<()
     );
 
     // -- Exec
-    dispatch::run_provider_command(&logout).await?;
+    logout.run().await?;
 
     // -- Check
     // The second logout reports "No stored credentials for 'openai'".
@@ -91,7 +91,7 @@ async fn test_integration_provider_logout_copilot_without_token_files() -> Resul
         support::parse_provider_command(&["provider", "auth", "logout", "github-copilot"])?;
 
     // -- Exec
-    dispatch::run_provider_command(&command).await?;
+    command.run().await?;
 
     // -- Check
     // With no Copilot token files the command falls through to the vault and

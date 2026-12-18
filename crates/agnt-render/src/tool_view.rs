@@ -2,15 +2,26 @@
 //!
 //! A tool is identity, input and output. What that looks like on screen is this
 //! crate's business: the `ToolView` impl on `ToolCall` builds the call line, the
-//! result body and the pre-run card from the call and the tool's result. The
+//! result body and the pre-run card from the call and the tool's result, and
+//! reads the call's raw arguments for the per-tool texts those rows carry. The
 //! dispatch is the kind match inside those methods, so a tool that draws is one
 //! more arm there and never teaches a downstream call site a new branch.
+//!
+//! `ToolCall` belongs to `agnt_kernel`, so an inherent impl cannot be written
+//! for it: this local trait implemented for the foreign type is the orphan-legal
+//! seam, and it is the only one. Every text the drawer derives from the call's
+//! arguments is a method here, because a companion trait beside it would be a
+//! second way in to the same data.
 
+use agnt_kernel::builtin::NU_DEFAULT_TIMEOUT_SECONDS;
 use agnt_kernel::{BuiltinKind, ToolCall, ToolKind, ToolStatus};
+use serde_json::Value as JsonValue;
 
-use crate::call_line;
-use crate::tool_args::{nu_command_from_args, parse_json_string_field, summarize_tool_arguments};
-use crate::transcript::ir::{ContentKind, Display, DisplaySection, DisplayStats};
+use crate::transcript::ir::{ContentLine, Display, Span, StyleHint};
+
+mod support;
+
+use support::{edit_body, edit_card, format_arg_value, nu_card, verbatim_body, verbatim_card};
 
 // region:    --- Types
 
@@ -18,12 +29,16 @@ use crate::transcript::ir::{ContentKind, Display, DisplaySection, DisplayStats};
 ///
 /// A tool is identity, input and output. The drawer is the only layer that knows
 /// how to turn those into rows, so the drawing lives here as an extension of the
-/// call: every surface prints `call.call_line()`, and no surface matches a kind,
-/// a name, or a string.
+/// call: a surface prints `entry.call_row()` — composed from [`ToolView::call_row`]
+/// — and no surface matches a kind, a name, or a string.
 ///
 /// Dispatch is static: the concrete type is [`ToolCall`], known at every call
 /// site, so nothing goes through a vtable. The kind itself is derived on use —
 /// the call's name is the identity and a stored copy could drift from it.
+///
+/// The argument texts at the end of this trait are that same seam: a call's raw
+/// arguments are the one datum every derived text reads, and they are read here,
+/// where the rows are drawn, rather than in a companion seam beside it.
 pub trait ToolView {
     /// The single row a surface draws for the call: the drawer's own prefix and
     /// the call's own text. The prefix is a per-tool decision — a `nu` call's
@@ -55,6 +70,18 @@ pub trait ToolView {
     /// draws [`ToolView::call_line`].
     fn identity_rail(&self, carries_content: bool) -> Option<String>;
 
+    /// The one row a surface draws for the call: the tool's own name and
+    /// `summary`, or the compact identity rail when the content under it takes
+    /// the rail's place.
+    ///
+    /// `summary` is the caller's, because only the holder of the call's measure
+    /// can answer the timing line: a `nu` call that settled with a measure reads
+    /// its own time, and every other call reads the line it draws. An anonymous
+    /// call — one whose name is empty — has no identity to pair with, so its
+    /// summary stands alone, muted. The composition is here and nowhere else, so
+    /// no surface re-derives the row per kind.
+    fn call_row(&self, carries_content: bool, summary: &str) -> ContentLine;
+
     /// The body a surface draws for the tool's result: `content` is the result
     /// text the record carries, the one content face there is, and `status` is
     /// the call's disposition. A tool whose result is JSON — its kind says so —
@@ -72,6 +99,159 @@ pub trait ToolView {
     fn preview_body(&self, _content: Option<&str>) -> Option<Display> {
         None
     }
+
+    /// The call's raw arguments, exactly as the producer recorded them.
+    fn raw_arguments(&self) -> &str;
+
+    /// The named field, when the arguments carry it as a string. Arguments that
+    /// are not JSON, a missing field, and a value of another type all answer
+    /// `None`.
+    fn argument_text(&self, field: &str) -> Option<String> {
+        let json = serde_json::from_str::<JsonValue>(self.raw_arguments()).ok()?;
+        Some(json.get(field)?.as_str()?.to_string())
+    }
+
+    /// The named field, when the arguments carry it as an unsigned integer that
+    /// fits in `usize`.
+    fn argument_number(&self, field: &str) -> Option<usize> {
+        let json = serde_json::from_str::<JsonValue>(self.raw_arguments()).ok()?;
+        let value = json.get(field)?.as_u64()?;
+        usize::try_from(value).ok()
+    }
+
+    /// The generic summary of the arguments: whitespace collapsed, a comma
+    /// taking exactly one trailing space, and anything past 120 characters cut
+    /// there and marked with an ellipsis. It carries no arrow — the drawer's
+    /// `call_line` decides the prefix per tool.
+    fn arguments_summary(&self) -> String {
+        const MAX_LEN: usize = 120;
+        let compact = self
+            .raw_arguments()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        let spaced = compact.replace(", ", ",").replace(",", ", ");
+        if spaced.chars().count() <= MAX_LEN {
+            return spaced;
+        }
+
+        let mut truncated = spaced.chars().take(MAX_LEN).collect::<String>();
+        truncated.push('…');
+        truncated
+    }
+
+    /// The raw `nu` command the arguments name, in its `{"command": "..."}`
+    /// shape. `None` when the JSON is invalid, the key is missing, or the value
+    /// is not a non-empty string. CRLF line endings are normalized to LF so the
+    /// command renders one row per line.
+    fn nu_command(&self) -> Option<String> {
+        let json = serde_json::from_str::<JsonValue>(self.raw_arguments()).ok()?;
+        let command = json.get("command")?.as_str()?;
+        if command.is_empty() {
+            return None;
+        }
+        Some(command.replace("\r\n", "\n").replace('\r', "\n"))
+    }
+
+    /// The bound a `nu` call gave itself, in seconds: the call's own
+    /// `timeout_seconds`, or the shared default.
+    ///
+    /// `None` when the call names no command: that call has no clock to bound,
+    /// so its rail keeps the generic arguments summary.
+    fn nu_bound(&self) -> Option<usize> {
+        self.nu_command()?;
+        Some(
+            self.argument_number("timeout_seconds")
+                .unwrap_or(NU_DEFAULT_TIMEOUT_SECONDS as usize),
+        )
+    }
+
+    /// `{path}`, or `{path}:{first}-{last}` when the call names a window. Line
+    /// numbers are 1-based, so the window is inclusive: the last line is the
+    /// offset plus the limit, less one. A limit of zero, or an offset with no
+    /// limit, names the offset alone.
+    fn read_text(&self) -> String {
+        let Some(path) = self.argument_text("path") else {
+            return self.arguments_summary();
+        };
+        match (
+            self.argument_number("offset"),
+            self.argument_number("limit"),
+        ) {
+            (Some(offset), Some(limit)) if limit >= 1 => {
+                format!("{path}:{offset}-{}", offset.saturating_add(limit - 1))
+            }
+            (Some(offset), _) => format!("{path}:{offset}"),
+            (None, _) => path,
+        }
+    }
+
+    /// `{path} (diff)`: an edit always changes the file it names.
+    fn edit_text(&self) -> String {
+        let Some(path) = self.argument_text("path") else {
+            return self.arguments_summary();
+        };
+        format!("{path} (diff)")
+    }
+
+    /// `{pattern}`, joined with the directory the call searched in.
+    fn glob_text(&self) -> String {
+        let Some(pattern) = self.argument_text("pattern") else {
+            return self.arguments_summary();
+        };
+        let path = self
+            .argument_text("path")
+            .unwrap_or_else(|| ".".to_string());
+        if path == "." {
+            return pattern;
+        }
+        format!("{path}/{pattern}")
+    }
+
+    /// `"{pattern}"` with the searched location appended when the call names
+    /// one: a bare directory, or a directory plus glob.
+    fn grep_text(&self) -> String {
+        let Some(pattern) = self.argument_text("pattern") else {
+            return self.arguments_summary();
+        };
+        let path = self
+            .argument_text("path")
+            .unwrap_or_else(|| ".".to_string());
+        let glob = self.argument_text("glob");
+
+        let location = match (glob, path.as_str()) {
+            (Some(glob), ".") => glob,
+            (Some(glob), path) => format!("{path}/{glob}"),
+            (None, ".") => String::new(),
+            (None, path) => path.to_string(),
+        };
+
+        if location.is_empty() {
+            format!("\"{pattern}\"")
+        } else {
+            format!("\"{pattern}\" {location}")
+        }
+    }
+
+    /// `{method} {url}`, the method defaulting to GET.
+    fn http_text(&self) -> String {
+        let Some(url) = self.argument_text("url") else {
+            return self.arguments_summary();
+        };
+        let method = self
+            .argument_text("method")
+            .unwrap_or_else(|| "GET".to_string());
+        format!("{method} {url}")
+    }
+
+    /// `⏱ {timeout}s`: the command renders in the preview block, so the call
+    /// text carries only the time the command is allowed to run for.
+    fn nu_text(&self) -> String {
+        let Some(bound) = self.nu_bound() else {
+            return self.arguments_summary();
+        };
+        format!("⏱ {bound}s")
+    }
 }
 
 // endregion: --- Types
@@ -79,6 +259,12 @@ pub trait ToolView {
 // region:    --- Impls
 
 impl ToolView for ToolCall {
+    /// The datum every derived text on this view reads: the producer's own
+    /// argument text, carried by the call and never re-serialized.
+    fn raw_arguments(&self) -> &str {
+        self.arguments.as_str()
+    }
+
     /// The prefix is this drawer's per-tool decision, and the one `match` that
     /// makes it: a `nu` call's row is its own clock (the command renders in the
     /// preview block, so the row carries the time it may run for), and every
@@ -88,11 +274,7 @@ impl ToolView for ToolCall {
     /// command — never a name's text, never a rendered line.
     fn call_line(&self) -> String {
         match self.kind() {
-            ToolKind::Builtin(BuiltinKind::Nu)
-                if nu_command_from_args(&self.arguments).is_some() =>
-            {
-                self.call_text()
-            }
+            ToolKind::Builtin(BuiltinKind::Nu) if self.nu_command().is_some() => self.call_text(),
             ToolKind::Builtin(_) | ToolKind::Other => format!("→ {}", self.call_text()),
         }
     }
@@ -101,15 +283,14 @@ impl ToolView for ToolCall {
     /// every tool from an open set — a closure or MCP tool — takes the generic
     /// JSON summary.
     fn call_text(&self) -> String {
-        let arguments = self.arguments.as_str();
         match self.kind() {
-            ToolKind::Builtin(BuiltinKind::Read) => call_line::read(arguments),
-            ToolKind::Builtin(BuiltinKind::Edit) => call_line::edit(arguments),
-            ToolKind::Builtin(BuiltinKind::Glob) => call_line::glob(arguments),
-            ToolKind::Builtin(BuiltinKind::Grep) => call_line::grep(arguments),
-            ToolKind::Builtin(BuiltinKind::Http) => call_line::http(arguments),
-            ToolKind::Builtin(BuiltinKind::Nu) => call_line::nu(arguments),
-            ToolKind::Builtin(_) | ToolKind::Other => summarize_tool_arguments(arguments),
+            ToolKind::Builtin(BuiltinKind::Read) => self.read_text(),
+            ToolKind::Builtin(BuiltinKind::Edit) => self.edit_text(),
+            ToolKind::Builtin(BuiltinKind::Glob) => self.glob_text(),
+            ToolKind::Builtin(BuiltinKind::Grep) => self.grep_text(),
+            ToolKind::Builtin(BuiltinKind::Http) => self.http_text(),
+            ToolKind::Builtin(BuiltinKind::Nu) => self.nu_text(),
+            ToolKind::Builtin(_) | ToolKind::Other => self.arguments_summary(),
         }
     }
 
@@ -161,6 +342,24 @@ impl ToolView for ToolCall {
         (carries_content && !tailored).then(|| self.name.0.clone())
     }
 
+    /// The call's row as every surface prints it: the name's emphasis, the muted
+    /// summary after it, or the identity rail alone when the content under the
+    /// row says what the summary would have. An anonymous call draws the summary
+    /// alone, because there is no identity to pair it with.
+    fn call_row(&self, carries_content: bool, summary: &str) -> ContentLine {
+        let name = self.name.0.as_str();
+        let mut spans = Vec::new();
+        if name.is_empty() {
+            spans.push(Span::new(summary.to_string(), StyleHint::Muted));
+        } else if let Some(identity) = self.identity_rail(carries_content) {
+            spans.push(Span::new(identity, StyleHint::Emphasis));
+        } else {
+            spans.push(Span::new(name.to_string(), StyleHint::Emphasis));
+            spans.push(Span::new(format!(" {summary}"), StyleHint::Muted));
+        }
+        ContentLine::from_spans(spans)
+    }
+
     fn result_body(&self, content: Option<&str>, status: ToolStatus) -> Option<Display> {
         match self.kind() {
             ToolKind::Builtin(BuiltinKind::Edit) => edit_body(self, content, status),
@@ -186,197 +385,14 @@ impl ToolView for ToolCall {
 
 // endregion: --- Impls
 
-// region:    --- Support
-
-/// The completion body of an `edit`: the unified diff it made, with its stats
-/// row.
-///
-/// Only a `Success` draws one. A failed or cancelled call's text is the
-/// producer's sentence, not a diff, so drawing it would put prose inside a diff
-/// block under a false `files=1` row — the body answers `None` and the surface
-/// keeps the sentence on its own row.
-///
-/// A session stored before the face change carries the tool's whole JSON answer
-/// as its outcome text, so that shape is read first: the recorded card, with the
-/// path and the counters it was drawn with, replays unchanged. Otherwise the
-/// face IS the diff — the path comes from the call's own arguments, and the
-/// counters are counted from the text, because no producer stated them.
-fn edit_body(call: &ToolCall, content: Option<&str>, status: ToolStatus) -> Option<Display> {
-    if status != ToolStatus::Success {
-        return None;
-    }
-    if let Some(legacy) = legacy_edit_card(call, content?) {
-        return Some(legacy);
-    }
-    let path = parse_json_string_field(&call.arguments, "path")?;
-    let diff = content?.to_string();
-    let stats = counted_stats(&diff);
-    Some(diff_display(path, diff, Some(stats)))
-}
-
-/// The card a stored session recorded before the face change: the `edit`
-/// answer's own JSON, with the path and the stats it carried. A text that is
-/// not that shape — or carries no string `diff` — is not a recorded card.
-fn legacy_edit_card(call: &ToolCall, content: &str) -> Option<Display> {
-    let result: serde_json::Value = serde_json::from_str(content).ok()?;
-    let diff = result.get("diff").and_then(|value| value.as_str())?;
-    let path = result
-        .get("path")
-        .and_then(|value| value.as_str())
-        .map(str::to_string)
-        .or_else(|| parse_json_string_field(&call.arguments, "path"))?;
-    let stats = result.get("stats").and_then(parse_stats);
-    Some(diff_display(path, diff.to_string(), stats))
-}
-
-/// The counters a plain diff face implies: one file, and the lines it adds and
-/// removes. A unified diff's `+++` and `---` rows name the file, so they are not
-/// counted. Nothing else about a face is known — no truncation, no omission —
-/// and those fields stay unset.
-fn counted_stats(diff: &str) -> DisplayStats {
-    let mut insertions = 0;
-    let mut deletions = 0;
-    for line in diff.lines() {
-        if line.starts_with("+++") || line.starts_with("---") {
-            continue;
-        }
-        if line.starts_with('+') {
-            insertions += 1;
-        } else if line.starts_with('-') {
-            deletions += 1;
-        }
-    }
-    DisplayStats {
-        files_changed: Some(1),
-        insertions: Some(insertions),
-        deletions: Some(deletions),
-        ..DisplayStats::default()
-    }
-}
-
-/// The pre-run card of an `edit`: the producer's proposed diff, over the path
-/// the call names.
-fn edit_card(call: &ToolCall, content: Option<&str>) -> Option<Display> {
-    let path = parse_json_string_field(&call.arguments, "path")?;
-    Some(diff_display(path, content?.to_string(), None))
-}
-
-/// The pre-run card of a `nu` call: the command the producer extracted from the
-/// call's arguments at gate time. The content is the producer's — the drawer
-/// renders it, and never reads the call's arguments for it.
-fn nu_card(content: Option<&str>) -> Option<Display> {
-    Some(Display {
-        title: None,
-        sections: vec![DisplaySection {
-            label: None,
-            kind: ContentKind::Code {
-                language: "nu".to_string(),
-            },
-            content: content?.to_string(),
-            stats: None,
-        }],
-    })
-}
-
-/// The completion body of a plugin tool: the `display` field of the
-/// `{ result, display }` record its command answered. The tool's result is its
-/// own JSON, so the drawer parses it — the tool kind says the text is JSON, and
-/// no producer had to sniff it. A result that is not a JSON object, or carries
-/// no string `display`, draws no body: `display`'s presence is the whole
-/// visual-versus-silent signal.
-fn verbatim_body(content: Option<&str>) -> Option<Display> {
-    let result: serde_json::Value = serde_json::from_str(content?).ok()?;
-    let display = result.get("display")?.as_str()?;
-    Some(verbatim_display(display))
-}
-
-/// The pre-run card of a plugin tool: the terminal text its `preview` command
-/// rendered. The producer supplies the whole card, so a call without one draws
-/// the rail.
-fn verbatim_card(content: Option<&str>) -> Option<Display> {
-    Some(verbatim_display(content?))
-}
-
-/// One verbatim section: preformatted terminal text the producer already
-/// rendered. The drawer adds no language and no highlight; the section's kind
-/// says how to paint it.
-fn verbatim_display(text: &str) -> Display {
-    Display {
-        title: None,
-        sections: vec![DisplaySection {
-            label: None,
-            kind: ContentKind::Verbatim,
-            content: text.to_string(),
-            stats: None,
-        }],
-    }
-}
-
-/// One diff section over `path`, with the stats row the drawer derived.
-fn diff_display(path: String, diff: String, stats: Option<DisplayStats>) -> Display {
-    Display {
-        title: None,
-        sections: vec![DisplaySection {
-            label: None,
-            kind: ContentKind::Diff {
-                language: "diff".to_string(),
-                path,
-            },
-            content: diff,
-            stats,
-        }],
-    }
-}
-
-/// The counters a result payload reports, when it reports any.
-fn parse_stats(stats: &serde_json::Value) -> Option<DisplayStats> {
-    let stats = stats.as_object()?;
-    let read = |key: &str| {
-        stats
-            .get(key)
-            .and_then(serde_json::Value::as_u64)
-            .map(|v| v as usize)
-    };
-    Some(DisplayStats {
-        files_changed: read("files_changed"),
-        insertions: read("insertions"),
-        deletions: read("deletions"),
-        diff_truncated: stats
-            .get("diff_truncated")
-            .and_then(serde_json::Value::as_bool),
-        omitted_files: read("omitted_files"),
-        omitted_hunks: read("omitted_hunks"),
-    })
-}
-
-/// One argument value, as the display name shows it. A string is written as
-/// itself, a scalar as its JSON text, and a composite as compact JSON; any
-/// value longer than 60 characters is cut there and marked with an ellipsis.
-fn format_arg_value(value: &serde_json::Value) -> String {
-    const MAX_LEN: usize = 60;
-    let rendered = match value {
-        serde_json::Value::String(text) => text.clone(),
-        serde_json::Value::Bool(flag) => flag.to_string(),
-        serde_json::Value::Number(number) => number.to_string(),
-        serde_json::Value::Object(_) | serde_json::Value::Array(_) => {
-            serde_json::to_string(value).unwrap_or_else(|_| "{}".to_string())
-        }
-        serde_json::Value::Null => String::new(),
-    };
-    if rendered.chars().count() > MAX_LEN {
-        let mut cut = rendered.chars().take(MAX_LEN).collect::<String>();
-        cut.push('…');
-        return cut;
-    }
-    rendered
-}
-
-// endregion: --- Support
-
 // region:    --- Tests
 
 #[cfg(test)]
 #[path = "../test/tool_view.rs"]
 mod tool_view_test;
+
+#[cfg(test)]
+#[path = "../test/tool_view/arguments.rs"]
+mod arguments_test;
 
 // endregion: --- Tests

@@ -32,7 +32,7 @@ fn turn_started_prints_the_prompt_as_a_user_row() -> TestResult<()> {
     let rows: Vec<&str> = out.lines().collect();
     let prompt = rows.first().ok_or("the prompt row")?;
     assert_eq!(
-        *prompt, "[user] summarise the release notes",
+        *prompt, "╎ summarise the release notes",
         "the prompt is the turn's first row: {rows:?}"
     );
     let boundary = rows.get(1).ok_or("the boundary row")?;
@@ -58,7 +58,7 @@ fn a_turn_without_a_task_still_prints_its_prompt() -> TestResult<()> {
 
     // -- Check
     assert!(
-        out.starts_with("[user] what changed today?"),
+        out.starts_with("╎ what changed today?"),
         "the prompt prints without an attribution: {out:?}"
     );
     assert!(
@@ -87,7 +87,7 @@ fn the_prompt_row_streams_at_every_verbosity() -> TestResult<()> {
     ] {
         let out = draw_lifecycle(loud(verbosity, false), &events)?;
         assert!(
-            out.starts_with("[user] summarise the release notes"),
+            out.starts_with("╎ summarise the release notes"),
             "the prompt prints at {verbosity:?}: {out:?}"
         );
     }
@@ -126,13 +126,13 @@ fn the_answer_block_opens_attributed_as_the_assistant() -> TestResult<()> {
     // -- Check
     let out = String::from_utf8(bytes)?;
     assert!(
-        out.starts_with("[assistant] Title"),
+        out.starts_with("  Title"),
         "the block opens with its attribution: {out:?}"
     );
     assert_eq!(
-        out.matches("[assistant]").count(),
+        out.matches("Title").count(),
         1,
-        "the block is attributed once, not per row: {out:?}"
+        "the block opens once, not per row: {out:?}"
     );
     Ok(())
 }
@@ -160,7 +160,7 @@ fn a_single_row_answer_lands_on_settle() -> TestResult<()> {
     }
 
     // -- Check: the row printed exactly once, attributed.
-    assert_eq!(String::from_utf8(bytes)?, "[assistant] Hello.\n");
+    assert_eq!(String::from_utf8(bytes)?, "  Hello.\n");
     Ok(())
 }
 
@@ -204,6 +204,45 @@ fn thinking_stays_hidden() -> TestResult<()> {
     let out = String::from_utf8(bytes)?;
     assert!(!out.contains(thought), "no reasoning text: {out:?}");
     assert!(out.contains("Thinking"), "the rail is a one-liner: {out:?}");
+    Ok(())
+}
+
+/// WHEN the prompt row paints with colors on, THEN its rail and its prose SHALL ride
+/// the user surface: the gutter is a cell of the row, never text prepended beside it.
+#[test]
+fn the_prompt_row_paints_the_user_surface_under_rail_and_prose() -> TestResult<()> {
+    // -- Setup & Fixtures
+    let theme = mocha_theme();
+    let band = format!(
+        "48;2;{};{};{}",
+        theme.user_surface.r, theme.user_surface.g, theme.user_surface.b
+    );
+    let mut bytes = Vec::<u8>::new();
+
+    // -- Exec
+    {
+        let mut renderer =
+            StderrUiRenderer::new(&mut bytes, loud(Verbosity::Normal, false), true, theme);
+        renderer.draw(RenderInput::Lifecycle(&LifecycleEvent::TurnStarted {
+            prompt: "what changed today?".to_string(),
+            task_id: None,
+        }));
+        renderer.flush();
+    }
+
+    // -- Check: the rail opens the row inside the surface's paint, so no cell of the
+    // block falls back to the terminal's own background.
+    let out = String::from_utf8(bytes)?;
+    let prompt = out.lines().next().ok_or("the prompt row")?;
+    assert!(
+        strip_ansi(prompt).starts_with("╎ what changed today?"),
+        "the rail opens the row: {prompt:?}"
+    );
+    let head_escape = prompt.split('m').next().unwrap_or_default();
+    assert!(
+        head_escape.contains(&band),
+        "the head is a cell of the row: {prompt:?}"
+    );
     Ok(())
 }
 

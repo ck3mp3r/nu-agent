@@ -24,7 +24,7 @@ fn turn_started_names_the_task_under_the_prompt_row() -> TestResult<()> {
     // -- Check
     assert_eq!(
         rows.first().copied(),
-        Some("[user] summarise the release notes"),
+        Some("╎ summarise the release notes"),
         "the prompt opens the block: {rows:?}"
     );
     let boundary = rows.get(1).ok_or("the boundary row")?;
@@ -206,7 +206,7 @@ fn a_peer_task_block_reads_open_rows_close() -> TestResult<()> {
     let boundary = rows.get(1).ok_or("the turn-open row")?;
     let last = rows.last().ok_or("the task-terminal row")?;
     assert!(
-        prompt.starts_with("[user] "),
+        prompt.starts_with("╎ "),
         "the block opens on the prompt: {prompt:?}"
     );
     assert!(

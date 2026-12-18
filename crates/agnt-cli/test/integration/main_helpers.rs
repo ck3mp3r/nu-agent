@@ -46,7 +46,8 @@ async fn test_integration_main_init_logging_targets_state_dir() -> Result<()> {
     let cli = support::parse_cli(&["hello"])?;
 
     // -- Exec
-    init_logging(&cli.args, &cli.command);
+    let mode = cli.instance_log_mode()?;
+    cli.init_logging(mode);
 
     // -- Check: the instance's own file, named by the pid `LogIdentity::new`
     // read inside init_logging.
@@ -81,7 +82,8 @@ async fn test_integration_main_log_target_headless_without_a_level_writes_no_fil
     ));
 
     // -- Exec
-    let _target = log_target(&cli.args, &cli.command);
+    let mode = cli.instance_log_mode()?;
+    let _target = cli.log_target(mode);
 
     // -- Check
     assert!(
@@ -103,7 +105,8 @@ async fn test_integration_main_log_target_headless_with_a_level_writes_the_file(
     let cli = support::parse_cli(&["a2a", "--mode", "headless", "--log-level", "info"])?;
 
     // -- Exec
-    let _target = log_target(&cli.args, &cli.command);
+    let mode = cli.instance_log_mode()?;
+    let _target = cli.log_target(mode);
 
     // -- Check: the role never names the file, so the pid alone names it.
     let relative = format!(
@@ -121,44 +124,25 @@ async fn test_integration_main_log_target_headless_with_a_level_writes_the_file(
 }
 
 #[test]
-fn test_integration_main_log_role_for_maps_every_command() -> Result<()> {
+fn test_integration_main_log_role_maps_every_command() -> Result<()> {
     use agnt_runtime::logging::LogRole;
 
     // -- Setup & Fixtures
-    let cases = [
-        (None, LogRole::Tui),
-        (Some(Command::Acp(AcpArgs { agent: None })), LogRole::Acp),
-        (
-            Some(Command::A2a(A2aArgs {
-                port: 0,
-                mesh_key: None,
-                ui: UiArgs { theme: None },
-            })),
-            LogRole::A2a,
-        ),
-        (
-            Some(Command::Config(ConfigCommand::Init(ConfigInitArgs {
-                force: false,
-            }))),
-            LogRole::Run,
-        ),
-        (Some(Command::Models(ModelsCommand::Sync)), LogRole::Run),
-        (
-            Some(Command::Provider(ProviderCommand::Auth(
-                ProviderAuthCommand::Status,
-            ))),
-            LogRole::Run,
-        ),
-        (
-            Some(Command::Mcp(McpCommand::Auth(McpAuthCommand::Status))),
-            LogRole::Run,
-        ),
-        (Some(Command::Session(SessionCommand::List)), LogRole::Run),
+    let cases: [(&[&str], LogRole); 8] = [
+        (&[], LogRole::Tui),
+        (&["acp"], LogRole::Acp),
+        (&["a2a"], LogRole::A2a),
+        (&["config", "init"], LogRole::Run),
+        (&["models", "sync"], LogRole::Run),
+        (&["provider", "auth", "status"], LogRole::Run),
+        (&["mcp", "auth", "status"], LogRole::Run),
+        (&["session", "list"], LogRole::Run),
     ];
 
     // -- Exec & Check
-    for (command, expected) in cases {
-        assert_eq!(log_role_for(&command), expected, "{command:?}");
+    for (argv, expected) in cases {
+        let cli = support::parse_cli(argv)?;
+        assert_eq!(cli.log_role(), expected, "agent {argv:?}");
     }
     Ok(())
 }

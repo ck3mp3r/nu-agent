@@ -6,8 +6,9 @@ use agnt_render::transcript::ir::MessageRole;
 // User prose
 // ---------------------------------------------------------------------------
 
-/// WHEN the message widget renders a user turn, THE row SHALL carry the user
-/// surface across the whole pane and the rail SHALL sit in the gutter.
+/// WHEN the message widget renders a user turn, THE block SHALL open on its own
+/// bled rail row, and every row of it SHALL carry the user surface across the
+/// whole pane with the rail in the gutter.
 #[test]
 fn test_widgets_message_user_paints_surface_and_rail() -> Result<()> {
     // -- Setup & Fixtures
@@ -17,16 +18,19 @@ fn test_widgets_message_user_paints_surface_and_rail() -> Result<()> {
     // -- Exec
     let backend = render(&entry)?;
 
-    // -- Check
-    assert_eq!(row_text(&backend, 0).trim_end(), "╎ Hello there");
-    for x in [0u16, 1, 10, WIDTH - 1] {
-        assert_eq!(
-            cell_bg(&backend, x, 0),
-            Some(terminal(theme.user_surface)),
-            "the user surface covers column {x}"
-        );
+    // -- Check: the block's own top margin, then the prose under it.
+    assert_eq!(row_text(&backend, 0).trim_end(), "╎");
+    assert_eq!(row_text(&backend, 1).trim_end(), "╎ Hello there");
+    for y in [0u16, 1] {
+        for x in [0u16, 1, 10, WIDTH - 1] {
+            assert_eq!(
+                cell_bg(&backend, x, y),
+                Some(terminal(theme.user_surface)),
+                "the user surface covers column {x} of row {y}"
+            );
+        }
     }
-    assert_eq!(cell_fg(&backend, 2, 0), Some(terminal(theme.text)));
+    assert_eq!(cell_fg(&backend, 2, 1), Some(terminal(theme.text)));
     Ok(())
 }
 
@@ -93,9 +97,11 @@ fn test_widgets_message_assistant_is_untinted_prose() -> Result<()> {
 const STAMP: i64 = 1_765_000_000_000;
 
 /// The blank margin row between the content and the footer, and the footer row
-/// itself, in every one-content-row stamped fixture.
-const GAP_ROW: u16 = 1;
-const FOOTER_ROW: u16 = 2;
+/// itself, in every one-content-row stamped fixture. The block opens on its own
+/// bled margin, so its prose sits one row down.
+const PROSE_ROW: u16 = 1;
+const GAP_ROW: u16 = 2;
+const FOOTER_ROW: u16 = 3;
 
 /// WHEN a stamped entry paints, THE widget SHALL leave exactly one blank row
 /// between the body and the footer — the margin the user asked for — painted in
@@ -114,8 +120,15 @@ fn test_widgets_message_footer_gap_row_separates_body_from_footer() -> Result<()
     // -- Exec
     let (backend, rows) = render_at(&entry, 0)?;
 
-    // -- Check: content, gap, footer.
-    assert_eq!(rows, 3, "content + the gap row + the footer row");
+    // -- Check: margin, content, gap, footer, margin.
+    assert_eq!(
+        rows, 5,
+        "the block's margins + content + the gap row + the footer row"
+    );
+    assert!(
+        row_text(&backend, PROSE_ROW).contains("Hello there"),
+        "the prose sits above the gap"
+    );
     assert_eq!(
         row_text(&backend, GAP_ROW),
         format!("╎ {}", " ".repeat(usize::from(WIDTH) - 2)),
@@ -153,7 +166,10 @@ fn test_widgets_message_user_footer_is_one_right_aligned_row() -> Result<()> {
     let (backend, rows) = render_at(&entry, 0)?;
 
     // -- Check: the content row, then exactly one footer row.
-    assert_eq!(rows, 3, "content + the gap row + the footer row");
+    assert_eq!(
+        rows, 5,
+        "the block's margins + content + the gap row + the footer row"
+    );
     assert_eq!(
         row_text(&backend, FOOTER_ROW).trim_end(),
         format!("╎ {footer:>36}"),
@@ -188,7 +204,7 @@ fn test_widgets_message_user_footer_timestamp_only() -> Result<()> {
     let (backend, rows) = render_at(&entry, 0)?;
 
     // -- Check
-    assert_eq!(rows, 3);
+    assert_eq!(rows, 5);
     assert_eq!(
         row_text(&backend, FOOTER_ROW).trim_end(),
         format!("╎ {stamp:>36}")
@@ -210,7 +226,7 @@ fn test_widgets_message_user_footer_model_only() -> Result<()> {
     let (backend, rows) = render_at(&entry, 0)?;
 
     // -- Check
-    assert_eq!(rows, 3);
+    assert_eq!(rows, 5);
     assert_eq!(
         row_text(&backend, FOOTER_ROW).trim_end(),
         format!("╎ {:>36}", "openai/gpt-5")
@@ -219,7 +235,7 @@ fn test_widgets_message_user_footer_model_only() -> Result<()> {
 }
 
 /// WHEN the entry carries no fact, THE widget SHALL render exactly as it does
-/// without a footer: one row, nothing beneath the prose.
+/// without a footer: the block's own two margins and its prose between them.
 #[test]
 fn test_widgets_message_user_without_facts_has_no_footer() -> Result<()> {
     // -- Setup & Fixtures
@@ -229,10 +245,11 @@ fn test_widgets_message_user_without_facts_has_no_footer() -> Result<()> {
     let (backend, rows) = render_at(&entry, 0)?;
 
     // -- Check
-    assert_eq!(rows, 1, "no facts, no extra row");
-    assert!(
-        row_text(&backend, 1).trim().is_empty(),
-        "the row below the prose stays blank"
+    assert_eq!(rows, 3, "no facts, no extra row");
+    assert_eq!(
+        row_text(&backend, 2).trim_end(),
+        "╎",
+        "the block closes on its own bled margin, not a footer"
     );
     Ok(())
 }
@@ -274,7 +291,10 @@ fn test_widgets_message_footer_clips_at_the_budget() -> Result<()> {
     let (backend, rows) = render_at(&entry, 0)?;
 
     // -- Check
-    assert_eq!(rows, 3, "a clipped footer still costs the gap plus one row");
+    assert_eq!(
+        rows, 5,
+        "a clipped footer still costs the block's margins, the gap and one row"
+    );
     assert_eq!(
         row_text(&backend, FOOTER_ROW).trim_end(),
         format!("╎ {}", "a".repeat(36)),
@@ -319,7 +339,10 @@ fn test_widgets_message_footer_carries_the_agent_between_stamp_and_model() -> Re
     let (backend, rows) = render_at(&entry, 0)?;
 
     // -- Check
-    assert_eq!(rows, 3, "content + the gap row + the footer row");
+    assert_eq!(
+        rows, 5,
+        "the block's margins + content + the gap row + the footer row"
+    );
     assert_eq!(
         row_text(&backend, FOOTER_ROW).trim_end(),
         format!("╎ {footer:>36}"),
@@ -340,7 +363,7 @@ fn test_widgets_message_footer_renders_stamp_and_agent() -> Result<()> {
     let (backend, rows) = render_at(&entry, 0)?;
 
     // -- Check
-    assert_eq!(rows, 3);
+    assert_eq!(rows, 5);
     assert_eq!(
         row_text(&backend, FOOTER_ROW).trim_end(),
         format!("╎ {footer:>36}")
@@ -360,11 +383,40 @@ fn test_widgets_message_footer_without_an_agent_keeps_two_segments() -> Result<(
     let (backend, rows) = render_at(&entry, 0)?;
 
     // -- Check
-    assert_eq!(rows, 3);
+    assert_eq!(rows, 5);
     assert_eq!(
         row_text(&backend, FOOTER_ROW).trim_end(),
         format!("╎ {footer:>36}"),
         "a missing agent leaves no gap in the composition"
     );
+    Ok(())
+}
+
+/// WHEN an identity slot holds an empty or whitespace value, THE footer SHALL
+/// skip it like an absent one: an empty identity is unknown, not a segment, so
+/// the composition never opens on a separator.
+#[test]
+fn test_widgets_message_footer_skips_an_empty_identity() -> Result<()> {
+    // -- Setup & Fixtures: an empty agent, then a whitespace-only one.
+    for agent in [Some(""), Some("   ")] {
+        let entry = agent_entry(Some(STAMP), Some("gpt-5"), agent);
+        let footer = format!("gpt-5 · {}", stamp_text(STAMP));
+
+        // -- Exec
+        let (backend, rows) = render_at(&entry, 0)?;
+
+        // -- Check
+        assert_eq!(rows, 5, "the block's margins still close it");
+        let row = row_text(&backend, FOOTER_ROW);
+        assert_eq!(
+            row.trim_end(),
+            format!("╎ {footer:>36}"),
+            "an empty identity leaves no segment and no separator: {row:?}"
+        );
+        assert!(
+            !row.trim_start_matches(['╎', ' ']).starts_with('·'),
+            "the composition never opens on a separator: {row:?}"
+        );
+    }
     Ok(())
 }

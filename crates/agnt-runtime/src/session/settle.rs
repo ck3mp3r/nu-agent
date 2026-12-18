@@ -13,8 +13,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use agnt_storage::{
     A2aTaskFact, A2aTasks, CallFact, CallGateFact, CallGates, Entries, EntryTurn, MessageKey,
-    Settle, SettleRecord, Storage, ToolCallStatus, ToolCalls, TranscriptRecord, TranscriptRow,
-    TurnFacts, Turns,
+    Settle, SettleRecord, Storage, ToolCallStatus, ToolCalls, TurnFacts, Turns,
 };
 
 use super::MemoryError;
@@ -138,40 +137,6 @@ impl SessionFacts {
             )
             .collect()
     }
-
-    /// The turns the hydration reads: the settled turns, plus one derived from a
-    /// row's own stamp wherever the fact table no longer holds the turn it names.
-    ///
-    /// The row is the record; a lost turn row must not blank a footer the record
-    /// kept. The derived turn carries the stamp's submit instant and no settle
-    /// instant — nothing the hydration reads asks for one.
-    pub(crate) fn turns_of(&self, records: &[TranscriptRecord]) -> Vec<TurnFacts> {
-        let mut turns = self.turns.clone();
-        for record in records {
-            let TranscriptRow::User {
-                stamp: Some(stamp), ..
-            } = record.row()
-            else {
-                continue;
-            };
-            let Some(turn_seq) = record.turn_seq() else {
-                continue;
-            };
-            if turns.iter().any(|turn| turn.turn_seq == turn_seq) {
-                continue;
-            }
-            turns.push(TurnFacts {
-                session_id: record.session().to_owned(),
-                turn_seq,
-                submitted_millis: stamp.millis,
-                settled_millis: 0,
-                model: stamp.model.clone().unwrap_or_default(),
-                agent: stamp.agent.clone().unwrap_or_default(),
-            });
-        }
-        turns.sort_by_key(|turn| turn.turn_seq);
-        turns
-    }
 }
 
 /// The fact tables of one database.
@@ -180,6 +145,67 @@ pub struct FactStore {
 }
 
 // endregion:    --- Types
+
+// region:    --- Record Facts
+
+impl TurnToolRecord {
+    /// The stored form of the call's gate narration: the call it belongs to, the
+    /// turn it gated under, and the record's serialized facts.
+    ///
+    /// The record is stripped before it is stored — the rendered preview is
+    /// dropped, because a replay derives the card again rather than reads it back
+    /// — and a record that narrates no card, or does not serialize, is logged and
+    /// skipped: the turn settles without it.
+    fn gate_fact(
+        &self,
+        session_id: &str,
+        turn_seq: i64,
+        gated_millis: i64,
+    ) -> Option<CallGateFact> {
+        let stored = self.gate.clone()?.stored_form()?;
+        match serde_json::to_string(&stored) {
+            Ok(text) => Some(CallGateFact {
+                session_id: session_id.to_owned(),
+                call: self.call_id.to_string(),
+                turn_seq,
+                record: text,
+                gated_millis,
+            }),
+            Err(e) => {
+                log::warn!(
+                    "Skipping the gate narration of call '{}' in session '{session_id}': {e}",
+                    self.call_id
+                );
+                None
+            }
+        }
+    }
+}
+
+impl SettleInput<'_> {
+    /// The stored form of the turn's completion record: the turn it belongs to and
+    /// the record's serialized text.
+    ///
+    /// A record that cannot be serialized is logged and skipped: the turn settles
+    /// without it, and the reload draws the turn's prompt row instead.
+    fn completion_fact(&self, turn_seq: i64) -> Option<A2aTaskFact> {
+        let record = self.a2a_task.as_ref()?;
+        let session_id = self.session_id;
+        match serde_json::to_string(record) {
+            Ok(record) => Some(A2aTaskFact {
+                session_id: session_id.to_owned(),
+                turn_seq,
+                record,
+            }),
+            Err(e) => {
+                log::warn!("Skipping the A2A completion record of session '{session_id}': {e}");
+                None
+            }
+        }
+    }
+}
+
+// endregion:    --- Record Facts
 
 // region:    --- Constructors
 
@@ -207,7 +233,8 @@ impl FactStore {
 // region:    --- Operations
 
 impl FactStore {
-    /// Records `input` as one settle: the turn row, its entry keys, its calls.
+    /// Records `input` as one settle: the turn row, its entry keys, its calls,
+    /// and the store's transcript rows.
     ///
     /// A cancelled turn records nothing: its prompt and its settled calls are
     /// persisted by recovery instead, which settles the turn it closes.
@@ -220,8 +247,9 @@ impl FactStore {
     /// # Errors
     ///
     /// [`MemoryError`] when the facts cannot be read or the unit is refused.
-    pub async fn settle(&self, input: SettleInput<'_>) -> Result<(), MemoryError> {
-        let Some(keys) = input.keys else {
+    pub async fn settle(&self, mut input: SettleInput<'_>) -> Result<(), MemoryError> {
+        let session_id = input.session_id;
+        let Some(keys) = input.keys.take() else {
             log::warn!(
                 "Skipping the settle of session '{}': its pre-turn log could not be read, so \
                  the turn's entries are unknown",
@@ -251,7 +279,7 @@ impl FactStore {
         let gates = input
             .records
             .iter()
-            .filter_map(|record| gate_fact(input.session_id, turn_seq, record, settled_millis))
+            .filter_map(|record| record.gate_fact(input.session_id, turn_seq, settled_millis))
             .collect();
         let record = SettleRecord {
             turn: TurnFacts {
@@ -265,15 +293,30 @@ impl FactStore {
             keys,
             calls,
             gates,
-            a2a_task: input
-                .a2a_task
-                .as_ref()
-                .and_then(|record| completion_fact(input.session_id, turn_seq, record)),
+            a2a_task: input.completion_fact(turn_seq),
         };
         Settle::new(Arc::clone(&self.storage))
             .record(record)
             .await
-            .map_err(MemoryError::backend)
+            .map_err(MemoryError::backend)?;
+        // The conversation holds the turn, so the store's transcript rows are
+        // this settle's to write: the fold of the log the conversation decodes
+        // to, with the turn that just landed naming every row it bound.
+        self.record_transcript(session_id).await;
+        Ok(())
+    }
+
+    /// Writes `session_id`'s conversation as its transcript rows.
+    ///
+    /// The facts are read back rather than reused: the rows the fold derives bind
+    /// to the turn this settle just landed, and the read is what names it. A
+    /// store that cannot answer leaves the rows as they were, and the reload's
+    /// decode still draws the transcript.
+    pub(crate) async fn record_transcript(&self, session_id: &str) {
+        match self.read(session_id).await {
+            Ok(facts) => super::transcript::record(&self.storage, session_id, &facts).await,
+            Err(error) => log::warn!("Skipping the transcript write of '{session_id}': {error}"),
+        }
     }
 
     /// Everything `session_id` recorded, as a reload reads it.
@@ -333,38 +376,6 @@ impl FactStore {
 
 // region:    --- Support
 
-/// The stored form of one call's gate narration: the call it belongs to, the
-/// turn it gated under, and the record's serialized facts.
-///
-/// The record is stripped before it is stored — the rendered preview is dropped,
-/// because a replay derives the card again rather than reads it back — and a
-/// record that narrates no card, or does not serialize, is logged and skipped:
-/// the turn settles without it.
-fn gate_fact(
-    session_id: &str,
-    turn_seq: i64,
-    record: &TurnToolRecord,
-    gated_millis: i64,
-) -> Option<CallGateFact> {
-    let stored = record.gate.clone()?.stored_form()?;
-    match serde_json::to_string(&stored) {
-        Ok(text) => Some(CallGateFact {
-            session_id: session_id.to_owned(),
-            call: record.call_id.to_string(),
-            turn_seq,
-            record: text,
-            gated_millis,
-        }),
-        Err(e) => {
-            log::warn!(
-                "Skipping the gate narration of call '{}' in session '{session_id}': {e}",
-                record.call_id
-            );
-            None
-        }
-    }
-}
-
 /// The stored gate facts, typed again, by call id.
 ///
 /// A stored record that no longer parses is logged and skipped: the reload
@@ -382,25 +393,6 @@ fn gate_map(stored: Vec<CallGateFact>) -> HashMap<String, PermissionRecord> {
             },
         )
         .collect()
-}
-
-/// The stored form of one completion record: the turn it belongs to and the
-/// record's serialized text.
-///
-/// A record that cannot be serialized is logged and skipped: the turn settles
-/// without it, and the reload draws the turn's prompt row instead.
-fn completion_fact(session_id: &str, turn_seq: i64, record: &A2aTaskRecord) -> Option<A2aTaskFact> {
-    match serde_json::to_string(record) {
-        Ok(record) => Some(A2aTaskFact {
-            session_id: session_id.to_owned(),
-            turn_seq,
-            record,
-        }),
-        Err(e) => {
-            log::warn!("Skipping the A2A completion record of session '{session_id}': {e}");
-            None
-        }
-    }
 }
 
 /// The completion record a dispatch's payload slot carries, parsed once.

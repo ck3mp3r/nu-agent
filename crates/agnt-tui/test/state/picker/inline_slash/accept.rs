@@ -49,8 +49,7 @@ fn test_state_picker_inline_slash_accept_on_a_narrowed_dim_row_does_nothing() ->
     );
 
     // -- Exec: the same key through the reducer.
-    let changed =
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Enter), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Enter), None);
 
     // -- Check: nothing is submitted and nothing is queued.
     assert!(changed, "the accept is consumed");
@@ -108,8 +107,7 @@ fn test_state_picker_inline_slash_accept_on_a_dim_row_does_nothing() -> Result<(
     );
 
     // -- Exec: the same key through the reducer.
-    let changed =
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Enter), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Enter), None);
 
     // -- Check: nothing is queued, no notice appears, and the row stays the dim one.
     assert!(changed, "the accept is consumed");
@@ -181,7 +179,7 @@ fn test_state_picker_inline_slash_accept_on_an_all_dim_list_does_nothing() -> Re
     );
 
     // -- Exec: the same key through the reducer.
-    let changed = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Tab), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Tab), None);
 
     // -- Check: nothing is submitted and nothing is queued.
     assert!(changed, "the accept is consumed");

@@ -10,36 +10,36 @@ type TResult = core::result::Result<(), Box<dyn std::error::Error>>;
 // ---------------------------------------------------------------------------
 
 #[test]
-fn test_map_stop_category_to_stop_reason_completed_returns_end_turn() {
+fn test_stop_category_stop_reason_completed_returns_end_turn() {
     // -- Exec
-    let stop_reason = map_stop_category_to_stop_reason(StopCategory::Completed);
+    let stop_reason = StopCategory::Completed.stop_reason();
 
     // -- Check
     assert_eq!(stop_reason, StopReason::EndTurn);
 }
 
 #[test]
-fn test_map_stop_category_to_stop_reason_cancelled_returns_cancelled() {
+fn test_stop_category_stop_reason_cancelled_returns_cancelled() {
     // -- Exec
-    let stop_reason = map_stop_category_to_stop_reason(StopCategory::Cancelled);
+    let stop_reason = StopCategory::Cancelled.stop_reason();
 
     // -- Check
     assert_eq!(stop_reason, StopReason::Cancelled);
 }
 
 #[test]
-fn test_map_stop_category_to_stop_reason_max_tokens_returns_max_tokens() {
+fn test_stop_category_stop_reason_max_tokens_returns_max_tokens() {
     // -- Exec
-    let stop_reason = map_stop_category_to_stop_reason(StopCategory::MaxTokens);
+    let stop_reason = StopCategory::MaxTokens.stop_reason();
 
     // -- Check
     assert_eq!(stop_reason, StopReason::MaxTokens);
 }
 
 #[test]
-fn test_map_stop_category_to_stop_reason_max_turns_returns_max_turn_requests() {
+fn test_stop_category_stop_reason_max_turns_returns_max_turn_requests() {
     // -- Exec
-    let stop_reason = map_stop_category_to_stop_reason(StopCategory::MaxTurns);
+    let stop_reason = StopCategory::MaxTurns.stop_reason();
 
     // -- Check
     assert_eq!(stop_reason, StopReason::MaxTurnRequests);
@@ -58,7 +58,7 @@ fn test_stop_category_completed_end_reports_completed() -> TResult {
     };
 
     // -- Exec
-    let category = stop_category("session-1", &end);
+    let category = StopCategory::from_turn_end("session-1", &end);
 
     // -- Check
     assert_eq!(category, StopCategory::Completed);
@@ -74,7 +74,7 @@ fn test_stop_category_cancelled_end_reports_cancelled() -> TResult {
     };
 
     // -- Exec
-    let category = stop_category("session-1", &end);
+    let category = StopCategory::from_turn_end("session-1", &end);
 
     // -- Check
     assert_eq!(category, StopCategory::Cancelled);
@@ -92,7 +92,7 @@ fn test_stop_category_failed_end_on_max_turns_reports_max_turns() -> TResult {
     ));
 
     // -- Exec
-    let category = stop_category("session-1", &end);
+    let category = StopCategory::from_turn_end("session-1", &end);
 
     // -- Check
     assert_eq!(category, StopCategory::MaxTurns);
@@ -110,7 +110,7 @@ fn test_stop_category_failed_end_on_max_tokens_reports_max_tokens() -> TResult {
     ));
 
     // -- Exec
-    let category = stop_category("session-1", &end);
+    let category = StopCategory::from_turn_end("session-1", &end);
 
     // -- Check
     assert_eq!(category, StopCategory::MaxTokens);
@@ -127,7 +127,7 @@ fn test_stop_category_failed_end_without_a_budget_reports_completed() -> TResult
     )));
 
     // -- Exec
-    let category = stop_category("session-1", &end);
+    let category = StopCategory::from_turn_end("session-1", &end);
 
     // -- Check
     assert_eq!(

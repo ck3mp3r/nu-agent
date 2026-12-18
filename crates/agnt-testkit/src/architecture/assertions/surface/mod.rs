@@ -54,7 +54,7 @@
 //!   `impl` crate-wide, by self-type name against the crate's surfaced types, so
 //!   the type's declaration file is not consulted.
 //!
-//! Four rules the walk applies, stated so a reader can check them against a row:
+//! Five rules the walk applies, stated so a reader can check them against a row:
 //!
 //! - Associated functions are surface too. Two walks make one census: the item
 //!   walk reads declarations, and the member walk
@@ -75,6 +75,12 @@
 //!   from. `InferenceId::mint()` after `use agnt_kernel::InferenceId;` consumes
 //!   `mint` in `agnt_kernel`; a leading name the file did not import attributes
 //!   nothing, so a local type of the same name consumes no row.
+//! - A type is consumed through the declarations that carry it, one step. A
+//!   consumed `pub` enum carries its variants' payload types, and a consumed
+//!   type carries the types of its `pub` fields: binding `Entry::Tool(tool)` is
+//!   only expressible with `ToolEntry` public, so a consumed variant's payload is
+//!   need by construction. The step stops there — a payload's own fields are not
+//!   walked, and the walk reads the declaring crate's own graph.
 //!
 //! A crate that appears in no crate's `[dependencies]` table and in some crate's
 //! `[dev-dependencies]` table is dev-only: its surface exists for test trees, so

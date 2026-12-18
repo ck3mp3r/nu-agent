@@ -10,8 +10,7 @@ use tokio_stream::wrappers::ReceiverStream;
 use url::Url;
 
 use crate::{
-    IncomingTask, Message, Peer, SendMessageConfiguration, TaskEvent, TaskState,
-    resolve_context_id, task_event_to_stream_response,
+    IncomingTask, Message, Peer, SendMessageConfiguration, TaskEvent, TaskState, resolve_context_id,
 };
 
 use super::super::AppState;
@@ -232,13 +231,11 @@ pub async fn handle_tasks_send_stream(
                     task_id: tid,
                     status,
                 }) => {
-                    let data = task_event_to_stream_response(
-                        &TaskEvent::StatusChanged {
-                            task_id: tid,
-                            status: status.clone(),
-                        },
-                        &context_id,
-                    );
+                    let data = TaskEvent::StatusChanged {
+                        task_id: tid,
+                        status: status.clone(),
+                    }
+                    .stream_response(context_id.as_deref());
                     let sent = tx
                         .send(Ok(axum::response::sse::Event::default()
                             .data(serde_json::to_string(&data).unwrap_or_default())))
@@ -261,13 +258,11 @@ pub async fn handle_tasks_send_stream(
                     task_id: tid,
                     artifact,
                 }) => {
-                    let data = task_event_to_stream_response(
-                        &TaskEvent::ArtifactAdded {
-                            task_id: tid,
-                            artifact,
-                        },
-                        &context_id,
-                    );
+                    let data = TaskEvent::ArtifactAdded {
+                        task_id: tid,
+                        artifact,
+                    }
+                    .stream_response(context_id.as_deref());
                     if tx
                         .send(Ok(axum::response::sse::Event::default()
                             .data(serde_json::to_string(&data).unwrap_or_default())))

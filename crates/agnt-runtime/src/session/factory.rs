@@ -5,7 +5,7 @@ use rig_memory::Store;
 
 use super::SessionMeta;
 use super::blocking::{PoolError, on_pool};
-use super::rig_state::{self, SessionView};
+use super::rig_state::{SessionStateStore, SessionView};
 use crate::config::StoreType;
 use crate::config::paths::STORE_FILE;
 
@@ -267,9 +267,7 @@ impl RigStoreConfig {
     /// As [`Self::open`], or when the session cannot be read.
     pub async fn view(&self, session_id: &str) -> Result<SessionView, RigStoreError> {
         let store = self.open(session_id).await?;
-        rig_state::read_view(store)
-            .await
-            .map_err(RigStoreError::from)
+        store.view().await.map_err(RigStoreError::from)
     }
 
     /// Delete the store of `session_id`: its logs and its files.

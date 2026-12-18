@@ -35,29 +35,6 @@ pub(crate) fn resolve_send_context(param: Option<&str>) -> Result<Option<String>
     }
 }
 
-/// The completion event for `task`, or `None` when it binds to no task this
-/// watcher subscribed to.
-///
-/// The watcher owns the id it subscribed to, so a record naming any other task
-/// is refused here, before it can leave this boundary: nothing downstream can
-/// tell a spliced record from a real one once it has reached the loop.
-fn completion_event(
-    task: Task,
-    agent_name: &str,
-    subscribed_task_id: &str,
-) -> Option<A2aCompletionEvent> {
-    match crate::identity::accept_task_binding(subscribed_task_id, &task.id) {
-        Ok(()) => Some(A2aCompletionEvent {
-            task,
-            agent_name: agent_name.to_string(),
-        }),
-        Err(refusal) => {
-            log::warn!("dropping A2A completion for task {subscribed_task_id}: {refusal}");
-            None
-        }
-    }
-}
-
 // region:    --- Send attempt and refresh
 
 /// One network attempt to deliver a message to a peer URL.
@@ -138,108 +115,115 @@ where
     }
 }
 
-pub(crate) async fn handle(ctx: A2aToolContext, params: Value) -> ToolResult {
-    let target = params
-        .get("target")
-        .and_then(|v| v.as_str())
-        .ok_or_else(|| "Missing required parameter: 'target'".to_string())?;
-    let text = params
-        .get("text")
-        .and_then(|v| v.as_str())
-        .ok_or_else(|| "Missing required parameter: 'text'".to_string())?;
-    let context_id = resolve_send_context(params.get("contextId").and_then(|v| v.as_str()))
-        .map_err(|rule| format!("Invalid 'contextId': {rule}"))?;
+impl A2aToolContext {
+    /// Send `params`' message to the agent it names, and watch the task it
+    /// accepts for completion.
+    pub(crate) async fn send(&self, params: Value) -> ToolResult {
+        let target = params
+            .get("target")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| "Missing required parameter: 'target'".to_string())?;
+        let text = params
+            .get("text")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| "Missing required parameter: 'text'".to_string())?;
+        let context_id = resolve_send_context(params.get("contextId").and_then(|v| v.as_str()))
+            .map_err(|rule| format!("Invalid 'contextId': {rule}"))?;
 
-    let peer = ctx
-        .cache
-        .get(target)
-        .ok_or_else(|| format!("Agent '{target}' not found"))?;
+        let peer = self
+            .cache
+            .get(target)
+            .ok_or_else(|| format!("Agent '{target}' not found"))?;
 
-    let message = Message {
-        role: Role::User,
-        parts: vec![Part::Text {
-            text: text.to_string(),
-        }],
-        message_id: uuid::Uuid::new_v4().to_string(),
-        extensions: None,
-        metadata: None,
-    };
+        let message = Message {
+            role: Role::User,
+            parts: vec![Part::Text {
+                text: text.to_string(),
+            }],
+            message_id: uuid::Uuid::new_v4().to_string(),
+            extensions: None,
+            metadata: None,
+        };
 
-    let transport = ClientSendTransport {
-        client: ctx.client.clone(),
-        sender_url: ctx.own_card.url.clone(),
-    };
+        let transport = ClientSendTransport {
+            client: self.client.clone(),
+            sender_url: self.own_card.url.clone(),
+        };
 
-    let sent = send_with_refresh(
-        target,
-        &peer.url,
-        &transport,
-        ctx.refresher.as_deref(),
-        &ctx.cache,
-        message,
-        context_id,
-    )
-    .await?;
-    let task = sent.task;
+        let sent = send_with_refresh(
+            target,
+            &peer.url,
+            &transport,
+            self.refresher.as_deref(),
+            &self.cache,
+            message,
+            context_id,
+        )
+        .await?;
+        let task = sent.task;
 
-    // ── Background SSE watcher ──────────────────────────────────────
-    // Bound to the URL that actually accepted the task: a send that rode a
-    // refreshed peer must be watched there, not at the stale cached URL.
-    let agent_name = target.to_string();
-    let client = ctx.client.clone();
-    let url = sent.url;
-    let task_id = task.id.clone();
+        // ── Background SSE watcher ──────────────────────────────────────
+        // Bound to the URL that actually accepted the task: a send that rode a
+        // refreshed peer must be watched there, not at the stale cached URL.
+        let agent_name = target.to_string();
+        let client = self.client.clone();
+        let url = sent.url;
+        let task_id = task.id.clone();
 
-    if let Some(completion_tx) = ctx.completion_tx.clone()
-        && let Some(runtime_handle) = ctx.runtime_handle.clone()
-    {
-        runtime_handle.spawn(async move {
-            loop {
-                match client.subscribe_task(&url, &task_id).await {
-                    Ok(final_task) => {
-                        if let Some(event) = completion_event(final_task, &agent_name, &task_id)
-                            && let Err(e) = completion_tx.send(event).await
-                        {
-                            log::warn!("failed to send A2A completion event: {e}");
+        if let Some(completion_tx) = self.completion_tx.clone()
+            && let Some(runtime_handle) = self.runtime_handle.clone()
+        {
+            runtime_handle.spawn(async move {
+                loop {
+                    match client.subscribe_task(&url, &task_id).await {
+                        Ok(final_task) => {
+                            if let Some(event) =
+                                A2aCompletionEvent::from_task(final_task, &agent_name, &task_id)
+                                && let Err(e) = completion_tx.send(event).await
+                            {
+                                log::warn!("failed to send A2A completion event: {e}");
+                            }
+                            break;
                         }
-                        break;
-                    }
-                    Err(e) => {
-                        // Check if the task completed between subscribe failures
-                        match get_task(&client, &url, &task_id).await {
-                            Ok(task) if task.status.state.is_terminal() => {
-                                if let Some(event) = completion_event(task, &agent_name, &task_id) {
-                                    let _ = completion_tx.send(event).await;
+                        Err(e) => {
+                            // Check if the task completed between subscribe failures
+                            match get_task(&client, &url, &task_id).await {
+                                Ok(task) if task.status.state.is_terminal() => {
+                                    if let Some(event) =
+                                        A2aCompletionEvent::from_task(task, &agent_name, &task_id)
+                                    {
+                                        let _ = completion_tx.send(event).await;
+                                    }
+                                    break;
                                 }
-                                break;
-                            }
-                            Ok(_) => {
-                                // Still WORKING — retry subscribe
-                                log::warn!(
-                                    "SSE connection dropped for task {task_id}, retrying..."
-                                );
-                                tokio::time::sleep(std::time::Duration::from_secs(1)).await;
-                                continue;
-                            }
-                            Err(get_e) => {
-                                log::warn!(
-                                    "SSE watcher fail for {task_id}: {e}. get_task: {get_e}"
-                                );
-                                break;
+                                Ok(_) => {
+                                    // Still WORKING — retry subscribe
+                                    log::warn!(
+                                        "SSE connection dropped for task {task_id}, retrying..."
+                                    );
+                                    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+                                    continue;
+                                }
+                                Err(get_e) => {
+                                    log::warn!(
+                                        "SSE watcher fail for {task_id}: {e}. get_task: {get_e}"
+                                    );
+                                    break;
+                                }
                             }
                         }
                     }
                 }
-            }
-        });
-    }
+            });
+        }
 
-    Ok(serde_json::json!({
-        "taskId": task.id,
-        "contextId": task.context_id,
-        "status": "sent",
-        "message": format!("Task sent to {target}. You will be notified when it completes."),
-    }))
+        Ok(serde_json::json!({
+            "taskId": task.id,
+            "contextId": task.context_id,
+            "status": "sent",
+            "message": format!("Task sent to {target}. You will be notified when it completes."),
+        }))
+    }
 }
 
 // region:    --- Support

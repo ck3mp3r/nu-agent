@@ -23,9 +23,7 @@ pub(super) use crate::orchestrator::{
     AgentSwitchHook, CommandRouter, DispatchSources, LoopConfig, NoAgentSwitchHook,
 };
 pub(super) use crate::protocol::McpManagement;
-pub(super) use crate::protocol::contracts::{
-    CoreRuntime, McpUsabilityState, UiMessageSnapshot, UserInputUi,
-};
+pub(super) use crate::protocol::contracts::{CoreRuntime, McpUsabilityState, UserInputUi};
 pub(super) use crate::protocol::model_switching::ModelSwitching;
 pub(super) use crate::session::management::{SessionPersistence, SessionState};
 pub(super) use agnt_kernel::{SessionLifecycle, SessionRecord};
@@ -364,7 +362,7 @@ impl SessionPersistence for SwitchSessionRuntime {
         self.attached_session_id.as_deref()
     }
 
-    async fn load_session(&mut self, session_id: &str) -> Result<Vec<UiMessageSnapshot>, String> {
+    async fn load_session(&mut self, session_id: &str) -> Result<Vec<SessionRecord>, String> {
         self.loaded_session_id
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -390,13 +388,13 @@ impl crate::catalog::PickerCatalogSource for SwitchSessionRuntime {}
 
 /// The double every `AttachA2aContext` dispatch test drives.
 ///
-/// It records the key it was asked to attach, replays the snapshots a stored
+/// It records the key it was asked to attach, replays the record log a stored
 /// session would carry, and — when `attach_error` is set — reports the failure
 /// a store refusing that key produces.
 pub(super) struct AttachContextRuntime {
     pub(super) attached_session_id: Arc<Mutex<Option<String>>>,
     pub(super) cwd: std::path::PathBuf,
-    pub(super) snapshots: Vec<UiMessageSnapshot>,
+    pub(super) records: Vec<SessionRecord>,
     pub(super) current_session_id: Option<String>,
     /// The failure an attach reports, when the fixture models a store that
     /// refuses the derived key.
@@ -446,7 +444,7 @@ impl SessionPersistence for AttachContextRuntime {
         self.current_session_id.as_deref()
     }
 
-    async fn attach_session(&mut self, session_id: &str) -> Result<Vec<UiMessageSnapshot>, String> {
+    async fn attach_session(&mut self, session_id: &str) -> Result<Vec<SessionRecord>, String> {
         self.attached_session_id
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -455,7 +453,7 @@ impl SessionPersistence for AttachContextRuntime {
             return Err(error);
         }
         self.current_session_id = Some(session_id.to_string());
-        Ok(self.snapshots.clone())
+        Ok(self.records.clone())
     }
 }
 

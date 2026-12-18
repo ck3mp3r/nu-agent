@@ -231,7 +231,7 @@ impl OutputRepetitionDetector {
     /// Gated by character-growth throttling: runs only when aggregated has
     /// grown by [`OUTPUT_REPETITION_CHECK_INTERVAL`] (100) chars since the
     /// last check, bounding the O(WINDOW²/threshold) suffix check to
-    /// sub-millisecond cost (note 5c39995b §3-4).
+    /// sub-millisecond cost on every call.
     pub fn check_aggregated(
         state: &Arc<Mutex<RepetitionState>>,
         aggregated: &str,
@@ -291,9 +291,9 @@ fn lock_state(state: &Arc<Mutex<RepetitionState>>) -> MutexGuard<'_, RepetitionS
 }
 
 /// Normalizes assistant text: trims surrounding whitespace, lowercases, and
-/// collapses all whitespace runs (spaces, tabs, newlines) to single spaces.
-/// The whitespace collapse makes the aggregated suffix check robust to
-/// whitespace variation between repetitions (note 5c39995b §3).
+/// collapses all whitespace runs (spaces, tabs, newlines) to single spaces, so
+/// the aggregated suffix check tolerates whitespace variation between
+/// repetitions: a unit spaced differently still matches itself.
 fn normalize(text: &str) -> String {
     text.trim()
         .to_lowercase()

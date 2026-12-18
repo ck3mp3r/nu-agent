@@ -51,7 +51,8 @@ fn status_text(store: &InMemoryTaskStore, task_id: &str) -> Result<String> {
 /// WHEN a one-shot turn succeeds, THE turn→terminal mapping SHALL complete the
 /// task with the response text and publish one `TaskCompleted` row for it.
 #[tokio::test]
-async fn test_mode_apply_turn_terminal_completed_transitions_and_publishes() -> Result<()> {
+async fn test_mode_task_terminal_write_terminal_completed_transitions_and_publishes() -> Result<()>
+{
     // -- Setup & Fixtures
     let store = InMemoryTaskStore::default();
     let task = working_task(&store)?;
@@ -60,12 +61,7 @@ async fn test_mode_apply_turn_terminal_completed_transitions_and_publishes() -> 
     let result: crate::error::Result<Value> = Ok(Value::string("done", Span::unknown()));
 
     // -- Exec
-    apply_turn_terminal(
-        &store,
-        bus.lifecycle(),
-        &task.id,
-        TaskTerminal::from_result(&result),
-    );
+    TaskTerminal::from_result(&result).write_terminal(&store, bus.lifecycle(), &task.id);
 
     // -- Check
     let updated = store.get_task(&task.id).map_err(|e| format!("{e:?}"))?;
@@ -96,7 +92,7 @@ async fn test_mode_apply_turn_terminal_completed_transitions_and_publishes() -> 
 /// WHEN a one-shot turn fails, THE turn→terminal mapping SHALL fail the task
 /// with the error text and publish one `TaskFailed` row for it.
 #[tokio::test]
-async fn test_mode_apply_turn_terminal_failed_transitions_and_publishes() -> Result<()> {
+async fn test_mode_task_terminal_write_terminal_failed_transitions_and_publishes() -> Result<()> {
     // -- Setup & Fixtures
     let store = InMemoryTaskStore::default();
     let task = working_task(&store)?;
@@ -105,12 +101,7 @@ async fn test_mode_apply_turn_terminal_failed_transitions_and_publishes() -> Res
     let result: crate::error::Result<Value> = Err(crate::error::Error::Custom("nope".to_string()));
 
     // -- Exec
-    apply_turn_terminal(
-        &store,
-        bus.lifecycle(),
-        &task.id,
-        TaskTerminal::from_result(&result),
-    );
+    TaskTerminal::from_result(&result).write_terminal(&store, bus.lifecycle(), &task.id);
 
     // -- Check
     let updated = store.get_task(&task.id).map_err(|e| format!("{e:?}"))?;
@@ -131,27 +122,23 @@ async fn test_mode_apply_turn_terminal_failed_transitions_and_publishes() -> Res
 }
 
 #[test]
-fn test_mode_apply_turn_event_to_store_completed_and_failed() -> Result<()> {
+fn test_mode_lifecycle_event_apply_terminal_completed_and_failed() -> Result<()> {
     // -- Setup & Fixtures
     let store = InMemoryTaskStore::default();
     let completed = working_task(&store)?;
     let failed = working_task(&store)?;
 
     // -- Exec
-    apply_turn_event_to_store(
-        &store,
-        &LifecycleEvent::TaskCompleted {
-            output: "ok".to_string(),
-            task_id: completed.id.clone(),
-        },
-    );
-    apply_turn_event_to_store(
-        &store,
-        &LifecycleEvent::TaskFailed {
-            task_id: failed.id.clone(),
-            error: "boom".to_string(),
-        },
-    );
+    let completed_row = LifecycleEvent::TaskCompleted {
+        output: "ok".to_string(),
+        task_id: completed.id.clone(),
+    };
+    completed_row.apply_terminal(&store);
+    let failed_row = LifecycleEvent::TaskFailed {
+        task_id: failed.id.clone(),
+        error: "boom".to_string(),
+    };
+    failed_row.apply_terminal(&store);
 
     // -- Check
     assert_eq!(
@@ -177,7 +164,7 @@ fn test_mode_apply_turn_event_to_store_completed_and_failed() -> Result<()> {
 /// terminal state it already reached and THE transition SHALL stay benign: the
 /// store error is logged, never propagated.
 #[test]
-fn test_mode_apply_turn_event_to_store_repeated_row_is_benign() -> Result<()> {
+fn test_mode_lifecycle_event_apply_terminal_repeated_row_is_benign() -> Result<()> {
     // -- Setup & Fixtures
     let store = InMemoryTaskStore::default();
     let task = working_task(&store)?;
@@ -187,8 +174,8 @@ fn test_mode_apply_turn_event_to_store_repeated_row_is_benign() -> Result<()> {
     };
 
     // -- Exec: the loop's listener and the in-hand path both report the outcome.
-    apply_turn_event_to_store(&store, &row);
-    apply_turn_event_to_store(&store, &row);
+    row.apply_terminal(&store);
+    row.apply_terminal(&store);
 
     // -- Check
     let updated = store.get_task(&task.id).map_err(|e| format!("{e:?}"))?;
@@ -204,19 +191,17 @@ fn test_mode_apply_turn_event_to_store_repeated_row_is_benign() -> Result<()> {
 /// listener SHALL fail the task with the attach error text, leaving no task
 /// stranded in `Working`.
 #[test]
-fn test_mode_apply_turn_event_to_store_attach_failure_fails_the_task() -> Result<()> {
+fn test_mode_lifecycle_event_apply_terminal_attach_failure_fails_the_task() -> Result<()> {
     // -- Setup & Fixtures: the state a boundary task is in when it waits.
     let store = InMemoryTaskStore::default();
     let task = working_task(&store)?;
 
     // -- Exec: the row the router publishes when the attach cannot run.
-    apply_turn_event_to_store(
-        &store,
-        &LifecycleEvent::TaskFailed {
-            task_id: task.id.clone(),
-            error: "session store unavailable".to_string(),
-        },
-    );
+    let row = LifecycleEvent::TaskFailed {
+        task_id: task.id.clone(),
+        error: "session store unavailable".to_string(),
+    };
+    row.apply_terminal(&store);
 
     // -- Check
     let updated = store.get_task(&task.id).map_err(|e| format!("{e:?}"))?;
@@ -241,19 +226,17 @@ fn test_mode_apply_turn_event_to_store_attach_failure_fails_the_task() -> Result
 }
 
 #[test]
-fn test_mode_apply_turn_event_to_store_ignores_other_events() -> Result<()> {
+fn test_mode_lifecycle_event_apply_terminal_ignores_other_events() -> Result<()> {
     // -- Setup & Fixtures
     let store = InMemoryTaskStore::default();
     let task = store.create_task(None, None, None);
 
     // -- Exec
-    apply_turn_event_to_store(
-        &store,
-        &LifecycleEvent::TurnStarted {
-            prompt: "hi".to_string(),
-            task_id: Some(task.id.clone()),
-        },
-    );
+    let row = LifecycleEvent::TurnStarted {
+        prompt: "hi".to_string(),
+        task_id: Some(task.id.clone()),
+    };
+    row.apply_terminal(&store);
 
     // -- Check
     assert_eq!(

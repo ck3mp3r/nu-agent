@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use crate::interaction::cancel::CancelController;
 use crate::rendering::{
-    layout::{INPUT_MIN_HEIGHT, MAIN_SIDE_MARGIN},
+    layout::INPUT_MIN_HEIGHT,
     theme::{TuiTheme, palette_value},
 };
 use crate::runtime::frame_timing::{ArmTiming, FrameKind, FrameTiming, StreamArmTiming};
@@ -16,7 +16,7 @@ use crate::state::AppState;
 use crate::state::code_block::content_wrap_width;
 use agnt_render::{LaneKind, ThemeName};
 use agnt_runtime::plugin::{DisplayContext, PreviewRefresher};
-use agnt_runtime::protocol::contracts::UiMessageSnapshot;
+use agnt_runtime::protocol::events::SessionRecord;
 
 use clipboard::write_clipboard_text;
 
@@ -138,7 +138,7 @@ impl RuntimeCoordinator {
         let (event_tx, _event_rx) = tokio::sync::mpsc::channel::<
             agnt_runtime::orchestrator::events::OrchestratorEvent,
         >(256);
-        let side_margin = if columns >= 8 { MAIN_SIDE_MARGIN } else { 0 };
+        let side_margin = agnt_render::layout::pane_side_margin(columns);
         let last_input_content_width = columns.saturating_sub(2 * side_margin + 4) as usize;
         let mut coordinator = Self {
             state: AppState::new_with_sender(event_tx),
@@ -209,12 +209,13 @@ impl RuntimeCoordinator {
         self.textarea = Self::new_textarea(lines);
     }
 
-    pub fn hydrate_transcript_from_messages(
+    /// Restore a session's transcript-path state by folding the record log a
+    /// reload decoded, exactly as a live turn's records fold.
+    pub(crate) fn hydrate_transcript_from_records(
         &mut self,
-        messages: impl IntoIterator<Item = UiMessageSnapshot>,
-        last_total_tokens: Option<u64>,
+        records: impl IntoIterator<Item = SessionRecord>,
     ) {
-        crate::state::hydrate_by_replay(&mut self.state, messages, last_total_tokens);
+        self.state.replay_records(records);
     }
 
     /// Set the active theme by name, mirroring the `SwitchRequest::Theme` arm
@@ -223,7 +224,8 @@ impl RuntimeCoordinator {
     /// display context.
     ///
     /// no height-index invalidation on theme switch — safe only while
-    /// measurement is theme-blind (see task 4e532fb9's invariant docs).
+    /// measurement is theme-blind, and it is: the index is rebuilt for a width or
+    /// an expansion change, and a theme names no row's height.
     pub fn set_theme(&mut self, name: ThemeName) {
         self.theme_name = name;
         let palette = name.resolve();

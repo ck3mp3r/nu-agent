@@ -216,17 +216,14 @@ async fn test_narration_not_run_dispatch_narrates_the_pair() -> Result<()> {
     let arguments = r#"{"x":1}"#;
 
     // -- Exec
-    crate::hook::chain::emit_not_run_dispatch(
-        bus.stream(),
-        crate::hook::chain::NotRunCall {
-            tool_name: "add",
-            source: crate::tools::handler::ToolSource::Builtin,
-            arguments,
-            start: crate::hook::chain::NotRunStart::Publish,
-            elapsed_millis: None,
-        },
-        crate::hook::chain::NotRunOutcome::Cancelled,
-    )
+    crate::hook::chain::NotRunCall {
+        tool_name: "add",
+        source: crate::tools::handler::ToolSource::Builtin,
+        arguments,
+        start: crate::hook::chain::NotRunStart::Publish,
+        elapsed_millis: None,
+    }
+    .emit(bus.stream(), crate::hook::chain::NotRunOutcome::Cancelled)
     .await;
 
     // -- Check

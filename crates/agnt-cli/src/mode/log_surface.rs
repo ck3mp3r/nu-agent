@@ -71,8 +71,10 @@ impl<W: std::io::Write> UiRenderer for LogRenderer<W> {
 /// `surface.is_tty()` is the whole color decision, so a container logs
 /// escape-free without a second switch to keep in step. `cwd` is the session's
 /// working directory: a pending call's card plans its paths there, and the
-/// renderer never resolves one of its own. The format is the surface's own: the
-/// text drawer paints rows, the JSON drawer writes one object per line.
+/// renderer never resolves one of its own. The columns are probed here, at the
+/// mode boundary, so a streamed markdown table is projected at the width the log
+/// is being read in rather than at its natural width. The format is the surface's
+/// own: the text drawer paints rows, the JSON drawer writes one object per line.
 pub(crate) fn build_renderer<W: std::io::Write>(
     writer: W,
     ui_policy: UiPolicy,
@@ -82,12 +84,16 @@ pub(crate) fn build_renderer<W: std::io::Write>(
 ) -> LogRenderer<W> {
     let kind: agnt_tty::policy::SurfaceKind = surface.kind();
     match surface.format() {
-        agnt_tty::LogFormat::Text => LogRenderer::Text(Box::new(
-            agnt_tty::StderrUiFactory::new(writer, surface.is_tty(), theme)
-                .with_cwd(cwd.to_path_buf())
-                .create(ui_policy)
-                .with_surface_kind(kind),
-        )),
+        agnt_tty::LogFormat::Text => {
+            let columns = super::tty::columns(surface.is_tty());
+            LogRenderer::Text(Box::new(
+                agnt_tty::StderrUiFactory::new(writer, surface.is_tty(), theme)
+                    .with_cwd(cwd.to_path_buf())
+                    .create(ui_policy)
+                    .with_surface_kind(kind)
+                    .with_columns(columns),
+            ))
+        }
         agnt_tty::LogFormat::Json => LogRenderer::Json(agnt_tty::renderer::JsonLogRenderer::new(
             writer,
             ui_policy,

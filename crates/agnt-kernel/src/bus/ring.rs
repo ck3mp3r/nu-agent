@@ -199,7 +199,7 @@ impl<T> StrictSubscription<T> {
 
 /// Never-dropped fan-out: one unbounded queue per subscriber.
 ///
-/// The broadcast [`Ring`] is lossy by construction — a subscriber that stalls
+/// The broadcast `Ring` is lossy by construction — a subscriber that stalls
 /// past capacity lags and re-syncs at the tail. Control and lifecycle cannot
 /// accept that loss, so they publish here instead: a subscriber registered
 /// before a publish receives every later publish in publication order.

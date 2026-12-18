@@ -11,46 +11,48 @@ use super::super::AppState;
 use super::super::response::{a2a_error, a2a_error_with_meta, a2a_json_response, a2a_ok};
 use super::output_modes::validate_accepted_output_modes;
 
-/// Wait for a task to reach a terminal state, bounded by `timeout`.
-///
-/// Returns the task in its current state when the deadline expires before a
-/// terminal state is observed (spec §3.2.2).
-async fn wait_for_terminal(state: &AppState, task: Task, timeout: std::time::Duration) -> Task {
-    if task.status.state.is_terminal() {
-        return task;
-    }
+impl AppState {
+    /// Wait for a task to reach a terminal state, bounded by `timeout`.
+    ///
+    /// Returns the task in its current state when the deadline expires before a
+    /// terminal state is observed (spec §3.2.2).
+    async fn wait_for_terminal(&self, task: Task, timeout: std::time::Duration) -> Task {
+        if task.status.state.is_terminal() {
+            return task;
+        }
 
-    let task_id = task.id.clone();
-    let (mut rx, _) = state.task_store.subscribe(&task_id);
+        let task_id = task.id.clone();
+        let (mut rx, _) = self.task_store.subscribe(&task_id);
 
-    // Re-read after subscribing: the task may have reached a terminal state
-    // between the caller's snapshot and the subscription, in which case the
-    // notification is already gone and waiting would stall until the deadline.
-    if let Ok(current) = state.task_store.get_task(&task_id)
-        && current.status.state.is_terminal()
-    {
-        return current;
-    }
+        // Re-read after subscribing: the task may have reached a terminal state
+        // between the caller's snapshot and the subscription, in which case the
+        // notification is already gone and waiting would stall until the deadline.
+        if let Ok(current) = self.task_store.get_task(&task_id)
+            && current.status.state.is_terminal()
+        {
+            return current;
+        }
 
-    let deadline = tokio::time::sleep(timeout);
-    tokio::pin!(deadline);
+        let deadline = tokio::time::sleep(timeout);
+        tokio::pin!(deadline);
 
-    loop {
-        tokio::select! {
-            _ = &mut deadline => break,
-            event = rx.recv() => {
-                match event {
-                    Some(TaskEvent::StatusChanged { status, .. }) if status.state.is_terminal() => {
-                        break;
+        loop {
+            tokio::select! {
+                _ = &mut deadline => break,
+                event = rx.recv() => {
+                    match event {
+                        Some(TaskEvent::StatusChanged { status, .. }) if status.state.is_terminal() => {
+                            break;
+                        }
+                        Some(_) => continue,
+                        None => break,
                     }
-                    Some(_) => continue,
-                    None => break,
                 }
             }
         }
-    }
 
-    state.task_store.get_task(&task_id).unwrap_or(task)
+        self.task_store.get_task(&task_id).unwrap_or(task)
+    }
 }
 
 pub async fn handle_tasks_send(
@@ -272,7 +274,7 @@ pub async fn handle_tasks_send(
     let task = if configuration.is_return_immediately() {
         task
     } else {
-        wait_for_terminal(&state, task, state.blocking_timeout).await
+        state.wait_for_terminal(task, state.blocking_timeout).await
     };
 
     let result = serde_json::to_value(&task).unwrap_or_default();

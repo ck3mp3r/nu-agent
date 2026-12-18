@@ -12,11 +12,15 @@
 //! The half-specific drivers live one per sub-file: [`declared`] pins what can
 //! consume a free item, [`members`] what can consume a `pub` member. Each
 //! sub-file pulls the shared imports in with `use super::*;`.
+//!
+//! [`spacing`] is the surface module's other property: ARCH-13, the surfaces hold
+//! no transcript-spacing logic.
 
 // region:    --- Modules
 
 mod declared;
 mod members;
+mod spacing;
 
 use crate::architecture::{
     Violation, Workspace, arch_6_impl_member_census, arch_6_public_surface_consumer_census,

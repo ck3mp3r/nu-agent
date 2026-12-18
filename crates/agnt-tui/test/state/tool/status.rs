@@ -112,21 +112,15 @@ fn tool_row_lifecycle_and_status_bookkeeping() -> Result<()> {
     }
 
     // -- Exec & Check: the bookkeeping API records Done or Unknown.
-    let bookkeeping: [(&str, Option<ToolStatus>, ItemStatus); 2] = [
-        ("done", Some(ToolStatus::Success), ItemStatus::Done),
-        ("unknown", None, ItemStatus::Unknown),
-    ];
+    let bookkeeping: [(&str, Option<ToolStatus>, ItemStatus); 1] =
+        [("done", Some(ToolStatus::Success), ItemStatus::Done)];
     for (label, status, expected) in bookkeeping {
         let mut state = AppState::default();
-        state.tool.start_tool_call(
-            &mut state.transcript,
-            &tool_call("k8s__list_pods", r#"{"namespace":"prod"}"#),
-        );
-        state.tool.finish_tool_call(
-            &mut state.transcript,
-            &ToolCallId::new("k8s__list_pods", r#"{"namespace":"prod"}"#),
-            status,
-        );
+        let call = tool_call("k8s__list_pods", r#"{"namespace":"prod"}"#);
+        start_tool(&mut state, &call);
+        if let Some(status) = status {
+            finish_tool(&mut state, &call, status);
+        }
         assert_eq!(state.transcript.len(), 1, "{label}");
         assert_eq!(tool_entry_at(&state, 0)?.status, expected, "{label}");
     }
@@ -200,14 +194,10 @@ fn concurrent_same_name_tool_calls_get_correct_statuses() -> Result<()> {
     let mut state = AppState::default();
 
     // -- Exec
-    state.tool.start_tool_call(
-        &mut state.transcript,
-        &tool_call("k8s__get_pod", r#"{"name":"api-0"}"#),
-    );
-    state.tool.start_tool_call(
-        &mut state.transcript,
-        &tool_call("k8s__get_pod", r#"{"name":"api-1"}"#),
-    );
+    let first = tool_call("k8s__get_pod", r#"{"name":"api-0"}"#);
+    let second = tool_call("k8s__get_pod", r#"{"name":"api-1"}"#);
+    start_tool(&mut state, &first);
+    start_tool(&mut state, &second);
 
     // -- Check
     assert_eq!(state.transcript.len(), 2);
@@ -215,16 +205,8 @@ fn concurrent_same_name_tool_calls_get_correct_statuses() -> Result<()> {
     assert_eq!(tool_entry_at(&state, 1)?.status, ItemStatus::InProgress);
 
     // Finish out of order: each call gets its own status.
-    state.tool.finish_tool_call(
-        &mut state.transcript,
-        &ToolCallId::new("k8s__get_pod", r#"{"name":"api-1"}"#),
-        Some(ToolStatus::Success),
-    );
-    state.tool.finish_tool_call(
-        &mut state.transcript,
-        &ToolCallId::new("k8s__get_pod", r#"{"name":"api-0"}"#),
-        Some(ToolStatus::Failed),
-    );
+    finish_tool(&mut state, &second, ToolStatus::Success);
+    finish_tool(&mut state, &first, ToolStatus::Failed);
     assert_eq!(tool_entry_at(&state, 0)?.status, ItemStatus::Failed);
     assert_eq!(tool_entry_at(&state, 1)?.status, ItemStatus::Done);
     Ok(())

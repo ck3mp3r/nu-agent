@@ -1,4 +1,4 @@
-//! Integration tests for `dispatch::utility::run_mcp_command`.
+//! Integration tests for `McpCommand::run`.
 //!
 //! The status and logout paths read a real config.toml and a real vault rooted
 //! in the tempdir. The login path is exercised up to the OAuth discovery call,
@@ -57,7 +57,7 @@ async fn test_integration_mcp_status_without_servers_reports_none() -> Result<()
     let command = support::parse_mcp_command(&["mcp", "auth", "status"])?;
 
     // -- Exec
-    dispatch::run_mcp_command(&command).await?;
+    command.run().await?;
 
     // -- Check
     // The command reports "No MCP servers configured." and returns Ok.
@@ -73,7 +73,7 @@ async fn test_integration_mcp_status_renders_every_auth_type() -> Result<()> {
     let command = support::parse_mcp_command(&["mcp", "auth", "status"])?;
 
     // -- Exec
-    dispatch::run_mcp_command(&command).await?;
+    command.run().await?;
 
     // -- Check
     // The table carries one row per configured server, with the auth type and
@@ -90,7 +90,7 @@ async fn test_integration_mcp_logout_without_credentials_reports_none() -> Resul
     let command = support::parse_mcp_command(&["mcp", "auth", "logout", "oauth"])?;
 
     // -- Exec
-    dispatch::run_mcp_command(&command).await?;
+    command.run().await?;
 
     // -- Check
     // The command reports "No stored credentials for 'oauth'" and returns Ok.
@@ -106,7 +106,8 @@ async fn test_integration_mcp_login_unknown_server_errors() -> Result<()> {
     let command = support::parse_mcp_command(&["mcp", "auth", "login", "absent"])?;
 
     // -- Exec
-    let err = dispatch::run_mcp_command(&command)
+    let err = command
+        .run()
         .await
         .err()
         .ok_or("an unknown MCP server must fail")?;
@@ -134,7 +135,8 @@ async fn test_integration_mcp_login_non_oauth_server_errors() -> Result<()> {
     let command = support::parse_mcp_command(&["mcp", "auth", "login", "plain"])?;
 
     // -- Exec
-    let err = dispatch::run_mcp_command(&command)
+    let err = command
+        .run()
         .await
         .err()
         .ok_or("a non-OAuth MCP server must fail")?;

@@ -1,15 +1,19 @@
+use agnt_render::catalog::panel::{
+    SCROLL_CONTROLS_LINE, SKILLS_EMPTY_STATE, SKILLS_HEAD, SKILLS_TITLE,
+};
 use ratatui::text::Line;
 
 use crate::{
     runtime::panels::{popup_title, wrap_panel_lines},
-    state::AppState,
+    state::{DiscoverableSkill, McpSkillsState},
+    view::TuiView,
 };
 
 // region:    --- Functions
 
 /// Navigation keys every scrollable panel shows in its title.
 pub(in crate::runtime) fn scroll_panel_action_keys() -> &'static str {
-    "↑/↓ · PgUp/PgDn · Esc"
+    SCROLL_CONTROLS_LINE
 }
 
 pub(in crate::runtime) fn help_panel_max_scroll(lines: &[Line<'_>], viewport_height: u16) -> usize {
@@ -42,39 +46,55 @@ pub(in crate::runtime) fn scroll_panel_title(base: &str, cue: &str, popup_width:
     popup_title(base, None, Some(cue), popup_width)
 }
 
-pub(crate) fn skills_panel_lines(
-    state: &AppState,
-    width: u16,
-) -> (&'static str, Vec<Line<'static>>) {
-    if state.status.mcp.skills_discovery_failed() {
-        return (
-            "Skills",
-            wrap_panel_lines(
-                vec![Line::from(
-                    "Skills discovery unavailable. Showing no skills.",
-                )],
-                width,
-            ),
-        );
-    }
+impl McpSkillsState {
+    /// The Skills panel's title and rows: what discovery reported, wrapped to the
+    /// panel's width.
+    pub(crate) fn skills_panel_lines(&self, width: u16) -> (&'static str, Vec<Line<'static>>) {
+        if self.skills_discovery_failed() {
+            return (
+                SKILLS_TITLE,
+                wrap_panel_lines(
+                    vec![Line::from(
+                        "Skills discovery unavailable. Showing no skills.",
+                    )],
+                    width,
+                ),
+            );
+        }
 
-    if state.status.mcp.discoverable_skills().is_empty() {
-        return (
-            "Skills",
-            wrap_panel_lines(vec![Line::from("No discoverable skills available.")], width),
-        );
-    }
+        if self.discoverable_skills().is_empty() {
+            return (
+                SKILLS_TITLE,
+                wrap_panel_lines(vec![Line::from(SKILLS_EMPTY_STATE)], width),
+            );
+        }
 
-    let mut lines = vec![Line::from("Discoverable skills")];
-    lines.extend(state.status.mcp.discoverable_skills().iter().map(|skill| {
-        let suffix = skill
+        let mut lines = vec![Line::from(SKILLS_HEAD)];
+        lines.extend(
+            self.discoverable_skills()
+                .iter()
+                .filter_map(TuiView::list_row),
+        );
+        (SKILLS_TITLE, wrap_panel_lines(lines, width))
+    }
+}
+
+// endregion: --- Functions
+
+// region:    --- TuiView
+
+impl TuiView for DiscoverableSkill {
+    fn list_row(&self) -> Option<Line<'static>> {
+        let suffix = self
             .description
             .as_ref()
             .map(|desc| format!(" — {desc}"))
             .unwrap_or_default();
-        Line::from(format!("- {} ({}){suffix}", skill.name, skill.source))
-    }));
-    ("Skills", wrap_panel_lines(lines, width))
+        Some(Line::from(format!(
+            "- {} ({}){suffix}",
+            self.name, self.source
+        )))
+    }
 }
 
-// endregion: --- Functions
+// endregion: --- TuiView

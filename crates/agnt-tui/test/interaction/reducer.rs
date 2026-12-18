@@ -62,7 +62,7 @@ use crate::test_support::{
 };
 use crate::{
     interaction::reducer::{
-        ESC_ABORT_CONFIRM_STATUS, RenderInput, VISUAL_REQUIRES_TRANSCRIPT_FOCUS_STATUS, reduce,
+        ESC_ABORT_CONFIRM_STATUS, RenderInput, VISUAL_REQUIRES_TRANSCRIPT_FOCUS_STATUS,
     },
     state::{AppState, InputMode, InputState, PaneFocus, PromptStatus, ScrollState, UiPhase},
 };

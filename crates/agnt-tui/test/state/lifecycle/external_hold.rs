@@ -47,7 +47,7 @@ fn test_state_lifecycle_take_next_prompt_holds_follow_up_on_externally_owned_tur
         task_id: None,
         duration_ms: 0,
     };
-    reduce(&mut state, RenderInput::Lifecycle(&completed), None);
+    state.reduce(RenderInput::Lifecycle(&completed), None);
     assert!(!state.input_locked);
     assert_eq!(active_prompt_id(&state), None);
 

@@ -12,7 +12,7 @@ fn permission_prompt_decision_table() -> Result<()> {
         let mut state = AppState::default();
         open_permission_prompt(&mut state);
 
-        let changed = dispatch_terminal_event(&mut state, &TerminalEvent::Key(key), None);
+        let changed = state.reduce_terminal_event(&TerminalEvent::Key(key), None);
         assert!(changed);
         assert!(!state.permission.has_prompt());
 
@@ -37,7 +37,7 @@ fn test_interaction_permission_prompt_esc_submits_no_decision() -> Result<()> {
     open_permission_prompt(&mut state);
 
     // -- Exec
-    dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Esc), None);
+    state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Esc), None);
 
     // -- Check
     assert!(
@@ -71,7 +71,7 @@ fn test_interaction_permission_prompt_locked_decision_table() -> Result<()> {
         open_permission_prompt(&mut state);
 
         // -- Exec
-        let changed = dispatch_terminal_event(&mut state, &TerminalEvent::Key(key), None);
+        let changed = state.reduce_terminal_event(&TerminalEvent::Key(key), None);
 
         // -- Check
         assert!(changed, "locked card key {key:?} should report a change");
@@ -100,11 +100,7 @@ fn test_interaction_permission_prompt_locked_other_char_noop() -> Result<()> {
     open_permission_prompt(&mut state);
 
     // -- Exec
-    dispatch_terminal_event(
-        &mut state,
-        &TerminalEvent::Key(TerminalKey::Char('x')),
-        None,
-    );
+    state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Char('x')), None);
 
     // -- Check: the card arm consumes a non-card key, so the card stays up and
     // no decision is submitted.
@@ -112,6 +108,40 @@ fn test_interaction_permission_prompt_locked_other_char_noop() -> Result<()> {
     assert!(
         state.permission.take_next_submission().is_none(),
         "a non-card key must not submit a permission decision"
+    );
+    Ok(())
+}
+
+/// WHEN Ctrl-C arrives at an open card, THEN the ask is refused with the same
+/// disposition the TTY loop's gate records, the card collapses, and the session
+/// keeps running — parity between the two surfaces on the same key.
+#[test]
+fn test_interaction_permission_prompt_ctrl_c_denies_without_quitting() -> Result<()> {
+    // -- Setup & Fixtures
+    let mut state = AppState::default();
+    open_permission_prompt(&mut state);
+
+    // -- Exec
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlC), None);
+
+    // -- Check: the card answers and collapses, exactly as the loop's arm does.
+    assert!(changed, "the answer repaints");
+    assert!(
+        !state.permission.has_prompt(),
+        "Ctrl-C must collapse the card"
+    );
+    let submission = state
+        .permission
+        .take_next_submission()
+        .ok_or("should have permission submission")?;
+    assert_eq!(
+        submission.decision,
+        PermissionDecision::Deny,
+        "a cancel's disposition is the timeout's"
+    );
+    assert!(
+        !state.quit_requested,
+        "the card owns the key, so the session keeps running"
     );
     Ok(())
 }
@@ -129,11 +159,7 @@ fn test_interaction_permission_prompt_locked_no_card_keeps_normal_keymap() -> Re
     };
 
     // -- Exec
-    dispatch_terminal_event(
-        &mut locked,
-        &TerminalEvent::Key(TerminalKey::Char('i')),
-        None,
-    );
+    locked.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Char('i')), None);
 
     // -- Check: the normal keymap folds under the lock.
     assert_eq!(locked.input.mode, InputMode::Insert);
@@ -146,11 +172,8 @@ fn test_interaction_permission_prompt_locked_no_card_keeps_normal_keymap() -> Re
     };
 
     // -- Exec
-    let changed = dispatch_terminal_event(
-        &mut composing,
-        &TerminalEvent::Key(TerminalKey::Char('a')),
-        None,
-    );
+    let changed =
+        composing.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Char('a')), None);
 
     // -- Check: the gate drops the character at the reducer boundary, so the
     // keymap state does not move — the coordinator owns the textarea.
@@ -165,11 +188,7 @@ fn test_interaction_permission_prompt_locked_no_card_keeps_normal_keymap() -> Re
     };
 
     // -- Exec
-    dispatch_terminal_event(
-        &mut unlocked,
-        &TerminalEvent::Key(TerminalKey::Char('i')),
-        None,
-    );
+    unlocked.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Char('i')), None);
 
     // -- Check: the control case proves the key is otherwise live.
     assert_eq!(unlocked.input.mode, InputMode::Insert);

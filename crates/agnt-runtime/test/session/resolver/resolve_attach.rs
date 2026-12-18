@@ -49,10 +49,10 @@ async fn resolve_session_request_prefixes_ids() -> Result<()> {
     Ok(())
 }
 
-/// Attaching an existing session loads its messages and leaves
-/// `last_total_tokens` unset.
+/// Attaching an existing session loads its transcript and leaves the record log
+/// to speak for itself.
 #[tokio::test]
-async fn attach_existing_session_returns_initial_messages_and_no_tokens() -> Result<()> {
+async fn attach_existing_session_returns_initial_records() -> Result<()> {
     use crate::session::RigStoreConfig;
     use crate::session::resolver::{
         DefaultSessionResolver, SessionResolutionInput, SessionResolver,
@@ -87,13 +87,15 @@ async fn attach_existing_session_returns_initial_messages_and_no_tokens() -> Res
         "should_hydrate_transcript must be true when session has messages"
     );
     assert!(
-        !result.initial_messages.is_empty(),
-        "initial_messages must be non-empty when session has messages"
+        !result.initial_records.is_empty(),
+        "initial_records must be non-empty when session has messages"
     );
     assert!(
-        result.last_total_tokens.is_none(),
-        "last_total_tokens must be None for existing sessions, got: {:?}",
-        result.last_total_tokens
+        result
+            .initial_records
+            .iter()
+            .any(|record| matches!(record, SessionRecord::Prompt(_))),
+        "the stored prompt replays as a prompt record"
     );
     Ok(())
 }

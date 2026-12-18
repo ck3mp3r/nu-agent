@@ -1,5 +1,6 @@
 use super::*;
-use agnt_render::transcript::entry::TranscriptEntry;
+
+use crate::test_support::shows_boot_banner;
 
 /// The main pane vertical split reserves the status target height and the
 /// input minimum height, leaving the transcript the remaining space with no
@@ -34,16 +35,16 @@ fn main_pane_vertical_split_layout() -> Result<()> {
 /// The height index is computed on a new entry, sums the backend's measure per
 /// entry plus separators, and is invalidated on clear.
 #[test]
-fn height_index_lifecycle() -> Result<()> {
+fn memo_lifecycle() -> Result<()> {
     // -- Setup & Fixtures
     let mut state = crate::state::AppState::default();
     push_message_line(&mut state, MessageRole::User, "hello");
 
     // -- Exec
-    state.transcript.rebuild_height_index(80);
+    state.transcript.rebuild_memo(80);
 
     // -- Check: computed on a new entry.
-    assert!(state.transcript.height_index_valid(80));
+    assert!(state.transcript.memo_valid(80));
     assert!(state.transcript.total_visual_rows() >= 1);
 
     // -- Setup & Fixtures: three entries.
@@ -53,79 +54,72 @@ fn height_index_lifecycle() -> Result<()> {
     push_message_line(&mut summed, MessageRole::User, "e");
 
     // -- Exec
-    summed.transcript.rebuild_height_index(80);
+    summed.transcript.rebuild_memo(80);
 
-    // -- Check: measure sum + separators + trailing row.
-    let probe = crate::widgets::RatatuiBackend::new(80, 0);
+    // -- Check: the entries' own rows plus the bare gaps between them.
     let measured: usize = summed
         .transcript
         .entries()
         .iter()
-        .map(|entry| agnt_render::RenderBackend::measure(&probe, entry, 80))
+        .map(|entry| crate::test_support::entry_rows(entry, 80))
         .sum();
-    assert_eq!(summed.transcript.total_visual_rows(), measured + 4 + 1);
-    assert_eq!(summed.transcript.total_visual_rows(), 10);
+    assert_eq!(summed.transcript.total_visual_rows(), measured + 2);
+    assert_eq!(summed.transcript.total_visual_rows(), 11);
 
     // -- Setup & Fixtures: a built index.
     let mut cleared = crate::state::AppState::default();
     push_message_line(&mut cleared, MessageRole::User, "hello");
-    cleared.transcript.rebuild_height_index(80);
-    assert!(cleared.transcript.height_index_valid(80));
+    cleared.transcript.rebuild_memo(80);
+    assert!(cleared.transcript.memo_valid(80));
 
     // -- Exec
     cleared.clear_transcript();
 
     // -- Check: invalidated on clear.
-    assert!(!cleared.transcript.height_index_valid(80));
+    assert!(!cleared.transcript.memo_valid(80));
     assert_eq!(cleared.transcript.total_visual_rows(), 0);
     Ok(())
 }
 
-/// The startup logo is pushed on demand, never during hydration, and a single
-/// logo leaves the transcript shorter than the viewport.
+/// The startup logo is the pane's boot chrome: shown on demand, never during
+/// hydration, and it is no row of the transcript.
 #[test]
-fn startup_logo_and_bottom_align() -> Result<()> {
+fn startup_logo_is_boot_chrome() -> Result<()> {
     // -- Setup & Fixtures
     let mut coordinator = RuntimeCoordinator::new(120, 40, Some(false));
 
     // -- Exec
-    coordinator.state.push_startup_logo();
+    coordinator.state.show_startup_logo();
 
-    // -- Check: the logo is pushed.
-    let entries = coordinator.state.transcript.entries();
-    assert_eq!(entries.len(), 1);
-    assert!(matches!(entries[0], TranscriptEntry::Banner(_)));
+    // -- Check: the logo is shown, and the transcript holds no row of it.
+    assert!(shows_boot_banner(&coordinator.state));
+    assert_eq!(coordinator.state.transcript.entries().len(), 0);
 
-    // -- Setup & Fixtures: hydration with no messages.
+    // -- Setup & Fixtures: hydration with no records.
     let mut hydrating = RuntimeCoordinator::new(120, 40, Some(false));
-    let messages: Vec<UiMessageSnapshot> = vec![];
+    let records: Vec<SessionRecord> = vec![];
 
     // -- Exec
-    hydrating.hydrate_transcript_from_messages(messages, None);
+    hydrating.hydrate_transcript_from_records(records);
 
-    // -- Check: hydration must not push a logo.
-    let has_logo = hydrating
-        .state
-        .transcript
-        .entries()
-        .iter()
-        .any(|entry| matches!(entry, TranscriptEntry::Banner(_)));
-    assert!(!has_logo);
+    // -- Check: hydration must not show a logo.
+    assert!(!shows_boot_banner(&hydrating.state));
 
     // -- Setup & Fixtures: a single logo on a 40-row terminal.
     let mut bottom = RuntimeCoordinator::new(120, 40, Some(false));
-    bottom.state.push_startup_logo();
-    bottom.state.transcript.invalidate_height_index();
+    bottom.state.show_startup_logo();
+    bottom.state.transcript.invalidate_memo();
 
     // -- Exec
-    bottom.state.transcript.rebuild_height_index(120);
+    bottom.state.transcript.rebuild_memo(120);
 
-    // -- Check: the transcript is shorter than the viewport.
+    // -- Check: the plan holds no row of the logo, so the transcript is shorter
+    // than the viewport and the chrome and the plan bottom-align together.
     let total = bottom.state.transcript.total_visual_rows();
     let vp = bottom.state.scroll.viewport_height;
     assert!(
         total < vp || vp == 0,
-        "expected total_visual_rows ({total}) < viewport_height ({vp}) for single logo"
+        "expected total_visual_rows ({total}) < viewport_height ({vp}) for a single logo"
     );
     Ok(())
 }

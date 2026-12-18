@@ -17,8 +17,9 @@ pub(super) use crate::orchestrator::stages::ui_request::UiRequestStage;
 pub(super) use crate::orchestrator::stages::{
     OrchestrationContext, SessionHandler, UiRequestHandler,
 };
+pub(super) use crate::orchestrator::test_shared::hydration_log;
 pub(super) use crate::orchestrator::turn_outcome::TurnResult;
-pub(super) use crate::protocol::contracts::{McpUsabilityState, UiMessageSnapshot};
+pub(super) use crate::protocol::contracts::McpUsabilityState;
 pub(super) use agnt_kernel::bus::{LifecycleEvent, NarrationEvent, Subscription};
 pub(super) use agnt_kernel::plugin::PluginCommand;
 pub(super) use agnt_kernel::{SessionLifecycle, SessionRecord};

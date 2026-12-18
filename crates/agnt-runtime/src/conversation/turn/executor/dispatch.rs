@@ -13,9 +13,9 @@ use agnt_kernel::bus::{LifecycleEvent, NarrationEvent};
 use agnt_kernel::{InferenceRecord, NoticeKind, SessionRecord, StopCause, TurnRecord};
 use nu_protocol::{LabeledError, Span};
 
-use crate::hook::chain::{NotRunCall, NotRunOutcome, NotRunStart, emit_not_run_dispatch};
+use crate::hook::chain::{NotRunCall, NotRunOutcome, NotRunStart};
 use crate::hook::permission_resolver::resolve_tool_source;
-use crate::hook::turn_tools::undispatched_streamed_calls;
+use crate::hook::turn_tools::UndispatchedCalls as _;
 use crate::types::Message;
 
 use super::TurnRecovery;
@@ -210,10 +210,10 @@ where
             // in commit order, so the live transcript renders it. The flush
             // records nothing: the persist reads records only, and rig's
             // closure rows already cover these calls in the log.
-            for call in undispatched_streamed_calls(
-                &turn_result.streamed_tool_calls,
-                &turn_result.tool_records,
-            ) {
+            for call in turn_result
+                .tool_records
+                .undispatched(&turn_result.streamed_tool_calls)
+            {
                 let name = call.function.name.as_str();
                 let arguments = call.function.arguments_json();
                 let source = resolve_tool_source(
@@ -221,17 +221,14 @@ where
                     &self.tool_infra.closure_registry,
                     &self.tool_infra.mcp_registry,
                 );
-                emit_not_run_dispatch(
-                    self.tool_infra.bus.stream(),
-                    NotRunCall {
-                        tool_name: name,
-                        source,
-                        arguments: &arguments,
-                        start: NotRunStart::Publish,
-                        elapsed_millis: None,
-                    },
-                    NotRunOutcome::Cancelled,
-                )
+                NotRunCall {
+                    tool_name: name,
+                    source,
+                    arguments: &arguments,
+                    start: NotRunStart::Publish,
+                    elapsed_millis: None,
+                }
+                .emit(self.tool_infra.bus.stream(), NotRunOutcome::Cancelled)
                 .await;
             }
             // Surface the stop reason if this cancellation was a doom or

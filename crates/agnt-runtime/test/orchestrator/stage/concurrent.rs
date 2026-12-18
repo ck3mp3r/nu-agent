@@ -116,10 +116,7 @@ async fn session_switch_success_rehydrates_transcript_from_snapshots() {
         .handle_blocking_response(
             UiRequestResponse::SessionSwitch {
                 id: "sess-1".to_string(),
-                result: Ok(vec![
-                    UiMessageSnapshot::new("user", "first"),
-                    UiMessageSnapshot::new("assistant", "second"),
-                ]),
+                result: Ok(hydration_log("first", "second")),
             },
             &mut ctx,
         )

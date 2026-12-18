@@ -1,8 +1,11 @@
+use sqlx::raw_sql;
+use tempfile::TempDir;
+
 use super::*;
 
-/// M7 is the schema this build migrates a database to.
+/// M9 is the schema this build migrates a database to.
 #[tokio::test]
-async fn test_services_migration_migrates_to_m7() -> Result<()> {
+async fn test_services_migration_migrates_to_m9() -> Result<()> {
     // -- Setup & Fixtures
     let fixture = Fixture::new()?;
 
@@ -10,13 +13,14 @@ async fn test_services_migration_migrates_to_m7() -> Result<()> {
     let version = version(&fixture.storage).await?;
 
     // -- Check
-    assert_eq!(version, 7, "a fresh database migrates to M7");
+    assert_eq!(version, 9, "a fresh database migrates to M9");
     Ok(())
 }
 
 /// M1's tables survive, M2's three tables are added, M3-M4 add the
-/// transcript, M5 adds the completion records, and M6 the call gates. M7 adds a
-/// column to a table M2 made: no table of its own.
+/// transcript, M5 adds the completion records, M6 the call gates. M7 adds a
+/// column to a table M2 made, M8 one to the transcript, and M9 rebuilds the
+/// transcript without its dead columns: none of them adds a table of its own.
 #[tokio::test]
 async fn test_services_migration_holds_the_baseline_and_the_fact_tables() -> Result<()> {
     // -- Setup & Fixtures
@@ -133,6 +137,30 @@ async fn test_services_migration_entry_edge_references_turns() -> Result<()> {
     Ok(())
 }
 
+/// The transcript keeps the failure classification beside the disposition it
+/// belongs to, so a reload replays the kind the call settled with instead of the
+/// fallback. The column is nullable: a success states none, and a row written
+/// before it existed carries none.
+#[tokio::test]
+async fn test_services_migration_transcript_keeps_the_failure_classification() -> Result<()> {
+    // -- Setup & Fixtures
+    let fixture = Fixture::new()?;
+
+    // -- Exec
+    let stored = columns(&fixture.storage, "transcript").await?;
+
+    // -- Check
+    let kind = stored
+        .iter()
+        .find(|(column, _)| column == "tool_error_kind");
+    assert_eq!(
+        kind.map(|(_, not_null)| *not_null),
+        Some(false),
+        "the classification SHALL be a nullable transcript column: {stored:?}"
+    );
+    Ok(())
+}
+
 /// The transcript is keyed by the identity a row derives, and one row holds one
 /// position of one session.
 #[tokio::test]
@@ -158,14 +186,129 @@ async fn test_services_migration_transcript_is_keyed_by_its_derived_id() -> Resu
         "system",
         "tool",
         "compaction",
-        "media",
         "reasoning",
-        "opaque",
     ] {
         assert!(
             ddl.contains(kind),
             "the kind constraint SHALL name {kind}, got: {ddl}"
         );
     }
+    for dead in ["media", "opaque"] {
+        assert!(
+            !ddl.contains(dead),
+            "the kind constraint SHALL admit no {dead} row, got: {ddl}"
+        );
+    }
     Ok(())
 }
+
+/// The transcript holds the columns a current row kind writes, and no other: a
+/// kind's dead columns are not kept for a row no build produces.
+#[tokio::test]
+async fn test_services_migration_transcript_holds_only_the_columns_a_row_kind_writes() -> Result<()>
+{
+    // -- Setup & Fixtures
+    let fixture = Fixture::new()?;
+
+    // -- Exec
+    let stored: Vec<String> = columns(&fixture.storage, "transcript")
+        .await?
+        .into_iter()
+        .map(|(column, _)| column)
+        .collect();
+
+    // -- Check
+    assert_eq!(
+        stored,
+        [
+            "id",
+            "session_id",
+            "row_seq",
+            "turn_seq",
+            "kind",
+            "content",
+            "tool_call_id",
+            "tool_name",
+            "tool_executed_name",
+            "tool_arguments",
+            "tool_result",
+            "tool_success",
+            "tool_status",
+            "tool_error_kind",
+            "stamp_millis",
+            "stamp_model",
+            "stamp_agent",
+            "reasoning_redacted",
+        ],
+        "the transcript SHALL hold only the columns a row kind writes: {stored:?}"
+    );
+    Ok(())
+}
+
+/// A store written before the rebuild may hold a row of a kind no build writes.
+/// The rebuild drops it instead of refusing the store: no build can read such a
+/// row back, and a refusal would leave every other session of the database
+/// unopenable, so the dead row leaves and the rows a kind still writes keep
+/// their position and their payload.
+#[tokio::test]
+async fn test_services_migration_transcript_drops_a_row_of_a_kind_no_build_writes() -> Result<()> {
+    // -- Setup & Fixtures: the transcript table as migrations 3, 4 and 8 left it,
+    // holding one row of each dead kind beside the rows a kind still writes.
+    let dir = TempDir::new()?;
+    let pool = open_pool(dir.path().join("sessions.db")).await?;
+    for name in [
+        "3_transcript.sql",
+        "4_transcript_rebuild.sql",
+        "8_transcript_tool_error_kind.sql",
+    ] {
+        raw_sql(&migration_sql(name)?).execute(&pool).await?;
+    }
+    raw_sql(
+        "INSERT INTO transcript (id, session_id, row_seq, kind, content, tool_call_id, tool_name, tool_error_kind) VALUES
+            ('a', 'session-legacy', 0, 'user', 'a kept prompt', NULL, NULL, NULL),
+            ('b', 'session-legacy', 1, 'media', '', NULL, NULL, NULL),
+            ('c', 'session-legacy', 2, 'tool', '', 'call-1', 'read', 'timeout'),
+            ('d', 'session-legacy', 3, 'opaque', '', NULL, NULL, NULL)",
+    )
+    .execute(&pool)
+    .await?;
+
+    // -- Exec
+    raw_sql(&migration_sql("9_transcript_dead_columns.sql")?)
+        .execute(&pool)
+        .await?;
+
+    // -- Check
+    let kept: Vec<(i64, String, Option<String>)> =
+        sqlx::query_as("SELECT row_seq, kind, tool_error_kind FROM transcript ORDER BY row_seq")
+            .fetch_all(&pool)
+            .await?;
+    pool.close().await;
+    assert_eq!(
+        kept,
+        [
+            (0, "user".to_owned(), None),
+            (2, "tool".to_owned(), Some("timeout".to_owned())),
+        ],
+        "the dead rows SHALL leave and the live rows SHALL keep their position and payload: {kept:?}"
+    );
+    Ok(())
+}
+
+// region:    --- Support
+
+/// The text of one migration file this build embeds.
+fn migration_sql(name: &str) -> Result<String> {
+    let path = format!("{}/migrations/{name}", env!("CARGO_MANIFEST_DIR"));
+    Ok(std::fs::read_to_string(path)?)
+}
+
+/// A pool over the database at `path`, created when it is missing.
+async fn open_pool(path: impl AsRef<std::path::Path>) -> sqlx::Result<SqlitePool> {
+    let options = sqlx::sqlite::SqliteConnectOptions::new()
+        .filename(path)
+        .create_if_missing(true);
+    SqlitePool::connect_with(options).await
+}
+
+// endregion: --- Support

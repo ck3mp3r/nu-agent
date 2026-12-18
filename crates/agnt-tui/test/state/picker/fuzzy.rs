@@ -174,7 +174,7 @@ fn session_row(id: &str, title: &str) -> PickerOption {
         id: id.to_string(),
         display: title.to_string(),
         search_text: title.to_string(),
-        section: Some(crate::state::session_day(created_at).to_string()),
+        section: Some(agnt_render::catalog::SessionDay::of(created_at).key()),
         sort_key: Vec::new(),
         payload: PickerPayload::Session {
             session_id: id.to_string(),

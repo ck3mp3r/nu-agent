@@ -247,7 +247,7 @@ async fn blocking_response_session_switch_success() {
         .await;
     let _ = recv_command(p.worker_rx);
 
-    let snapshot = UiMessageSnapshot::new("user", "hello");
+    let record = hydration_log("hello", "");
     let mut ctx = make_ctx(
         p.worker_tx,
         p.blocking_tx,
@@ -259,7 +259,7 @@ async fn blocking_response_session_switch_success() {
         .handle_blocking_response(
             UiRequestResponse::SessionSwitch {
                 id: "session-1".to_string(),
-                result: Ok(vec![snapshot]),
+                result: Ok(record),
             },
             &mut ctx,
         )

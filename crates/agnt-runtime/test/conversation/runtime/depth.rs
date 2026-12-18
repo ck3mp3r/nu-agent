@@ -7,6 +7,8 @@
 use nu_protocol::Span;
 use rig::test_utils::{MockCompletionModel, MockStreamEvent};
 
+use agnt_kernel::SessionRecord;
+
 use super::harness::*;
 use super::*;
 use crate::conversation::turn::TurnEnd;
@@ -210,8 +212,14 @@ async fn load_session_resolves_a_contains_match() -> Result<()> {
 
     // -- Check
     assert_eq!(fixture.runtime.current_session_id(), Some("abc-mid-xyz"));
-    assert_eq!(transcript.len(), 1);
-    assert_eq!(transcript[0].content(), "contains match");
+    let prompt = transcript
+        .iter()
+        .find_map(|record| match record {
+            SessionRecord::Prompt(prompt) => Some(prompt),
+            _ => None,
+        })
+        .ok_or("the persisted message must hydrate")?;
+    assert_eq!(prompt.text, "contains match");
     Ok(())
 }
 

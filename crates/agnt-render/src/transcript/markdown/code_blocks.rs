@@ -8,6 +8,28 @@ pub(super) struct CodeBlockState {
     pub(super) source: String,
 }
 
+impl SyntaxTokenChannel {
+    /// The style hint a token of this channel paints. The channel is the
+    /// highlight engine's classification; the hint is the drawer's style
+    /// vocabulary, so the map is the channel's own and the projection only asks
+    /// for it.
+    pub(crate) fn style_hint(self) -> StyleHint {
+        match self {
+            Self::Keyword => StyleHint::MdCodeKeyword,
+            Self::Type => StyleHint::MdCodeType,
+            Self::Function => StyleHint::MdCodeFunction,
+            Self::Variable => StyleHint::MdCodeVariable,
+            Self::Constant => StyleHint::MdCodeConstant,
+            Self::String => StyleHint::MdCodeString,
+            Self::Number => StyleHint::MdCodeNumber,
+            Self::Operator => StyleHint::MdCodeOperator,
+            Self::Punctuation => StyleHint::MdCodePunctuation,
+            Self::Comment => StyleHint::MdCodeComment,
+            Self::Plain => StyleHint::MdCodePlain,
+        }
+    }
+}
+
 pub(super) fn fence_language_hint(kind: pulldown_cmark::CodeBlockKind<'_>) -> Option<String> {
     match kind {
         pulldown_cmark::CodeBlockKind::Fenced(label) => {
@@ -39,24 +61,8 @@ pub(super) fn highlighted_code_lines(block: &CodeBlockState) -> Vec<Vec<(String,
     .map(|token_line| {
         token_line
             .into_iter()
-            .map(|token| (token.text, channel_to_hint(token.channel)))
+            .map(|token| (token.text, token.channel.style_hint()))
             .collect::<Vec<_>>()
     })
     .collect::<Vec<_>>()
-}
-
-fn channel_to_hint(channel: SyntaxTokenChannel) -> StyleHint {
-    match channel {
-        SyntaxTokenChannel::Keyword => StyleHint::MdCodeKeyword,
-        SyntaxTokenChannel::Type => StyleHint::MdCodeType,
-        SyntaxTokenChannel::Function => StyleHint::MdCodeFunction,
-        SyntaxTokenChannel::Variable => StyleHint::MdCodeVariable,
-        SyntaxTokenChannel::Constant => StyleHint::MdCodeConstant,
-        SyntaxTokenChannel::String => StyleHint::MdCodeString,
-        SyntaxTokenChannel::Number => StyleHint::MdCodeNumber,
-        SyntaxTokenChannel::Operator => StyleHint::MdCodeOperator,
-        SyntaxTokenChannel::Punctuation => StyleHint::MdCodePunctuation,
-        SyntaxTokenChannel::Comment => StyleHint::MdCodeComment,
-        SyntaxTokenChannel::Plain => StyleHint::MdCodePlain,
-    }
 }

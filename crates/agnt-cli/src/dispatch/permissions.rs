@@ -2,7 +2,9 @@
 
 use agnt_runtime::config::PluginConfig;
 use agnt_runtime::conversation::mode_logic::AgentMode;
-use agnt_runtime::tools::authz::{PermissionsConfig, PermissionsOverlay, ToolVisibility};
+use agnt_runtime::tools::authz::{PermissionsConfig, PermissionsOverlay};
+
+use super::mode_policy::ModePolicy;
 
 // region:    --- Functions
 
@@ -21,35 +23,17 @@ pub fn resolve_effective_permissions_from_clap(
     Option<PermissionsOverlay>,
     String,
 ) {
-    let (base, effective, startup_message) =
-        agnt_runtime::tools::authz::resolve_effective_permissions(
-            plugin_config,
-            agent_overlay,
-            None,
-            mode.is_tui(),
-            tool_visibility(mode),
-        );
+    let (base, effective, startup_message) = PermissionsConfig::resolve_effective(
+        plugin_config,
+        agent_overlay,
+        None,
+        mode.is_tui(),
+        mode.tool_visibility(),
+    );
     (base, effective, None, startup_message)
 }
 
 // endregion: --- Functions
-
-// region:    --- Support
-
-/// The tool surface `mode` offers the model.
-///
-/// Headless has no one to answer a permission card, so a call it could not
-/// authorise on the spot would only spend a turn to be denied: it offers
-/// `allow` rules alone. The interactive modes keep every rule but `deny`, so an
-/// `ask` tool stays visible and approvable.
-fn tool_visibility(mode: AgentMode) -> ToolVisibility {
-    match mode {
-        AgentMode::Tui | AgentMode::Tty => ToolVisibility::DenyExcluded,
-        AgentMode::Headless => ToolVisibility::AllowOnly,
-    }
-}
-
-// endregion: --- Support
 
 // region:    --- Tests
 

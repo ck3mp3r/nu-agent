@@ -3,8 +3,8 @@
 //! Holds the imports and the helpers every topical compaction test file needs.
 //! Sub-files pull them in with `use super::*;`.
 
-pub(super) use crate::interaction::reducer::{RenderInput, reduce};
-pub(super) use crate::state::{AppState, replay_records};
+pub(super) use crate::interaction::reducer::RenderInput;
+pub(super) use crate::state::AppState;
 pub(super) use crate::test_support::{
     compaction_completed, compaction_failed, compaction_started, compaction_summary_chunk,
     compaction_summary_chunk_at, entry_text,
@@ -29,7 +29,7 @@ pub(super) fn busy_state_with_clean_transcript() -> AppState {
 }
 
 pub(super) fn reduce_compaction(state: &mut AppState, record: SessionRecord) -> bool {
-    reduce(state, RenderInput::Record(&record), None)
+    state.reduce(RenderInput::Record(&record), None)
 }
 
 pub(super) fn started(source: CompactionSource) -> SessionRecord {

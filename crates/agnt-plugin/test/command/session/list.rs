@@ -1,5 +1,6 @@
 use super::list::{AgentSessionList, CwdInterface};
 use agnt_runtime::session::prefix::dir_prefix;
+use agnt_runtime::session::rig_state::SessionStateStore;
 use agnt_runtime::session::{RigStoreConfig, StoreType};
 use agnt_runtime::types::Message;
 use nu_plugin::{EvaluatedCall, SimplePluginCommand};
@@ -189,12 +190,9 @@ async fn seed(rig: &RigStoreConfig, session_id: &str, messages: Vec<Message>) ->
     conversation.extend(messages);
     agnt_runtime::rig_memory::save(&*store, session_id, &mut conversation)
         .map_err(|e| format!("{e:?}"))?;
-    agnt_runtime::session::rig_state::write_state_records(
-        std::sync::Arc::clone(&store),
-        "test/model".to_string(),
-        Some("hello".to_string()),
-    )
-    .await
-    .map_err(|e| format!("{e:?}"))?;
+    std::sync::Arc::clone(&store)
+        .write_state_records("test/model".to_string(), Some("hello".to_string()))
+        .await
+        .map_err(|e| format!("{e:?}"))?;
     Ok(())
 }

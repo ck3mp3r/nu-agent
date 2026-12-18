@@ -100,15 +100,8 @@ fn login_succeeds_with_valid_oauth_config() -> Result<()> {
 
     let (url, auth) = result?;
     assert_eq!(url, "https://example.com/mcp");
-    match auth {
-        McpAuthConfig::OAuth {
-            client_id, scope, ..
-        } => {
-            assert_eq!(client_id.as_deref(), Some("my-client"));
-            assert_eq!(scope.as_deref(), Some("read write"));
-        }
-        _ => panic!("expected OAuth config"),
-    }
+    assert_eq!(auth.client_id.as_deref(), Some("my-client"));
+    assert_eq!(auth.scope.as_deref(), Some("read write"));
     Ok(())
 }
 
@@ -135,11 +128,6 @@ fn login_succeeds_with_oauth_no_client_id() -> Result<()> {
 
     let (url, auth) = result?;
     assert_eq!(url, "https://example.com/mcp");
-    match auth {
-        McpAuthConfig::OAuth { client_id, .. } => {
-            assert!(client_id.is_none());
-        }
-        _ => panic!("expected OAuth config"),
-    }
+    assert!(auth.client_id.is_none());
     Ok(())
 }

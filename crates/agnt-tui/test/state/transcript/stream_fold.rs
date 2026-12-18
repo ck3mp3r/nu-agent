@@ -11,14 +11,12 @@ fn test_transcript_store_fold_stream_markdown_at_replaces_the_entry_in_place() -
     let mut state = AppState::default();
     push_user(&mut state, "run it");
     push_assistant(&mut state, "first");
-    state.transcript.rebuild_height_index(width);
+    state.transcript.rebuild_memo(width);
     let index = state.transcript.len() - 1;
     let len_before = state.transcript.len();
 
     // -- Exec
-    state
-        .transcript
-        .fold_stream_markdown_at(index, "first\nsecond".to_string());
+    stream_into(&mut state, index, "first\nsecond");
 
     // -- Check: same entry slot, same entry count, the new text.
     assert_eq!(
@@ -43,15 +41,17 @@ fn test_transcript_store_fold_stream_markdown_at_defers_the_measure_to_the_frame
     let mut state = AppState::default();
     push_user(&mut state, "run it");
     push_assistant(&mut state, "first");
-    state.transcript.rebuild_height_index(width);
+    state.transcript.rebuild_memo(width);
     let index = state.transcript.len() - 1;
     let measured_before = state.transcript.remeasured_total();
 
     // -- Exec: fold ten chunks, each taller than the last.
     for line in 0..10 {
-        state
-            .transcript
-            .fold_stream_markdown_at(index, (0..=line).map(prose_line).collect());
+        stream_into(
+            &mut state,
+            index,
+            &(0..=line).map(prose_line).collect::<String>(),
+        );
     }
 
     // -- Check: the folds measured nothing.
@@ -62,7 +62,7 @@ fn test_transcript_store_fold_stream_markdown_at_defers_the_measure_to_the_frame
     );
 
     // -- Exec: the paint reads the index.
-    state.transcript.ensure_height_index(width);
+    state.transcript.ensure_memo(width);
 
     // -- Check: one measure for the whole burst, and the geometry matches a
     // wholesale rebuild of the folded entries.
@@ -74,7 +74,7 @@ fn test_transcript_store_fold_stream_markdown_at_defers_the_measure_to_the_frame
     assert_geometry_matches_wholesale(&state, width)?;
 
     // -- Exec & Check: a frame with nothing to flush measures nothing.
-    state.transcript.ensure_height_index(width);
+    state.transcript.ensure_memo(width);
     assert_eq!(
         state.transcript.remeasured_total(),
         measured_before + 1,
@@ -95,9 +95,7 @@ fn test_transcript_store_fold_stream_markdown_at_pushes_when_no_message_is_there
     let index = state.transcript.len();
 
     // -- Exec
-    state
-        .transcript
-        .fold_stream_markdown_at(index, "streamed".to_string());
+    stream_into(&mut state, index, "streamed");
 
     // -- Check: one assistant entry at the cursor.
     assert_eq!(state.transcript.len(), index + 1);
@@ -116,9 +114,7 @@ fn test_transcript_store_fold_stream_markdown_at_pushes_when_no_message_is_there
     let tool_index = shadowed.transcript.len() - 2;
 
     // -- Exec
-    shadowed
-        .transcript
-        .fold_stream_markdown_at(tool_index, "streamed".to_string());
+    stream_into(&mut shadowed, tool_index, "streamed");
 
     // -- Check: the tail from the cursor is dropped and the entry is pushed.
     assert_eq!(shadowed.transcript.len(), tool_index + 1);
@@ -142,12 +138,9 @@ fn test_transcript_store_fold_stream_markdown_at_follows_cap_eviction() -> Resul
     for row in 0..MAX_TRANSCRIPT_ENTRIES {
         push_user(&mut state, &format!("row {row}"));
     }
-    state.transcript.rebuild_height_index(width);
+    state.transcript.rebuild_memo(width);
     let cursor = state.transcript.len() - 1;
-    state.transcript.assistant_stream_start = Some(cursor);
-    state
-        .transcript
-        .fold_stream_markdown_at(cursor, "streamed one".to_string());
+    stream_into(&mut state, cursor, "streamed one");
 
     // -- Exec: one more push overflows the cap and evicts the oldest entry.
     push_user(&mut state, "next turn");
@@ -171,12 +164,10 @@ fn test_transcript_store_fold_stream_markdown_at_follows_cap_eviction() -> Resul
         .transcript
         .assistant_stream_start
         .ok_or("the cursor must have shifted, not dropped")?;
-    state.transcript.ensure_height_index(width);
-    state
-        .transcript
-        .fold_stream_markdown_at(shifted, "streamed one\ntwo".to_string());
+    state.transcript.ensure_memo(width);
+    stream_into(&mut state, shifted, "streamed one\ntwo");
     let measured_before = state.transcript.remeasured_total();
-    state.transcript.ensure_height_index(width);
+    state.transcript.ensure_memo(width);
 
     // -- Check: the streamed entry carries the full text, the store holds one
     // such entry, and its rows match a wholesale rebuild.
@@ -233,16 +224,15 @@ fn assistant_entry_with(markdown: &str) -> TranscriptEntry {
 /// entries at `width`.
 fn assert_geometry_matches_wholesale(state: &AppState, width: usize) -> Result<()> {
     let mut wholesale = state.transcript.clone();
-    wholesale.rebuild_height_index(width);
+    wholesale.rebuild_memo(width);
     assert_eq!(
         state.transcript.total_visual_rows(),
         wholesale.total_visual_rows(),
         "the deferred measure must match a wholesale rebuild"
     );
-    let len = state.transcript.len();
     assert_eq!(
-        state.transcript.frame_plan(0, len, width),
-        wholesale.frame_plan(0, len, width),
+        state.transcript.frame_plan(),
+        wholesale.frame_plan(),
         "the frame plan must match a wholesale rebuild"
     );
     Ok(())

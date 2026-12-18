@@ -4,11 +4,11 @@
 use super::*;
 
 use agnt_kernel::ToolStatus;
+use agnt_render::TranscriptBackend;
 use agnt_render::tool_view::ToolView;
 use agnt_render::transcript::entry::{ToolEntry, TranscriptEntry};
-use agnt_render::transcript::ir::{DisplayStats, format_stats_line};
+use agnt_render::transcript::ir::DisplayStats;
 use agnt_render::transcript::renderer::ItemStatus;
-use agnt_render::{RenderBackend, RowRect};
 
 use crate::renderer::backend::TtyBackend;
 
@@ -43,13 +43,13 @@ fn tool_completion_prints_the_projected_diff_rows() -> TestResult {
         renderer.flush();
     }
 
-    // -- Check
+    // -- Check: every projected row carries the tool lane's body gutter.
     let rows = written(&bytes);
     for row in [
-        "files=1 +1 -1",
-        "--- a/t.rs",
-        "+++ b/t.rs",
-        "@@ -1,2 +1,2 @@",
+        "    files=1 +1 -1",
+        "    --- a/t.rs",
+        "    +++ b/t.rs",
+        "    @@ -1,2 +1,2 @@",
     ] {
         assert!(
             rows.iter().any(|line| line == row),
@@ -66,7 +66,7 @@ fn tool_completion_prints_the_projected_diff_rows() -> TestResult {
 }
 
 /// WHEN a display section carries stats, THEN the printed row is the exact
-/// output of the shared `format_stats_line`, not a local sentence.
+/// output of the shared `DisplayStats::stats_row`, not a local sentence.
 #[test]
 fn tool_completion_prints_the_shared_stats_line() -> TestResult {
     // -- Setup & Fixtures
@@ -76,13 +76,14 @@ fn tool_completion_prints_the_shared_stats_line() -> TestResult {
         r#"{"path":"t.rs","diff":"+x\n","stats":"#,
         r#"{"files_changed":2,"insertions":7,"deletions":3,"omitted_files":1}}"#
     );
-    let expected = format_stats_line(&DisplayStats {
+    let expected = DisplayStats {
         files_changed: Some(2),
         insertions: Some(7),
         deletions: Some(3),
         omitted_files: Some(1),
         ..DisplayStats::default()
-    })
+    }
+    .stats_row()
     .ok_or("the stats record renders one row")?;
 
     // -- Exec
@@ -92,8 +93,9 @@ fn tool_completion_prints_the_shared_stats_line() -> TestResult {
         renderer.flush();
     }
 
-    // -- Check
+    // -- Check: the stats row is the projection's, under the body gutter.
     let rows = written(&bytes);
+    let expected = format!("    {expected}");
     assert!(
         rows.iter().any(|line| line == &expected),
         "row {expected:?} in {rows:?}"
@@ -164,16 +166,17 @@ fn tool_completion_styles_every_row_by_its_hint() -> TestResult {
         "the body rows carry their band: {removed:?} / {added:?}"
     );
     assert!(
-        hunk.contains("\x1b[1m"),
+        hunk.contains("\x1b[1;"),
         "the hunk header keeps its bold: {hunk:?}"
     );
     Ok(())
 }
 
-/// WHEN a plugin tool completes, THEN its preformatted body prints row for row
-/// and unstyled: verbatim text is not code to highlight nor prose to rewrap.
+/// WHEN a plugin tool completes, THEN its preformatted body SHALL print row for
+/// row on the code surface and SHALL gain no syntax color: verbatim text is not
+/// code to highlight nor prose to rewrap.
 #[test]
-fn plugin_completion_prints_the_verbatim_body_unstyled() -> TestResult {
+fn plugin_completion_prints_the_verbatim_body_unhighlighted() -> TestResult {
     // -- Setup & Fixtures
     let mut bytes = Vec::new();
     let call = ToolCall::new(
@@ -190,15 +193,56 @@ fn plugin_completion_prints_the_verbatim_body_unstyled() -> TestResult {
         renderer.flush();
     }
 
-    // -- Check
+    // -- Check: the verbatim body keeps its own rows, under the body gutter.
     let rows = written(&bytes);
-    for row in ["┌───┐", "│ a │", "└───┘"] {
+    for row in ["    ┌───┐", "    │ a │", "    └───┘"] {
         assert!(
-            rows.iter().any(|line| line == row),
+            rows.iter().any(|line| strip_ansi(line) == row),
             "row {row:?} in {rows:?}"
         );
     }
+    // -- Check: the body is banded, and every glyph of it wears the body ink:
+    // verbatim text is preformatted, never syntax-highlighted.
+    let code_surface = format!(
+        "48;2;{};{};{}",
+        mocha_theme().code_surface.r,
+        mocha_theme().code_surface.g,
+        mocha_theme().code_surface.b
+    );
+    let body = format!(
+        "38;2;{};{};{}",
+        mocha_theme().text.r,
+        mocha_theme().text.g,
+        mocha_theme().text.b
+    );
+    for row in rows
+        .iter()
+        .filter(|line| line.contains('│') && line.contains('\x1b'))
+    {
+        assert!(
+            row.contains(&code_surface),
+            "the verbatim row sits on the code surface: {row:?}"
+        );
+        let foregrounds = foregrounds(row);
+        assert!(
+            !foregrounds.is_empty() && foregrounds.iter().all(|run| *run == body),
+            "verbatim text gains no syntax color: {row:?}"
+        );
+    }
     Ok(())
+}
+
+/// Every foreground run a styled row writes, as the `38;2;R;G;B` run itself.
+fn foregrounds(row: &str) -> Vec<String> {
+    let mut runs = Vec::new();
+    let mut rest = row;
+    while let Some(start) = rest.find("38;2;") {
+        let after = &rest[start + "38;2;".len()..];
+        let channels: Vec<&str> = after.split(';').take(3).collect();
+        runs.push(format!("38;2;{}", channels.join(";")));
+        rest = after;
+    }
+    runs
 }
 
 /// WHEN the record renderer draws the same completion as `TtyBackend` draws its
@@ -227,17 +271,57 @@ fn tool_completion_rows_match_the_tty_backend() -> TestResult {
     }
 
     // -- Check: the display block is what the record draws first, and the
-    // backend's rows after the decorated call row are the same block.
+    // backend's rows between the band's two margin rows are the same block. The
+    // backend paints a known width, so its rows carry the cells past their words —
+    // the surface's own — where the record path leaves that to the terminal; the
+    // words and their ink are the part both share. The margins are the entry's own
+    // rows, and the record renderer leaves both to the plan.
     let mut backend = TtyBackend::new(true);
-    let rows = backend.measure(&entry, WIDTH);
-    backend.render(&entry, RowRect::new(0, WIDTH, rows), &mocha_theme());
-    let body = backend
-        .output()
-        .get(1..)
-        .ok_or("the call row and the body")?;
+    backend.paint_item(
+        &crate::renderer::backend::support::item(&entry, WIDTH, false, 0),
+        &mocha_theme(),
+    );
+    let painted = backend.output();
+    let margin = painted.get(1).ok_or("the band's opening margin")?;
+    let surface = format!(
+        "48;2;{};{};{}",
+        mocha_theme().code_surface.r,
+        mocha_theme().code_surface.g,
+        mocha_theme().code_surface.b
+    );
+    assert!(
+        margin.contains(&surface),
+        "the margin carries the code surface: {margin:?}"
+    );
+    assert!(
+        strip_ansi(margin).trim().is_empty(),
+        "the margin is a row of cells, no word on it: {margin:?}"
+    );
+    let closing = painted.last().ok_or("the band's closing margin")?;
+    assert!(
+        closing.contains(&surface),
+        "the closing margin carries the code surface: {closing:?}"
+    );
+    assert!(
+        strip_ansi(closing).trim().is_empty(),
+        "the closing margin is a row of cells, no word on it: {closing:?}"
+    );
+    let body = painted
+        .get(2..painted.len().saturating_sub(1))
+        .ok_or("the call row, the margins and the body")?;
     let drawn = written(&bytes);
     let block = drawn.get(..body.len()).ok_or("the record draws the body")?;
-    assert_eq!(block, body);
+    for (drawn_row, backend_row) in block.iter().zip(body) {
+        assert!(
+            backend_row.starts_with(drawn_row.as_str()),
+            "the record's row opens the backend's: {drawn_row:?} in {backend_row:?}"
+        );
+        let tail = strip_ansi(&backend_row[drawn_row.len()..]);
+        assert!(
+            tail.chars().all(|ch| ch == ' '),
+            "the backend adds cells past the words, never words: {backend_row:?}"
+        );
+    }
     Ok(())
 }
 
@@ -267,7 +351,7 @@ fn pending_call_draws_no_preview_row() -> TestResult {
     assert_eq!(rows.len(), 1, "the start line alone: {rows:?}");
     let row = rows.first().ok_or("the start row")?;
     assert!(
-        row.starts_with("[tool] ") && row.contains("edit → t.rs (diff)"),
+        row.starts_with("  ⚙ ") && row.contains("edit → t.rs (diff)"),
         "got {row:?}"
     );
     Ok(())

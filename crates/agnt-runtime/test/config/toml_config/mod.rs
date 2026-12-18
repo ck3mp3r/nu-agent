@@ -8,6 +8,7 @@
 mod cmd_refs;
 mod discovery;
 mod load;
+mod mode;
 mod paths;
 mod pricing;
 mod support;

@@ -20,6 +20,7 @@ impl TurnState {
     /// `InProgress` rail is morphed.
     pub(crate) fn finalize(
         &mut self,
+        fold: &mut agnt_render::transcript::fold::TranscriptFold,
         store: &mut TranscriptStore,
         status: &mut StatusState,
         input_locked: &mut bool,
@@ -39,9 +40,7 @@ impl TurnState {
         // its only close. A settled rail is untouched, and the boundary is
         // consumed so the next call opens a fresh rail instead of re-keying a
         // stale one.
-        store.close_open_reasoning_rail(agnt_render::transcript::renderer::ItemStatus::Cancelled);
-        // Reset streaming state when the LLM response is complete
-        store.close_assistant_stream();
+        fold.close_lanes(store);
         true
     }
 }

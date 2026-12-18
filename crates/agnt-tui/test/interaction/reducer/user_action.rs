@@ -88,7 +88,7 @@ fn table_driven_key_noop_and_contract_matrix() {
 
     for case in cases {
         let mut state = (case.pre)();
-        reduce(&mut state, case.event, None);
+        state.reduce(case.event, None);
 
         match case.name {
             "history_up_noop"
@@ -135,15 +135,15 @@ fn esc_esc_restores_and_clears_state_table() {
         input: InputState::default().with_pending_submit_text("first".to_string()),
         ..Default::default()
     };
-    reduce(&mut state, UiInput::KeyPressed { key: Key::Enter }, None);
+    state.reduce(UiInput::KeyPressed { key: Key::Enter }, None);
     let _ = state.activate_next_prompt();
     state.enqueue_prompt("second".to_string());
     state.enqueue_prompt("third".to_string());
 
-    reduce(&mut state, UiInput::KeyPressed { key: Key::Esc }, None);
+    state.reduce(UiInput::KeyPressed { key: Key::Esc }, None);
     assert_eq!(state.phase, UiPhase::AbortPending);
 
-    reduce(&mut state, UiInput::KeyPressed { key: Key::Esc }, None);
+    state.reduce(UiInput::KeyPressed { key: Key::Esc }, None);
 
     assert_eq!(state.phase, UiPhase::Idle);
     assert!(pending_prompt_ids(&state).is_empty());
@@ -154,11 +154,11 @@ fn esc_esc_restores_and_clears_state_table() {
         input: InputState::default().with_pending_submit_text("do work".to_string()),
         ..Default::default()
     };
-    reduce(&mut state, UiInput::KeyPressed { key: Key::Enter }, None);
+    state.reduce(UiInput::KeyPressed { key: Key::Enter }, None);
     let _ = state.activate_next_prompt();
 
-    reduce(&mut state, UiInput::KeyPressed { key: Key::Esc }, None);
-    reduce(&mut state, UiInput::KeyPressed { key: Key::Esc }, None);
+    state.reduce(UiInput::KeyPressed { key: Key::Esc }, None);
+    state.reduce(UiInput::KeyPressed { key: Key::Esc }, None);
 
     assert_eq!(state.phase, UiPhase::Idle);
     assert!(pending_prompt_ids(&state).is_empty());

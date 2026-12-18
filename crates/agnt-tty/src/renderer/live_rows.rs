@@ -8,13 +8,16 @@
 
 use std::io::Write;
 
+use agnt_render::catalog::{LaneKind, content_wrap_width};
+use agnt_render::tool_view::ToolView;
 use agnt_render::transcript::entry::ReasoningEntry;
+use agnt_render::transcript::ir::StyleHint;
 use agnt_render::transcript::renderer::ItemStatus;
 
-use crate::ansi::styled_line;
+use crate::view::{TtyView, row_head};
 
 use super::StderrUiRenderer;
-use super::backend::{ASSISTANT_PREFIX, reasoning_row, tool_call_row, tool_head};
+use super::backend::assistant_head;
 use super::streamed_markdown::StreamedMarkdown;
 
 impl<W: Write> StderrUiRenderer<W> {
@@ -35,10 +38,13 @@ impl<W: Write> StderrUiRenderer<W> {
         // text: the state that says "this is the answer" is the surface's own.
         let opening = self.streamed.is_empty();
         let safe = &self.stream_markdown[..self.stream_safe_len];
+        let width = self.stream_width();
         let painted = if settled {
-            self.streamed.finish(safe, &self.theme, self.use_color)
+            self.streamed
+                .finish(safe, width, &self.theme, self.use_color)
         } else {
-            self.streamed.paint(safe, &self.theme, self.use_color)
+            self.streamed
+                .paint(safe, width, &self.theme, self.use_color)
         };
         if painted.is_empty() {
             return;
@@ -50,10 +56,20 @@ impl<W: Write> StderrUiRenderer<W> {
             self.spinner.stop();
         }
         if opening {
-            let _ = self.writer.write_all(ASSISTANT_PREFIX.as_bytes());
+            let head =
+                StyleHint::Normal.style(&assistant_head(), &self.theme, self.use_color, None);
+            let _ = self.writer.write_all(head.as_bytes());
         }
         let _ = self.writer.write_all(painted.as_bytes());
         let _ = self.writer.flush();
+    }
+
+    /// The columns the streamed block's content projects at: the paint width less
+    /// the lane head and the right margin — the budget the settled assistant entry
+    /// wraps at, so the live block and the row it settles into cannot disagree on a
+    /// table's column widths.
+    fn stream_width(&self) -> usize {
+        content_wrap_width(self.columns, false, LaneKind::Assistant.prefix_width())
     }
 
     /// Close the streamed block: whatever the buffer still holds joins the
@@ -98,27 +114,28 @@ impl<W: Write> StderrUiRenderer<W> {
         self.started_at.elapsed().as_millis()
     }
 
-    /// The one row this surface keeps live while a call runs: the family
-    /// decoration and the shared running glyph in front of what the call is
-    /// doing — the tool's own call row, or the reasoning rail's name.
+    /// The one row this surface keeps live while a call runs: the lane's own
+    /// head and the status glyph in front of what the call is doing — the tool's
+    /// own call row, or the reasoning rail's name.
     fn running_row(&self) -> String {
+        let now_millis = self.now_millis();
+        let glyph = ItemStatus::InProgress.indicator_char(now_millis);
         if let Some(call) = &self.active_call {
-            let row = styled_line(&tool_call_row(call, false), self.use_color, &self.theme);
-            return format!(
-                "{}{row}",
-                tool_head(ItemStatus::InProgress, self.now_millis())
-            );
+            let line = call.call_row(false, &call.call_line());
+            let row = line.styled_line(self.use_color, &self.theme);
+            let head = row_head(LaneKind::Tool, Some(glyph), false)
+                .with_glyph_hint(ItemStatus::InProgress.hint());
+            let head = line.styled_head(&head, self.use_color, &self.theme);
+            return format!("{head}{row}");
         }
-        let glyph = ItemStatus::InProgress.indicator_char(self.now_millis());
+        let head = row_head(LaneKind::Reasoning, Some(glyph), false);
         if self.rail_open {
-            let rail = styled_line(
-                &reasoning_row(&self.rail_entry()),
-                self.use_color,
-                &self.theme,
-            );
-            return format!("[{glyph}] {rail}");
+            let line = self.rail_entry().call_row();
+            let rail = line.styled_line(self.use_color, &self.theme);
+            let head = line.styled_head(&head, self.use_color, &self.theme);
+            return format!("{head}{rail}");
         }
-        format!("[{glyph}]")
+        head.gutter()
     }
 
     /// The rail entry a live record derives: the status this surface knows, and

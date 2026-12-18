@@ -9,8 +9,9 @@ use agnt_render::transcript::entry::{
 use agnt_render::transcript::ir::{
     ContentKind, Display, DisplaySection, MessageRole, NoticeKind, ToolName,
 };
+use agnt_render::transcript::render::{FamilyRender, RowContext};
 use agnt_render::transcript::renderer::ItemStatus;
-use agnt_render::{Color, RenderBackend, RowRect, Theme};
+use agnt_render::{Color, RowRect, Theme, TranscriptBackend};
 use agnt_runtime::protocol::events::ToolCall;
 
 use crate::test_support::rgb;
@@ -34,6 +35,10 @@ pub(crate) fn test_theme() -> Theme {
         muted: rgb(3, 3, 3),
         idle: rgb(9, 9, 9),
         accent: rgb(4, 4, 4),
+        focus: rgb(13, 13, 13),
+        subtle_meta: rgb(16, 16, 16),
+        assistant: rgb(14, 14, 14),
+        separator: rgb(15, 15, 15),
         user_accent: rgb(11, 11, 11),
         running: rgb(12, 12, 12),
         success: rgb(7, 7, 7),
@@ -88,8 +93,32 @@ pub(crate) fn blank_backend() -> RatatuiBackend {
     RatatuiBackend::new(WIDTH, HEIGHT)
 }
 
-/// Render one entry at `row` through `theme` and return the backend plus the
-/// row count the backend measured.
+/// Paint one entry's block at `row` through `theme` and return the backend plus
+/// the row count the block spans.
+///
+/// One block, one entry: the rows the family shapes under a closed rail, over the
+/// lane's head and the row's own surface.
+pub(crate) fn paint(
+    backend: &mut RatatuiBackend,
+    entry: &TranscriptEntry,
+    row: usize,
+    width: usize,
+    theme: &Theme,
+) -> usize {
+    let rows = entry.rows(&RowContext::new(width, false, 0));
+    let count = rows.len();
+    let block = agnt_render::planner::PlannedItem {
+        index: 0,
+        entry: Some(agnt_render::planner::EntryFamily::of(entry)),
+        rect: RowRect::new(row, width, count),
+        rows,
+    };
+    backend.paint_item(&block, theme);
+    count
+}
+
+/// Paint one entry at `row` through `theme` and return the backend plus the row
+/// count the block spans.
 pub(crate) fn render_at_with(
     entry: &TranscriptEntry,
     row: usize,
@@ -97,8 +126,7 @@ pub(crate) fn render_at_with(
 ) -> Result<(RatatuiBackend, usize)> {
     let mut backend = blank_backend();
     let width = usize::from(WIDTH);
-    let rows = backend.measure(entry, width);
-    backend.render(entry, RowRect::new(row, width, rows), theme);
+    let rows = paint(&mut backend, entry, row, width, theme);
     Ok((backend, rows))
 }
 
@@ -112,20 +140,17 @@ pub(crate) fn render(entry: &TranscriptEntry) -> Result<RatatuiBackend> {
     Ok(render_at(entry, 0)?.0)
 }
 
-/// Rows the backend measured for `entry` at the fixture width.
+/// Rows the family shapes for `entry` at the fixture width.
 pub(crate) fn measured_rows(entry: &TranscriptEntry) -> Result<usize> {
-    Ok(RatatuiBackend::new(0, 0).measure(entry, usize::from(WIDTH)))
+    Ok(entry
+        .rows(&RowContext::new(usize::from(WIDTH), false, 0))
+        .len())
 }
 
 /// Render one entry at row 0 into a pane `width` columns wide.
 pub(crate) fn render_in(entry: &TranscriptEntry, width: u16) -> Result<(RatatuiBackend, usize)> {
     let mut backend = RatatuiBackend::new(width, HEIGHT);
-    let rows = backend.measure(entry, usize::from(width));
-    backend.render(
-        entry,
-        RowRect::new(0, usize::from(width), rows),
-        &test_theme(),
-    );
+    let rows = paint(&mut backend, entry, 0, usize::from(width), &test_theme());
     Ok((backend, rows))
 }
 

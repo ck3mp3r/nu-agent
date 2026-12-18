@@ -71,6 +71,9 @@ impl AnchorMeter {
 
     /// Forget the anchor: a compaction rewrote the context, so the reported
     /// usage no longer describes what the next request sends.
+    ///
+    /// A switch to another session resets it too: a count belongs to one
+    /// conversation, so it never survives a switch to another.
     pub fn reset(&self) {
         *self.lock_cell() = MeterCell::default();
     }

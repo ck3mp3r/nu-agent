@@ -16,8 +16,8 @@ use super::registry::handle_dispatch;
 /// Adapter that wraps an A2A tool for rig's DynamicTool registration system.
 ///
 /// Each [`A2aToolDef`] is paired with an [`A2aToolContext`] so that rig's
-/// [`ToolServerHandle`] can route LLM function-calls to the corresponding A2A
-/// handler.
+/// [`rig::tool::server::ToolServerHandle`] can route LLM function-calls to the
+/// corresponding A2A handler.
 pub struct A2aToolAdapter {
     tool_def: A2aToolDef,
     ctx: A2aToolContext,

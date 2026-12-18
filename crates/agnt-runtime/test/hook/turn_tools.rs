@@ -3,6 +3,8 @@
 
 use super::*;
 
+use crate::types::AssistantMessage;
+
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
 /// The call id a provider-issued id yields.
@@ -185,7 +187,7 @@ fn test_turn_tools_undispatched_streamed_calls_keeps_the_unrecorded_in_order() -
     ];
 
     // -- Exec
-    let undispatched = undispatched_streamed_calls(&streamed, &log.records());
+    let undispatched = log.records().undispatched(&streamed);
 
     // -- Check
     assert_eq!(
@@ -207,12 +209,66 @@ fn test_turn_tools_undispatched_streamed_calls_empty_when_all_dispatched() -> Re
     let streamed = [streamed_call("call_1", "read")?];
 
     // -- Exec
-    let undispatched = undispatched_streamed_calls(&streamed, &log.records());
+    let undispatched = log.records().undispatched(&streamed);
 
     // -- Check
     assert!(
         undispatched.is_empty(),
         "a call the turn dispatched is not undispatched; got {undispatched:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn test_turn_tools_missing_calls_keeps_the_records_the_delta_lacks() -> Result<()> {
+    // -- Setup & Fixtures: two dispatched calls, one of which the delta carries.
+    let log = TurnToolLog::default();
+    log.record_call(call_id("call_1"), tool_name("read")?, "{}");
+    log.record_call(call_id("call_2"), tool_name("write")?, "{}");
+    let delta = vec![Message::Assistant(AssistantMessage::new(vec![
+        AssistantContent::ToolCall(streamed_call("call_1", "read")?),
+    ]))];
+
+    // -- Exec
+    let missing = log.records().missing_calls(&delta);
+
+    // -- Check
+    let ids: Vec<CallId> = missing
+        .iter()
+        .filter_map(|item| match item {
+            AssistantContent::ToolCall(call) => Some(call.id.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        ids,
+        vec![call_id("call_2")],
+        "only the call the delta does not carry is rebuilt"
+    );
+    Ok(())
+}
+
+#[test]
+fn test_turn_tools_settled_results_answers_the_records_that_settled() -> Result<()> {
+    // -- Setup & Fixtures: one settled call and one still in flight.
+    let log = TurnToolLog::default();
+    log.record_call(call_id("call_1"), tool_name("read")?, "{}");
+    log.record_result(
+        call_id("call_1"),
+        tool_name("read")?,
+        "{}",
+        SettledToolCall::new("ok", true, ToolStatus::Success),
+    );
+    log.record_call(call_id("call_2"), tool_name("read")?, "{}");
+
+    // -- Exec
+    let settled = log.records().settled_results();
+
+    // -- Check
+    assert_eq!(
+        settled,
+        vec![(call_id("call_1"), "ok".to_string(), false)],
+        "a record with no result settles nothing"
     );
     Ok(())
 }

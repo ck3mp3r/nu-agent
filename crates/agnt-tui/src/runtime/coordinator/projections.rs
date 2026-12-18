@@ -21,7 +21,7 @@ impl RuntimeCoordinator {
                     .mcp
                     .set_mcp_visible_tool_count_by_server_name(
                         server.name.as_str(),
-                        server.visible_tool_count,
+                        server.visible_tool_names.len(),
                     );
                 (
                     server.name,

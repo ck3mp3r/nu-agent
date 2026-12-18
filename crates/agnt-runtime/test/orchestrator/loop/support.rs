@@ -16,8 +16,8 @@ use crate::orchestrator::SourceChannels;
 pub(crate) use crate::orchestrator::engine::WORKER_CMD_CAPACITY;
 use crate::orchestrator::events::{OrchestratorEvent, UiRequest, UiRequestResponse, WorkerCommand};
 use crate::orchestrator::external::{
-    ExternalCompletion, ExternalMessage, ExternalPart, ExternalRole, ExternalTask,
-    ExternalTaskRecord, ExternalTaskState, ExternalTaskStatus, ExternalTaskStore,
+    CompletionPrompt, ExternalCompletion, ExternalMessage, ExternalPart, ExternalRole,
+    ExternalTask, ExternalTaskRecord, ExternalTaskState, ExternalTaskStatus, ExternalTaskStore,
 };
 use crate::orchestrator::stages::{
     OrchestrationContext, PermissionHandler, SessionHandler, SlashHandler, UiRequestHandler,
@@ -456,10 +456,10 @@ pub(super) fn external_task_record(task_id: &str, state: ExternalTaskState) -> E
     }
 }
 
-/// The line a completion's turn carries: the record's own derivation.
+/// The line a completion's turn carries: the completion's own prompt derivation.
 pub(super) fn completion_line(task_id: &str) -> String {
     match external_completion(task_id).record() {
-        Ok(record) => record.display_line(),
+        Ok(record) => record.prompt_text(),
         Err(refusal) => format!("a bound completion produces a record: {refusal}"),
     }
 }

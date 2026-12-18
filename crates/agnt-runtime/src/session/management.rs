@@ -1,7 +1,6 @@
-use agnt_kernel::CompactionSource;
+use agnt_kernel::{CompactionSource, SessionRecord};
 
 use crate::hook::TurnUsageTotals;
-use crate::protocol::contracts::UiMessageSnapshot;
 use crate::session::SessionInfo;
 
 /// Pure session state lifecycle — synchronous, no I/O.
@@ -67,12 +66,13 @@ pub trait SessionPersistence {
         async move { Ok(()) }
     }
 
-    /// Load a session by ID and return its messages as UI snapshots.
+    /// Load a session by ID and return its transcript as the record log a
+    /// surface folds.
     /// Returns an error string if the session doesn't exist or can't be loaded.
     fn load_session(
         &mut self,
         _session_id: &str,
-    ) -> impl std::future::Future<Output = Result<Vec<UiMessageSnapshot>, String>> + Send {
+    ) -> impl std::future::Future<Output = Result<Vec<SessionRecord>, String>> + Send {
         async move { Err("Session loading not supported".to_string()) }
     }
 
@@ -86,13 +86,13 @@ pub trait SessionPersistence {
 
     /// Attach the session with `session_id`, creating it when it does not exist.
     ///
-    /// Returns the transcript snapshots to hydrate when the session already
+    /// Returns the transcript record log to hydrate when the session already
     /// existed, or an empty vector when a fresh session was created. The
     /// runtime's current session becomes `session_id` either way.
     fn attach_session(
         &mut self,
         _session_id: &str,
-    ) -> impl std::future::Future<Output = Result<Vec<UiMessageSnapshot>, String>> + Send {
+    ) -> impl std::future::Future<Output = Result<Vec<SessionRecord>, String>> + Send {
         async move { Err("Session attach not supported".to_string()) }
     }
 }

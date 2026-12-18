@@ -7,19 +7,18 @@ use super::*;
 #[test]
 fn active_tool_definitions_returns_empty_when_no_tools() {
     // Characterise active_tool_definitions (runtime.rs:753-759).
-    // Delegates to handler::llm_visible_tool_definitions with the runtime's
+    // Delegates to LlmVisibleTools::llm_visible with the runtime's
     // tool_definitions, mcp_registry, and permissions.
     use crate::tools::{
         authz::PermissionsConfig,
-        handler::{self, McpToolRegistry},
+        handler::{LlmVisibleTools, McpToolRegistry},
     };
 
     let tool_definitions: Vec<ToolDefinition> = vec![];
     let mcp_registry = McpToolRegistry::empty();
     let permissions = PermissionsConfig::safe_defaults(true);
 
-    let result =
-        handler::llm_visible_tool_definitions(&tool_definitions, &mcp_registry, &permissions);
+    let result = tool_definitions.llm_visible(&mcp_registry, &permissions);
 
     assert!(result.is_empty());
 }
@@ -31,19 +30,18 @@ fn active_tool_definitions_returns_empty_when_no_tools() {
 #[test]
 fn tool_state_active_definitions_empty_when_no_tools() {
     // Characterise active_tool_definitions: with empty tool_definitions,
-    // the method delegates to handler::llm_visible_tool_definitions
+    // the method applies LlmVisibleTools::llm_visible
     // and returns an empty Vec.
     use crate::tools::{
         authz::PermissionsConfig,
-        handler::{self, McpToolRegistry},
+        handler::{LlmVisibleTools, McpToolRegistry},
     };
 
     let tool_definitions: Vec<ToolDefinition> = vec![];
     let mcp_registry = McpToolRegistry::empty();
     let permissions = PermissionsConfig::safe_defaults(true);
 
-    let result =
-        handler::llm_visible_tool_definitions(&tool_definitions, &mcp_registry, &permissions);
+    let result = tool_definitions.llm_visible(&mcp_registry, &permissions);
 
     assert!(
         result.is_empty(),

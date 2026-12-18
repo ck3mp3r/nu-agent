@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use tokio::time::timeout;
 
-use crate::bus::{Bus, PermissionCard, RequestCancel, request_permission, settle_permission};
+use crate::bus::{Bus, PermissionCard, PermissionGates, RequestCancel};
 use crate::protocol::event::PermissionRequestContext;
 use agnt_kernel::bus::{CancelEvent, CancelTx, ChannelError, FactRecord, PermissionGate};
 use agnt_kernel::{PermissionRecord, ToolCall, ToolName, ToolSource};
@@ -37,8 +37,9 @@ async fn request_permission_mints_one_record_for_both_concerns() -> Result<()> {
     };
 
     // -- Exec
-    let request_id =
-        request_permission(bus.dispositions(), bus.facts(), permission_context(), card)?.0;
+    let request_id = (bus.dispositions(), bus.facts())
+        .request_permission(permission_context(), card)?
+        .0;
 
     // -- Check
     assert!(
@@ -83,20 +84,12 @@ async fn settle_permission_publishes_the_record_and_closes_the_gate() -> Result<
     let bus = Bus::default();
     let mut permission_rx = bus.dispositions().subscribe();
     let mut facts_rx = bus.facts().subscribe();
-    let request_id = request_permission(
-        bus.dispositions(),
-        bus.facts(),
-        permission_context(),
-        PermissionCard::default(),
-    )?
-    .0;
+    let request_id = (bus.dispositions(), bus.facts())
+        .request_permission(permission_context(), PermissionCard::default())?
+        .0;
 
     // -- Exec
-    settle_permission(
-        bus.dispositions(),
-        bus.facts(),
-        PermissionRecord::TimedOut { request_id },
-    );
+    (bus.dispositions(), bus.facts()).settle_permission(PermissionRecord::TimedOut { request_id });
 
     // -- Check: the open card's record, then the resolution.
     let opened = timeout(Duration::from_millis(100), permission_rx.recv())

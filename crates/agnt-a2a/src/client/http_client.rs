@@ -5,7 +5,7 @@ use crate::A2aError;
 /// HTTP client abstraction for A2A operations.
 ///
 /// Only two primitive operations — all typed A2A methods are free functions
-/// in [`super::functions`] that use this trait.
+/// in [`crate::client`] that use this trait.
 pub trait A2aHttpClient: Clone + Send + Sync + 'static {
     /// POST JSON body, return parsed JSON response.
     ///
@@ -28,9 +28,9 @@ pub trait A2aHttpClient: Clone + Send + Sync + 'static {
 
     /// GET URL with a per-request timeout, return raw bytes.
     ///
-    /// Same error mapping as [`get_bytes`]. The default body ignores the
-    /// timeout and delegates to [`get_bytes`]; a client that owns a timeout
-    /// knob overrides it.
+    /// Same error mapping as [`A2aHttpClient::get_bytes`]. The default body
+    /// ignores the timeout and delegates to [`A2aHttpClient::get_bytes`]; a
+    /// client that owns a timeout knob overrides it.
     fn get_bytes_with_timeout(
         &self,
         url: &str,

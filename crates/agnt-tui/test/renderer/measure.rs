@@ -17,7 +17,10 @@ fn test_renderer_measure_markdown_matches_painted_rows() -> Result<()> {
     let (backend, rows) = render_at(&entry, 0)?;
 
     // -- Check
-    assert_eq!(rows, 1, "a short line is one row");
+    assert_eq!(
+        rows, 3,
+        "a short line is one row between the block's margins"
+    );
     assert_eq!(painted_rows(&backend), rows);
     Ok(())
 }

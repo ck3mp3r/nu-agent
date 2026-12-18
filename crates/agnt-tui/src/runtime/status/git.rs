@@ -76,9 +76,9 @@ impl BranchState {
         let Some(context) = repo_context.as_ref() else {
             return Self::default();
         };
-        let head_state = read_head_state(context);
+        let head_state = context.read_head_state();
         let branch = head_state.as_ref().and_then(HeadState::branch_label);
-        let watch_targets = watch_targets_for_context(context, head_state.as_ref());
+        let watch_targets = context.watch_targets(head_state.as_ref());
         Self {
             repo_context,
             branch,
@@ -194,46 +194,48 @@ fn resolve_common_dir(git_dir: &Path) -> PathBuf {
     }
 }
 
-pub(crate) fn read_head_state(context: &GitRepoContext) -> Option<HeadState> {
-    let head_raw = fs::read_to_string(context.git_dir.join("HEAD")).ok()?;
-    let head = head_raw.trim();
-    if head.is_empty() {
-        return None;
-    }
-
-    if let Some(reference) = head.strip_prefix("ref:") {
-        let reference = reference.trim();
-        if reference.is_empty() {
+impl GitRepoContext {
+    /// The state this repository's HEAD names, or `None` when HEAD is unreadable,
+    /// empty, or names neither a reference nor a commit.
+    pub(super) fn read_head_state(&self) -> Option<HeadState> {
+        let head_raw = fs::read_to_string(self.git_dir.join("HEAD")).ok()?;
+        let head = head_raw.trim();
+        if head.is_empty() {
             return None;
         }
-        return Some(HeadState::SymbolicRef(reference.to_string()));
+
+        if let Some(reference) = head.strip_prefix("ref:") {
+            let reference = reference.trim();
+            if reference.is_empty() {
+                return None;
+            }
+            return Some(HeadState::SymbolicRef(reference.to_string()));
+        }
+
+        let short = head
+            .chars()
+            .take_while(|ch| ch.is_ascii_hexdigit())
+            .take(12)
+            .collect::<String>();
+
+        if short.len() >= 7 {
+            Some(HeadState::Detached(short))
+        } else {
+            None
+        }
     }
 
-    let short = head
-        .chars()
-        .take_while(|ch| ch.is_ascii_hexdigit())
-        .take(12)
-        .collect::<String>();
+    /// The files a change to this repository's HEAD or its refs touches.
+    fn watch_targets(&self, head_state: Option<&HeadState>) -> Vec<PathBuf> {
+        let mut targets = BTreeSet::new();
+        targets.insert(self.git_dir.join("HEAD"));
+        targets.insert(self.common_dir.join("packed-refs"));
 
-    if short.len() >= 7 {
-        Some(HeadState::Detached(short))
-    } else {
-        None
+        if let Some(HeadState::SymbolicRef(reference)) = head_state {
+            targets.insert(self.git_dir.join(reference));
+            targets.insert(self.common_dir.join(reference));
+        }
+
+        targets.into_iter().collect()
     }
-}
-
-fn watch_targets_for_context(
-    context: &GitRepoContext,
-    head_state: Option<&HeadState>,
-) -> Vec<PathBuf> {
-    let mut targets = BTreeSet::new();
-    targets.insert(context.git_dir.join("HEAD"));
-    targets.insert(context.common_dir.join("packed-refs"));
-
-    if let Some(HeadState::SymbolicRef(reference)) = head_state {
-        targets.insert(context.git_dir.join(reference));
-        targets.insert(context.common_dir.join(reference));
-    }
-
-    targets.into_iter().collect()
 }

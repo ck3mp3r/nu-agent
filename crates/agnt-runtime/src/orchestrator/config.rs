@@ -5,13 +5,12 @@ use std::sync::Arc;
 
 use tokio::sync::mpsc;
 
-use agnt_kernel::plugin::PluginCommand;
+use agnt_kernel::{SessionRecord, plugin::PluginCommand};
 
 use super::external::{ExternalCompletion, ExternalTask, ExternalTaskStore, NoExternalTaskStore};
 use crate::bus::Bus;
 use crate::conversation::runtime::PendingPermissions;
 use crate::orchestrator::events::OrchestratorEvent;
-use crate::protocol::contracts::UiMessageSnapshot;
 
 /// Configuration for the orchestrator loop.
 ///
@@ -139,16 +138,11 @@ impl<F: FnOnce(mpsc::Sender<OrchestratorEvent>) + Send + 'static, H, S> LoopConf
         self
     }
 
-    /// Set the hydration config using a builder pattern.
-    pub fn with_hydration(
-        mut self,
-        messages: Vec<UiMessageSnapshot>,
-        last_total_tokens: Option<u64>,
-    ) -> Self {
-        self.hydration = Some(HydrationConfig {
-            messages,
-            last_total_tokens,
-        });
+    /// Set the hydration config using a builder pattern: the record log a prior
+    /// session left, which the surface folds before the loop publishes anything
+    /// else.
+    pub fn with_hydration(mut self, records: Vec<SessionRecord>) -> Self {
+        self.hydration = Some(HydrationConfig { records });
         self
     }
 
@@ -276,10 +270,9 @@ impl<F, H, S> LoopConfig<F, H, S> {
 
 /// Configuration for hydrating a prior session into the interactive loop.
 pub struct HydrationConfig {
-    /// Messages from the prior session to display in the transcript.
-    pub messages: Vec<UiMessageSnapshot>,
-    /// The total token count from the prior session, if known.
-    pub last_total_tokens: Option<u64>,
+    /// The prior session's record log, which the surface folds as the
+    /// transcript it shows.
+    pub records: Vec<SessionRecord>,
 }
 
 /// Hook invoked after a successful agent switch.

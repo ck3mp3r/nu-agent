@@ -78,7 +78,7 @@ impl BuiltinTool for ReadTool {
         let lines = split_lines_preserving_terminators(&payload.content);
         let first = payload.offset.unwrap_or(1);
         if lines.is_empty() {
-            return empty_window_face(&payload, first);
+            return payload.empty_window_face(first);
         }
         let last = first.saturating_add(lines.len() - 1);
         let header = format!(
@@ -105,20 +105,22 @@ struct ReadPayload {
     limit: Option<usize>,
 }
 
-/// The face of a window that showed no line: the cause, checked in the order
-/// the causes can be told apart.
-fn empty_window_face(payload: &ReadPayload, first: usize) -> String {
-    let total = payload.total_lines;
-    let cause = if payload.offset.is_some_and(|offset| offset > total) {
-        format!("offset {first} is past end of file (has {total} lines)")
-    } else if payload.limit == Some(0) {
-        format!("limit 0 requested (has {total} lines)")
-    } else if total == 0 {
-        "the file is empty".to_string()
-    } else {
-        return format!("{}: 0 lines shown of {total}", payload.path);
-    };
-    format!("{}: 0 lines shown: {cause}", payload.path)
+impl ReadPayload {
+    /// The face of a window that showed no line: the cause, checked in the order
+    /// the causes can be told apart.
+    fn empty_window_face(&self, first: usize) -> String {
+        let total = self.total_lines;
+        let cause = if self.offset.is_some_and(|offset| offset > total) {
+            format!("offset {first} is past end of file (has {total} lines)")
+        } else if self.limit == Some(0) {
+            format!("limit 0 requested (has {total} lines)")
+        } else if total == 0 {
+            "the file is empty".to_string()
+        } else {
+            return format!("{}: 0 lines shown of {total}", self.path);
+        };
+        format!("{}: 0 lines shown: {cause}", self.path)
+    }
 }
 
 /// Parse the one JSON block into the handler's answer shape; any other shape is

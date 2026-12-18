@@ -110,11 +110,17 @@ impl TuiTheme {
 
     /// Derive the terminal vocabulary from the canonical palette: one style per
     /// surface, the weight and emphasis carried as modifiers on top.
+    ///
+    /// The two chrome-frame styles are the shared theme's own slots — `focus` for the
+    /// box around the block that takes the keys, `subtle_meta` for every other frame —
+    /// so this surface translates the one slot the drawer's frame role resolves instead
+    /// of deciding a shared chrome role's colour for itself.
     pub fn from_palette(palette: &Palette) -> Self {
         let markdown: agnt_render::Markdown = palette.markdown;
+        let shared = agnt_render::Theme::from(palette);
         Self {
-            focus: fg(tui_color(palette.accent)),
-            subtle_meta: fg(tui_color(palette.muted)),
+            focus: fg(tui_color(shared.focus)),
+            subtle_meta: fg(tui_color(shared.subtle_meta)),
             picker_section_header: fg(tui_color(palette.subtle)).add_modifier(Modifier::BOLD),
             picker_row_unavailable: fg_dim(tui_color(palette.muted)),
             input_prompt: fg(tui_color(palette.info)),

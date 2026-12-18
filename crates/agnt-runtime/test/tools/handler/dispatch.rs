@@ -1,3 +1,4 @@
+use super::LlmVisibleTools;
 use crate::config::PluginConfig;
 use crate::tools::authz::{PermissionsConfig, ToolVisibility};
 use crate::tools::handler::McpToolRegistry;
@@ -22,7 +23,7 @@ fn empty_mcp_registry() -> McpToolRegistry {
 
 /// WHAT a run's LLM is offered, read from its rules and its surface.
 ///
-/// The filter is the one `llm_visible_tool_definitions` applies to the turn's
+/// The filter is the one `LlmVisibleTools::llm_visible` applies to the turn's
 /// tool list, so a case pins what the model can reach in that mode.
 #[test]
 fn llm_visible_visibility_table() -> Result<()> {
@@ -98,7 +99,7 @@ read = "allow"
         };
         let permissions = PermissionsConfig::from_plugin_config(&plugin_config, true, visibility);
 
-        let visible = super::llm_visible_tool_definitions(&tools, &registry, &permissions);
+        let visible = tools.llm_visible(&registry, &permissions);
         let names: Vec<&str> = visible.iter().map(|t| t.name.as_str()).collect();
 
         assert_eq!(names, expected, "case '{name}': visible tool names");

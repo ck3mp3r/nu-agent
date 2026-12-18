@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use proc_macro2::TokenTree;
 use syn::{Attribute, Item, Meta, Visibility};
 
+use super::census::Payloads;
 use super::evidence::{
     called_names, consumed_names, cross_crate_method_names, cross_crate_references, is_dev_only,
 };
@@ -45,6 +46,7 @@ pub(super) fn report(
     half: Half,
 ) -> Vec<Violation> {
     let references = cross_crate_references(ws);
+    let payloads = (half == Half::Declared).then(|| Payloads::collect(ws));
     let methods = match half {
         Half::Declared => None,
         Half::ImplMembers => Some(cross_crate_method_names(ws)),
@@ -56,6 +58,9 @@ pub(super) fn report(
         }
         let krate = crate_dir.replace('-', "_");
         let mut consumed = consumed_names(&references, &krate);
+        if let Some(graph) = payloads.as_ref().and_then(|graphs| graphs.get(crate_dir)) {
+            consumed = graph.credit(consumed);
+        }
         if let Some(methods) = &methods {
             consumed.extend(called_names(methods, &krate, &references));
         }

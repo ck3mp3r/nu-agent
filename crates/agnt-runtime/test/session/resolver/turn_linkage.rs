@@ -1,6 +1,7 @@
 //!
-//! The reload join: every entry names the turn that persisted it by rig's key,
-//! so a fold, a cancel or a re-save never shifts the attribution.
+//! The reload attribution: the fold numbers every row by the turn boundary the
+//! log carries, so a row's position names the turn it was published under, and the
+//! store's rows answer the turn each prompt opens.
 
 use super::*;
 use crate::session::settle::{FactStore, SettleInput};
@@ -20,11 +21,25 @@ async fn seed(
     Ok(crate::session::settle::entry_keys(saved.entries()))
 }
 
-/// The entries load with the turn each key was recorded under, and an entry no
-/// turn holds stays unattributed.
+/// The turn each prompt of `records` opens, counted from the log's boundaries.
+fn prompt_turns(records: &[SessionRecord]) -> Vec<i64> {
+    let mut turn = 1;
+    let mut turns = Vec::new();
+    for record in records {
+        match record {
+            SessionRecord::Turn(_) => turn += 1,
+            SessionRecord::Prompt(_) => turns.push(turn),
+            _ => {}
+        }
+    }
+    turns
+}
+
+/// The reload draws the turns the log places, never the attribution table: a
+/// second prompt opens the turn after the one its predecessor closed.
 #[tokio::test]
-async fn reload_joins_every_entry_to_its_turn_by_key() -> Result<()> {
-    // -- Setup & Fixtures: four entries, the first two settled under turn 1
+async fn reload_attributes_each_row_to_the_turn_the_log_places_it() -> Result<()> {
+    // -- Setup & Fixtures: four entries, only the first two settled under a turn
     let temp_dir = tempfile::tempdir()?;
     let rig = RigStoreConfig::new(StoreType::Sqlite).with_cache_dir(temp_dir.path().join("cache"));
     let session_id = "test-turn-linkage";
@@ -55,25 +70,22 @@ async fn reload_joins_every_entry_to_its_turn_by_key() -> Result<()> {
 
     // -- Exec
     let store = rig.open(session_id).await?;
-    let (entries, _, _, _, _) =
-        crate::session::resolver::read_entries(&rig, &store, session_id).await?;
+    let records = crate::session::resolver::read_records(&rig, &store, session_id).await?;
 
-    // -- Check
-    assert_eq!(entries.len(), 4);
-    assert_eq!(entries[0].turn_seq, Some(1), "the prompt belongs to turn 1");
-    assert_eq!(entries[1].turn_seq, Some(1), "the reply belongs to turn 1");
+    // -- Check: the second prompt opens turn 2 although no turn row holds it
     assert_eq!(
-        entries[2].turn_seq, None,
-        "an entry no turn recorded is never attributed"
+        prompt_turns(&records),
+        vec![1, 2],
+        "the log's first prompt opens turn 1 and its second opens turn 2: {records:?}"
     );
-    assert_eq!(entries[3].turn_seq, None);
     Ok(())
 }
 
-/// A fold that drops the entries between keeps every remaining entry on its own
-/// turn: the join reads keys, never offsets.
+/// A fold that drops the rows above keeps every remaining row numbered from the
+/// first turn the log holds: the number is the log's, and the footer facts ride
+/// the rows.
 #[tokio::test]
-async fn reload_keeps_the_join_after_the_log_folds() -> Result<()> {
+async fn reload_numbers_the_rows_from_the_first_turn_the_log_keeps() -> Result<()> {
     // -- Setup & Fixtures: two settled turns, then the log folds to the second
     let temp_dir = tempfile::tempdir()?;
     let rig = RigStoreConfig::new(StoreType::Sqlite).with_cache_dir(temp_dir.path().join("cache"));
@@ -114,19 +126,21 @@ async fn reload_keeps_the_join_after_the_log_folds() -> Result<()> {
         })
         .await?;
 
-    // -- Exec: the log now holds only the later pair
+    // -- Exec: the log now holds only the later pair, and the sweep's write folds
+    // it again
     let store = rig.open(session_id).await?;
     let mut conversation = rig_memory::load(&*store, session_id)?;
     conversation.splice(0..2, Vec::new(), rig_memory::summary_author());
     rig_memory::save(&*store, session_id, &mut conversation)?;
-    let (entries, _, _, _, _) =
-        crate::session::resolver::read_entries(&rig, &store, session_id).await?;
+    facts.record_transcript(session_id).await;
+    let records = crate::session::resolver::read_records(&rig, &store, session_id).await?;
 
-    // -- Check: the two remaining entries still carry turn 2
-    assert_eq!(entries.len(), 2);
-    assert!(
-        entries.iter().all(|entry| entry.turn_seq == Some(2)),
-        "a fold keeps the keys, so the join still answers: {entries:?}"
+    // -- Check: the two remaining entries are the log's first turn now, and the
+    // turn numbers are the fold's own.
+    assert_eq!(
+        prompt_turns(&records),
+        vec![1],
+        "a swept head renumbers the transcript from the first turn it keeps: {records:?}"
     );
     Ok(())
 }

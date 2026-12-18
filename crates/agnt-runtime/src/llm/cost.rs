@@ -3,8 +3,8 @@ use rig::operation::Completion;
 
 /// The running cost of a session's model calls, in USD.
 ///
-/// A call nothing priced adds no cost and marks the total a lower bound, so
-/// the label ends in `+` until every call is priced.
+/// A call nothing priced adds no cost and marks the total a lower bound. The
+/// sums are data: a surface that prints money derives its own text from them.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SessionCost {
     totals: UsageTotals,
@@ -26,26 +26,48 @@ impl SessionCost {
         }
     }
 
-    /// The cost as `$0.123`, ending in `+` when some calls were not priced,
-    /// or `None` when no call was.
+    /// The recorded money as one datum.
     ///
-    /// `UsageTotals::cost_label` yields nothing when no call was fully
-    /// priced, which would hide a real summed cost behind a tokens-only line.
-    /// A session whose calls were all priced but incomplete still has a lower
-    /// bound worth showing, so it gets the `+` label.
-    pub fn label(&self) -> Option<String> {
-        let totals = &self.totals;
-        if totals.calls > 0 && totals.unpriced == totals.calls && totals.cost > 0.0 {
-            return Some(format!("{}+", dollars_label(totals.cost)));
+    /// A session nothing fully priced still has a summed cost when a partial
+    /// price put money in: it answers that sum, marked a lower bound, rather
+    /// than hiding it. A surface derives its own text from the answer.
+    pub fn total(&self) -> SessionCostTotal {
+        let totals = self.totals;
+        if totals.unpriced < totals.calls {
+            return SessionCostTotal::Priced {
+                total: totals.cost,
+                lower_bound: totals.unpriced > 0,
+            };
         }
-        totals.cost_label()
+        // No call carried a full price, so the sum holds only what the partial
+        // prices put in.
+        if totals.cost > 0.0 {
+            SessionCostTotal::Priced {
+                total: totals.cost,
+                lower_bound: true,
+            }
+        } else {
+            SessionCostTotal::Unpriced
+        }
     }
+}
+
+/// What the recorded calls have cost so far.
+///
+/// The variant is the fact; the money text is the surface's to build.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum SessionCostTotal {
+    /// No call carried money, so there is nothing to print.
+    Unpriced,
+    /// The priced money summed in USD, and whether it is a lower bound because
+    /// some call had no price or a price covering only part of it.
+    Priced { total: f64, lower_bound: bool },
 }
 
 /// Why nothing priced a usage.
 ///
-/// A computed-cost failure used to be invisible: the session cost line simply
-/// stayed tokens-only. Naming the reason makes that explainable from the logs.
+/// A computed-cost failure leaves the session cost line tokens-only. Naming the
+/// reason makes that state explainable from the logs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PricingSkip {
     /// The wire resolves no catalog spec: it addresses no model, or the
@@ -106,19 +128,3 @@ pub fn computed_cost(model: &rig::DynModel<Completion>, usage: &Usage) -> Priced
         complete: cost.is_complete(),
     }
 }
-
-// region:    --- Support
-
-/// A cost in USD: tenths of a cent below a dollar, cents above.
-///
-/// rig's own formatter is private, so this mirrors it to keep the label
-/// identical to the one `UsageTotals::cost_label` produces.
-fn dollars_label(cost: f64) -> String {
-    if cost < 1.0 {
-        format!("${cost:.3}")
-    } else {
-        format!("${cost:.2}")
-    }
-}
-
-// endregion: --- Support

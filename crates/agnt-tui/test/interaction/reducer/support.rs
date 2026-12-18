@@ -16,7 +16,7 @@ pub(super) fn push_user_line(state: &mut AppState, text: impl Into<String>) {
 
 /// Fold one stream record through the reducer, exactly as the render loop does.
 pub(super) fn reduce_ui(state: &mut AppState, record: SessionRecord) -> bool {
-    reduce(state, RenderInput::Record(&record), None)
+    state.reduce(RenderInput::Record(&record), None)
 }
 
 /// Fold one narration event through the reducer, exactly as the render loop does.
@@ -24,7 +24,7 @@ pub(super) fn reduce_narration(
     state: &mut AppState,
     event: agnt_runtime::protocol::events::NarrationEvent,
 ) -> bool {
-    reduce(state, RenderInput::Narration(&event), None)
+    state.reduce(RenderInput::Narration(&event), None)
 }
 
 pub(super) fn assert_reducer_invariants(state: &AppState) {

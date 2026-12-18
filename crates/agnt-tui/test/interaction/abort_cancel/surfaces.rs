@@ -28,8 +28,7 @@ fn test_interaction_abort_cancel_picker_esc_closes_only_while_busy() -> Result<(
         assert_eq!(state.input.mode, InputMode::Insert);
 
         // -- Exec: one Esc with the picker up and the turn running.
-        let changed = dispatch_terminal_event(
-            &mut state,
+        let changed = state.reduce_terminal_event(
             &TerminalEvent::Key(TerminalKey::Esc),
             Some(&cancel_controller),
         );
@@ -62,8 +61,7 @@ fn test_interaction_abort_cancel_picker_esc_closes_only_while_busy() -> Result<(
         );
 
         // -- Exec: the second Esc is bare and arms the abort.
-        let changed = dispatch_terminal_event(
-            &mut state,
+        let changed = state.reduce_terminal_event(
             &TerminalEvent::Key(TerminalKey::Esc),
             Some(&cancel_controller),
         );
@@ -87,8 +85,7 @@ fn test_interaction_abort_cancel_picker_esc_closes_only_while_busy() -> Result<(
         );
 
         // -- Exec: the third Esc confirms the armed abort.
-        let changed = dispatch_terminal_event(
-            &mut state,
+        let changed = state.reduce_terminal_event(
             &TerminalEvent::Key(TerminalKey::Esc),
             Some(&cancel_controller),
         );
@@ -117,8 +114,7 @@ fn test_interaction_abort_cancel_panel_esc_closes_only() -> Result<()> {
         assert_eq!(state.input.mode, InputMode::Insert);
 
         // -- Exec: one Esc with the panel up and the turn running.
-        let changed = dispatch_terminal_event(
-            &mut state,
+        let changed = state.reduce_terminal_event(
             &TerminalEvent::Key(TerminalKey::Esc),
             Some(&cancel_controller),
         );
@@ -151,8 +147,7 @@ fn test_interaction_abort_cancel_panel_esc_closes_only() -> Result<()> {
         );
 
         // -- Exec: the second Esc is bare and arms the abort.
-        let changed = dispatch_terminal_event(
-            &mut state,
+        let changed = state.reduce_terminal_event(
             &TerminalEvent::Key(TerminalKey::Esc),
             Some(&cancel_controller),
         );
@@ -172,8 +167,7 @@ fn test_interaction_abort_cancel_panel_esc_closes_only() -> Result<()> {
         );
 
         // -- Exec: the third Esc confirms the armed abort.
-        let changed = dispatch_terminal_event(
-            &mut state,
+        let changed = state.reduce_terminal_event(
             &TerminalEvent::Key(TerminalKey::Esc),
             Some(&cancel_controller),
         );

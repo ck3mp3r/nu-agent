@@ -79,6 +79,14 @@ where
     /// `None` in the composed runtime; the interactive surface installs its map
     /// with [`Self::with_decision_source`].
     interactive_pending: Option<PendingPermissions>,
+    /// The gate's channel ends, when a surface hosts the runtime and answers its
+    /// cards.
+    ///
+    /// When `Some`, `execute_turn` constructs a `ChannelGatePermissionResolver`
+    /// instead of the policy resolver: an `ask` publishes its card on the surface's
+    /// channel and the record the surface settles is the answer. `None` keeps the
+    /// pre-determined policy, where an `ask` resolves to deny.
+    gate_channels: Option<crate::hook::GateChannels>,
     /// Settles the gates still open when this runtime is torn down.
     ///
     /// Built where the runtime takes ownership of the pending map, so its drop

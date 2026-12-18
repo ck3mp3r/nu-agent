@@ -131,7 +131,8 @@ fn lifecycle_projection_table() -> core::result::Result<(), Box<dyn std::error::
                 case.name
             );
             assert_eq!(
-                entry.visible_tool_count, *visible_tool_count,
+                entry.visible_tool_count(),
+                *visible_tool_count,
                 "case '{}': {name} visible_tool_count",
                 case.name
             );

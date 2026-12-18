@@ -1,8 +1,8 @@
 //! agnt-kernel — the eventing substrate of nu-agent.
 //!
-//! Invariant 0 (ADR 64cbfced): the kernel contains data and eventing
-//! mechanics only. No surface may appear in this crate — tui, a2a, acp,
-//! plugin — vocabulary and naming included.
+//! Invariant 0: the kernel contains data and eventing mechanics only. No
+//! surface may appear in this crate — tui, a2a, acp, plugin — vocabulary and
+//! naming included.
 
 // region:    --- Modules
 

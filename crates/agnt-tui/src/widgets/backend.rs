@@ -1,21 +1,21 @@
-//! The ratatui backend: one buffer, one dispatch by entry family.
+//! The ratatui backend: one buffer, one encoder over the planned rows.
 //!
-//! The backend owns the target buffer and paints each entry's rect into it.
-//! The entry enum selects the family widget; dispatch stays static. The pane
-//! resets the buffer once per frame and blits it to the terminal.
+//! The families emit their rows once, in `agnt_render`; this backend turns each
+//! row into cells — the lane's gutter, the status cell, the row's spans and the
+//! row's own background — so the pane paints the same stream the drawer writes
+//! and differs only in the target. The gutter wears the ink its head names, never
+//! one this encoder picked. It also owns the buffer: one reset per rect and one
+//! blit per frame, and no shape of its own.
 
-use agnt_render::transcript::entry::TranscriptEntry;
-use agnt_render::{RenderBackend, RowRect, Theme};
+use agnt_render::transcript::ir::{RowSurface, StyleHint};
+use agnt_render::transcript::render::RowIR;
+use agnt_render::{Color, PlannedItem, RowRect, Theme, TranscriptBackend};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
-use super::banner::BannerWidget;
-use super::message::MessageWidget;
-use super::notice::NoticeWidget;
-use super::reasoning::ReasoningWidget;
-use super::task::TaskWidget;
-use super::tool::ToolWidget;
-use super::{PaintCtx, PaneWidget};
+use super::PaintCtx;
+use super::text::{RowPaint, diff_tint_bg, hint_style, paint_row};
+use crate::view::TuiView;
 
 // region:    --- Types
 
@@ -25,11 +25,6 @@ use super::{PaintCtx, PaneWidget};
 pub struct RatatuiBackend {
     buffer: Buffer,
     now_millis: u128,
-    /// Whether the one entry this paint or measure covers is a reasoning rail
-    /// the surface has open. The trait carries one entry at a time, so the
-    /// drawer's selection state for it travels here: a rail measures and paints
-    /// its full text under this flag and its one-liner without it.
-    rail_expanded: bool,
 }
 
 // endregion: --- Types
@@ -42,15 +37,7 @@ impl RatatuiBackend {
         Self {
             buffer: Buffer::empty(Rect::new(0, 0, width, height)),
             now_millis: 0,
-            rail_expanded: false,
         }
-    }
-
-    /// State that the entry about to be measured or painted is a reasoning rail
-    /// the surface has open.
-    pub(crate) fn with_rail_expanded(mut self, expanded: bool) -> Self {
-        self.rail_expanded = expanded;
-        self
     }
 
     /// The painted surface.
@@ -66,11 +53,13 @@ impl RatatuiBackend {
 
 // endregion: --- Constructors
 
-// region:    --- RenderBackend
+// region:    --- TranscriptBackend
 
-impl RenderBackend for RatatuiBackend {
-    fn render(&mut self, entry: &TranscriptEntry, rect: RowRect, theme: &Theme) {
-        let Some(area) = frame_area(rect) else {
+impl TranscriptBackend for RatatuiBackend {
+    /// Encode one planned item's rows into the buffer at its rect: one reset per
+    /// rect, then each row into its own cells.
+    fn paint_item(&mut self, planned: &PlannedItem, theme: &Theme) {
+        let Some(area) = planned.rect.frame_area() else {
             return;
         };
         reset_area(&mut self.buffer, area);
@@ -78,67 +67,59 @@ impl RenderBackend for RatatuiBackend {
             theme,
             now_millis: self.now_millis,
         };
-        match entry {
-            TranscriptEntry::Message(message) => MessageWidget {
-                entry: message,
-                content_offset: rect.content_offset,
+        let mut y = area.y;
+        for row in planned.rows.iter().take(planned.rect.rows) {
+            if y >= area.bottom() {
+                break;
             }
-            .paint(area, &mut self.buffer, ctx),
-            TranscriptEntry::Tool(tool) => {
-                ToolWidget { entry: tool }.paint(area, &mut self.buffer, ctx)
-            }
-            TranscriptEntry::Task(task) => {
-                TaskWidget { entry: task }.paint(area, &mut self.buffer, ctx)
-            }
-            TranscriptEntry::Reasoning(reasoning) => ReasoningWidget {
-                entry: reasoning,
-                expanded: self.rail_expanded,
-            }
-            .paint(area, &mut self.buffer, ctx),
-            TranscriptEntry::Notice(notice) => {
-                NoticeWidget { entry: notice }.paint(area, &mut self.buffer, ctx)
-            }
-            TranscriptEntry::Banner(banner) => {
-                BannerWidget { entry: banner }.paint(area, &mut self.buffer, ctx)
-            }
-        }
-    }
-
-    fn measure(&self, entry: &TranscriptEntry, width: usize) -> usize {
-        match entry {
-            TranscriptEntry::Message(message) => MessageWidget {
-                entry: message,
-                content_offset: 0,
-            }
-            .measure(width),
-            TranscriptEntry::Tool(tool) => ToolWidget { entry: tool }.measure(width),
-            TranscriptEntry::Task(task) => TaskWidget { entry: task }.measure(width),
-            TranscriptEntry::Reasoning(reasoning) => ReasoningWidget {
-                entry: reasoning,
-                expanded: self.rail_expanded,
-            }
-            .measure(width),
-            TranscriptEntry::Notice(notice) => NoticeWidget { entry: notice }.measure(width),
-            TranscriptEntry::Banner(banner) => BannerWidget { entry: banner }.measure(width),
+            encode_row(&mut self.buffer, y, planned.rect.width, row, ctx);
+            y = y.saturating_add(1);
         }
     }
 }
 
-// endregion: --- RenderBackend
+// endregion: --- TranscriptBackend
 
 // region:    --- Support
 
-/// The frame area for a row rect, or `None` when the rect paints nothing.
-fn frame_area(rect: RowRect) -> Option<Rect> {
-    if rect.rows == 0 || rect.width == 0 {
-        return None;
-    }
-    Some(Rect::new(
-        0,
-        u16::try_from(rect.row).unwrap_or(u16::MAX),
-        u16::try_from(rect.width).unwrap_or(u16::MAX),
-        u16::try_from(rect.rows).unwrap_or(u16::MAX),
-    ))
+/// Paint one row of the shared stream into cells: the lane's gutter, the status
+/// cell, the row's spans and the row's own background, in that order over the
+/// full width.
+///
+/// A row that names no lane is a spacer: it paints its background and no word,
+/// so the same call serves a family's rows and the frame's between-entry rows.
+pub(crate) fn encode_row(buf: &mut Buffer, y: u16, width: usize, row: &RowIR, ctx: PaintCtx<'_>) {
+    let base = row.base_ink(ctx.theme);
+    let marker = row.head.marker_style(ctx.theme, base);
+    let gutter = row.head.gutter();
+    let hint = row.head.glyph_hint.clone().unwrap_or(StyleHint::Normal);
+    let leading = row.head.leading();
+    let leading =
+        (!leading.is_empty()).then_some((leading.as_str(), hint_style(&hint, base, ctx.theme)));
+    let bg = diff_tint_bg(row.line.diff_tint.as_ref(), ctx.theme)
+        .or_else(|| surface_bg(row.line.surface, ctx.theme));
+    paint_row(
+        buf,
+        y,
+        width,
+        &RowPaint {
+            gutter: Some((&gutter, marker)),
+            leading,
+            spans: &row.line.spans,
+            base,
+            bg,
+        },
+        ctx.theme,
+    );
+}
+
+/// The background a row's surface paints: the theme slot the row names, or
+/// `None` for the pane's own background.
+fn surface_bg(surface: Option<RowSurface>, theme: &Theme) -> Option<Color> {
+    surface.map(|surface| match surface {
+        RowSurface::User => theme.user_surface,
+        RowSurface::Code => theme.code_surface,
+    })
 }
 
 /// Blank every cell of `area`, so a shorter re-render leaves no stale cells.
@@ -155,6 +136,25 @@ fn reset_area(buf: &mut Buffer, area: Rect) {
 }
 
 // endregion: --- Support
+
+// region:    --- TuiView
+
+impl TuiView for RowRect {
+    /// The frame area for a row rect, or `None` when the rect paints nothing.
+    fn frame_area(&self) -> Option<Rect> {
+        if self.rows == 0 || self.width == 0 {
+            return None;
+        }
+        Some(Rect::new(
+            0,
+            u16::try_from(self.row).unwrap_or(u16::MAX),
+            u16::try_from(self.width).unwrap_or(u16::MAX),
+            u16::try_from(self.rows).unwrap_or(u16::MAX),
+        ))
+    }
+}
+
+// endregion: --- TuiView
 
 // region:    --- Tests
 

@@ -5,8 +5,7 @@ use ratatui::{
 };
 
 use crate::runtime::panels::{
-    COMMAND_PALETTE_COLUMN_SPACING, COMMAND_PALETTE_COLUMNS, command_palette_table_model,
-    command_palette_title,
+    COMMAND_PALETTE_COLUMN_SPACING, COMMAND_PALETTE_COLUMNS, command_palette_title,
 };
 use crate::runtime::render::frame::{ModalPanelKind, modal_rect_for_panel, popup_body_rows};
 use crate::runtime::render::picker_table::{PickerTableLayout, render_picker_table};
@@ -25,7 +24,10 @@ impl RuntimeCoordinator {
         let table_width = popup.width.saturating_sub(2);
         let popup_height = popup.height;
 
-        let model = command_palette_table_model(&self.state, table_width, popup_height);
+        let model = self
+            .state
+            .picker
+            .command_palette_table_model(table_width, popup_height);
 
         let inner = render_modal_frame(
             frame,

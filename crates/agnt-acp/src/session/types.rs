@@ -40,13 +40,15 @@ pub enum StopCategory {
     MaxTurns,
 }
 
-/// Map a finished turn to the ACP stop reason reported to the client.
-pub fn map_stop_category_to_stop_reason(outcome: StopCategory) -> StopReason {
-    match outcome {
-        StopCategory::Completed => StopReason::EndTurn,
-        StopCategory::Cancelled => StopReason::Cancelled,
-        StopCategory::MaxTokens => StopReason::MaxTokens,
-        StopCategory::MaxTurns => StopReason::MaxTurnRequests,
+impl StopCategory {
+    /// The ACP stop reason reported to the client for this category.
+    pub(crate) fn stop_reason(&self) -> StopReason {
+        match self {
+            Self::Completed => StopReason::EndTurn,
+            Self::Cancelled => StopReason::Cancelled,
+            Self::MaxTokens => StopReason::MaxTokens,
+            Self::MaxTurns => StopReason::MaxTurnRequests,
+        }
     }
 }
 

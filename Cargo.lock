@@ -133,6 +133,7 @@ dependencies = [
  "agent-client-protocol",
  "agnt-a2a",
  "agnt-acp",
+ "agnt-kernel",
  "agnt-render",
  "agnt-runtime",
  "agnt-testkit",
@@ -200,6 +201,7 @@ version = "0.1.0"
 dependencies = [
  "agnt-kernel",
  "catppuccin",
+ "chrono",
  "log",
  "pulldown-cmark",
  "serde_json",
@@ -269,6 +271,8 @@ dependencies = [
 name = "agnt-storage"
 version = "0.1.0"
 dependencies = [
+ "agnt-kernel",
+ "chrono",
  "log",
  "rig-memory",
  "sqlx",
@@ -294,11 +298,14 @@ dependencies = [
  "agnt-kernel",
  "agnt-render",
  "agnt-runtime",
+ "chrono",
+ "crossterm",
  "log",
  "nu-protocol",
  "serde",
  "serde_json",
  "textwrap",
+ "unicode-width 0.2.3",
 ]
 
 [[package]]
@@ -308,6 +315,7 @@ dependencies = [
  "agnt-kernel",
  "agnt-render",
  "agnt-runtime",
+ "agnt-tty",
  "arboard",
  "chrono",
  "crossterm",

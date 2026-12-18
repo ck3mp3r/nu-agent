@@ -9,6 +9,7 @@ pub mod events;
 pub mod external;
 pub mod handlers;
 mod r#loop;
+mod phases;
 pub mod router;
 pub mod stages;
 pub mod turn_outcome;
@@ -21,10 +22,7 @@ pub use config::{AgentSwitchHook, HydrationConfig, LoopConfig, NoAgentSwitchHook
 pub use engine::run_single_turn;
 #[cfg(test)]
 pub(crate) use engine::{Stages, run_orchestrator_loop};
-pub(crate) use handlers::{
-    PendingRewrites, dispatch_compaction, dispatch_uncompact, handle_external_cancel,
-    handle_worker_result, recv_or_pending, reject_external_task, submit_deferred_prompt,
-};
+pub(crate) use handlers::{PendingRewrites, recv_or_pending, reject_external_task};
 pub(crate) use r#loop::ProductionStages;
 pub(crate) use r#loop::SourceChannels;
 pub(crate) use r#loop::{CompletionBuffer, ExternalQueue};

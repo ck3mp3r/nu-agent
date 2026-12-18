@@ -9,10 +9,20 @@ pub(super) use crate::runtime::status::help_test::{
 };
 pub(super) use crate::runtime::test_driver::RenderLoopDriver;
 pub(super) use crate::state::{ActivePicker, AppState};
+pub(super) use agnt_runtime::protocol::picker::{ModelPrice, PriceUnit};
 
 pub(super) type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
 // region:    --- Test Support
+
+/// A price quoted per million tokens, as the runtime ships one.
+pub(super) fn price_per_mtok(input: f64, output: f64) -> ModelPrice {
+    ModelPrice {
+        input,
+        output,
+        unit: PriceUnit::PerMillionTokens,
+    }
+}
 
 /// The popup border box as rendered in the driver buffer: its `(x, y, width,
 /// height)` in terminal cells.

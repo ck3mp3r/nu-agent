@@ -3,7 +3,7 @@ use serde_json::json;
 use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
 
-use crate::{TaskEvent, task_event_to_stream_response};
+use crate::TaskEvent;
 
 use super::super::AppState;
 use super::super::response::{SseError, a2a_error, a2a_error_with_meta, a2a_json_response};
@@ -76,13 +76,11 @@ pub async fn handle_tasks_subscribe(
                             task_id: tid,
                             status,
                         }) => {
-                            let data = task_event_to_stream_response(
-                                &TaskEvent::StatusChanged {
-                                    task_id: tid,
-                                    status: status.clone(),
-                                },
-                                &context_id,
-                            );
+                            let data = TaskEvent::StatusChanged {
+                                task_id: tid,
+                                status: status.clone(),
+                            }
+                            .stream_response(context_id.as_deref());
                             let sent = tx
                                 .send(Ok(axum::response::sse::Event::default()
                                     .data(serde_json::to_string(&data).unwrap_or_default())))
@@ -109,13 +107,11 @@ pub async fn handle_tasks_subscribe(
                             task_id: tid,
                             artifact,
                         }) => {
-                            let data = task_event_to_stream_response(
-                                &TaskEvent::ArtifactAdded {
-                                    task_id: tid,
-                                    artifact,
-                                },
-                                &context_id,
-                            );
+                            let data = TaskEvent::ArtifactAdded {
+                                task_id: tid,
+                                artifact,
+                            }
+                            .stream_response(context_id.as_deref());
                             if tx
                                 .send(Ok(axum::response::sse::Event::default()
                                     .data(serde_json::to_string(&data).unwrap_or_default())))

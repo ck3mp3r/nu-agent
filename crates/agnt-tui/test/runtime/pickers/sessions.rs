@@ -410,7 +410,7 @@ fn session_option(
         id: id.to_string(),
         display: display.clone(),
         search_text: display,
-        section: Some(crate::state::session_day(created_at).to_string()),
+        section: Some(agnt_render::catalog::SessionDay::of(created_at).key()),
         sort_key: vec![PickerSortKeyPart::Recent(std::cmp::Reverse(created_at))],
         payload: PickerPayload::Session {
             session_id: id.to_string(),

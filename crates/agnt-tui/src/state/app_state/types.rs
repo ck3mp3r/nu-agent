@@ -4,6 +4,10 @@
 use std::time::{Duration, Instant};
 
 use agnt_kernel::{PluginCapability, PluginCommandSummary};
+use agnt_render::catalog::panel::{
+    MCP_ICON_DISABLED, MCP_ICON_ENABLED, MCP_ICON_FAILED, MCP_STATE_DISABLED, MCP_STATE_ENABLED,
+    MCP_STATE_FAILED,
+};
 
 use crate::state::status::NEUTRAL_MESSAGE_TTL;
 
@@ -79,34 +83,34 @@ impl CommandPaletteAction {
         Self::Theme,
     ];
 
+    /// The launcher row this action draws, as the words the palette's table prints. The
+    /// words are the render layer's, so `LAUNCHER_ROWS` carries them for both surfaces, and
+    /// the row's own position in the palette's order is the key this action reads.
+    ///
+    /// `Compact` is the one action the launcher does not list — a user types
+    /// `/compact` — so it names no row and keeps its own words.
+    fn row(&self) -> Option<&'static agnt_render::catalog::picker::LauncherRow> {
+        let position = match self {
+            Self::Compact => return None,
+            Self::Help => 0,
+            Self::Status => 1,
+            Self::Mcps => 2,
+            Self::Skills => 3,
+            Self::Plugins => 4,
+            Self::Models => 5,
+            Self::Agents => 6,
+            Self::Sessions => 7,
+            Self::Theme => 8,
+        };
+        agnt_render::catalog::picker::LAUNCHER_ROWS.get(position)
+    }
+
     pub(crate) fn label(&self) -> &'static str {
-        match self {
-            Self::Compact => "/compact",
-            Self::Help => "Help",
-            Self::Status => "Status",
-            Self::Mcps => "MCPs",
-            Self::Skills => "Skills",
-            Self::Plugins => "Plugins",
-            Self::Models => "Models",
-            Self::Agents => "Agents",
-            Self::Sessions => "Sessions",
-            Self::Theme => "Theme",
-        }
+        self.row().map_or("/compact", |row| row.label)
     }
 
     pub(crate) fn summary(&self) -> &'static str {
-        match self {
-            Self::Compact => "Run /compact now",
-            Self::Help => "View key help",
-            Self::Status => "View runtime status",
-            Self::Mcps => "Enable or disable MCP servers",
-            Self::Skills => "List available skills",
-            Self::Plugins => "List loaded and skipped plugins",
-            Self::Models => "Switch the active model",
-            Self::Agents => "Switch the active agent",
-            Self::Sessions => "Switch to an existing session",
-            Self::Theme => "Change the color theme",
-        }
+        self.row().map_or("Run /compact now", |row| row.summary)
     }
 
     pub fn info_panel(&self) -> Option<InfoPanel> {
@@ -164,17 +168,17 @@ pub enum McpServerUsabilityState {
 impl McpServerUsabilityState {
     pub(crate) fn label(&self) -> &'static str {
         match self {
-            Self::Enabled => "enabled",
-            Self::Disabled => "disabled",
-            Self::Failed => "failed",
+            Self::Enabled => MCP_STATE_ENABLED,
+            Self::Disabled => MCP_STATE_DISABLED,
+            Self::Failed => MCP_STATE_FAILED,
         }
     }
 
     pub fn icon(&self) -> &'static str {
         match self {
-            Self::Enabled => "🟢",
-            Self::Disabled => "⚪",
-            Self::Failed => "🔴",
+            Self::Enabled => MCP_ICON_ENABLED,
+            Self::Disabled => MCP_ICON_DISABLED,
+            Self::Failed => MCP_ICON_FAILED,
         }
     }
 }

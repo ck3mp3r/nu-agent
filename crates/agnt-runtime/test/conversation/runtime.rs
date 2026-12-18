@@ -21,6 +21,8 @@ mod depth;
 #[cfg(all(test, feature = "integration"))]
 #[path = "runtime/depth_gated.rs"]
 mod depth_gated;
+#[path = "runtime/gate_channels.rs"]
+mod gate_channels;
 #[path = "runtime/harness.rs"]
 mod harness;
 #[path = "runtime/lifecycle.rs"]

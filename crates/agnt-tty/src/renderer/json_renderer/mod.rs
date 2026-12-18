@@ -14,6 +14,7 @@
 
 mod compaction;
 mod permission;
+mod view;
 
 // endregion: --- Modules
 
@@ -21,12 +22,13 @@ use std::io::Write;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use agnt_kernel::bus::{LifecycleEvent, NarrationEvent};
-use agnt_kernel::{InferenceRecord, NoticeKind, SessionRecord, ToolRecord, ToolStatus, TurnRecord};
+use agnt_kernel::{InferenceRecord, NoticeKind, SessionRecord, ToolRecord, TurnRecord};
 
 use crate::policy::{UiPolicy, Verbosity};
 
 use super::token_totals::TokenTotals;
 use super::{RenderInput, UiRenderer};
+use view::LogView;
 
 // region:    --- Types
 
@@ -322,7 +324,7 @@ impl<W: Write> UiRenderer for JsonLogRenderer<W> {
                     LogLevel::Info,
                     LogDetail {
                         tool: Some(call.name.0.as_str()),
-                        summary: Some(head(&call.arguments)),
+                        summary: Some(call.arguments.summary_head()),
                         ..Default::default()
                     },
                 )
@@ -335,17 +337,16 @@ impl<W: Write> UiRenderer for JsonLogRenderer<W> {
                 // The payload is the rung's own: the head rides `summary` once the
                 // calls are carried, and the whole body only where the bodies open,
                 // so a standing log states what a call did without dumping it.
-                let summary = Some(head(outcome.text()));
-                let content = self
-                    .policy
-                    .shows_tool_bodies()
-                    .then(|| outcome.text().to_string());
+                let text = outcome.text();
+                let status = outcome.status();
+                let summary = Some(text.summary_head());
+                let content = self.policy.shows_tool_bodies().then(|| text.to_string());
                 self.push(
                     LogEvent::ToolCompleted,
-                    level_of_status(outcome.status()),
+                    status.level(),
                     LogDetail {
                         tool: Some(call.name.0.as_str()),
-                        outcome: Some(outcome_of_status(outcome.status())),
+                        outcome: status.outcome(),
                         duration_ms: *elapsed_millis,
                         summary,
                         content,
@@ -370,7 +371,7 @@ impl<W: Write> UiRenderer for JsonLogRenderer<W> {
                     LogDetail {
                         task_id: task_id.as_deref(),
                         duration_ms: Some(*duration_ms),
-                        tokens: tokens.flatten().map(log_tokens),
+                        tokens: tokens.flatten().and_then(|usage| usage.tokens()),
                         ..Default::default()
                     },
                 );
@@ -424,25 +425,6 @@ impl<W: Write> UiRenderer for JsonLogRenderer<W> {
 
 // region:    --- Support
 
-/// How much of a payload a summary carries: the head a collector can index, and
-/// never the whole body.
-const SUMMARY_HEAD_CHARS: usize = 200;
-
-/// The head of `text`, bounded by [`SUMMARY_HEAD_CHARS`].
-fn head(text: &str) -> String {
-    text.chars().take(SUMMARY_HEAD_CHARS).collect()
-}
-
-/// The token totals of one call, as the schema carries them.
-fn log_tokens(usage: agnt_kernel::Usage) -> LogTokens {
-    LogTokens {
-        input: usage.input_tokens,
-        output: usage.output_tokens,
-        total: usage.total_tokens,
-        thinking: usage.reasoning_tokens,
-    }
-}
-
 /// The wall clock in Unix milliseconds: the stamp every line carries in
 /// production.
 pub fn wall_clock() -> i64 {
@@ -450,24 +432,6 @@ pub fn wall_clock() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|elapsed| i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX))
         .unwrap_or(0)
-}
-
-/// The severity a settled call's disposition carries.
-fn level_of_status(status: ToolStatus) -> LogLevel {
-    match status {
-        ToolStatus::Success => LogLevel::Info,
-        ToolStatus::Failed => LogLevel::Error,
-        ToolStatus::Cancelled => LogLevel::Warn,
-    }
-}
-
-/// The outcome a settled call's disposition names.
-fn outcome_of_status(status: ToolStatus) -> LogOutcome {
-    match status {
-        ToolStatus::Success => LogOutcome::Success,
-        ToolStatus::Failed => LogOutcome::Failed,
-        ToolStatus::Cancelled => LogOutcome::Cancelled,
-    }
 }
 
 // endregion: --- Support

@@ -16,9 +16,9 @@ fn permission_request_display_matrix() -> Result<()> {
     // -- Exec & Check: the preview lands on the tool entry's preview slot.
     let mut state = AppState::default();
     reduce_ui(&mut state, started("edit", r#"{"path":"foo.rs"}"#));
-    apply_permission_request_display(
+    fold_beat(
         &mut state,
-        &permission_requested(tool_call("edit", r#"{"path":"foo.rs"}"#), Some(diff)),
+        permission_requested(tool_call("edit", r#"{"path":"foo.rs"}"#), Some(diff)),
     );
     assert_eq!(state.transcript.len(), 1, "the preview lives on the entry");
     let tool = tool_entry_at(&state, 0)?;
@@ -35,9 +35,9 @@ fn permission_request_display_matrix() -> Result<()> {
     let arguments =
         r#"{"path":"foo.rs","mode":"apply","operation":{"type":"create","content":"hi\n"}}"#;
     reduce_ui(&mut decorated, started("edit", arguments));
-    apply_permission_request_display(
+    fold_beat(
         &mut decorated,
-        &permission_requested(tool_call("edit", arguments), Some("+hi")),
+        permission_requested(tool_call("edit", arguments), Some("+hi")),
     );
     assert_eq!(decorated.transcript.len(), 1);
     let tool = tool_entry_at(&decorated, 0)?;
@@ -48,9 +48,9 @@ fn permission_request_display_matrix() -> Result<()> {
     // preview.
     let mut unmatched = AppState::default();
     reduce_ui(&mut unmatched, started("edit", r#"{"path":"foo.rs"}"#));
-    apply_permission_request_display(
+    fold_beat(
         &mut unmatched,
-        &permission_requested(tool_call("edit", r#"{"path":"other.rs"}"#), Some(diff)),
+        permission_requested(tool_call("edit", r#"{"path":"other.rs"}"#), Some(diff)),
     );
     assert_eq!(unmatched.transcript.len(), 1);
     let tool = tool_entry_at(&unmatched, 0)?;
@@ -67,9 +67,9 @@ fn permission_request_display_matrix() -> Result<()> {
     // preview and the completion carry the same diff.
     let mut resent = AppState::default();
     reduce_ui(&mut resent, started("edit", r#"{"path":"bar.rs"}"#));
-    apply_permission_request_display(
+    fold_beat(
         &mut resent,
-        &permission_requested(tool_call("edit", r#"{"path":"bar.rs"}"#), Some(diff)),
+        permission_requested(tool_call("edit", r#"{"path":"bar.rs"}"#), Some(diff)),
     );
     complete_with_result(
         &mut resent,

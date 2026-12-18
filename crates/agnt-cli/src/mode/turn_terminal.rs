@@ -15,7 +15,7 @@ use crate::error::Result;
 /// The single vocabulary every turn→terminal writer shares. The spine listener
 /// maps a task-terminal row to one of these; the TTY in-hand path maps its
 /// one-shot result to one. Both then take the same road through
-/// [`apply_turn_terminal`], so the store transition exists once.
+/// [`TaskTerminal::write_terminal`], so the store transition exists once.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TaskTerminal {
     /// The turn finished; `output` is the response text.
@@ -25,44 +25,6 @@ pub enum TaskTerminal {
 }
 
 // endregion: --- Types
-
-// region:    --- Functions
-
-/// The one turn→terminal mapping.
-///
-/// Transitions `task_id` to the terminal state its turn reached, then publishes
-/// the matching task-terminal row on `lifecycle` so every observer attributes
-/// the outcome. Store and publish failures are logged, never propagated: a
-/// write-back failure must not fail the turn.
-///
-/// Its two drivers are the TUI's spine listener and the TTY in-hand path. The
-/// listener does not call this function — it already consumed the row this
-/// would publish — it calls [`TaskTerminal::apply_to_store`], the transition
-/// this wraps.
-pub fn apply_turn_terminal(
-    store: &InMemoryTaskStore,
-    lifecycle: &Lifecycle,
-    task_id: &str,
-    terminal: TaskTerminal,
-) {
-    terminal.apply_to_store(store, task_id);
-    if let Err(e) = lifecycle.publish(terminal.lifecycle_row(task_id)) {
-        log::warn!("Failed to publish the task-terminal row for {task_id}: {e}");
-    }
-}
-
-/// Apply a task-terminal lifecycle row to the A2A task store.
-///
-/// The TUI listener's driver: it maps the row it consumed to a [`TaskTerminal`]
-/// and takes the same transition the TTY in-hand path takes; other rows are ignored.
-pub fn apply_turn_event_to_store(store: &InMemoryTaskStore, event: &LifecycleEvent) {
-    let Some((task_id, terminal)) = TaskTerminal::from_lifecycle_row(event) else {
-        return;
-    };
-    terminal.apply_to_store(store, task_id);
-}
-
-// endregion: --- Functions
 
 // region:    --- TaskTerminal
 
@@ -136,6 +98,47 @@ impl TaskTerminal {
             log::warn!("Failed to apply the turn terminal to A2A task {task_id}: {e}");
         }
     }
+
+    /// The one turn→terminal mapping: `task_id` reaches this terminal, and the
+    /// matching row is published so every observer attributes the outcome.
+    ///
+    /// Store and publish failures are logged, never propagated: a write-back
+    /// failure must not fail the turn. Its two drivers are the TUI's spine
+    /// listener and the TTY in-hand path; the listener instead takes the row's
+    /// own [`TaskTerminalRow::apply_terminal`], which is the transition alone.
+    pub(crate) fn write_terminal(
+        &self,
+        store: &InMemoryTaskStore,
+        lifecycle: &Lifecycle,
+        task_id: &str,
+    ) {
+        self.apply_to_store(store, task_id);
+        if let Err(e) = lifecycle.publish(self.lifecycle_row(task_id)) {
+            log::warn!("Failed to publish the task-terminal row for {task_id}: {e}");
+        }
+    }
 }
 
 // endregion: --- TaskTerminal
+
+// region:    --- TaskTerminalRow
+
+/// A task-terminal spine row's own store write.
+///
+/// The TUI listener consumed the row this transition would publish, so the row
+/// itself is the driver: it maps itself to a [`TaskTerminal`] and takes the same
+/// transition the TTY in-hand path takes. Other rows are ignored.
+pub(crate) trait TaskTerminalRow {
+    fn apply_terminal(&self, store: &InMemoryTaskStore);
+}
+
+impl TaskTerminalRow for LifecycleEvent {
+    fn apply_terminal(&self, store: &InMemoryTaskStore) {
+        let Some((task_id, terminal)) = TaskTerminal::from_lifecycle_row(self) else {
+            return;
+        };
+        terminal.apply_to_store(store, task_id);
+    }
+}
+
+// endregion: --- TaskTerminalRow

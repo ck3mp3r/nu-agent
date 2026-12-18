@@ -82,6 +82,24 @@ impl MemoryError {
             _ => None,
         }
     }
+
+    /// The clean line a store failure reports to a surface.
+    ///
+    /// The storage refusal itself is the line when the error chain carries one;
+    /// the wrapper above it (`Memory backend error: …`) is never part of what the
+    /// user reads.
+    pub(crate) fn clean_line(&self) -> String {
+        let mut current = std::error::Error::source(self);
+        while let Some(source) = current {
+            if let Some(storage) = source.downcast_ref::<agnt_storage::StorageError>() {
+                return storage.to_string();
+            }
+            current = source.source();
+        }
+        std::error::Error::source(self)
+            .map(ToString::to_string)
+            .unwrap_or_else(|| self.to_string())
+    }
 }
 
 // region:    --- Froms

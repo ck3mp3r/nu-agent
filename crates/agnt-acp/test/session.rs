@@ -61,7 +61,4 @@ use support::*;
 // `crate::session` also exports a `Result` alias; the session tests use the
 // `Box<dyn Error>` alias from `support`, so the parent items are imported by
 // name instead of with a glob.
-use super::{
-    AcpError, AcpSessionManager, ClientFsState, SessionConfigOption, StopCategory,
-    map_stop_category_to_stop_reason, stop_category,
-};
+use super::{AcpError, AcpSessionManager, ClientFsState, SessionConfigOption, StopCategory};

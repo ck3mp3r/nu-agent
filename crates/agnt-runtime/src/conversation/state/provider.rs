@@ -246,7 +246,7 @@ impl ProviderState {
 ///
 /// The build is the only slow step and only one consumer may own it, so a
 /// second consumer that finds the slot pending or building YIELDS
-/// ([`Self::try_built`] answers `None`) instead of waiting: a slow or wedged
+/// (`Self::try_built` answers `None`) instead of waiting: a slow or wedged
 /// build then holds nobody but the consumer that started it.
 #[derive(Clone)]
 pub struct ModelSlot {

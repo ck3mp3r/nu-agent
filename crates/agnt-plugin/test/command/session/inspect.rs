@@ -1,4 +1,5 @@
 use super::inspect::{AgentSessionInspect, CwdInterface};
+use crate::view::MessageView;
 use agnt_runtime::config::CompactionSettings;
 use agnt_runtime::session::prefix::dir_prefix;
 use agnt_runtime::session::{RigStoreConfig, StoreType};
@@ -249,6 +250,31 @@ async fn test_agent_session_inspect_shows_the_configured_compaction_settings() -
     assert_eq!(config_int(&result, "reserve_tokens"), Some(40_000));
     assert_eq!(config_bool(&result, "enabled"), Some(false));
     Ok(())
+}
+
+#[test]
+fn message_role_and_text_names_each_role() {
+    // -- Setup & Fixtures
+    let system = Message::system("be brief");
+    let user = Message::user("hello");
+    let assistant = Message::assistant("hi there");
+
+    // -- Exec & Check
+    assert_eq!(
+        system.role_and_text(),
+        ("system".to_string(), "be brief".to_string()),
+        "a system message lists its role word and its own text"
+    );
+    assert_eq!(
+        user.role_and_text(),
+        ("user".to_string(), "hello".to_string()),
+        "a user message lists its role word and its own text"
+    );
+    assert_eq!(
+        assistant.role_and_text(),
+        ("assistant".to_string(), "hi there".to_string()),
+        "an assistant message lists its role word and its own text"
+    );
 }
 
 // -- Test Support

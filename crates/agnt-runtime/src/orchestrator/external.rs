@@ -43,8 +43,8 @@ pub struct ExternalTask {
 /// this agent.
 ///
 /// The notification carries data only: the terminal task and the peer's label.
-/// The row's text is derived from them by [`A2aTaskRecord::display_line`], and
-/// the model reads the same record through the per-turn payload slot, so no
+/// The turn's prompt is derived from them by [`CompletionPrompt::prompt_text`],
+/// and the model reads the same record through the per-turn payload slot, so no
 /// rendering is stored here for either reader.
 pub struct ExternalCompletion {
     /// Identifier of the remote task that reached a terminal state.
@@ -53,6 +53,38 @@ pub struct ExternalCompletion {
     pub agent_label: String,
     /// The terminal task the notification reported, every field carried.
     pub task: ExternalTaskRecord,
+}
+
+/// The one line this runtime prompts a completion's turn with.
+///
+/// A completion is not user text: a peer's task reached a terminal state, and the
+/// turn that answers it runs on a sentence naming the task, the peer and the
+/// state. That sentence is the turn's input — what the model reads, and what the
+/// turn's user message holds on replay — so it is derived here, on use, from the
+/// record's typed fields, and it is never stored on the record.
+///
+/// The row a surface draws for the same record is the drawer's: the drawer's
+/// transcript fold chooses its own words for a reader, and this crate chooses
+/// the words the model reads. Each crate pins the bytes of its own sentence, so
+/// neither reads the other's copy and no edge joins them.
+pub trait CompletionPrompt {
+    /// The prompt a completion's turn runs on.
+    fn prompt_text(&self) -> String;
+}
+
+/// The word this runtime prompts with for an external task state.
+///
+/// The prompt's own vocabulary, so the layer that composes the sentence owns the
+/// table: the kernel carries [`ExternalTaskState`] and no text mapping
+/// (design-choices §2), and this local trait implemented for that enum is the
+/// orphan-legal seam. Dispatch is static — the concrete enum is known at the one
+/// call site.
+///
+/// `agnt_render` derives its own row from the same enum and chooses its own copy
+/// for a reader, so neither crate reads the other's words.
+pub(crate) trait StateWord {
+    /// The word a prompt names this state with.
+    fn state_word(&self) -> &'static str;
 }
 
 /// Why a completion's carried record does not bind to the task it claims.
@@ -168,6 +200,33 @@ impl ExternalCompletion {
     }
 }
 
+impl StateWord for ExternalTaskState {
+    fn state_word(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "UNSPECIFIED",
+            Self::Submitted => "SUBMITTED",
+            Self::Working => "WORKING",
+            Self::InputRequired => "INPUT_REQUIRED",
+            Self::Completed => "COMPLETED",
+            Self::Failed => "FAILED",
+            Self::Canceled => "CANCELED",
+            Self::Rejected => "REJECTED",
+            Self::AuthRequired => "AUTH_REQUIRED",
+        }
+    }
+}
+
+impl CompletionPrompt for A2aTaskRecord {
+    fn prompt_text(&self) -> String {
+        format!(
+            "[A2A] Task {} by {}: {}.",
+            short_id(&self.task.id),
+            self.agent_label,
+            self.task.status.state.state_word()
+        )
+    }
+}
+
 /// The default store: no external task store is configured.
 ///
 /// Used as the type-parameter default so loop construction sites that wire no
@@ -195,6 +254,19 @@ pub fn external_session_key(prefix: &str, context_id: &str) -> String {
 }
 
 // endregion: --- Functions
+
+// region:    --- Support
+
+/// The bytes a prompt keeps of a task id: a short prefix, like a git SHA's.
+const SHORT_ID_BYTES: usize = 8;
+
+/// The first [`SHORT_ID_BYTES`] of an id; a shorter id passes through, and so
+/// does one whose eighth byte falls inside a character.
+fn short_id(id: &str) -> &str {
+    id.get(..SHORT_ID_BYTES).unwrap_or(id)
+}
+
+// endregion: --- Support
 
 // region:    --- Tests
 

@@ -19,13 +19,11 @@ fn cancel_pushes_closing_spacer() -> Result<()> {
         }));
 
     // First Esc enters AbortPending, second confirms the cancel
-    reduce(
-        &mut state,
+    state.reduce(
         UiInput::KeyPressed { key: Key::Esc },
         Some(&cancel_controller),
     );
-    reduce(
-        &mut state,
+    state.reduce(
         UiInput::KeyPressed { key: Key::Esc },
         Some(&cancel_controller),
     );

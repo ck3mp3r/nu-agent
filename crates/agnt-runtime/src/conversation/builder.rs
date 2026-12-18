@@ -405,9 +405,9 @@ pub struct BuildInput<'a> {
 
 /// Builder that registers all agent tools and wires multi-agent infrastructure.
 ///
-/// Absorbs the registration logic that was previously in the binary's
-/// `register_tools` function, eliminating the layering violation where the
-/// binary directly constructed `OrchestratorState` and called `adapt_closures`.
+/// It owns tool registration and multi-agent wiring, so the binary constructs
+/// no `OrchestratorState` and calls no `adapt_closures`: the layer boundary
+/// holds at the builder.
 pub struct AgentRuntimeBuilder<'a> {
     input: BuildInput<'a>,
 }

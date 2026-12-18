@@ -7,19 +7,15 @@ use crate::transcript::entry::{
     BannerEntry, MessageEntry, NoticeEntry, ReasoningEntry, TaskEntry, ToolEntry, TranscriptEntry,
 };
 use crate::transcript::ir::{
-    ContentKind, ContentLine, Display, DisplaySection, DisplayStats, MessageRole, NoticeKind,
-    StyleHint, ToolName,
+    ContentKind, Display, DisplaySection, DisplayStats, MessageRole, NoticeKind, ToolName,
 };
-use crate::transcript::markdown::project_diff_lines;
+use crate::transcript::render::{FamilyRender, RowContext};
 use crate::transcript::renderer::ItemStatus;
 use agnt_kernel::{ToolCall, ToolSource};
 
-use crate::backend::{RenderBackend, RowRect};
-use crate::catalog::{
-    CallLineRow, CatalogComponent, CodeSurface, DiffView, LaneKind, LaneLine, SurfaceRow,
-};
+use crate::backend::{RowRect, TranscriptBackend};
 use crate::plain::PlainBackend;
-use crate::planner::EntryFamily;
+use crate::planner::{EntryFamily, PlannedItem};
 use crate::theme::Theme;
 
 // region:    --- Types
@@ -38,21 +34,6 @@ pub struct GallerySample {
 pub struct GallerySnapshot {
     pub name: &'static str,
     pub family: EntryFamily,
-    pub text: String,
-}
-
-/// One catalog component example and the component it carries.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GalleryComponentSample {
-    /// Stable fixture name (kebab-case).
-    pub name: &'static str,
-    pub component: CatalogComponent,
-}
-
-/// The plain-text rendering of one catalog component example.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GalleryComponentSnapshot {
-    pub name: &'static str,
     pub text: String,
 }
 
@@ -165,7 +146,7 @@ impl Gallery {
             },
             GallerySample {
                 name: "tool-diff",
-                family: EntryFamily::Tool,
+                family: EntryFamily::ToolCard,
                 entry: TranscriptEntry::Tool(ToolEntry {
                     call: ToolCall::new(
                         ToolName("edit".to_string()),
@@ -246,71 +227,18 @@ impl Gallery {
             .into_iter()
             .map(|sample| {
                 let width = Self::WIDTH;
-                let rows = PlainBackend::default().measure(&sample.entry, width);
+                let rows = sample.entry.rows(&RowContext::new(width, false, 0));
+                let planned = PlannedItem {
+                    index: 0,
+                    entry: Some(sample.family),
+                    rect: RowRect::new(0, width, rows.len()),
+                    rows,
+                };
                 let mut backend = PlainBackend::default();
-                backend.render(
-                    &sample.entry,
-                    RowRect::new(0, width, rows),
-                    &Theme::default(),
-                );
+                backend.paint_item(&planned, &Theme::default());
                 GallerySnapshot {
                     name: sample.name,
                     family: sample.family,
-                    text: backend.to_text(),
-                }
-            })
-            .collect()
-    }
-
-    /// One example per catalog component, in catalog order.
-    pub fn component_samples() -> Vec<GalleryComponentSample> {
-        vec![
-            GalleryComponentSample {
-                name: "lane-line",
-                component: CatalogComponent::LaneLine(LaneLine::new(LaneKind::Tool)),
-            },
-            GalleryComponentSample {
-                name: "call-line-row",
-                component: CatalogComponent::CallLineRow(CallLineRow::new(
-                    "read",
-                    "→ src/render.rs",
-                    Some(ItemStatus::Done),
-                )),
-            },
-            GalleryComponentSample {
-                name: "stat-row",
-                component: CatalogComponent::StatRow(DisplayStats {
-                    files_changed: Some(1),
-                    insertions: Some(2),
-                    deletions: Some(0),
-                    ..DisplayStats::default()
-                }),
-            },
-            GalleryComponentSample {
-                name: "diff-view",
-                component: CatalogComponent::DiffView(DiffView::new(project_diff_lines(
-                    "@@ -1 +1 @@\n-old\n+new\n",
-                    "diff",
-                ))),
-            },
-            GalleryComponentSample {
-                name: "code-surface",
-                component: CatalogComponent::CodeSurface(CodeSurface::new(vec![SurfaceRow::Text(
-                    ContentLine::single("let a = 1;".to_string(), StyleHint::Normal),
-                )])),
-            },
-        ]
-    }
-
-    /// Render every catalog component sample through the plain backend.
-    pub fn component_snapshots() -> Vec<GalleryComponentSnapshot> {
-        Self::component_samples()
-            .into_iter()
-            .map(|sample| {
-                let mut backend = PlainBackend::default();
-                backend.render_component(&sample.component);
-                GalleryComponentSnapshot {
-                    name: sample.name,
                     text: backend.to_text(),
                 }
             })

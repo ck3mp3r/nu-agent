@@ -9,9 +9,7 @@ use sqlx::SqlitePool;
 
 use crate::engine::Work;
 use crate::error::{Result, StorageError};
-use crate::transcript::{
-    MediaKind, MediaOwner, MediaSource, TranscriptRecord, TranscriptRow, TranscriptStamp,
-};
+use crate::transcript::{TranscriptRecord, TranscriptRow, TranscriptStamp};
 
 use super::entries::Entries;
 use super::tool_calls::ToolCallStatus;
@@ -61,9 +59,8 @@ impl Work for RecordTranscript {
         for record in &self.0 {
             let id = record.id();
             let payload = Payload::of(record.row());
-            let (source_kind, source, raw) = payload.media_source_columns();
             sqlx::query(
-                "INSERT INTO transcript (id, session_id, row_seq, turn_seq, kind, content, tool_call_id, tool_name, tool_executed_name, tool_arguments, tool_result, tool_success, tool_status, stamp_millis, stamp_model, stamp_agent, media_owner, media_kind, media_source_kind, media_source, media_raw, media_text, media_type, media_detail, reasoning_redacted, opaque_item, opaque_replay)\n                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27)\n                 ON CONFLICT(session_id, row_seq) DO UPDATE SET\n                     id = excluded.id,\n                     turn_seq = excluded.turn_seq,\n                     kind = excluded.kind,\n                     content = excluded.content,\n                     tool_call_id = excluded.tool_call_id,\n                     tool_name = excluded.tool_name,\n                     tool_executed_name = excluded.tool_executed_name,\n                     tool_arguments = excluded.tool_arguments,\n                     tool_result = excluded.tool_result,\n                     tool_success = excluded.tool_success,\n                     tool_status = excluded.tool_status,\n                     stamp_millis = excluded.stamp_millis,\n                     stamp_model = excluded.stamp_model,\n                     stamp_agent = excluded.stamp_agent,\n                     media_owner = excluded.media_owner,\n                     media_kind = excluded.media_kind,\n                     media_source_kind = excluded.media_source_kind,\n                     media_source = excluded.media_source,\n                     media_raw = excluded.media_raw,\n                     media_text = excluded.media_text,\n                     media_type = excluded.media_type,\n                     media_detail = excluded.media_detail,\n                     reasoning_redacted = excluded.reasoning_redacted,\n                     opaque_item = excluded.opaque_item,\n                     opaque_replay = excluded.opaque_replay",
+                "INSERT INTO transcript (id, session_id, row_seq, turn_seq, kind, content, tool_call_id, tool_name, tool_executed_name, tool_arguments, tool_result, tool_success, tool_status, tool_error_kind, stamp_millis, stamp_model, stamp_agent, reasoning_redacted)\n                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)\n                 ON CONFLICT(session_id, row_seq) DO UPDATE SET\n                     id = excluded.id,\n                     turn_seq = excluded.turn_seq,\n                     kind = excluded.kind,\n                     content = excluded.content,\n                     tool_call_id = excluded.tool_call_id,\n                     tool_name = excluded.tool_name,\n                     tool_executed_name = excluded.tool_executed_name,\n                     tool_arguments = excluded.tool_arguments,\n                     tool_result = excluded.tool_result,\n                     tool_success = excluded.tool_success,\n                     tool_status = excluded.tool_status,\n                     tool_error_kind = excluded.tool_error_kind,\n                     stamp_millis = excluded.stamp_millis,\n                     stamp_model = excluded.stamp_model,\n                     stamp_agent = excluded.stamp_agent,\n                     reasoning_redacted = excluded.reasoning_redacted",
             )
             .bind(id.as_str())
             .bind(record.session())
@@ -78,20 +75,11 @@ impl Work for RecordTranscript {
             .bind(&payload.tool_result)
             .bind(payload.tool_success.map(i64::from))
             .bind(payload.tool_status.map(ToolCallStatus::as_str))
+            .bind(&payload.tool_error_kind)
             .bind(payload.stamp_millis)
             .bind(&payload.stamp_model)
             .bind(&payload.stamp_agent)
-            .bind(payload.media_owner.map(MediaOwner::as_str))
-            .bind(payload.media_kind.map(MediaKind::as_str))
-            .bind(source_kind)
-            .bind(source)
-            .bind(raw)
-            .bind(&payload.media_text)
-            .bind(&payload.media_type)
-            .bind(&payload.media_detail)
             .bind(payload.reasoning_redacted.map(i64::from))
-            .bind(&payload.opaque_item)
-            .bind(payload.opaque_replay.map(i64::from))
             .execute(&mut *tx)
             .await?;
             let end = ends.entry(record.session().to_owned()).or_insert(0);
@@ -123,7 +111,7 @@ impl Work for ReadTranscript {
 
     async fn run(self, pool: SqlitePool) -> Self::Output {
         let rows: Vec<StoredRow> = sqlx::query_as(
-            "SELECT id, session_id, row_seq, turn_seq, kind, content, tool_call_id,\n                    tool_name, tool_executed_name, tool_arguments, tool_result,\n                    tool_success, tool_status, stamp_millis, stamp_model, stamp_agent,\n                    media_owner, media_kind, media_source_kind, media_source, media_raw,\n                    media_text, media_type, media_detail, reasoning_redacted,\n                    opaque_item, opaque_replay\n             FROM transcript WHERE session_id = ?1 ORDER BY row_seq",
+            "SELECT id, session_id, row_seq, turn_seq, kind, content, tool_call_id,\n                    tool_name, tool_executed_name, tool_arguments, tool_result,\n                    tool_success, tool_status, tool_error_kind, stamp_millis, stamp_model,\n                    stamp_agent, reasoning_redacted\n             FROM transcript WHERE session_id = ?1 ORDER BY row_seq",
         )
         .bind(self.session_id)
         .fetch_all(&pool)
@@ -151,18 +139,11 @@ struct Payload {
     tool_result: Option<String>,
     tool_success: Option<bool>,
     tool_status: Option<ToolCallStatus>,
+    tool_error_kind: Option<String>,
     stamp_millis: Option<i64>,
     stamp_model: Option<String>,
     stamp_agent: Option<String>,
-    media_owner: Option<MediaOwner>,
-    media_kind: Option<MediaKind>,
-    media_source: Option<MediaSource>,
-    media_text: Option<String>,
-    media_type: Option<String>,
-    media_detail: Option<String>,
     reasoning_redacted: Option<bool>,
-    opaque_item: Option<String>,
-    opaque_replay: Option<bool>,
 }
 
 impl Payload {
@@ -196,6 +177,7 @@ impl Payload {
                 result,
                 success,
                 status,
+                error_kind,
             } => Self {
                 tool_call_id: Some(call_id.clone()),
                 tool_name: Some(name.clone()),
@@ -204,22 +186,7 @@ impl Payload {
                 tool_result: result.clone(),
                 tool_success: *success,
                 tool_status: *status,
-                ..Self::default()
-            },
-            TranscriptRow::Media {
-                owner,
-                kind,
-                source,
-                text,
-                media_type,
-                detail,
-            } => Self {
-                media_owner: Some(*owner),
-                media_kind: Some(*kind),
-                media_source: Some(source.clone()),
-                media_text: text.clone(),
-                media_type: media_type.clone(),
-                media_detail: detail.clone(),
+                tool_error_kind: error_kind.clone(),
                 ..Self::default()
             },
             TranscriptRow::Reasoning { text, redacted } => Self {
@@ -227,40 +194,15 @@ impl Payload {
                 reasoning_redacted: Some(*redacted),
                 ..Self::default()
             },
-            TranscriptRow::Opaque { item, replay } => Self {
-                opaque_item: Some(item.clone()),
-                opaque_replay: Some(*replay),
-                ..Self::default()
-            },
         }
-    }
-
-    /// The three media columns a source occupies: the token that names it, the
-    /// text it carries, and the bytes when the source is the bytes themselves.
-    fn media_source_columns(&self) -> (Option<&'static str>, Option<String>, Option<Vec<u8>>) {
-        let Some(source) = &self.media_source else {
-            return (None, None, None);
-        };
-        let value = match source {
-            MediaSource::Url(value) | MediaSource::Base64(value) | MediaSource::FileId(value) => {
-                Some(value.clone())
-            }
-            MediaSource::Raw(_) | MediaSource::Unknown => None,
-        };
-        let raw = match source {
-            MediaSource::Raw(bytes) => Some(bytes.clone()),
-            _ => None,
-        };
-        (Some(source.as_str()), value, raw)
     }
 }
 
 /// One `transcript` row, as the read selects it.
 ///
-/// A status the table does not accept, an unknown `kind`, a media block that
-/// names no source, or a stamp identity with no instant is a row this store
-/// cannot have written, so it is refused instead of being handed out as a shape
-/// the write could not produce.
+/// A status the table does not accept, an unknown `kind`, or a stamp identity
+/// with no instant is a row this store cannot have written, so it is refused
+/// instead of being handed out as a shape the write could not produce.
 struct StoredRow {
     id: String,
     session_id: String,
@@ -275,20 +217,11 @@ struct StoredRow {
     tool_result: Option<String>,
     tool_success: Option<i64>,
     tool_status: Option<String>,
+    tool_error_kind: Option<String>,
     stamp_millis: Option<i64>,
     stamp_model: Option<String>,
     stamp_agent: Option<String>,
-    media_owner: Option<String>,
-    media_kind: Option<String>,
-    media_source_kind: Option<String>,
-    media_source: Option<String>,
-    media_raw: Option<Vec<u8>>,
-    media_text: Option<String>,
-    media_type: Option<String>,
-    media_detail: Option<String>,
     reasoning_redacted: Option<i64>,
-    opaque_item: Option<String>,
-    opaque_replay: Option<i64>,
 }
 
 impl<'r> sqlx::FromRow<'r, sqlx::sqlite::SqliteRow> for StoredRow {
@@ -308,20 +241,11 @@ impl<'r> sqlx::FromRow<'r, sqlx::sqlite::SqliteRow> for StoredRow {
             tool_result: row.try_get("tool_result")?,
             tool_success: row.try_get("tool_success")?,
             tool_status: row.try_get("tool_status")?,
+            tool_error_kind: row.try_get("tool_error_kind")?,
             stamp_millis: row.try_get("stamp_millis")?,
             stamp_model: row.try_get("stamp_model")?,
             stamp_agent: row.try_get("stamp_agent")?,
-            media_owner: row.try_get("media_owner")?,
-            media_kind: row.try_get("media_kind")?,
-            media_source_kind: row.try_get("media_source_kind")?,
-            media_source: row.try_get("media_source")?,
-            media_raw: row.try_get("media_raw")?,
-            media_text: row.try_get("media_text")?,
-            media_type: row.try_get("media_type")?,
-            media_detail: row.try_get("media_detail")?,
             reasoning_redacted: row.try_get("reasoning_redacted")?,
-            opaque_item: row.try_get("opaque_item")?,
-            opaque_replay: row.try_get("opaque_replay")?,
         })
     }
 }
@@ -383,56 +307,15 @@ impl StoredRow {
                     Some(stored) => Some(parse_status(stored)?),
                     None => None,
                 },
-            },
-            "media" => TranscriptRow::Media {
-                owner: self
-                    .media_owner
-                    .as_deref()
-                    .and_then(MediaOwner::parse)
-                    .ok_or_else(|| {
-                        StorageError::Custom(
-                            "the transcript stores a media row with no owner".to_owned(),
-                        )
-                    })?,
-                kind: self
-                    .media_kind
-                    .as_deref()
-                    .and_then(MediaKind::parse)
-                    .ok_or_else(|| {
-                        StorageError::Custom(
-                            "the transcript stores a media row with no kind".to_owned(),
-                        )
-                    })?,
-                source: self
-                    .media_source_kind
-                    .as_deref()
-                    .and_then(|stored| {
-                        MediaSource::parse(
-                            stored,
-                            self.media_source.clone(),
-                            self.media_raw.clone(),
-                        )
-                    })
-                    .ok_or_else(|| {
-                        StorageError::Custom(
-                            "the transcript stores a media row with no source".to_owned(),
-                        )
-                    })?,
-                text: self.media_text.clone(),
-                media_type: self.media_type.clone(),
-                detail: self.media_detail.clone(),
+                // The classification is a name the vocabulary owns, and the
+                // projection parses it: a name this build cannot read is the
+                // fallback's business, never this read's refusal, so a kind a
+                // later build wrote still reads back as a row.
+                error_kind: self.tool_error_kind.clone(),
             },
             "reasoning" => TranscriptRow::Reasoning {
                 text: self.content.clone(),
                 redacted: self.reasoning_redacted.unwrap_or_default() != 0,
-            },
-            "opaque" => TranscriptRow::Opaque {
-                item: self.opaque_item.clone().ok_or_else(|| {
-                    StorageError::Custom(
-                        "the transcript stores an opaque row with no item".to_owned(),
-                    )
-                })?,
-                replay: self.opaque_replay.unwrap_or_default() != 0,
             },
             unknown => {
                 return Err(StorageError::Custom(format!(

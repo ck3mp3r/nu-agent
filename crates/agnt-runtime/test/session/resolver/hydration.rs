@@ -1,10 +1,10 @@
 use super::*;
 
-// --- hydrate_transcript_messages tests ---
+// --- hydrate_transcript_records tests ---
 
-/// Messages hydrate into snapshots in their original order.
+/// Messages decode into one row each, in their original order.
 #[test]
-fn hydrate_store_entries_preserves_message_order() {
+fn hydrate_store_entries_preserves_message_order() -> Result<()> {
     // -- Setup & Fixtures
     let entries = vec![
         Message::User {
@@ -19,19 +19,20 @@ fn hydrate_store_entries_preserves_message_order() {
     ];
 
     // -- Exec
-    let snapshots = hydrate(&entries, std::path::Path::new("."));
+    let records = hydrate(&entries);
 
     // -- Check
-    assert_eq!(snapshots.len(), 3);
-    assert_eq!(snapshots[0].role(), "user");
-    assert_eq!(snapshots[0].content(), "First");
-    assert_eq!(snapshots[1].role(), "assistant");
-    assert_eq!(snapshots[1].content(), "Second");
-    assert_eq!(snapshots[2].role(), "user");
-    assert_eq!(snapshots[2].content(), "Third");
+    assert_eq!(row_kinds(&records), vec!["user", "assistant", "user"]);
+    let texts: Vec<&str> = prompts(&records)
+        .iter()
+        .map(|prompt| prompt.text.as_str())
+        .collect();
+    assert_eq!(texts, vec!["First", "Third"]);
+    assert_eq!(assistant_texts(&records), vec!["Second"]);
+    Ok(())
 }
 
-/// A summary entry the store authored hydrates as a compaction snapshot
+/// A summary entry the store authored replays as a compaction completion
 /// carrying the raw summary: no headline, no wrapper tags.
 #[test]
 fn hydrate_store_entries_render_an_authored_summary_as_compaction() -> Result<()> {
@@ -50,18 +51,16 @@ fn hydrate_store_entries_render_an_authored_summary_as_compaction() -> Result<()
     ];
 
     // -- Exec
-    let snapshots = hydrate_entries(&entries, std::path::Path::new("."));
+    let records = hydrate_entries(&entries);
 
     // -- Check
-    assert_eq!(snapshots.len(), 2);
-    assert_eq!(snapshots[0].role(), "compaction");
-    assert_eq!(snapshots[0].content(), "rolled up");
-    assert_eq!(snapshots[1].role(), "assistant");
+    assert_eq!(row_kinds(&records), vec!["compaction", "assistant"]);
+    assert_eq!(compaction_summaries(&records), vec!["rolled up"]);
     Ok(())
 }
 
-/// A summary entry whose author the store lost still hydrates as a compaction
-/// snapshot: the wrapper shape alone identifies it.
+/// A summary entry whose author the store lost still replays as a compaction
+/// completion: the wrapper shape alone identifies it.
 #[test]
 fn hydrate_store_entries_render_an_authorless_summary_as_compaction() -> Result<()> {
     // -- Setup & Fixtures
@@ -70,12 +69,11 @@ fn hydrate_store_entries_render_an_authorless_summary_as_compaction() -> Result<
     })];
 
     // -- Exec
-    let snapshots = hydrate_entries(&entries, std::path::Path::new("."));
+    let records = hydrate_entries(&entries);
 
     // -- Check
-    assert_eq!(snapshots.len(), 1);
-    assert_eq!(snapshots[0].role(), "compaction");
-    assert_eq!(snapshots[0].content(), "rolled up");
+    assert_eq!(row_kinds(&records), vec!["compaction"]);
+    assert_eq!(compaction_summaries(&records), vec!["rolled up"]);
     Ok(())
 }
 
@@ -97,12 +95,10 @@ fn hydrate_store_entries_strip_the_trailing_tracked_sections() -> Result<()> {
     }];
 
     // -- Exec
-    let snapshots = hydrate_entries(&entries, std::path::Path::new("."));
+    let records = hydrate_entries(&entries);
 
     // -- Check
-    assert_eq!(snapshots.len(), 1);
-    assert_eq!(snapshots[0].role(), "compaction");
-    assert_eq!(snapshots[0].content(), "rolled up");
+    assert_eq!(compaction_summaries(&records), vec!["rolled up"]);
     Ok(())
 }
 
@@ -117,17 +113,16 @@ fn hydrate_store_entries_keep_a_mid_text_headline_as_user() -> Result<()> {
     })];
 
     // -- Exec
-    let snapshots = hydrate_entries(&entries, std::path::Path::new("."));
+    let records = hydrate_entries(&entries);
 
     // -- Check
-    assert_eq!(snapshots.len(), 1);
-    assert_eq!(snapshots[0].role(), "user");
-    assert_eq!(snapshots[0].content(), text);
+    assert_eq!(row_kinds(&records), vec!["user"]);
+    assert_eq!(prompts(&records)[0].text, text);
     Ok(())
 }
 
 /// A conversation compacted more than once keeps each summary, in order, as its
-/// own compaction snapshot.
+/// own compaction completion.
 #[test]
 fn hydrate_store_entries_render_each_summary_as_its_own_compaction() -> Result<()> {
     // -- Setup & Fixtures
@@ -156,24 +151,23 @@ fn hydrate_store_entries_render_each_summary_as_its_own_compaction() -> Result<(
     ];
 
     // -- Exec
-    let snapshots = hydrate_entries(&entries, std::path::Path::new("."));
+    let records = hydrate_entries(&entries);
 
     // -- Check
     assert_eq!(
-        snapshots
-            .iter()
-            .map(|snapshot| snapshot.role())
-            .collect::<Vec<_>>(),
+        row_kinds(&records),
         vec!["compaction", "user", "compaction"]
     );
-    assert_eq!(snapshots[0].content(), "first roll-up");
-    assert_eq!(snapshots[2].content(), "second roll-up");
+    assert_eq!(
+        compaction_summaries(&records),
+        vec!["first roll-up", "second roll-up"]
+    );
     Ok(())
 }
 
-/// WHEN the store carries the frame rig-memory 0.47 writes, THE hydration SHALL
-/// carry the summary alone into the compaction snapshot: no opening headline, no
-/// `<summary>` lines.
+/// WHEN the store carries the frame rig-memory 0.47 writes, THE decode SHALL
+/// carry the summary alone into the compaction completion: no opening headline,
+/// no `<summary>` lines.
 #[test]
 fn hydrate_store_entries_strip_the_rig_0_47_frame() -> Result<()> {
     // -- Setup & Fixtures
@@ -187,17 +181,15 @@ fn hydrate_store_entries_strip_the_rig_0_47_frame() -> Result<()> {
     }];
 
     // -- Exec
-    let snapshots = hydrate_entries(&entries, std::path::Path::new("."));
+    let records = hydrate_entries(&entries);
 
     // -- Check
-    assert_eq!(snapshots.len(), 1);
-    assert_eq!(snapshots[0].role(), "compaction");
-    assert_eq!(snapshots[0].content(), summary);
+    assert_eq!(compaction_summaries(&records), vec![summary]);
     Ok(())
 }
 
-/// WHEN the frame carries file lists and no summary text, THE hydration SHALL
-/// carry the stored frame whole, so the row never renders empty.
+/// WHEN the frame carries file lists and no summary text, THE decode SHALL carry
+/// the stored frame whole, so the row never renders empty.
 #[test]
 fn hydrate_store_entries_keep_the_frame_when_the_summary_is_empty() -> Result<()> {
     // -- Setup & Fixtures
@@ -211,18 +203,15 @@ fn hydrate_store_entries_keep_the_frame_when_the_summary_is_empty() -> Result<()
     }];
 
     // -- Exec
-    let snapshots = hydrate_entries(&entries, std::path::Path::new("."));
+    let records = hydrate_entries(&entries);
 
     // -- Check
-    assert_eq!(snapshots.len(), 1);
-    assert_eq!(snapshots[0].role(), "compaction");
-    assert_eq!(snapshots[0].content(), text);
+    assert_eq!(compaction_summaries(&records), vec![text.as_str()]);
     Ok(())
 }
 
-/// WHEN the store's entry carries a tool result, THE hydration SHALL carry its
-/// text into the snapshot, and the projection SHALL hand it to the surface as
-/// the completion's one content face — the data the drawer derives the body
+/// WHEN the store's entry carries a tool result, THE decode SHALL carry its text
+/// on the call's completion — the one content face the drawer derives the body
 /// from, exactly as the live path does.
 #[test]
 fn hydrate_store_entries_carry_the_tool_result_text() -> Result<()> {
@@ -230,21 +219,14 @@ fn hydrate_store_entries_carry_the_tool_result_text() -> Result<()> {
     let entries = tool_call_entries("call-1", "the file's text", false)?;
 
     // -- Exec
-    let snapshots = hydrate(&entries, std::path::Path::new("."));
-    let (records, _total) = crate::protocol::contracts::project_snapshots(snapshots);
+    let records = hydrate(&entries);
 
-    // -- Check: one replayed call, and its result rides the completion.
-    let outcomes: Vec<&crate::protocol::events::ToolOutcome> = records
-        .iter()
-        .filter_map(|record| match record {
-            crate::protocol::events::SessionRecord::Tool(
-                crate::protocol::events::ToolRecord::Completed { outcome, .. },
-            ) => Some(outcome),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(outcomes.len(), 1, "one replayed call, one completion");
-    let outcome = outcomes.first().ok_or("should have the outcome")?;
+    // -- Check: one call, and its result rides the completion.
+    assert_eq!(row_kinds(&records), vec!["tool"]);
+    let outcome = outcomes(&records)
+        .first()
+        .copied()
+        .ok_or("one completion")?;
     assert_eq!(
         outcome.text(),
         "the file's text",
@@ -256,9 +238,8 @@ fn hydrate_store_entries_carry_the_tool_result_text() -> Result<()> {
 
 // -- Test Support
 
-/// WHEN the store holds gate narration for a call, THE hydrated snapshot SHALL
-/// carry it as facts, and THE projection SHALL emit it between the call's start
-/// and its completion.
+/// WHEN the store holds gate narration for a call, THE decode SHALL emit it as
+/// facts between the call's start and its completion.
 #[test]
 fn hydrate_store_entries_join_the_gate_facts_by_call() -> Result<()> {
     // -- Setup & Fixtures: one answered call the store gated.
@@ -286,38 +267,22 @@ fn hydrate_store_entries_join_the_gate_facts_by_call() -> Result<()> {
     gates.insert("call-1".to_string(), gate.clone());
 
     // -- Exec
-    let snapshots =
-        super::support::hydrate_entries_with_gates(&entries, std::path::Path::new("."), &gates);
-    let carried = snapshots
-        .iter()
-        .find_map(|snapshot| snapshot.gate())
-        .cloned();
-    let (records, _total) = crate::protocol::contracts::project_snapshots(snapshots);
+    let records = hydrate_entries_with_gates(&entries, &gates);
 
-    // -- Check: the snapshot carries the facts, and they project inside the pair.
+    // -- Check: the gate rides between the pair, as the live gate publishes it.
     assert_eq!(
-        carried,
-        Some(gate),
-        "the join attaches the call's gate facts"
+        log_kinds(&records),
+        vec!["tool_started", "gate", "tool_completed", "turn"],
+        "a gated call replays the gate between its pair"
     );
-    let kinds: Vec<&str> = records
+    let joined = records
         .iter()
-        .filter_map(|record| match record {
-            crate::protocol::events::SessionRecord::Tool(
-                crate::protocol::events::ToolRecord::Started { .. },
-            ) => Some("started"),
-            crate::protocol::events::SessionRecord::Tool(
-                crate::protocol::events::ToolRecord::Completed { .. },
-            ) => Some("completed"),
-            crate::protocol::events::SessionRecord::Permission(_) => Some("gate"),
+        .find_map(|record| match record {
+            SessionRecord::Permission(joined) => Some(joined),
             _ => None,
         })
-        .collect();
-    assert_eq!(
-        kinds,
-        ["started", "gate", "completed"],
-        "a gated call projects the gate between its pair"
-    );
+        .ok_or("the log carries the call's gate facts")?;
+    assert_eq!(joined, &gate, "the join attaches the call's gate facts");
     Ok(())
 }
 

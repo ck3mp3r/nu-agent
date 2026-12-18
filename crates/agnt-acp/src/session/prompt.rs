@@ -17,10 +17,7 @@ use crate::translator::{
     EventTranslator, SessionUpdateSink, TurnReceivers, run_turn_with_notifications,
 };
 
-use super::support::stop_category;
-use super::types::{
-    AcpSessionManager, RuntimeBuilder, StopCategory, map_stop_category_to_stop_reason,
-};
+use super::types::{AcpSessionManager, RuntimeBuilder, StopCategory};
 
 impl<R: RuntimeBuilder> AcpSessionManager<R> {
     /// Run one prompt turn on `session_id` and report why it stopped.
@@ -111,9 +108,9 @@ impl<R: RuntimeBuilder> AcpSessionManager<R> {
         let outcome = if session.cancel_requested.load(Ordering::SeqCst) {
             StopCategory::Cancelled
         } else {
-            stop_category(session_id, &result)
+            StopCategory::from_turn_end(session_id, &result)
         };
-        Ok(map_stop_category_to_stop_reason(outcome))
+        Ok(outcome.stop_reason())
     }
 
     /// Ask the session's turn to stop and report `stopReason: cancelled`.

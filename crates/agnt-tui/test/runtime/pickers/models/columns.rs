@@ -175,7 +175,7 @@ async fn model_picker_renders_cost_column() -> Result<()> {
                 configured: true,
                 provider_display_name: String::new(),
                 levels: Vec::new(),
-                cost: Some("$3.00/$15.00".to_string()),
+                cost: Some(price_per_mtok(3.0, 15.0)),
             },
             agnt_runtime::protocol::picker::ModelPickerOption {
                 provider: "anthropic".to_string(),
@@ -247,7 +247,7 @@ async fn model_picker_renders_wide_cost_cell_untruncated() -> Result<()> {
             configured: true,
             provider_display_name: String::new(),
             levels: Vec::new(),
-            cost: Some("$75.00/$150.00".to_string()),
+            cost: Some(price_per_mtok(75.0, 150.0)),
         }],
     );
     driver
@@ -298,7 +298,7 @@ async fn model_picker_renders_cost_cell_right_aligned() -> Result<()> {
             configured: true,
             provider_display_name: String::new(),
             levels: Vec::new(),
-            cost: Some("$3.00/$15.00".to_string()),
+            cost: Some(price_per_mtok(3.0, 15.0)),
         }],
     );
     driver
@@ -358,7 +358,7 @@ async fn model_picker_renders_right_aligned_numeric_gutters() -> Result<()> {
             configured: true,
             provider_display_name: String::new(),
             levels: Vec::new(),
-            cost: Some("$3.00/$15.00".to_string()),
+            cost: Some(price_per_mtok(3.0, 15.0)),
         }],
     );
     driver
@@ -418,7 +418,7 @@ async fn model_picker_renders_tight_context_price_gap() -> Result<()> {
             configured: true,
             provider_display_name: String::new(),
             levels: Vec::new(),
-            cost: Some("$3.00/$15.00".to_string()),
+            cost: Some(price_per_mtok(3.0, 15.0)),
         }],
     );
     driver

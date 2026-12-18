@@ -7,6 +7,7 @@ use crate::catalog::PickerCatalog;
 use crate::orchestrator::events::UiRequest;
 use crate::orchestrator::stages::UiRequestHandler;
 use crate::orchestrator::stages::ui_request::UiRequestStage;
+use crate::session::rig_state::SessionStateStore;
 
 // ---------------------------------------------------------------------------
 // Picker refreshes while a turn runs
@@ -369,12 +370,9 @@ async fn seed_session(
     let mut conversation = rig_memory::load(&*store, id)?;
     conversation.extend([crate::types::Message::user(text)]);
     rig_memory::save(&*store, id, &mut conversation)?;
-    crate::session::rig_state::write_state_records(
-        Arc::clone(&store),
-        "test/model".to_string(),
-        None,
-    )
-    .await?;
+    Arc::clone(&store)
+        .write_state_records("test/model".to_string(), None)
+        .await?;
     Ok(())
 }
 

@@ -14,29 +14,38 @@ use crate::error::{Error, Result};
 
 use super::table::print_table;
 
+// region:    --- ProviderCommand: Impls
+
+impl ProviderCommand {
+    /// Dispatch an `agent provider` subcommand.
+    pub(crate) async fn run(&self) -> Result<()> {
+        match self {
+            Self::Auth(auth) => auth.run().await,
+        }
+    }
+}
+
+impl ProviderAuthCommand {
+    /// Dispatch an `agent provider auth` subcommand.
+    async fn run(&self) -> Result<()> {
+        match self {
+            Self::Login(args) => run_provider_login(args).await,
+            Self::Logout(args) => run_provider_logout(args),
+            Self::Status => run_provider_status(),
+        }
+    }
+}
+
+// endregion: --- ProviderCommand: Impls
+
 // region:    --- Functions
-
-/// Dispatch an `agent provider` subcommand.
-pub async fn run_provider_command(command: &ProviderCommand) -> Result<()> {
-    match command {
-        ProviderCommand::Auth(auth) => run_provider_auth_command(auth).await,
-    }
-}
-
-async fn run_provider_auth_command(command: &ProviderAuthCommand) -> Result<()> {
-    match command {
-        ProviderAuthCommand::Login(args) => run_provider_login(args).await,
-        ProviderAuthCommand::Logout(args) => run_provider_logout(args),
-        ProviderAuthCommand::Status => run_provider_status(),
-    }
-}
 
 /// Authenticate with an LLM provider.
 async fn run_provider_login(args: &ProviderLoginArgs) -> Result<()> {
     let name = args.name.as_str();
 
     // github-copilot uses the OAuth device-code flow.
-    if name == "github-copilot" || name == "copilot" {
+    if is_copilot(name) {
         return run_copilot_login().await;
     }
 
@@ -99,7 +108,7 @@ fn run_provider_logout(args: &ProviderLogoutArgs) -> Result<()> {
         .map_err(|e| Error::Custom(format!("Failed to resolve application paths: {e}")))?;
 
     // github-copilot stores its tokens in files, not the vault.
-    if (name == "github-copilot" || name == "copilot")
+    if is_copilot(name)
         && read_copilot_token_record(&application_paths.copilot_token_dir)
             .map_err(Error::Custom)?
             .is_some()
@@ -175,6 +184,18 @@ fn run_provider_status() -> Result<()> {
 // endregion: --- Functions
 
 // region:    --- Support
+
+/// Whether `provider` names the GitHub Copilot provider.
+///
+/// A provider name is an external identity string, so this predicate is the one
+/// place in the CLI where a name decides behavior: Copilot keeps its credentials
+/// in rig's token files rather than in the vault. The runtime's own provider
+/// lookup (`agnt-runtime` `config/env.rs`) and the plugin's auth commands carry
+/// the same comparison; a shared identity type is the cross-crate fix, and this
+/// is the CLI's single site until it lands.
+fn is_copilot(provider: &str) -> bool {
+    provider == "github-copilot" || provider == "copilot"
+}
 
 /// Read a non-empty API key from piped stdin, or `None` when stdin is a terminal.
 fn read_stdin_key() -> Option<String> {

@@ -2,9 +2,7 @@
 
 // region:    --- Modules
 
-use super::record::{
-    BASE64, FILE_ID, MediaSource, RAW, TranscriptRecord, TranscriptRow, UNKNOWN, URL,
-};
+use super::record::{TranscriptRecord, TranscriptRow};
 use crate::services::ToolCallStatus;
 
 // endregion: --- Modules
@@ -70,6 +68,7 @@ impl TranscriptRecord {
                 result,
                 success,
                 status,
+                error_kind,
             } => {
                 fold.byte(TAG_TOOL)
                     .text(call_id)
@@ -78,40 +77,16 @@ impl TranscriptRecord {
                     .opt_text(arguments.as_deref())
                     .opt_text(result.as_deref())
                     .opt_flag(*success)
-                    .opt_status(*status);
+                    .opt_status(*status)
+                    .opt_text(error_kind.as_deref());
             }
             TranscriptRow::Compaction { content } => {
                 fold.byte(TAG_COMPACTION).text(content);
-            }
-            TranscriptRow::Media {
-                owner,
-                kind,
-                source,
-                text,
-                media_type,
-                detail,
-            } => {
-                fold.byte(TAG_MEDIA)
-                    .text(owner.as_str())
-                    .text(kind.as_str());
-                match source {
-                    MediaSource::Url(url) => fold.text(URL).text(url),
-                    MediaSource::Base64(encoded) => fold.text(BASE64).text(encoded),
-                    MediaSource::FileId(id) => fold.text(FILE_ID).text(id),
-                    MediaSource::Raw(bytes) => fold.text(RAW).blob(bytes),
-                    MediaSource::Unknown => fold.text(UNKNOWN),
-                };
-                fold.opt_text(text.as_deref())
-                    .opt_text(media_type.as_deref())
-                    .opt_text(detail.as_deref());
             }
             TranscriptRow::Reasoning { text, redacted } => {
                 fold.byte(TAG_REASONING)
                     .text(text)
                     .byte(u8::from(*redacted));
-            }
-            TranscriptRow::Opaque { item, replay } => {
-                fold.byte(TAG_OPAQUE).text(item).byte(u8::from(*replay));
             }
         }
         TranscriptId(format!("transcript-{:016x}", fold.digest()))
@@ -156,14 +131,8 @@ const TAG_TOOL: u8 = 4;
 /// The tag that opens a compaction row's encoding.
 const TAG_COMPACTION: u8 = 5;
 
-/// The tag that opens a media row's encoding.
-const TAG_MEDIA: u8 = 6;
-
 /// The tag that opens a reasoning row's encoding.
 const TAG_REASONING: u8 = 7;
-
-/// The tag that opens an opaque row's encoding.
-const TAG_OPAQUE: u8 = 8;
 
 /// The canonical byte stream a row's identity hashes.
 ///
@@ -194,10 +163,6 @@ impl Fold {
     fn text(&mut self, text: &str) -> &mut Self {
         self.bytes(&(text.len() as u64).to_le_bytes())
             .bytes(text.as_bytes())
-    }
-
-    fn blob(&mut self, bytes: &[u8]) -> &mut Self {
-        self.bytes(&(bytes.len() as u64).to_le_bytes()).bytes(bytes)
     }
 
     fn int(&mut self, value: i64) -> &mut Self {

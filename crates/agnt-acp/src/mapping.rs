@@ -11,13 +11,11 @@ use std::collections::HashMap;
 use agent_client_protocol::Error;
 use agent_client_protocol::schema::v1::{
     AgentCapabilities, ContentBlock, Implementation, McpServer, SessionCapabilities,
-    SessionDeleteCapabilities, SessionListCapabilities, SetSessionConfigOptionRequest,
-    SetSessionConfigOptionResponse,
+    SessionDeleteCapabilities, SessionListCapabilities,
 };
 use agnt_runtime::tools::mcp::config::{McpAuthConfig, McpServerConfig, McpTransportType};
 
-use crate::runtime::{AGENT_CONFIG_ID, MODEL_CONFIG_ID};
-use crate::{AcpError, AcpSessionManager, Result, RuntimeBuilder};
+use crate::AcpError;
 
 // endregion: --- Modules
 
@@ -59,36 +57,6 @@ pub(crate) fn to_acp_error(err: AcpError) -> Error {
             Error::internal_error().data(format!("runtime error: {message}"))
         }
     }
-}
-
-/// Apply one `session/set_config_option` request and build its response.
-///
-/// The model and agent selectors are supported; any other config id is
-/// rejected. The requested value must be one of the advertised values of the
-/// addressed selector.
-pub(crate) async fn handle_set_config_option<R: RuntimeBuilder>(
-    sessions: &AcpSessionManager<R>,
-    request: SetSessionConfigOptionRequest,
-) -> Result<SetSessionConfigOptionResponse> {
-    let config_id = request.config_id.to_string();
-    if config_id != MODEL_CONFIG_ID && config_id != AGENT_CONFIG_ID {
-        return Err(AcpError::Config(format!(
-            "unknown config option '{}'",
-            request.config_id
-        )));
-    }
-    let value = request
-        .value
-        .as_value_id()
-        .map(|id| id.to_string())
-        .ok_or_else(|| AcpError::Config("config option value must be a string id".to_string()))?;
-    let session_id = request.session_id.to_string();
-    let options = if config_id == AGENT_CONFIG_ID {
-        sessions.set_agent(&session_id, &value).await?
-    } else {
-        sessions.set_model(&session_id, &value).await?
-    };
-    Ok(SetSessionConfigOptionResponse::new(options))
 }
 
 /// Flatten the prompt's content blocks into the text the turn runs on.

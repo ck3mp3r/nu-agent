@@ -3,9 +3,9 @@ use std::time::{Duration, Instant};
 use agnt_render::transcript::ir::ToolName;
 use agnt_runtime::bus::{Bus, LifecycleEvent};
 use agnt_runtime::orchestrator::events::OrchestratorEvent;
-use agnt_runtime::protocol::contracts::UiMessageSnapshot;
 use agnt_runtime::protocol::events::{
-    PermissionRecord, RequestId, SessionRecord, ToolCall, ToolRecord, TurnRecord,
+    InferenceId, InferenceRecord, PermissionRecord, PromptRecord, PromptStamps, RequestId,
+    SessionRecord, ToolCall, ToolRecord, TurnRecord, Usage,
 };
 use tokio::sync::mpsc;
 
@@ -118,23 +118,36 @@ fn set_mcp_visible_tool_names_by_server_name_sorts_and_dedups() {
 }
 
 #[test]
-fn hydrate_transcript_restores_the_persisted_messages_and_tokens_once() {
+fn hydrate_transcript_restores_the_persisted_log_and_its_usage() {
     let mut ui = make_ui();
+    let inference = InferenceId::mint();
 
-    ui.hydrate_transcript(
-        vec![
-            UiMessageSnapshot::new("user", "restored question"),
-            UiMessageSnapshot::new("assistant", "restored answer"),
-        ],
-        Some(1234),
-    );
+    ui.hydrate_transcript(vec![
+        SessionRecord::Prompt(PromptRecord {
+            text: "restored question".to_string(),
+            stamps: PromptStamps::default(),
+            task_id: None,
+        }),
+        SessionRecord::Inference(InferenceRecord::Started { inference }),
+        SessionRecord::Inference(InferenceRecord::Chunk {
+            inference,
+            delta: "restored answer".to_string(),
+            aggregated: "restored answer".to_string(),
+        }),
+        SessionRecord::Inference(InferenceRecord::Completed {
+            usage: Usage {
+                input_tokens: 1,
+                output_tokens: 2,
+                total_tokens: Some(1234),
+                reasoning_tokens: None,
+                cost: None,
+                cost_complete: false,
+            },
+        }),
+    ]);
 
     let entries = ui.renderer.coordinator.state.transcript.entries();
-    assert_eq!(
-        entries.len(),
-        2,
-        "each restored message renders exactly once"
-    );
+    assert_eq!(entries.len(), 2, "each restored row renders exactly once");
     assert_eq!(entry_text(&entries[0]), "restored question");
     assert_eq!(entry_text(&entries[1]), "restored answer");
     assert_eq!(
@@ -144,7 +157,8 @@ fn hydrate_transcript_restores_the_persisted_messages_and_tokens_once() {
             .status
             .tokens
             .latest_total_tokens,
-        Some(1234)
+        Some(1234),
+        "the replayed completion carries the recorded total"
     );
 }
 
@@ -152,7 +166,7 @@ fn hydrate_transcript_restores_the_persisted_messages_and_tokens_once() {
 fn hydrate_transcript_with_no_messages_leaves_the_transcript_empty() {
     let mut ui = make_ui();
 
-    ui.hydrate_transcript(Vec::new(), None);
+    ui.hydrate_transcript(Vec::new());
 
     assert!(
         ui.renderer

@@ -1,12 +1,10 @@
 use ratatui::{Frame, layout::Rect, text::Text};
 
-use crate::runtime::panels::{
-    help_panel_max_scroll, help_panel_overflow_cue, scroll_panel_title, skills_panel_lines,
-};
+use crate::runtime::panels::{help_panel_max_scroll, help_panel_overflow_cue, scroll_panel_title};
 use crate::runtime::render::frame::{ModalPanelKind, modal_rect_for_panel};
 use crate::runtime::render::render_scroll_text_panel;
-use crate::runtime::{help_panel_lines, status_panel_lines};
 use crate::state::InfoPanel;
+use crate::view::TuiView;
 
 use crate::runtime::RuntimeCoordinator;
 
@@ -39,9 +37,9 @@ impl RuntimeCoordinator {
         let panel_inner_height = popup.height.saturating_sub(2);
         let panel_inner_width = popup.width.saturating_sub(2);
         let (title, lines) = match panel {
-            InfoPanel::Help => help_panel_lines(&self.theme, panel_inner_width),
-            InfoPanel::Status => status_panel_lines(&self.state, panel_inner_width),
-            InfoPanel::Skills => skills_panel_lines(&self.state, panel_inner_width),
+            InfoPanel::Help => self.theme.help_panel_lines(panel_inner_width),
+            InfoPanel::Status => self.state.status_panel_lines(panel_inner_width),
+            InfoPanel::Skills => self.state.status.mcp.skills_panel_lines(panel_inner_width),
             InfoPanel::Mcps => (
                 "MCPs",
                 // Handled by the dedicated Mcps arm above; empty is never rendered.

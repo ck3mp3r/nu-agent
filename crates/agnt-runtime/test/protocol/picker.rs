@@ -16,7 +16,7 @@ mod identity;
 use std::collections::HashMap;
 
 use crate::config::models_cache::{ModelCost, ModelLimit, ModelSpec, ProviderSpec};
-use crate::config::{ModelConfig, ProviderConfig};
+use crate::config::{ModelConfig, ModelsCache, ProviderConfig};
 use crate::protocol::persona::PersonaSummary;
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
@@ -60,6 +60,14 @@ fn plugin_config_with_catalog(provider: &str, catalog: &str, models: &[&str]) ->
     PluginConfig {
         providers: map,
         ..PluginConfig::default()
+    }
+}
+
+/// The config fixture with its models cache attached, as the loader attaches it.
+fn with_cache(config: PluginConfig, cache: ModelsCache) -> PluginConfig {
+    PluginConfig {
+        models_cache: Some(cache),
+        ..config
     }
 }
 
@@ -178,16 +186,15 @@ fn test_picker_format_model_identity_keeps_prefixed_model() {
 
 // endregion: --- format_model_identity
 
-// region:    --- build_model_picker_catalog
+// region:    --- model_picker_catalog
 
 #[test]
-fn test_picker_build_model_picker_catalog_without_cache_lists_configured_models() -> Result<()> {
+fn test_picker_model_picker_catalog_without_cache_lists_configured_models() -> Result<()> {
     // -- Setup & Fixtures
     let config = plugin_config(&[("zeta", &["b", "a"]), ("alpha", &["m"])]);
 
     // -- Exec
-    let options =
-        build_model_picker_catalog(None, &config, &agnt_kernel::ActiveModel::new("alpha/m"));
+    let options = config.model_picker_catalog(&agnt_kernel::ActiveModel::new("alpha/m"));
 
     // -- Check
     let identities: Vec<&str> = options.iter().map(|o| o.identity.as_str()).collect();
@@ -208,8 +215,7 @@ fn test_picker_build_model_picker_catalog_without_cache_lists_configured_models(
 }
 
 #[test]
-fn test_picker_build_model_picker_catalog_with_cache_lists_declared_models_and_limits() -> Result<()>
-{
+fn test_picker_model_picker_catalog_with_cache_lists_declared_models_and_limits() -> Result<()> {
     // -- Setup & Fixtures: the cache files ollama's models under
     // `ollama-cloud`, as models.dev does, and lists a model the block does
     // not declare. The block declares that section, so it owns it.
@@ -221,14 +227,13 @@ fn test_picker_build_model_picker_catalog_with_cache_lists_declared_models_and_l
             ("mistral", "Mistral", 4096, 1024),
         ],
     )]);
-    let config = plugin_config_with_catalog("ollama", "ollama-cloud", &["llama3"]);
+    let config = with_cache(
+        plugin_config_with_catalog("ollama", "ollama-cloud", &["llama3"]),
+        cache,
+    );
 
     // -- Exec
-    let options = build_model_picker_catalog(
-        Some(&cache),
-        &config,
-        &agnt_kernel::ActiveModel::new("ollama/llama3"),
-    );
+    let options = config.model_picker_catalog(&agnt_kernel::ActiveModel::new("ollama/llama3"));
 
     // -- Check
     assert_eq!(
@@ -254,21 +259,17 @@ fn test_picker_build_model_picker_catalog_with_cache_lists_declared_models_and_l
 }
 
 #[test]
-fn test_picker_build_model_picker_catalog_cache_missing_provider_falls_back() -> Result<()> {
+fn test_picker_model_picker_catalog_cache_missing_provider_falls_back() -> Result<()> {
     // -- Setup & Fixtures
     let cache = models_cache(&[provider_spec(
         "openai",
         "OpenAI",
         &[("gpt-4", "GPT-4", 128000, 4096)],
     )]);
-    let config = plugin_config(&[("ollama", &["llama3"])]);
+    let config = with_cache(plugin_config(&[("ollama", &["llama3"])]), cache);
 
     // -- Exec
-    let options = build_model_picker_catalog(
-        Some(&cache),
-        &config,
-        &agnt_kernel::ActiveModel::new("ollama/llama3"),
-    );
+    let options = config.model_picker_catalog(&agnt_kernel::ActiveModel::new("ollama/llama3"));
 
     // -- Check
     assert_eq!(options.len(), 1);
@@ -282,7 +283,7 @@ fn test_picker_build_model_picker_catalog_cache_missing_provider_falls_back() ->
 }
 
 #[test]
-fn test_picker_build_model_picker_catalog_sorts_configured_first() -> Result<()> {
+fn test_picker_model_picker_catalog_sorts_configured_first() -> Result<()> {
     // -- Setup & Fixtures: the block owns its cache section, so the section
     // row it does not declare is listed after the declared one.
     let cache = models_cache(&[provider_spec(
@@ -290,14 +291,10 @@ fn test_picker_build_model_picker_catalog_sorts_configured_first() -> Result<()>
         "Ollama Cloud",
         &[("aaa", "A", 1, 1), ("zzz", "Z", 1, 1)],
     )]);
-    let config = plugin_config(&[("ollama-cloud", &["zzz"])]);
+    let config = with_cache(plugin_config(&[("ollama-cloud", &["zzz"])]), cache);
 
     // -- Exec
-    let options = build_model_picker_catalog(
-        Some(&cache),
-        &config,
-        &agnt_kernel::ActiveModel::new("ollama-cloud/zzz"),
-    );
+    let options = config.model_picker_catalog(&agnt_kernel::ActiveModel::new("ollama-cloud/zzz"));
 
     // -- Check
     let models: Vec<&str> = options.iter().map(|o| o.model.as_str()).collect();
@@ -314,44 +311,47 @@ fn test_picker_build_model_picker_catalog_sorts_configured_first() -> Result<()>
 }
 
 #[test]
-fn test_picker_build_model_picker_catalog_with_cost_formats_price() -> Result<()> {
+fn test_picker_model_picker_catalog_with_cost_carries_the_rates() -> Result<()> {
     // -- Setup & Fixtures: the block declares the section it serves.
     let cache = models_cache(&[provider_spec_with_cost(
         "ollama-cloud",
         "Ollama",
         &[("llama3", "Llama 3", 8192, 2048, Some((3.0, 15.0)))],
     )]);
-    let config = plugin_config_with_catalog("ollama", "ollama-cloud", &["llama3"]);
+    let config = with_cache(
+        plugin_config_with_catalog("ollama", "ollama-cloud", &["llama3"]),
+        cache,
+    );
 
     // -- Exec
-    let options = build_model_picker_catalog(
-        Some(&cache),
-        &config,
-        &agnt_kernel::ActiveModel::new("ollama/llama3"),
-    );
+    let options = config.model_picker_catalog(&agnt_kernel::ActiveModel::new("ollama/llama3"));
 
     // -- Check
     let option = options.first().ok_or("catalog must hold llama3")?;
-    assert_eq!(option.cost.as_deref(), Some("$3.00/$15.00"));
+    assert_eq!(
+        option.cost,
+        Some(ModelPrice {
+            input: 3.0,
+            output: 15.0,
+            unit: PriceUnit::PerMillionTokens,
+        }),
+        "the cost column must carry the resolved rates, not text"
+    );
     Ok(())
 }
 
 #[test]
-fn test_picker_build_model_picker_catalog_without_cost_is_none() -> Result<()> {
+fn test_picker_model_picker_catalog_without_cost_is_none() -> Result<()> {
     // -- Setup & Fixtures
     let cache = models_cache(&[provider_spec_with_cost(
         "ollama-cloud",
         "Ollama",
         &[("llama3", "Llama 3", 8192, 2048, None)],
     )]);
-    let config = plugin_config(&[("ollama", &["llama3"])]);
+    let config = with_cache(plugin_config(&[("ollama", &["llama3"])]), cache);
 
     // -- Exec
-    let options = build_model_picker_catalog(
-        Some(&cache),
-        &config,
-        &agnt_kernel::ActiveModel::new("ollama/llama3"),
-    );
+    let options = config.model_picker_catalog(&agnt_kernel::ActiveModel::new("ollama/llama3"));
 
     // -- Check
     let option = options.first().ok_or("catalog must hold llama3")?;
@@ -360,8 +360,8 @@ fn test_picker_build_model_picker_catalog_without_cost_is_none() -> Result<()> {
 }
 
 #[test]
-fn test_picker_build_model_picker_catalog_cost_column_does_not_borrow_another_vendors_rates()
--> Result<()> {
+fn test_picker_model_picker_catalog_cost_column_does_not_borrow_another_vendors_rates() -> Result<()>
+{
     // -- Setup & Fixtures: the block declares the `github-copilot` section,
     // whose gpt-4o row carries no cost; openai prices the same id. No
     // borrowing happens, so the cost column stays empty.
@@ -377,14 +377,13 @@ fn test_picker_build_model_picker_catalog_cost_column_does_not_borrow_another_ve
             &[("gpt-4o", "GPT-4o", 128_000, 16_384, Some((2.5, 10.0)))],
         ),
     ]);
-    let config = plugin_config_with_catalog("copilot", "github-copilot", &["gpt-4o"]);
+    let config = with_cache(
+        plugin_config_with_catalog("copilot", "github-copilot", &["gpt-4o"]),
+        cache,
+    );
 
     // -- Exec
-    let options = build_model_picker_catalog(
-        Some(&cache),
-        &config,
-        &agnt_kernel::ActiveModel::new("copilot/gpt-4o"),
-    );
+    let options = config.model_picker_catalog(&agnt_kernel::ActiveModel::new("copilot/gpt-4o"));
 
     // -- Check
     let option = options.first().ok_or("catalog must hold copilot gpt-4o")?;
@@ -397,7 +396,7 @@ fn test_picker_build_model_picker_catalog_cost_column_does_not_borrow_another_ve
 }
 
 #[test]
-fn test_picker_build_model_picker_catalog_undeclared_catalog_lists_declared_models() -> Result<()> {
+fn test_picker_model_picker_catalog_undeclared_catalog_lists_declared_models() -> Result<()> {
     // -- Setup & Fixtures: the config names the provider `copilot` and declares
     // no catalog; the cache files copilot's models under `github-copilot` and
     // lists a model the block does not declare.
@@ -415,14 +414,11 @@ fn test_picker_build_model_picker_catalog_undeclared_catalog_lists_declared_mode
             ("gpt-4o", "GPT-4o", 128_000, 16_384, Some((2.5, 10.0))),
         ],
     )]);
-    let config = plugin_config(&[("copilot", &["claude-sonnet-4.6"])]);
+    let config = with_cache(plugin_config(&[("copilot", &["claude-sonnet-4.6"])]), cache);
 
     // -- Exec
-    let options = build_model_picker_catalog(
-        Some(&cache),
-        &config,
-        &agnt_kernel::ActiveModel::new("copilot/claude-sonnet-4.6"),
-    );
+    let options =
+        config.model_picker_catalog(&agnt_kernel::ActiveModel::new("copilot/claude-sonnet-4.6"));
 
     // -- Check
     assert_eq!(
@@ -443,53 +439,14 @@ fn test_picker_build_model_picker_catalog_undeclared_catalog_lists_declared_mode
     Ok(())
 }
 
-// endregion: --- build_model_picker_catalog
+// endregion: --- model_picker_catalog
 
-// region:    --- model_picker_catalog_from_cached_startup_plugin_config
-
-#[test]
-fn test_picker_model_picker_catalog_from_cached_startup_plugin_config_none_is_empty() {
-    // -- Setup & Fixtures
-    let startup_plugin_config: Option<&PluginConfig> = None;
-
-    // -- Exec
-    let options = model_picker_catalog_from_cached_startup_plugin_config(
-        startup_plugin_config,
-        &agnt_kernel::ActiveModel::new("ollama/llama3"),
-    );
-
-    // -- Check
-    assert!(options.is_empty());
-}
+// region:    --- agent_picker_option_from
 
 #[test]
-fn test_picker_model_picker_catalog_from_cached_startup_plugin_config_some_delegates() -> Result<()>
-{
+fn test_picker_agent_picker_option_from_display_variants() -> Result<()> {
     // -- Setup & Fixtures
-    let config = plugin_config(&[("ollama", &["llama3"])]);
-
-    // -- Exec
-    let options = model_picker_catalog_from_cached_startup_plugin_config(
-        Some(&config),
-        &agnt_kernel::ActiveModel::new("ollama/llama3"),
-    );
-
-    // -- Check
-    assert_eq!(options.len(), 1);
-    let option = options.first().ok_or("catalog must hold llama3")?;
-    assert_eq!(option.identity, "ollama/llama3");
-    assert!(option.active);
-    Ok(())
-}
-
-// endregion: --- model_picker_catalog_from_cached_startup_plugin_config
-
-// region:    --- build_agent_picker_catalog
-
-#[test]
-fn test_picker_build_agent_picker_catalog_display_variants() -> Result<()> {
-    // -- Setup & Fixtures
-    let agents = vec![
+    let agents = [
         persona_summary("planner", Some("plans the work"), true),
         persona_summary("maker", None, true),
         persona_summary("custom", Some("a custom agent"), false),
@@ -497,7 +454,7 @@ fn test_picker_build_agent_picker_catalog_display_variants() -> Result<()> {
     ];
 
     // -- Exec
-    let options = build_agent_picker_catalog(&agents);
+    let options: Vec<AgentPickerOption> = agents.iter().map(AgentPickerOption::from).collect();
 
     // -- Check
     let displays: Vec<&str> = options.iter().map(|o| o.display.as_str()).collect();
@@ -523,15 +480,15 @@ fn test_picker_build_agent_picker_catalog_display_variants() -> Result<()> {
 }
 
 #[test]
-fn test_picker_build_agent_picker_catalog_empty_input_is_empty() {
+fn test_picker_agent_picker_option_from_empty_input_is_empty() {
     // -- Setup & Fixtures
     let agents: Vec<PersonaSummary> = Vec::new();
 
     // -- Exec
-    let options = build_agent_picker_catalog(&agents);
+    let options: Vec<AgentPickerOption> = agents.iter().map(AgentPickerOption::from).collect();
 
     // -- Check
     assert!(options.is_empty());
 }
 
-// endregion: --- build_agent_picker_catalog
+// endregion: --- agent_picker_option_from

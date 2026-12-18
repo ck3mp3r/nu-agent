@@ -25,7 +25,7 @@ fn compaction_completed_uses_success_color() -> core::result::Result<(), Box<dyn
     );
     renderer.flush();
     let stderr_out = String::from_utf8(stderr_bytes)?;
-    assert!(stderr_out.contains("\u{1b}[38;2;166;227;161m"));
+    assert!(stderr_out.contains("\u{1b}[38;2;166;227;161"));
     Ok(())
 }
 

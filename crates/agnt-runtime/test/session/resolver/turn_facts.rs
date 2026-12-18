@@ -55,42 +55,35 @@ async fn reload_stamps_the_recorded_submit_instant_and_identities() -> Result<()
 
     // -- Exec
     let store = rig.open(session_id).await?;
-    let (entries, statuses, error_kinds, turns, completions) =
-        crate::session::resolver::read_entries(&rig, &store, session_id).await?;
-    let snapshots = crate::session::resolver::hydrate_transcript_messages(
-        &entries,
-        std::path::Path::new("/tmp"),
-        &statuses,
-        &error_kinds,
-        &turns,
-        &completions,
-        &std::collections::HashMap::new(),
-    );
+    let records = crate::session::resolver::read_records(&rig, &store, session_id).await?;
 
     // -- Check: the prompt carries the submit instant, never the settle instant
-    let user = snapshots
-        .iter()
-        .find(|snapshot| snapshot.role() == "user")
+    let user = prompts(&records)
+        .first()
+        .copied()
         .ok_or("the prompt must hydrate")?;
     // The settle instant is the moment the fixture ran, far above SUBMITTED: a
     // reload that re-derived its stamp from the settle would miss this by days.
-    assert_eq!(user.stamp_millis(), Some(SUBMITTED));
-    assert_eq!(user.stamp_model(), Some("anthropic/claude-sonnet-4-5"));
-    assert_eq!(user.stamp_agent(), Some("tester"));
+    assert_eq!(user.stamps.millis, Some(SUBMITTED));
+    assert_eq!(
+        user.stamps.model.as_deref(),
+        Some("anthropic/claude-sonnet-4-5")
+    );
+    assert_eq!(user.stamps.agent.as_deref(), Some("tester"));
     assert!(
-        user.stamp_millis()
+        user.stamps
+            .millis
             .is_some_and(|millis| millis < settled_free_start),
         "the recorded submit instant, never the settle instant"
     );
 
-    // -- Check: the assistant row carries nothing
-    let assistant = snapshots
-        .iter()
-        .find(|snapshot| snapshot.role() == "assistant")
-        .ok_or("the reply must hydrate")?;
-    assert_eq!(assistant.stamp_millis(), None);
-    assert_eq!(assistant.stamp_model(), None);
-    assert_eq!(assistant.stamp_agent(), None);
+    // -- Check: the assistant reply draws no prompt row, so no row carries a
+    // second set of footer facts.
+    assert_eq!(
+        prompts(&records).len(),
+        1,
+        "only the prompt row carries footer facts"
+    );
     Ok(())
 }
 
@@ -105,26 +98,16 @@ async fn reload_of_a_fact_less_store_carries_nothing() -> Result<()> {
 
     // -- Exec
     let store = rig.open(session_id).await?;
-    let (entries, statuses, error_kinds, turns, completions) =
-        crate::session::resolver::read_entries(&rig, &store, session_id).await?;
-    let snapshots = crate::session::resolver::hydrate_transcript_messages(
-        &entries,
-        std::path::Path::new("/tmp"),
-        &statuses,
-        &error_kinds,
-        &turns,
-        &completions,
-        &std::collections::HashMap::new(),
-    );
+    let records = crate::session::resolver::read_records(&rig, &store, session_id).await?;
 
     // -- Check
-    let user = snapshots
-        .iter()
-        .find(|snapshot| snapshot.role() == "user")
+    let user = prompts(&records)
+        .first()
+        .copied()
         .ok_or("the prompt must hydrate")?;
-    assert_eq!(user.stamp_millis(), None, "no turn, no instant");
-    assert_eq!(user.stamp_model(), None);
-    assert_eq!(user.stamp_agent(), None);
+    assert_eq!(user.stamps.millis, None, "no turn, no instant");
+    assert_eq!(user.stamps.model, None);
+    assert_eq!(user.stamps.agent, None);
     Ok(())
 }
 
@@ -152,39 +135,25 @@ async fn reload_of_a_zero_stamp_carries_nothing() -> Result<()> {
 
     // -- Exec
     let store = rig.open(session_id).await?;
-    let (entries, statuses, error_kinds, turns, completions) =
-        crate::session::resolver::read_entries(&rig, &store, session_id).await?;
-    let snapshots = crate::session::resolver::hydrate_transcript_messages(
-        &entries,
-        std::path::Path::new("/tmp"),
-        &statuses,
-        &error_kinds,
-        &turns,
-        &completions,
-        &std::collections::HashMap::new(),
-    );
+    let records = crate::session::resolver::read_records(&rig, &store, session_id).await?;
 
     // -- Check
-    let user = snapshots
-        .iter()
-        .find(|snapshot| snapshot.role() == "user")
+    let user = prompts(&records)
+        .first()
+        .copied()
         .ok_or("the prompt must hydrate")?;
     assert_eq!(
-        user.stamp_millis(),
-        None,
+        user.stamps.millis, None,
         "an unknown instant makes the whole footer absent"
     );
-    assert_eq!(user.stamp_model(), None, "no partial row");
-    assert_eq!(user.stamp_agent(), None, "no partial row");
+    assert_eq!(user.stamps.model, None, "no partial row");
+    assert_eq!(user.stamps.agent, None, "no partial row");
     Ok(())
 }
 
-/// The user snapshot a reload produces for a turn recorded with `model` and
+/// The prompt row a reload produces for a turn recorded with `model` and
 /// `agent`: the tempdir store stands in for data recorded before the gate.
-async fn reloaded_user(
-    model: &str,
-    agent: &str,
-) -> Result<crate::protocol::contracts::UiMessageSnapshot> {
+async fn reloaded_user(model: &str, agent: &str) -> Result<PromptRecord> {
     let temp_dir = tempfile::tempdir()?;
     let rig = RigStoreConfig::new(StoreType::Sqlite).with_cache_dir(temp_dir.path().join("cache"));
     let session_id = "test-turn-facts-gate";
@@ -202,20 +171,10 @@ async fn reloaded_user(
         })
         .await?;
     let store = rig.open(session_id).await?;
-    let (entries, statuses, error_kinds, turns, completions) =
-        crate::session::resolver::read_entries(&rig, &store, session_id).await?;
-    let snapshots = crate::session::resolver::hydrate_transcript_messages(
-        &entries,
-        std::path::Path::new("/tmp"),
-        &statuses,
-        &error_kinds,
-        &turns,
-        &completions,
-        &std::collections::HashMap::new(),
-    );
-    snapshots
-        .into_iter()
-        .find(|snapshot| snapshot.role() == "user")
+    let records = crate::session::resolver::read_records(&rig, &store, session_id).await?;
+    prompts(&records)
+        .first()
+        .map(|prompt| (*prompt).clone())
         .ok_or_else(|| "the prompt must hydrate".into())
 }
 
@@ -227,11 +186,10 @@ async fn reload_gates_an_empty_agent_to_no_segment() -> Result<()> {
     let user = reloaded_user("openai/gpt-5", "").await?;
 
     // -- Check
-    assert_eq!(user.stamp_millis(), Some(SUBMITTED));
-    assert_eq!(user.stamp_model(), Some("openai/gpt-5"));
+    assert_eq!(user.stamps.millis, Some(SUBMITTED));
+    assert_eq!(user.stamps.model.as_deref(), Some("openai/gpt-5"));
     assert_eq!(
-        user.stamp_agent(),
-        None,
+        user.stamps.agent, None,
         "an empty recorded identity is unknown, not a segment"
     );
     Ok(())
@@ -245,9 +203,9 @@ async fn reload_gates_a_whitespace_agent_to_no_segment() -> Result<()> {
     let user = reloaded_user("openai/gpt-5", "   ").await?;
 
     // -- Check
-    assert_eq!(user.stamp_millis(), Some(SUBMITTED));
-    assert_eq!(user.stamp_model(), Some("openai/gpt-5"));
-    assert_eq!(user.stamp_agent(), None, "whitespace is not an identity");
+    assert_eq!(user.stamps.millis, Some(SUBMITTED));
+    assert_eq!(user.stamps.model.as_deref(), Some("openai/gpt-5"));
+    assert_eq!(user.stamps.agent, None, "whitespace is not an identity");
     Ok(())
 }
 
@@ -259,13 +217,12 @@ async fn reload_gates_an_empty_model_to_no_segment() -> Result<()> {
     let user = reloaded_user("", "coder").await?;
 
     // -- Check
-    assert_eq!(user.stamp_millis(), Some(SUBMITTED));
+    assert_eq!(user.stamps.millis, Some(SUBMITTED));
     assert_eq!(
-        user.stamp_model(),
-        None,
+        user.stamps.model, None,
         "an empty recorded model is unknown"
     );
-    assert_eq!(user.stamp_agent(), Some("coder"));
+    assert_eq!(user.stamps.agent.as_deref(), Some("coder"));
     Ok(())
 }
 
@@ -277,7 +234,7 @@ async fn reload_keeps_real_identities_untrimmed() -> Result<()> {
     let user = reloaded_user(" openai/gpt-5", " coder ").await?;
 
     // -- Check
-    assert_eq!(user.stamp_model(), Some(" openai/gpt-5"));
-    assert_eq!(user.stamp_agent(), Some(" coder "));
+    assert_eq!(user.stamps.model.as_deref(), Some(" openai/gpt-5"));
+    assert_eq!(user.stamps.agent.as_deref(), Some(" coder "));
     Ok(())
 }

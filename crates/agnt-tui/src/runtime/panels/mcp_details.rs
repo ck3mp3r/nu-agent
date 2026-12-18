@@ -1,6 +1,7 @@
+use agnt_render::catalog::panel::MCP_DETAILS_CUT_MARKER;
 use ratatui::text::Line;
 
-use crate::{runtime::panels::wrap_at_ascii_spaces, state::AppState};
+use crate::{runtime::panels::wrap_at_ascii_spaces, state::McpSkillsState};
 
 // region:    --- Types
 
@@ -16,56 +17,126 @@ pub(in crate::runtime) struct McpSelectedDetails {
     pub(in crate::runtime) reason: Option<String>,
 }
 
-/// The row that stands in for a failure reason the details ladder could not
-/// show whole: the reason's head stays on screen, and this says where the rest
-/// is. One terminal row, no control byte.
-pub(crate) const MCP_DETAILS_CUT_MARKER: &str = "… full reason in the log";
-
 // endregion: --- Types
 
 // region:    --- Functions
 
-pub(in crate::runtime) fn mcp_selected_details(state: &AppState) -> Option<McpSelectedDetails> {
-    let server = state.status.mcp.selected_mcp_server()?;
-    let reason = state
-        .status
-        .mcp
-        .failed_mcp_servers_with_reasons()
-        .into_iter()
-        .find(|(name, _)| *name == server.name.as_str())
-        .and_then(|(_, reason)| reason)
-        .map(str::trim)
-        .filter(|reason| !reason.is_empty());
-    let mut tool_names = state
-        .status
-        .mcp
-        .mcp_visible_tool_names_for_server_name(server.name.as_str());
-    tool_names.sort();
-    tool_names.dedup();
-    let tools_line = if tool_names.is_empty() {
-        "Tools: None".to_string()
-    } else {
-        format!("Tools: {}", tool_names.join(", "))
-    };
-    let server_line = format!("Server: {} ({})", server.name, server.state.label());
-    let reason = reason.map(str::to_string);
-    Some(McpSelectedDetails {
-        compact_single_line: format!(
-            "{} · {server_line}",
-            match &reason {
+impl McpSkillsState {
+    /// The selected server's details as data: its identity row, its failure
+    /// reason when it carries one, and the tools the server makes visible.
+    pub(in crate::runtime) fn selected_details(&self) -> Option<McpSelectedDetails> {
+        let server = self.selected_mcp_server()?;
+        let reason = self
+            .failed_mcp_servers_with_reasons()
+            .into_iter()
+            .find(|(name, _)| *name == server.name.as_str())
+            .and_then(|(_, reason)| reason)
+            .map(str::trim)
+            .filter(|reason| !reason.is_empty());
+        let mut tool_names = self.mcp_visible_tool_names_for_server_name(server.name.as_str());
+        tool_names.sort();
+        tool_names.dedup();
+        let tools_line = if tool_names.is_empty() {
+            "Tools: None".to_string()
+        } else {
+            format!("Tools: {}", tool_names.join(", "))
+        };
+        let server_line = format!("Server: {} ({})", server.name, server.state.label());
+        let reason = reason.map(str::to_string);
+        Some(McpSelectedDetails {
+            compact_single_line: format!(
+                "{} · {server_line}",
+                match &reason {
+                    Some(full) => format!("Error: {full}"),
+                    None => "Error: None".to_string(),
+                }
+            ),
+            server_line,
+            tools_line,
+            tool_names,
+            error_line: match &reason {
                 Some(full) => format!("Error: {full}"),
                 None => "Error: None".to_string(),
+            },
+            reason,
+        })
+    }
+
+    /// The landed details ladder at the pane's height and width.
+    pub(in crate::runtime) fn selected_details_lines(
+        &self,
+        details_height: u16,
+        details_width: u16,
+    ) -> Vec<Line<'static>> {
+        let Some(details) = self.selected_details() else {
+            return Vec::new();
+        };
+        details.lines(details_height, details_width)
+    }
+
+    /// The index of the landed details line that carries the selected server's
+    /// failure reason, when it carries one: the ladder marks a cut reason, never
+    /// a cut server row or a cut tool list.
+    pub(in crate::runtime) fn details_reason_line(&self, details_height: u16) -> Option<usize> {
+        let details = self.selected_details()?;
+        details.reason.as_ref()?;
+        Some(usize::from(details_height > 1))
+    }
+
+    /// The rows the MCP details pane paints: the landed ladder wrapped and cut
+    /// to the pane, with the marker standing in for a failure reason the cut
+    /// dropped. One owner method composes the whole ladder, so what the pane
+    /// measures and what it paints cannot drift apart.
+    pub(crate) fn painted_details_rows(
+        &self,
+        details_height: u16,
+        details_width: u16,
+    ) -> Vec<Line<'static>> {
+        let reason_line = self.details_reason_line(details_height);
+        let lines = self.selected_details_lines(details_height, details_width);
+        mcp_details_rows(&lines, details_width, details_height, reason_line)
+    }
+}
+
+impl McpSelectedDetails {
+    /// The details ladder at the pane's height and width: one compact row at a
+    /// height of one, the identity pair at two, and the full stack above that.
+    fn lines(&self, details_height: u16, details_width: u16) -> Vec<Line<'static>> {
+        match details_height {
+            0 => Vec::new(),
+            1 => vec![Line::from(self.compact_single_line.clone())],
+            2 => vec![
+                Line::from(self.server_line.clone()),
+                Line::from(self.error_line.clone()),
+            ],
+            _ => {
+                let mut lines = vec![
+                    Line::from(self.server_line.clone()),
+                    Line::from(self.error_line.clone()),
+                ];
+                if self.tool_names.is_empty() {
+                    lines.push(Line::from("Tools: None"));
+                    lines.truncate(details_height as usize);
+                    return lines;
+                }
+
+                let tool_line_budget = details_height.saturating_sub(2) as usize;
+                if tool_line_budget == 0 {
+                    return lines;
+                }
+
+                let wrapped_tools = mcp_tool_lines_wrapped(
+                    &self.tool_names,
+                    tool_line_budget,
+                    details_width as usize,
+                );
+                lines.extend(wrapped_tools.into_iter().map(Line::from));
+
+                lines.truncate(details_height as usize);
+                lines
             }
-        ),
-        server_line,
-        tools_line,
-        tool_names,
-        error_line: match &reason {
-            Some(full) => format!("Error: {full}"),
-            None => "Error: None".to_string(),
-        },
-        reason,
-    })
+        }
+    }
 }
 
 pub(in crate::runtime) fn mcp_tool_lines_wrapped(
@@ -158,51 +229,6 @@ pub(in crate::runtime) fn mcp_tool_lines_wrapped(
     lines
 }
 
-pub(in crate::runtime) fn mcp_selected_details_lines(
-    state: &AppState,
-    details_height: u16,
-    details_width: u16,
-) -> Vec<Line<'static>> {
-    let Some(details) = mcp_selected_details(state) else {
-        return Vec::new();
-    };
-
-    match details_height {
-        0 => Vec::new(),
-        1 => vec![Line::from(details.compact_single_line)],
-        2 => vec![
-            Line::from(details.server_line),
-            Line::from(details.error_line),
-        ],
-        _ => {
-            let mut lines = vec![
-                Line::from(details.server_line),
-                Line::from(details.error_line),
-            ];
-            if details.tool_names.is_empty() {
-                lines.push(Line::from("Tools: None"));
-                lines.truncate(details_height as usize);
-                return lines;
-            }
-
-            let tool_line_budget = details_height.saturating_sub(2) as usize;
-            if tool_line_budget == 0 {
-                return lines;
-            }
-
-            let wrapped_tools = mcp_tool_lines_wrapped(
-                &details.tool_names,
-                tool_line_budget,
-                details_width as usize,
-            );
-            lines.extend(wrapped_tools.into_iter().map(Line::from));
-
-            lines.truncate(details_height as usize);
-            lines
-        }
-    }
-}
-
 /// The rows the MCP details pane paints: each detail line wrapped to `width`
 /// display columns and the whole stack cut to the ladder's `max_rows` budget.
 /// Rendering these rows without `Paragraph`'s own wrap keeps measurement and
@@ -261,32 +287,6 @@ pub(crate) fn mcp_details_rows(
         }
     }
     rows
-}
-
-/// The rows the MCP details pane paints: the landed ladder wrapped and cut to
-/// the pane, with the marker standing in for a failure reason the cut dropped.
-/// One function owns the whole ladder, so what the pane measures and what it
-/// paints cannot drift apart.
-pub(crate) fn mcp_painted_details_rows(
-    state: &AppState,
-    details_height: u16,
-    details_width: u16,
-) -> Vec<Line<'static>> {
-    let reason_line = mcp_details_reason_line(state, details_height);
-    let lines = mcp_selected_details_lines(state, details_height, details_width);
-    mcp_details_rows(&lines, details_width, details_height, reason_line)
-}
-
-/// The index of the landed details line that carries the selected server's
-/// failure reason, when it carries one: the ladder marks a cut reason, never a
-/// cut server row or a cut tool list.
-pub(in crate::runtime) fn mcp_details_reason_line(
-    state: &AppState,
-    details_height: u16,
-) -> Option<usize> {
-    let details = mcp_selected_details(state)?;
-    details.reason.as_ref()?;
-    Some(usize::from(details_height > 1))
 }
 
 // endregion: --- Functions

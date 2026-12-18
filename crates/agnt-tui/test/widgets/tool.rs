@@ -2,14 +2,13 @@ use super::support::*;
 use agnt_render::transcript::entry::{ToolEntry, TranscriptEntry};
 use agnt_render::transcript::ir::ToolName;
 use agnt_render::transcript::renderer::ItemStatus;
-use agnt_runtime::protocol::contracts::UiMessageSnapshot;
-use agnt_runtime::protocol::events::ToolCall;
-use agnt_runtime::session::tool_status::ToolStatus;
+use agnt_runtime::protocol::events::{SessionRecord, ToolCall, ToolOutcome};
 
-use crate::interaction::reducer::apply_permission_request_display;
 use crate::runtime::RuntimeCoordinator;
 use crate::state::AppState;
-use crate::test_support::{fold_record, tool_completed, tool_started};
+use crate::test_support::{
+    fold_record, reload_log, reloaded_tool, reloaded_turn_end, tool_completed, tool_started,
+};
 
 // ---------------------------------------------------------------------------
 // Call line
@@ -204,7 +203,7 @@ fn test_widgets_tool_completed_edit_keeps_the_gate_preview_backgrounds() -> Resu
     // producer computed.
     let mut state = AppState::default();
     fold_record(&mut state, tool_started(edit_call()));
-    apply_permission_request_display(&mut state, &edit_gate(EDIT_DIFF));
+    fold_record(&mut state, SessionRecord::Permission(edit_gate(EDIT_DIFF)));
 
     // -- Exec: capture the gate preview's rows, then fold the completion with
     // the edit handler's own payload and capture the completed rows.
@@ -248,7 +247,7 @@ fn test_widgets_tool_rehydrated_edit_paints_the_live_backgrounds() -> Result<()>
     // -- Setup & Fixtures: the live lane, asked at the gate and completed.
     let mut state = AppState::default();
     fold_record(&mut state, tool_started(edit_call()));
-    apply_permission_request_display(&mut state, &edit_gate(EDIT_DIFF));
+    fold_record(&mut state, SessionRecord::Permission(edit_gate(EDIT_DIFF)));
     fold_record(
         &mut state,
         tool_completed(edit_call(), edit_outcome(EDIT_DIFF)),
@@ -257,16 +256,18 @@ fn test_widgets_tool_rehydrated_edit_paints_the_live_backgrounds() -> Result<()>
 
     // -- Exec: the persisted pair — the call's arguments and the handler's own
     // result text — rehydrated through the replay fold.
-    let snapshot = UiMessageSnapshot::new("tool", "")
-        .with_tool_name("edit".to_string())
-        .with_tool_details(
-            Some(edit_call().arguments.clone()),
-            Some(edit_result_text(EDIT_DIFF)),
-            Some(true),
-        )
-        .with_tool_status(ToolStatus::Success);
+    let records = reload_log([
+        reloaded_tool(
+            "edit",
+            &edit_call().arguments,
+            ToolOutcome::Success {
+                text: edit_result_text(EDIT_DIFF),
+            },
+        ),
+        reloaded_turn_end(),
+    ]);
     let mut coordinator = RuntimeCoordinator::new(120, HEIGHT, Some(true));
-    coordinator.hydrate_transcript_from_messages(vec![snapshot], None);
+    coordinator.hydrate_transcript_from_records(records);
     let (replayed, replayed_rows) = render_at(only_entry(coordinator.state())?, 0)?;
 
     // -- Check: the replayed row paints the live capture's backgrounds row for

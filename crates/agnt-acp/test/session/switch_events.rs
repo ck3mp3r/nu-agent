@@ -58,7 +58,7 @@ async fn test_session_manager_agent_switch_publishes_agent_switched() -> Result<
         SetSessionConfigOptionRequest::new(session_id.clone(), crate::AGENT_CONFIG_ID, "dev");
 
     // -- Exec
-    let _ = crate::handle_set_config_option(&manager, request).await?;
+    let _ = manager.set_config_option(request).await?;
 
     // -- Check: a persona without a model override changes one fact only.
     assert_eq!(
@@ -88,7 +88,7 @@ async fn test_session_manager_model_switch_publishes_model_switched() -> Result<
     );
 
     // -- Exec
-    let _ = crate::handle_set_config_option(&manager, request).await?;
+    let _ = manager.set_config_option(request).await?;
 
     // -- Check
     assert_eq!(
@@ -120,7 +120,7 @@ async fn test_session_manager_model_switch_to_the_current_model_publishes_from_e
     );
 
     // -- Exec
-    let _ = crate::handle_set_config_option(&manager, request).await?;
+    let _ = manager.set_config_option(request).await?;
 
     // -- Check: every successful switch publishes, even a no-op one.
     assert_eq!(
@@ -151,7 +151,7 @@ async fn test_session_manager_failed_agent_switch_publishes_nothing() -> Result<
     );
 
     // -- Exec
-    let result = crate::handle_set_config_option(&manager, request).await;
+    let result = manager.set_config_option(request).await;
 
     // -- Check
     assert!(result.is_err(), "an unknown agent must fail the switch");

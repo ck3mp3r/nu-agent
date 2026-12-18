@@ -10,11 +10,11 @@ use crate::{
     runtime::{
         panels::PICKER_HIGHLIGHT_SYMBOL,
         render::picker_table::{
-            PickerTableLayout, render_picker_table, rows_with_sections, section_head_count,
-            section_header_row,
+            PickerTableLayout, SectionedRows, render_picker_table, section_header_row,
         },
     },
     state::{PickerOption, PickerPayload},
+    view::TuiView,
 };
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
@@ -284,7 +284,7 @@ fn test_runtime_picker_table_walks_a_head_per_section_transition() -> Result<()>
 
     // -- Exec: option 3 is selected, and two heads precede it.
     terminal.draw(|frame| {
-        let sectioned = rows_with_sections(
+        let sectioned = SectionedRows::sectioned(
             &options,
             3,
             &theme,
@@ -330,7 +330,7 @@ fn test_runtime_picker_table_walks_a_head_per_section_transition() -> Result<()>
             row_text(y)
         );
     }
-    assert_eq!(section_head_count(&options), 3);
+    assert_eq!(options.section_head_count(), 3);
     Ok(())
 }
 
@@ -349,7 +349,7 @@ fn test_runtime_picker_table_walk_reports_the_shifted_selection() -> Result<()> 
     ];
 
     // -- Exec & Check
-    let selected = rows_with_sections(
+    let selected = SectionedRows::sectioned(
         &options,
         3,
         &theme,
@@ -361,7 +361,7 @@ fn test_runtime_picker_table_walk_reports_the_shifted_selection() -> Result<()> 
 
     // -- Exec & Check: an out-of-range selection falls back to the first data
     // row rather than marking a head.
-    let fallback = rows_with_sections(
+    let fallback = SectionedRows::sectioned(
         &options,
         99,
         &theme,
@@ -386,7 +386,7 @@ fn test_runtime_picker_table_flat_options_emit_no_heads() -> Result<()> {
     ];
 
     // -- Exec
-    let sectioned = rows_with_sections(
+    let sectioned = SectionedRows::sectioned(
         &options,
         2,
         &theme,
@@ -395,7 +395,7 @@ fn test_runtime_picker_table_flat_options_emit_no_heads() -> Result<()> {
     );
 
     // -- Check
-    assert_eq!(section_head_count(&options), 0);
+    assert_eq!(options.section_head_count(), 0);
     assert_eq!(sectioned.rows.len(), options.len());
     assert_eq!(sectioned.selected, Some(2));
     Ok(())

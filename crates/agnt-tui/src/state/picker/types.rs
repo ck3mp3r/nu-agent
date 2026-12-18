@@ -2,7 +2,7 @@
 //! selection state one picker kind holds.
 
 use crate::state::CommandPaletteAction;
-use agnt_runtime::protocol::slash::SlashCommand;
+use agnt_runtime::protocol::{picker::ModelPrice, slash::SlashCommand};
 
 use super::fuzzy::fuzzy_matches;
 
@@ -90,7 +90,7 @@ pub enum PickerPayload {
         provider_display_name: String,
         configured: bool,
         context_window: Option<u32>,
-        cost: Option<String>,
+        cost: Option<ModelPrice>,
         /// The model's listed reasoning levels, in catalog order. The confirm
         /// opens the level popup only when this is non-empty.
         levels: Vec<String>,

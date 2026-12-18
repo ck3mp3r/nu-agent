@@ -1,25 +1,24 @@
-//! Hydration replay: the snapshot projection and the replay determinism.
+//! Hydration replay: the replay lane and its determinism contract.
 //!
-//! The projection tests pin the snapshot to event mapping. The determinism test
-//! is the hydration contract: the state a replay produces equals the state the
-//! same event log produces when the reducer folds it live.
+//! The determinism test is the hydration contract: the state a replay produces
+//! equals the state the same event log produces when the reducer folds it live.
 //!
-//! Split by topic: `projection.rs` holds the snapshot-to-record mapping,
-//! `replay.rs` holds the replay lane and its determinism contract. The fixtures
-//! stay here, where `super::*` reaches them from both.
+//! Split by topic: `replay.rs` holds the replay lane and its determinism
+//! contract. The fixtures stay here, where `super::*` reaches them.
 use super::*;
 
 use crate::interaction::cancel::CancelController;
-use crate::interaction::reducer::{RenderInput, reduce};
+use crate::interaction::reducer::RenderInput;
 use crate::test_support::entry_text;
 use agnt_render::transcript::entry::{MessageEntry, TranscriptEntry};
 use agnt_render::transcript::ir::{Display, MessageRole};
 use agnt_render::transcript::renderer::ItemStatus;
-use agnt_runtime::protocol::contracts::{
-    UiMessageSnapshot, UiMessageUsageSnapshot, project_snapshots,
+use agnt_runtime::protocol::events::{SessionRecord, ToolOutcome, ToolRecord};
+
+use crate::test_support::{
+    reload_log, reloaded_assistant, reloaded_assistant_totals, reloaded_compaction,
+    reloaded_prompt, reloaded_prompt_stamped, reloaded_tool, reloaded_turn_end,
 };
-use agnt_runtime::protocol::events::{InferenceRecord, SessionRecord, ToolRecord};
-use agnt_runtime::session::tool_status::ToolStatus;
 
 pub(super) type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -40,33 +39,6 @@ fn display_text(display: &Display) -> String {
 
 // region:    --- Fixtures
 
-fn usage(input_tokens: u64, output_tokens: u64, total_tokens: u64) -> UiMessageUsageSnapshot {
-    UiMessageUsageSnapshot {
-        input_tokens: Some(input_tokens),
-        output_tokens: Some(output_tokens),
-        total_tokens: Some(total_tokens),
-    }
-}
-
-fn assistant(text: &str, usage: Option<UiMessageUsageSnapshot>) -> UiMessageSnapshot {
-    let mut snapshot = UiMessageSnapshot::new("assistant", text);
-    snapshot.usage = usage;
-    snapshot
-}
-
-/// One persisted tool row: the call it names, the result the model received,
-/// and the verdict the store recorded. The content IS the tool's data — the
-/// surface derives the body from it, live and on replay alike.
-fn tool(name: &str, arguments: &str, result: &str, success: Option<bool>) -> UiMessageSnapshot {
-    UiMessageSnapshot::new("tool", result.to_string())
-        .with_tool_name(name.to_string())
-        .with_tool_details(
-            Some(arguments.to_string()),
-            Some(result.to_string()),
-            success,
-        )
-}
-
 /// A gate record for the call `name`/`arguments`, carrying `preview` as the
 /// card's content — the shape the replay boundary hands the fold.
 fn gate(name: &str, arguments: &str, preview: Option<&str>) -> agnt_kernel::PermissionRecord {
@@ -84,6 +56,26 @@ fn gate(name: &str, arguments: &str, preview: Option<&str>) -> agnt_kernel::Perm
     }
 }
 
+/// The log one gated call replays as: its start, the gate narration between the
+/// pair, and its completion, closed by the turn boundary.
+fn gated_pair(
+    name: &str,
+    arguments: &str,
+    result: &str,
+    gate: agnt_kernel::PermissionRecord,
+) -> Vec<SessionRecord> {
+    let mut records = reloaded_tool(
+        name,
+        arguments,
+        ToolOutcome::Success {
+            text: result.to_string(),
+        },
+    );
+    records.insert(1, SessionRecord::Permission(gate));
+    records.extend(reloaded_turn_end());
+    records
+}
+
 /// The `edit` result text an `edit` call leaves in the transcript: the path it
 /// changed and the diff it made, as the handler returned them.
 fn edit_result(path: &str, diff: &str) -> String {
@@ -97,40 +89,37 @@ fn edit_result(path: &str, diff: &str) -> String {
 
 /// A two-turn persisted session: prose, a finished tool call with its result, a
 /// compaction summary, and prose after it.
-fn persisted_session() -> Vec<UiMessageSnapshot> {
+fn persisted_session() -> Vec<SessionRecord> {
     let diff = "--- a\n+++ b\n";
-    vec![
-        UiMessageSnapshot::new("user", "first question"),
-        assistant("first answer", Some(usage(3, 2, 5))),
-        tool(
+    reload_log([
+        reloaded_prompt("first question"),
+        reloaded_assistant_totals("first answer", 3, 2, 5),
+        reloaded_tool(
             "edit",
             r#"{"path":"a.rs"}"#,
-            &edit_result("a.rs", diff),
-            Some(true),
+            ToolOutcome::Success {
+                text: edit_result("a.rs", diff),
+            },
         ),
-        UiMessageSnapshot::new("user", "second question"),
-        UiMessageSnapshot::new("compaction", "## Summary\n- alpha"),
-        assistant("third answer", None),
-    ]
+        reloaded_turn_end(),
+        reloaded_prompt("second question"),
+        reloaded_compaction("## Summary\n- alpha"),
+        reloaded_assistant("third answer"),
+        reloaded_turn_end(),
+    ])
 }
 
-/// Fold the projected log the way the live session folds it: one reduce per
-/// record, the effect queue drained after each, exactly as the coordinator does.
-fn live_reduction(messages: &[UiMessageSnapshot]) -> AppState {
+/// Fold the log the way the live session folds it: one reduce per record, the
+/// effect queue drained after each, exactly as the coordinator does.
+fn live_reduction(records: &[SessionRecord]) -> AppState {
     let cancel_controller = CancelController::default();
     let mut state = AppState::default();
-    let (records, _total) = project_snapshots(messages.to_vec());
     for record in records {
-        reduce(&mut state, RenderInput::Record(&record), None);
+        state.reduce(RenderInput::Record(record), None);
         state.discard_pending_events(&cancel_controller);
         while state.take_next_launch_request().is_some() {}
     }
     state
-}
-
-/// The projection's record log.
-fn projected_records(messages: Vec<UiMessageSnapshot>) -> Vec<SessionRecord> {
-    project_snapshots(messages).0
 }
 
 /// The displayed token counters, in the order the status line reads them.
@@ -178,7 +167,6 @@ fn user_rows(state: &AppState) -> Vec<&MessageEntry> {
 // region:    --- Modules
 
 mod parity;
-mod projection;
 mod replay;
 
 // endregion: --- Modules

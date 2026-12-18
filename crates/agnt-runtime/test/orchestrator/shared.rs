@@ -31,8 +31,7 @@ pub(crate) use crate::orchestrator::events::{OrchestratorEvent, UiRequest};
 pub(crate) use crate::orchestrator::{Loop, LoopConfig, run_single_turn};
 pub(crate) use crate::protocol::McpManagement;
 pub(crate) use crate::protocol::contracts::{
-    CoreRuntime, McpToggleRequest, McpUsabilityState, SharedUiAction, UiMessageSnapshot,
-    UiMessageUsageSnapshot, UserInputUi,
+    CoreRuntime, McpToggleRequest, McpUsabilityState, SharedUiAction, UserInputUi,
 };
 pub(crate) use crate::protocol::event::PermissionDecision;
 pub(crate) use crate::protocol::model_switching::ModelSwitching;
@@ -66,6 +65,41 @@ macro_rules! default_mcp {
 }
 
 pub(crate) type McpDetail = (String, McpUsabilityState, Option<String>, usize);
+
+/// The record log a prior session leaves for a hydration fixture: one prompt,
+/// answered by one completion call when `reply` carries text.
+pub(crate) fn hydration_log(prompt: &str, reply: &str) -> Vec<SessionRecord> {
+    let mut records = vec![SessionRecord::Prompt(agnt_kernel::PromptRecord {
+        text: prompt.to_string(),
+        stamps: agnt_kernel::PromptStamps::default(),
+        task_id: None,
+    })];
+    if !reply.is_empty() {
+        let inference = agnt_kernel::InferenceId::mint();
+        records.push(SessionRecord::Inference(InferenceRecord::Started {
+            inference,
+        }));
+        records.push(SessionRecord::Inference(InferenceRecord::Chunk {
+            inference,
+            delta: reply.to_string(),
+            aggregated: reply.to_string(),
+        }));
+        records.push(SessionRecord::Inference(InferenceRecord::Completed {
+            usage: agnt_kernel::Usage {
+                input_tokens: 0,
+                output_tokens: 0,
+                total_tokens: None,
+                reasoning_tokens: None,
+                cost: None,
+                cost_complete: false,
+            },
+        }));
+    }
+    records.push(SessionRecord::Turn(agnt_kernel::TurnRecord::Completed {
+        duration_ms: 0,
+    }));
+    records
+}
 
 // The monolith resolved `super::<helper>` against `crate::orchestrator`.
 // Sub-files now resolve `super::` against this module root, so the shared

@@ -21,9 +21,9 @@ pub fn compute_status_h(
 ///
 /// `stack_content` counts the stacked-message rows: the two padding rows
 /// bracketing the text plus every queued prompt's wrapped rows, derived by
-/// [`crate::runtime::render::bottom_box::stacked_messages_height`], plus one
+/// `crate::runtime::render::bottom_box::stacked_messages_height`, plus one
 /// gap row when non-empty. The input box adds its own two border rows, and
-/// the stats band adds [`STATS_BAND_ROWS`] rows (data + legend) while visible.
+/// the stats band adds `STATS_BAND_ROWS` rows (data + legend) while visible.
 pub fn compute_bottom_box_height(
     stack_content: u16,
     input_content: u16,

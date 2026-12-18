@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex as StdMutex};
 use agnt_kernel::bus::{CancelEvent, OneshotRx, OneshotTx};
 use agnt_kernel::{PermissionRecord, RequestId};
 
-use crate::bus::{CancelRx, DispositionsTx, FactsTx, settle_permission};
+use crate::bus::{CancelRx, DispositionsTx, FactsTx, PermissionGates};
 use crate::protocol::event::PermissionDecision as ProtocolPermissionDecision;
 
 use super::{lock_pending, wait_for_decision_timeout};
@@ -57,7 +57,7 @@ impl OpenGate {
                 request_id: self.request_id,
             },
         };
-        settle_permission(&self.dispositions, &self.facts, record);
+        (&self.dispositions, &self.facts).settle_permission(record);
     }
 }
 

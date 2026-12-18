@@ -2,15 +2,13 @@
 
 // region:    --- Modules
 
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
+use agnt_kernel::SessionRecord;
 use nu_protocol::LabeledError;
 
-use super::hydration::hydrate_transcript_messages;
-use super::read_entries;
-use crate::protocol::contracts::UiMessageSnapshot;
+use super::read_records;
 use crate::session::{RigStoreConfig, Session};
 
 // endregion: --- Modules
@@ -36,8 +34,8 @@ pub struct SessionResolution {
     pub final_session_id: Option<String>,
     pub session: Option<Session>,
     pub should_hydrate_transcript: bool,
-    pub initial_messages: Vec<UiMessageSnapshot>,
-    pub last_total_tokens: Option<u64>,
+    /// The session's transcript, as the record log a surface folds.
+    pub initial_records: Vec<SessionRecord>,
 }
 
 pub trait SessionResolver {
@@ -82,16 +80,13 @@ impl SessionResolver for DefaultSessionResolver {
                 final_session_id: None,
                 session: None,
                 should_hydrate_transcript: false,
-                initial_messages: Vec::new(),
-                last_total_tokens: None,
+                initial_records: Vec::new(),
             }),
             SessionRequest::Attach(id) => {
                 let store = self.open(&id).await?;
                 let existed_before_attach = holds(&store, &id).await?;
-                // Token count is not estimated here — rig's CompactingMemory
-                // tracks the context and last_total_tokens stays None on attach.
-                let initial_messages = if existed_before_attach {
-                    hydrate_transcript(&self.rig, &store, &id, &input.cwd).await?
+                let initial_records = if existed_before_attach {
+                    read_records(&self.rig, &store, &id).await?
                 } else {
                     Vec::new()
                 };
@@ -99,17 +94,15 @@ impl SessionResolver for DefaultSessionResolver {
                 Ok(SessionResolution {
                     final_session_id: Some(id.clone()),
                     session: Some(Session::new(id)),
-                    should_hydrate_transcript: !initial_messages.is_empty(),
-                    initial_messages,
-                    last_total_tokens: None,
+                    should_hydrate_transcript: !initial_records.is_empty(),
+                    initial_records,
                 })
             }
             SessionRequest::Create(id) => Ok(SessionResolution {
                 final_session_id: Some(id.clone()),
                 session: Some(Session::new(id)),
                 should_hydrate_transcript: false,
-                initial_messages: Vec::new(),
-                last_total_tokens: None,
+                initial_records: Vec::new(),
             }),
         }
     }
@@ -128,32 +121,6 @@ impl DefaultSessionResolver {
 // endregion: --- Session
 
 // region:    --- Functions
-
-/// The transcript of `session_id`, read from the store's own record: the fold
-/// writes the session's blocks as rows, and the rows answer the hydration.
-///
-/// The gate narration is joined as facts only: this resolver runs before the
-/// session's plugin engine exists, so no card content can be derived here. The
-/// runtime boundary that publishes these snapshots fills it where the tool can
-/// render again; a startup seed therefore carries no card of its own.
-pub(crate) async fn hydrate_transcript(
-    rig: &RigStoreConfig,
-    store: &Arc<dyn rig_memory::Store>,
-    session_id: &str,
-    cwd: &Path,
-) -> Result<Vec<UiMessageSnapshot>, LabeledError> {
-    let (entries, statuses, error_kinds, turns, completions) =
-        read_entries(rig, store, session_id).await?;
-    Ok(hydrate_transcript_messages(
-        &entries,
-        cwd,
-        &statuses,
-        &error_kinds,
-        &turns,
-        &completions,
-        &HashMap::new(),
-    ))
-}
 
 pub fn generate_session_id() -> String {
     use chrono::Utc;

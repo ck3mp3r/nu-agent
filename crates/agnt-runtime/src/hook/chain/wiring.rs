@@ -32,7 +32,7 @@ use crate::llm::PricingSkip;
 use crate::tools::closure::ClosureRegistry;
 use crate::tools::handler::McpToolRegistry;
 
-use super::not_run::{NotRunCall, NotRunOutcome, NotRunStart, emit_not_run_dispatch};
+use super::not_run::{NotRunCall, NotRunOutcome, NotRunStart};
 use super::{HookChain, HookEnv};
 
 impl<P: AsyncPermissionResolver> HookChain<P> {
@@ -190,17 +190,14 @@ impl<P: AsyncPermissionResolver> HookChain<P> {
         // stamp: the settle reports the time the call was held, gate wait
         // included.
         let call = StreamToolCall::new(tool_name, source, arguments);
-        emit_not_run_dispatch(
-            self.bus.stream(),
-            NotRunCall {
-                tool_name,
-                source,
-                arguments,
-                start: NotRunStart::AlreadyPublished,
-                elapsed_millis: self.tool_clock.take(call.id()),
-            },
-            NotRunOutcome::Cancelled,
-        )
+        NotRunCall {
+            tool_name,
+            source,
+            arguments,
+            start: NotRunStart::AlreadyPublished,
+            elapsed_millis: self.tool_clock.take(call.id()),
+        }
+        .emit(self.bus.stream(), NotRunOutcome::Cancelled)
         .await;
     }
 
@@ -223,10 +220,10 @@ impl<P: AsyncPermissionResolver> HookChain<P> {
 
     /// Report an unpriced completion once per model id.
     ///
-    /// A tokens-only session used to be unexplainable: nothing said why no
-    /// cost appeared. The reason is logged at warn level the first time a
-    /// model goes unpriced, so the log names the cause without repeating it
-    /// on every call.
+    /// A tokens-only session is explainable: the reason is logged at warn level
+    /// the first time a model goes unpriced, so the log names why no cost
+    /// appeared. The warn-once gate keeps that cause out of every later call's
+    /// output.
     pub(super) fn warn_unpriced_once(&self, reason: PricingSkip) {
         if let Some(message) = self.unpriced_warning(reason) {
             log::warn!("{message}");
@@ -242,7 +239,7 @@ impl<P: AsyncPermissionResolver> AgentHook for HookChain<P> {
     ) -> ModelSelectionAction {
         // The executor builds a fresh agent per turn with the current model
         // registered as the default, so keeping the default candidate is the
-        // correct selection. Label-based switching is subtask 506682ea.
+        // correct selection: a role label is resolved before the turn starts.
         ModelSelectionAction::Continue
     }
 

@@ -1,12 +1,9 @@
 use super::*;
-
-use agnt_render::RenderBackend;
 use agnt_render::tool_view::ToolView;
 use agnt_render::transcript::ir::{Display, DisplaySection};
-use agnt_runtime::protocol::contracts::UiMessageSnapshot;
-use agnt_runtime::session::tool_status::ToolStatus;
+use agnt_runtime::protocol::events::{ErrorRecord, ToolErrorKind, ToolOutcome};
 
-use crate::widgets::RatatuiBackend;
+use crate::test_support::{reload_log, reloaded_tool, reloaded_turn_end};
 
 // ---------------------------------------------------------------------------
 // One tool entry with a code preview (task 5c99283f)
@@ -29,17 +26,15 @@ fn test_transcript_preview_tool_entry_renders_one_code_surface() -> Result<()> {
     // -- Exec: a viewport exactly as tall as the entry, so the entry owns
     // every row and no padding row shifts it down.
     let width = columns.saturating_sub(2) as usize;
-    let rows = u16::try_from(
-        RatatuiBackend::new(0, 0).measure(
-            coord
-                .state
-                .transcript
-                .entries()
-                .first()
-                .ok_or("should have the pushed entry")?,
-            width,
-        ),
-    )
+    let rows = u16::try_from(crate::test_support::entry_rows(
+        coord
+            .state
+            .transcript
+            .entries()
+            .first()
+            .ok_or("should have the pushed entry")?,
+        width,
+    ))
     .map_err(|_| "rows must fit u16")?;
     let terminal = render_transcript_pane_to_backend(&mut coord, columns, rows, true, 0);
 
@@ -160,27 +155,43 @@ fn test_transcript_preview_diff_tint_wins_over_code_surface() -> Result<()> {
 #[test]
 fn test_transcript_preview_hydrated_rows_paint_the_gate_band_per_status() -> Result<()> {
     // -- Setup & Fixtures: one persisted tool pair per outcome.
-    let cases: [(&str, ToolStatus, char); 3] = [
-        ("cancelled", ToolStatus::Cancelled, '\u{2298}'),
-        ("failed", ToolStatus::Failed, '\u{2715}'),
-        ("success", ToolStatus::Success, '\u{2713}'),
+    let cases: [(&str, ToolOutcome, char); 3] = [
+        (
+            "cancelled",
+            ToolOutcome::Cancelled {
+                text: "out".to_string(),
+                error: ErrorRecord::new(ToolErrorKind::Cancelled, String::new()),
+            },
+            '\u{2298}',
+        ),
+        (
+            "failed",
+            ToolOutcome::Failed {
+                text: "out".to_string(),
+                error: ErrorRecord::new(ToolErrorKind::Other, String::new()),
+            },
+            '\u{2715}',
+        ),
+        (
+            "success",
+            ToolOutcome::Success {
+                text: "out".to_string(),
+            },
+            '\u{2713}',
+        ),
     ];
     let columns = 40u16;
 
-    for (label, status, glyph) in cases {
+    for (label, outcome, glyph) in cases {
         let mut coord = RuntimeCoordinator::new(40, 8, None);
-        let snapshot = UiMessageSnapshot::new("tool", "out")
-            .with_tool_name("nu".to_string())
-            .with_tool_details(
-                Some(r#"{"command":"ls | select name"}"#.to_string()),
-                Some("out".to_string()),
-                Some(matches!(status, ToolStatus::Success)),
-            )
-            .with_tool_status(status);
+        let records = reload_log([
+            reloaded_tool("nu", r#"{"command":"ls | select name"}"#, outcome),
+            reloaded_turn_end(),
+        ]);
 
         // -- Exec: hydrate the row, then attach the card the producer's gate
         // record carries — a card's content is the record's, never the call's.
-        coord.hydrate_transcript_from_messages(vec![snapshot], None);
+        coord.hydrate_transcript_from_records(records);
         let card = ToolCall::new(
             "nu",
             agnt_runtime::tools::handler::ToolSource::Builtin,
@@ -195,17 +206,15 @@ fn test_transcript_preview_hydrated_rows_paint_the_gate_band_per_status() -> Res
             "{label}: one call, one entry"
         );
         let width = columns.saturating_sub(2) as usize;
-        let rows = u16::try_from(
-            RatatuiBackend::new(0, 0).measure(
-                coord
-                    .state
-                    .transcript
-                    .entries()
-                    .first()
-                    .ok_or("should have the hydrated entry")?,
-                width,
-            ),
-        )
+        let rows = u16::try_from(crate::test_support::entry_rows(
+            coord
+                .state
+                .transcript
+                .entries()
+                .first()
+                .ok_or("should have the hydrated entry")?,
+            width,
+        ))
         .map_err(|_| "rows must fit u16")?;
         let terminal = render_transcript_pane_to_backend(&mut coord, columns, rows, true, 0);
 
@@ -250,10 +259,14 @@ fn test_transcript_preview_hydrated_rows_paint_the_gate_band_per_status() -> Res
 }
 
 /// WHEN a code-preview tool entry is followed by another tool entry, THE plan
-/// SHALL account exactly one row between them: the display's own closing pad
-/// row, with no planner separator on top of it.
+/// SHALL account one bare spacer row between them and no pad row inside either
+/// block: the pair table puts a banded card → tool at one bare row, and the band's
+/// closing margin is a row of the card's own block.
+///
+/// The spacer is the manager's, not the card's: the card keeps its own close, and
+/// the row under it stands on the pane's base.
 #[test]
-fn test_transcript_preview_adjacent_tool_entries_carry_no_separator() -> Result<()> {
+fn test_transcript_preview_adjacent_tool_entries_carry_one_bare_row() -> Result<()> {
     // -- Setup & Fixtures: a nu call with its code preview, then a read call.
     let mut coord = RuntimeCoordinator::new(40, 8, None);
     let columns = 40u16;
@@ -268,23 +281,21 @@ fn test_transcript_preview_adjacent_tool_entries_carry_no_separator() -> Result<
 
     // -- Exec: build the accounting at the list width.
     let width = columns.saturating_sub(2) as usize;
-    coord.state.transcript.rebuild_height_index(width);
-    let probe = RatatuiBackend::new(0, 0);
+    coord.state.transcript.rebuild_memo(width);
     let measured: usize = coord
         .state
         .transcript
         .entries()
         .iter()
-        .map(|entry| probe.measure(entry, width))
+        .map(|entry| crate::test_support::entry_rows(entry, width))
         .sum();
 
-    // -- Check: the pair carries no planner separator; the surface-carrying tool
-    // closes with its own blank row (main's spacing between a display and the
-    // next call), and both call lines render.
+    // -- Check: the pair owes one bare row, no block carries a pad row, and both
+    // call lines render.
     assert_eq!(
         coord.state.transcript.total_visual_rows(),
         measured + 1,
-        "the display's closing pad row is the whole spacing"
+        "the card's own closing margin and one bare row are the whole spacing"
     );
     let terminal = render_transcript_pane_to_backend(&mut coord, columns, 8, true, 0);
     let text: String = (0..8)

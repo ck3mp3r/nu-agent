@@ -5,10 +5,10 @@
 //! the dotted rail at list-local 0, the cog marker at list-local 2, entry text
 //! at the cog column, and the list area's last two columns clear.
 
-use agnt_runtime::protocol::contracts::UiMessageSnapshot;
-
 use crate::runtime::test_driver::{DriveEvent, RenderLoopDriver};
-use crate::test_support::tool_started;
+use crate::test_support::{
+    reload_log, reloaded_assistant, reloaded_prompt, reloaded_turn_end, tool_started,
+};
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -30,13 +30,13 @@ async fn test_alignment_transcript_gutters_pin_rail_cog_and_right_margin() -> Re
     // -- Setup & Fixtures: hydrated prose long enough to wrap, then a tool
     // started through the bus.
     let mut driver = RenderLoopDriver::new(COLUMNS, ROWS);
-    driver.coordinator_mut().hydrate_transcript_from_messages(
-        vec![
-            UiMessageSnapshot::new("user", prose("user")),
-            UiMessageSnapshot::new("assistant", prose("assist")),
-        ],
-        None,
-    );
+    driver
+        .coordinator_mut()
+        .hydrate_transcript_from_records(reload_log([
+            reloaded_prompt(prose("user")),
+            reloaded_assistant(prose("assist")),
+            reloaded_turn_end(),
+        ]));
 
     // -- Exec
     driver
@@ -142,14 +142,13 @@ async fn test_alignment_user_box_first_and_last_row_carry_the_rail() -> Result<(
     // -- Setup & Fixtures: assistant above, a wrapping user turn, assistant
     // below, so the user box has one bleed separator row on each side.
     let mut driver = RenderLoopDriver::new(COLUMNS, ROWS);
-    driver.coordinator_mut().hydrate_transcript_from_messages(
-        vec![
-            UiMessageSnapshot::new("assistant", prose("above")),
-            UiMessageSnapshot::new("user", prose("user")),
-            UiMessageSnapshot::new("assistant", prose("below")),
-        ],
-        None,
-    );
+    driver
+        .coordinator_mut()
+        .hydrate_transcript_from_records(reload_log([
+            reloaded_assistant(prose("above")),
+            reloaded_prompt(prose("user")),
+            reloaded_assistant(prose("below")),
+        ]));
 
     // -- Exec
     driver.advance_with_frame(&[]).await?;

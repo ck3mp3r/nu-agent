@@ -55,7 +55,7 @@ fn test_renderer_theme_threading_lane_surface_uses_the_caller_theme() -> Result<
         "the user row must carry the caller's surface"
     );
     assert_eq!(
-        cell_fg(&backend, 2, 0),
+        cell_fg(&backend, 2, 1),
         Some(terminal(caller.text)),
         "the user text must carry the caller's body color"
     );

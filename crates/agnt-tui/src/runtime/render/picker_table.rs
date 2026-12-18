@@ -14,6 +14,8 @@
 //! style. They sit flush-left in the table's first column; the child rows carry
 //! their own indent, which reads as one hierarchy step under the head.
 
+use agnt_kernel::ActiveModel;
+use agnt_render::catalog::{SectionRow, sectioned};
 use ratatui::{
     Frame,
     layout::{Constraint, Rect},
@@ -21,7 +23,10 @@ use ratatui::{
 };
 
 use crate::{
-    rendering::theme::TuiTheme, runtime::panels::PICKER_HIGHLIGHT_SYMBOL, state::PickerOption,
+    rendering::theme::TuiTheme,
+    runtime::panels::PICKER_HIGHLIGHT_SYMBOL,
+    state::{PickerOption, PickerPayload},
+    view::TuiView,
 };
 
 // region:    --- Types
@@ -60,59 +65,37 @@ pub(super) fn blank_picker_row(cells: usize) -> Row<'static> {
     Row::new(vec![Cell::from(""); cells])
 }
 
-/// Whether `next` opens a new section after `previous`: entering any section
-/// does, and a flat option (`None`) never does.
-fn opens_section(previous: Option<&str>, next: Option<&str>) -> bool {
-    next.is_some() && previous != next
-}
-
-/// The head rows the walk emits for `options`: one per contiguous run of the
-/// same section key. A picker that needs the count before it renders (the
-/// session picker's overflow cue) reads it here; the walk below uses the same
-/// predicate, so the count and the emitted heads cannot disagree.
-pub(crate) fn section_head_count(options: &[PickerOption]) -> usize {
-    let mut heads = 0usize;
-    let mut current: Option<&str> = None;
-    for option in options {
-        if opens_section(current, option.section.as_deref()) {
-            heads += 1;
-        }
-        current = option.section.as_deref();
-    }
-    heads
-}
-
-/// Walk the FILTERED options and build the table rows: a head row at every
-/// section transition, then the arm's own row for the option. `row_of` maps an
-/// option to its cells; `head_label_of` labels the option that opens a section,
-/// so an arm can derive the label at render time (the session days read
-/// Today/Yesterday off the clock). The returned selection index accounts for the
-/// heads the walk inserted.
-pub(super) fn rows_with_sections(
-    options: &[PickerOption],
-    selection: usize,
-    theme: &TuiTheme,
-    row_of: impl Fn(&PickerOption) -> Row<'static>,
-    head_label_of: impl Fn(&PickerOption) -> String,
-) -> SectionedRows {
-    let mut rows: Vec<Row<'static>> = Vec::new();
-    let mut current: Option<&str> = None;
-    let mut selected = None;
-    let mut first_data_row = None;
-    for (index, option) in options.iter().enumerate() {
-        if opens_section(current, option.section.as_deref()) {
-            rows.push(section_header_row(&head_label_of(option), theme));
-        }
-        current = option.section.as_deref();
-        first_data_row.get_or_insert(rows.len());
-        rows.push(row_of(option));
-        if index == selection {
-            selected = Some(rows.len() - 1);
-        }
-    }
-    SectionedRows {
-        selected: selected.or(first_data_row),
-        rows,
+impl SectionedRows {
+    /// Walk the FILTERED options through the shared section walk and build the table
+    /// rows: a head row at every section transition, then the arm's own row for the
+    /// option. `row_of` maps an option to its cells; `head_label_of` labels the option
+    /// that opens a section, so an arm can derive the label at render time (the
+    /// session days read Today/Yesterday off the clock). The returned selection index
+    /// accounts for the heads the walk inserted.
+    pub(super) fn sectioned(
+        options: &[PickerOption],
+        selection: usize,
+        theme: &TuiTheme,
+        row_of: impl Fn(&PickerOption) -> Row<'static>,
+        head_label_of: impl Fn(&PickerOption) -> String,
+    ) -> Self {
+        let walk = sectioned(
+            options,
+            selection,
+            |option| option.section.as_deref(),
+            head_label_of,
+            |option| option,
+        );
+        let selected = walk.selected_or_first();
+        let rows = walk
+            .rows
+            .into_iter()
+            .map(|row| match row {
+                SectionRow::Head(label) => section_header_row(&label, theme),
+                SectionRow::Row(option) => row_of(option),
+            })
+            .collect();
+        Self { selected, rows }
     }
 }
 
@@ -140,3 +123,33 @@ pub(super) fn render_picker_table(
 }
 
 // endregion: --- Support
+
+// region:    --- TuiView
+
+impl TuiView for [PickerOption] {
+    /// The head rows the walk emits for these options: one per contiguous run of
+    /// the same section key. A picker that needs the count before it renders (the
+    /// session picker's overflow cue) reads it here; the walk uses the same
+    /// predicate, so the count and the emitted heads cannot disagree.
+    fn section_head_count(&self) -> usize {
+        agnt_render::catalog::section_head_count(self, |option| option.section.as_deref())
+    }
+
+    /// The row of these options confirming `active`, else the first row.
+    ///
+    /// The match runs on the data the rows carry: a `none` level is a word like
+    /// any other, and a model whose active level the row no longer lists falls back
+    /// to Default.
+    fn level_selection(&self, active: &ActiveModel) -> usize {
+        self.iter()
+            .position(|option| match &option.payload {
+                PickerPayload::ModelLevel { model, level } => {
+                    model == &active.model && level == &active.level
+                }
+                _ => false,
+            })
+            .unwrap_or(0)
+    }
+}
+
+// endregion: --- TuiView

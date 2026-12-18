@@ -5,7 +5,8 @@ use ratatui::layout::Rect;
 
 use crate::runtime::render::RowCache;
 use crate::runtime::render::current_time_millis;
-use crate::runtime::render::transcript::{PaintWindow, paint_transcript_rows};
+use crate::runtime::render::transcript::PaintWindow;
+use crate::view::TuiView;
 
 use super::AppState;
 
@@ -17,7 +18,14 @@ impl AppState {
         if width == 0 {
             return String::new();
         }
-        self.transcript.ensure_height_index(width);
+        self.transcript.ensure_memo(width);
+        // The selection's rows are the scroll domain's: the boot chrome holds its
+        // first rows, and they name no transcript row, so the yank reads the part
+        // of the range that the plan covers.
+        let Some(end_row) = self.scroll.plan_row(end_row) else {
+            return String::new();
+        };
+        let start_row = self.scroll.plan_row(start_row).unwrap_or(0);
         let total_rows = self.transcript.total_visual_rows();
         if start_row >= total_rows {
             return String::new();
@@ -42,12 +50,8 @@ impl AppState {
         // The yank renders a one-off window, so it paints through its own cold
         // cache: the rows it reads may sit anywhere in the transcript, and they
         // must not evict the visible frame's canvases.
-        paint_transcript_rows(
-            &self.transcript,
-            &window,
-            &mut RowCache::default(),
-            &mut buffer,
-        );
+        self.transcript
+            .paint_transcript_rows(&window, &mut RowCache::default(), &mut buffer);
         let mut text_rows: Vec<String> = Vec::with_capacity(rows);
         for y in 0..area.height {
             let mut text = String::new();

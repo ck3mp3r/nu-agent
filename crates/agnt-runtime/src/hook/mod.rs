@@ -37,8 +37,9 @@ pub use agent_hook::{DoomLoopState, HookState, StopLedger, StoreLatch};
 pub use anchor_meter::AnchorMeter;
 pub use chain::HookChain;
 pub(crate) use current_inference::CurrentInference;
+pub(crate) use permission_resolver::ChannelGatePermissionResolver;
 pub use permission_resolver::{
-    AsyncPermissionResolver, InteractivePermissionResolver, PermissionDecision,
+    AsyncPermissionResolver, GateChannels, InteractivePermissionResolver, PermissionDecision,
     PolicyPermissionResolver,
 };
 pub(crate) use prompt_anchor::{DispatchedPrompt, PromptAnchor};

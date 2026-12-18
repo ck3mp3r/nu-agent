@@ -29,17 +29,20 @@ fn lane_1_reports_model_only() -> Result<()> {
     Ok(())
 }
 
-/// Hydration sets the latest total tokens from the metadata (or leaves it
-/// none), and hydrates assistant/compaction markdown with styled spans.
+/// Hydration places the total the log's last completed call recorded (or leaves
+/// it none), and hydrates assistant/compaction markdown with styled spans.
 #[test]
 fn hydrate_transcript_tokens_and_markdown() -> Result<()> {
     // -- Setup & Fixtures
     let mut with_tokens = RuntimeCoordinator::new(120, 30, Some(true));
 
     // -- Exec
-    with_tokens.hydrate_transcript_from_messages(Vec::<UiMessageSnapshot>::new(), Some(14000));
+    with_tokens.hydrate_transcript_from_records(reload_log([
+        reloaded_assistant_totals("history", 0, 0, 14000),
+        reloaded_turn_end(),
+    ]));
 
-    // -- Check: the latest total tokens are set.
+    // -- Check: the recorded total is the latest one.
     assert_eq!(
         with_tokens.state().status.tokens.latest_total_tokens,
         Some(14000)
@@ -49,19 +52,19 @@ fn hydrate_transcript_tokens_and_markdown() -> Result<()> {
     let mut without = RuntimeCoordinator::new(120, 30, Some(true));
 
     // -- Exec
-    without.hydrate_transcript_from_messages(Vec::<UiMessageSnapshot>::new(), None);
+    without.hydrate_transcript_from_records(Vec::<SessionRecord>::new());
 
-    // -- Check: no value leaves the tokens none.
+    // -- Check: a log that recorded no total leaves the tokens none.
     assert_eq!(without.state().status.tokens.latest_total_tokens, None);
 
     // -- Setup & Fixtures: an assistant message with bold markdown.
     let mut bold = RuntimeCoordinator::new(120, 30, Some(true));
 
     // -- Exec
-    bold.hydrate_transcript_from_messages(
-        vec![UiMessageSnapshot::new("assistant", "hello **bold**")],
-        None,
-    );
+    bold.hydrate_transcript_from_records(reload_log([
+        reloaded_assistant("hello **bold**"),
+        reloaded_turn_end(),
+    ]));
 
     // -- Check: the bold span carries MdBold.
     let has_bold = bold
@@ -86,10 +89,10 @@ fn hydrate_transcript_tokens_and_markdown() -> Result<()> {
     let mut italic = RuntimeCoordinator::new(120, 30, Some(true));
 
     // -- Exec
-    italic.hydrate_transcript_from_messages(
-        vec![UiMessageSnapshot::new("compaction", "summary *italic*")],
-        None,
-    );
+    italic.hydrate_transcript_from_records(reload_log([
+        reloaded_compaction("summary *italic*"),
+        reloaded_turn_end(),
+    ]));
 
     // -- Check: the italic span carries MdItalic.
     let has_italic = italic

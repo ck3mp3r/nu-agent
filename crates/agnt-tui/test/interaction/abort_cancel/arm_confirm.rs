@@ -9,8 +9,7 @@ fn busy_escape_abort_table() -> Result<()> {
     let (mut state, cancel_controller) = busy_state_with_controller();
     assert_eq!(state.phase, UiPhase::Busy);
     assert_eq!(state.input.mode, InputMode::Insert);
-    let changed = dispatch_terminal_event(
-        &mut state,
+    let changed = state.reduce_terminal_event(
         &TerminalEvent::Key(TerminalKey::Esc),
         Some(&cancel_controller),
     );
@@ -22,8 +21,7 @@ fn busy_escape_abort_table() -> Result<()> {
     assert!(!cancel_controller.is_cancel_requested());
 
     // A second Esc from busy insert aborts.
-    let changed = dispatch_terminal_event(
-        &mut state,
+    let changed = state.reduce_terminal_event(
         &TerminalEvent::Key(TerminalKey::Esc),
         Some(&cancel_controller),
     );
@@ -34,8 +32,7 @@ fn busy_escape_abort_table() -> Result<()> {
     // The first escape in busy normal sets abort pending with the exact status text.
     let (mut state, cancel_controller) = busy_state_with_controller();
     state.enter_normal_mode();
-    let changed = dispatch_terminal_event(
-        &mut state,
+    let changed = state.reduce_terminal_event(
         &TerminalEvent::Key(TerminalKey::Esc),
         Some(&cancel_controller),
     );
@@ -47,8 +44,7 @@ fn busy_escape_abort_table() -> Result<()> {
     assert!(!cancel_controller.is_cancel_requested());
 
     // The second escape in abort pending after busy normal toggles cancel requested.
-    let changed = dispatch_terminal_event(
-        &mut state,
+    let changed = state.reduce_terminal_event(
         &TerminalEvent::Key(TerminalKey::Esc),
         Some(&cancel_controller),
     );
@@ -69,8 +65,7 @@ fn test_interaction_abort_cancel_esc_with_card_arms_then_confirms() -> Result<()
     assert_eq!(state.input.mode, InputMode::Normal);
 
     // -- Exec: the first Esc arms the abort confirmation instead of denying.
-    let changed = dispatch_terminal_event(
-        &mut state,
+    let changed = state.reduce_terminal_event(
         &TerminalEvent::Key(TerminalKey::Esc),
         Some(&cancel_controller),
     );
@@ -91,8 +86,7 @@ fn test_interaction_abort_cancel_esc_with_card_arms_then_confirms() -> Result<()
     );
 
     // -- Exec: the second Esc confirms the cancel.
-    let changed = dispatch_terminal_event(
-        &mut state,
+    let changed = state.reduce_terminal_event(
         &TerminalEvent::Key(TerminalKey::Esc),
         Some(&cancel_controller),
     );

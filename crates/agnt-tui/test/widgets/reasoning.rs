@@ -3,10 +3,10 @@
 
 use super::support::*;
 
+use agnt_render::RowRect;
 use agnt_render::transcript::entry::ReasoningEntry;
 use agnt_render::transcript::entry::TranscriptEntry;
 use agnt_render::transcript::renderer::ItemStatus;
-use agnt_render::{RenderBackend, RowRect};
 
 use crate::widgets::RatatuiBackend;
 
@@ -25,13 +25,23 @@ fn reasoning_entry(
 }
 
 /// Render `entry` with the rail expansion the surface holds, returning the
-/// backend and the rows it measured.
+/// backend and the block's row count.
 fn render_with(entry: &TranscriptEntry, expanded: bool) -> Result<(RatatuiBackend, usize)> {
-    let mut backend = blank_backend().with_rail_expanded(expanded);
+    use agnt_render::TranscriptBackend;
+    use agnt_render::transcript::render::{FamilyRender, RowContext};
+
     let width = usize::from(WIDTH);
-    let rows = backend.measure(entry, width);
-    backend.render(entry, RowRect::new(0, width, rows), &test_theme());
-    Ok((backend, rows))
+    let rows = entry.rows(&RowContext::new(width, expanded, 0));
+    let count = rows.len();
+    let block = agnt_render::planner::PlannedItem {
+        index: 0,
+        entry: Some(agnt_render::planner::EntryFamily::of(entry)),
+        rect: RowRect::new(0, width, count),
+        rows,
+    };
+    let mut backend = blank_backend();
+    backend.paint_item(&block, &test_theme());
+    Ok((backend, count))
 }
 
 /// WHEN a rail settles, THE one-liner SHOWS the name and the call's elapsed

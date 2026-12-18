@@ -6,7 +6,7 @@ use crate::types::ToolCall;
 
 use crate::tools::authz::{
     AskApprovalHook, AskContext, PermissionAction, PermissionDecision, PermissionsConfig,
-    SessionGrantCache, apply_ask_choice, apply_session_grant_override,
+    SessionGrantCache,
 };
 
 use super::types::ToolSource;
@@ -27,89 +27,112 @@ pub struct AuthzOutcome {
     pub deny_reason: Option<String>,
 }
 
-pub async fn enforce_authorization_for_tool_call(
-    tool_call: &ToolCall,
-    source: ToolSource,
-    permissions: &PermissionsConfig,
+/// One call's authorization: the rules the run carries, the session's grants and
+/// the card the producer computed for this call.
+pub(crate) struct AuthorizationGate<'a> {
+    permissions: &'a PermissionsConfig,
     grant_cache: Arc<Mutex<SessionGrantCache>>,
-    flow_context: &AuthorizationFlowContext,
-    ask_hook: &mut impl AskApprovalHook,
-) -> AuthzOutcome {
-    let mut auth_decision =
-        permissions.evaluate(&tool_call.function.name, &tool_call.function.arguments);
-    log::debug!(
-        "Authz evaluate: tool={} source={:?} action={:?}",
-        tool_call.function.name,
-        source,
-        auth_decision.action
-    );
-    let pre_grant_action = auth_decision.action;
+    flow_context: &'a AuthorizationFlowContext,
+}
 
-    // Lock, check session grants, unlock — no .await while holding the lock.
-    {
-        let grants = lock_grant_cache(&grant_cache);
-        auth_decision = apply_session_grant_override(
-            auth_decision,
-            &grants,
-            &tool_call.function.name,
-            source,
-            &tool_call.function.arguments,
-        );
+impl<'a> AuthorizationGate<'a> {
+    pub(crate) fn new(
+        permissions: &'a PermissionsConfig,
+        grant_cache: Arc<Mutex<SessionGrantCache>>,
+        flow_context: &'a AuthorizationFlowContext,
+    ) -> Self {
+        Self {
+            permissions,
+            grant_cache,
+            flow_context,
+        }
     }
 
-    if pre_grant_action == PermissionAction::Ask && auth_decision.action != PermissionAction::Ask {
+    /// The decision this call ends on, after the session grants and the ask hook
+    /// have had their say, and why it was denied when it was.
+    pub(crate) async fn enforce(
+        &self,
+        tool_call: &ToolCall,
+        source: ToolSource,
+        ask_hook: &mut impl AskApprovalHook,
+    ) -> AuthzOutcome {
+        let mut auth_decision = self
+            .permissions
+            .evaluate(&tool_call.function.name, &tool_call.function.arguments);
         log::debug!(
-            "Authz: session grant override for tool={}",
-            tool_call.function.name
+            "Authz evaluate: tool={} source={:?} action={:?}",
+            tool_call.function.name,
+            source,
+            auth_decision.action
         );
-    }
-    if auth_decision.action == PermissionAction::Ask {
-        // The ask hook still takes the arguments as a `JsonValue`; the tool
-        // call carries them as a map.
-        let args_value = JsonValue::Object(tool_call.function.arguments.clone());
-        let choice = ask_hook
-            .choose(
-                &auth_decision,
-                &tool_call.function.name,
-                source,
-                &args_value,
-                &flow_context.ask_context,
-            )
-            .await;
+        let pre_grant_action = auth_decision.action;
 
-        // Lock again to write the result — no .await while holding the lock.
+        // Lock, check session grants, unlock — no .await while holding the lock.
         {
-            let mut grants = lock_grant_cache(&grant_cache);
-            auth_decision = apply_ask_choice(
+            let grants = lock_grant_cache(&self.grant_cache);
+            auth_decision = grants.override_decision(
                 auth_decision,
-                choice,
-                &mut grants,
                 &tool_call.function.name,
                 source,
                 &tool_call.function.arguments,
             );
         }
-    }
-    if auth_decision.action == PermissionAction::Deny {
-        log::warn!(
-            "Authz DENIED: tool={} rule={} scope={} pattern={:?}",
-            tool_call.function.name,
-            auth_decision.matched_rule.identity,
-            auth_decision.matched_rule.scope,
-            auth_decision.matched_rule.pattern
-        );
-        let deny_reason = format!(
-            "Permission denied by rule '{}' (scope: {})",
-            auth_decision.matched_rule.identity, auth_decision.matched_rule.scope
-        );
-        return AuthzOutcome {
+
+        if pre_grant_action == PermissionAction::Ask
+            && auth_decision.action != PermissionAction::Ask
+        {
+            log::debug!(
+                "Authz: session grant override for tool={}",
+                tool_call.function.name
+            );
+        }
+        if auth_decision.action == PermissionAction::Ask {
+            // The ask hook still takes the arguments as a `JsonValue`; the tool
+            // call carries them as a map.
+            let args_value = JsonValue::Object(tool_call.function.arguments.clone());
+            let choice = ask_hook
+                .choose(
+                    &auth_decision,
+                    &tool_call.function.name,
+                    source,
+                    &args_value,
+                    &self.flow_context.ask_context,
+                )
+                .await;
+
+            // Lock again to write the result — no .await while holding the lock.
+            {
+                let mut grants = lock_grant_cache(&self.grant_cache);
+                auth_decision = auth_decision.apply_ask_choice(
+                    choice,
+                    &mut grants,
+                    &tool_call.function.name,
+                    source,
+                    &tool_call.function.arguments,
+                );
+            }
+        }
+        if auth_decision.action == PermissionAction::Deny {
+            log::warn!(
+                "Authz DENIED: tool={} rule={} scope={} pattern={:?}",
+                tool_call.function.name,
+                auth_decision.matched_rule.identity,
+                auth_decision.matched_rule.scope,
+                auth_decision.matched_rule.pattern
+            );
+            let deny_reason = format!(
+                "Permission denied by rule '{}' (scope: {})",
+                auth_decision.matched_rule.identity, auth_decision.matched_rule.scope
+            );
+            return AuthzOutcome {
+                decision: auth_decision,
+                deny_reason: Some(deny_reason),
+            };
+        }
+        AuthzOutcome {
             decision: auth_decision,
-            deny_reason: Some(deny_reason),
-        };
-    }
-    AuthzOutcome {
-        decision: auth_decision,
-        deny_reason: None,
+            deny_reason: None,
+        }
     }
 }
 

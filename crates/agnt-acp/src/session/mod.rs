@@ -25,9 +25,9 @@ pub use types::*;
 
 // region:    --- Tests
 
-// The suite was written against one file, so it reads the names the manager's
-// own imports used to put in this module through `super::`. They stay here,
-// test-only, because no production module needs them at this depth.
+// The suite was written against one file, so it reads these names at the module's
+// own depth rather than through `super::`. They sit here, test-only, because no
+// production module needs them at this depth.
 #[cfg(test)]
 use crate::error::AcpError;
 #[cfg(test)]
@@ -40,8 +40,6 @@ use crate::translator::SessionUpdateSink;
 use agent_client_protocol::schema::v1::SessionConfigOption;
 #[cfg(test)]
 use agnt_runtime::conversation::runtime::AgentConversationRuntime;
-#[cfg(test)]
-use support::stop_category;
 
 #[cfg(test)]
 #[path = "../../test/session.rs"]

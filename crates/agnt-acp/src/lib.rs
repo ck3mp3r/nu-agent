@@ -22,8 +22,7 @@ pub use session::*;
 pub use translator::*;
 
 pub(crate) use mapping::{
-    agent_capabilities, agent_info, handle_set_config_option, mcp_server_config, prompt_text,
-    to_acp_error,
+    agent_capabilities, agent_info, mcp_server_config, prompt_text, to_acp_error,
 };
 
 // endregion: --- Modules

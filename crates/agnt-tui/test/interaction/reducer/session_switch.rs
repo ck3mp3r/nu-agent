@@ -11,7 +11,7 @@ use super::*;
 use crate::state::StatusMessageKind;
 use crate::test_support::{
     compaction_started, inference_stopped_with_cause, prompt_record, session_agent_switched,
-    session_model_switched, session_started_new, session_switched,
+    session_model_switched, session_started_new, session_switched, shows_boot_banner,
 };
 use agnt_runtime::bus::LifecycleEvent;
 use agnt_runtime::protocol::events::{CompactionSource, StopCause};
@@ -153,7 +153,7 @@ fn test_interaction_reducer_session_switch_closed_latch_boundary_is_display_only
         prompt: "run".to_string(),
         task_id: None,
     };
-    reduce(&mut state, RenderInput::Lifecycle(&live_start), None);
+    state.reduce(RenderInput::Lifecycle(&live_start), None);
     assert_eq!(state.phase, UiPhase::Busy);
     assert!(state.input_locked);
 
@@ -328,8 +328,12 @@ fn test_interaction_reducer_session_started_settles_the_departed_display() -> Re
     );
     assert_eq!(
         state.transcript.len(),
-        1,
-        "the fresh transcript holds exactly the startup banner"
+        0,
+        "the fresh transcript holds none of the departed session's rows"
+    );
+    assert!(
+        shows_boot_banner(&state),
+        "the fresh session opens on the startup banner"
     );
     assert_reducer_invariants(&state);
     Ok(())
@@ -381,7 +385,9 @@ fn test_interaction_reducer_session_switch_repeated_replay_holds_the_figures() -
     );
     reduce_ui(&mut state, turn_completed(0));
     let mut displayed = vec![state.status.tokens.latest_total_tokens];
-    let mut labels = vec![state.status.tokens.session_cost.label()];
+    let mut labels = vec![crate::test_support::cost_label(
+        &state.status.tokens.session_cost,
+    )];
 
     for _ in 0..2 {
         // -- Exec: the switch, then the replayed log of the same answered prompt.
@@ -397,7 +403,9 @@ fn test_interaction_reducer_session_switch_repeated_replay_holds_the_figures() -
         );
         reduce_ui(&mut state, turn_completed(0));
         displayed.push(state.status.tokens.latest_total_tokens);
-        labels.push(state.status.tokens.session_cost.label());
+        labels.push(crate::test_support::cost_label(
+            &state.status.tokens.session_cost,
+        ));
     }
 
     // -- Check: the token figure re-places to the history's own total on every

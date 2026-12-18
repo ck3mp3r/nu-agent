@@ -16,159 +16,152 @@ pub(crate) const ESC_SETTLED_STATUS: &str = "turn already finished — nothing t
 pub(crate) const VISUAL_REQUIRES_TRANSCRIPT_FOCUS_STATUS: &str =
     "Visual mode requires transcript focus (Tab/h/l).";
 
-/// The escape coupling: one press does one thing by phase.
-///
-/// A press that closes an open surface ends at the surface: it never arms,
-/// never confirms, and never touches the mode, the status bar, or the settle
-/// notice. A bare press on a running turn arms the abort, and a bare press
-/// inside the arm's message lifetime executes it. A bare press that finds an
-/// expired arm drops it silently and re-arms — the message reappears and no
-/// cancel fires out of nowhere. Idle keeps the plain behavior: a settled abort
-/// reports the notice that its lost press is owed, otherwise the mode exits.
-pub(super) fn handle_escape(
-    state: &mut AppState,
-    cancel_controller: Option<&CancelController>,
-) -> bool {
-    if state.info_panel.is_some() {
-        state.close_info_panel();
-        return true;
-    }
-
-    if state.phase == UiPhase::Idle {
-        if state.abort.settle_notice {
-            state.abort.settle_notice = false;
-            state.status.message.set_message(ESC_SETTLED_STATUS);
+impl AppState {
+    /// The escape coupling: one press does one thing by phase.
+    ///
+    /// A press that closes an open surface ends at the surface: it never arms,
+    /// never confirms, and never touches the mode, the status bar, or the settle
+    /// notice. A bare press on a running turn arms the abort, and a bare press
+    /// inside the arm's message lifetime executes it. A bare press that finds an
+    /// expired arm drops it silently and re-arms — the message reappears and no
+    /// cancel fires out of nowhere. Idle keeps the plain behavior: a settled abort
+    /// reports the notice that its lost press is owed, otherwise the mode exits.
+    pub(super) fn handle_escape(&mut self, cancel_controller: Option<&CancelController>) -> bool {
+        if self.info_panel.is_some() {
+            self.close_info_panel();
             return true;
         }
-        if state.input.mode == InputMode::Insert {
-            state.enter_normal_mode();
+
+        if self.phase == UiPhase::Idle {
+            if self.abort.settle_notice {
+                self.abort.settle_notice = false;
+                self.status.message.set_message(ESC_SETTLED_STATUS);
+                return true;
+            }
+            if self.input.mode == InputMode::Insert {
+                self.enter_normal_mode();
+                return true;
+            }
+            if self.input.mode == InputMode::Visual {
+                self.scroll.selection = None;
+                self.enter_normal_mode();
+                return true;
+            }
+            return false;
+        }
+
+        if self.phase == UiPhase::AbortPending && self.abort.pending {
+            if self.abort.arm_live() {
+                return self.handle_escape_confirm(cancel_controller);
+            }
+            let _ = self.sweep_expired_abort(Instant::now());
+        }
+        // A busy turn's Esc first folds an expanded thinking rail back to its
+        // one-liner, one rail per press. The live arm confirmed above, so the collapse
+        // never swallows the second press of the cancel gesture; the idle branch
+        // returned earlier, so an idle Esc keeps its mode exits.
+        if self.transcript.collapse_latest_reasoning() {
             return true;
         }
-        if state.input.mode == InputMode::Visual {
-            state.scroll.selection = None;
-            state.enter_normal_mode();
+        if self.request_abort_confirmation() {
+            self.status.message.set_message(ESC_ABORT_CONFIRM_STATUS);
             return true;
         }
-        return false;
+        false
     }
 
-    if state.phase == UiPhase::AbortPending && state.abort.pending {
-        if state.abort.arm_live() {
-            return handle_escape_confirm(state, cancel_controller);
+    fn handle_escape_confirm(&mut self, cancel_controller: Option<&CancelController>) -> bool {
+        if self.phase == UiPhase::AbortPending
+            && self.abort.pending
+            && self.is_active_cycle()
+            && self.abort.arm_live()
+        {
+            if let Some(controller) = cancel_controller {
+                controller.request_cancel();
+            }
+            self.cancel_pending_to_input();
+            self.permission.close_prompt();
+            self.enter_insert_mode();
+            self.status.message.clear();
+            return true;
         }
-        let _ = state.sweep_expired_abort(Instant::now());
+        false
     }
-    // A busy turn's Esc first folds an expanded thinking rail back to its
-    // one-liner, one rail per press. The live arm confirmed above, so the collapse
-    // never swallows the second press of the cancel gesture; the idle branch
-    // returned earlier, so an idle Esc keeps its mode exits.
-    if state.transcript.collapse_latest_reasoning() {
-        return true;
-    }
-    if state.request_abort_confirmation() {
-        state.status.message.set_message(ESC_ABORT_CONFIRM_STATUS);
-        return true;
-    }
-    false
-}
 
-fn handle_escape_confirm(
-    state: &mut AppState,
-    cancel_controller: Option<&CancelController>,
-) -> bool {
-    if state.phase == UiPhase::AbortPending
-        && state.abort.pending
-        && state.is_active_cycle()
-        && state.abort.arm_live()
-    {
-        if let Some(controller) = cancel_controller {
-            controller.request_cancel();
+    pub(super) fn handle_quit(&mut self, cancel_controller: Option<&CancelController>) -> bool {
+        if self.phase != crate::state::UiPhase::Idle {
+            // Busy: cancel the running turn and quit
+            if let Some(controller) = cancel_controller {
+                controller.request_cancel();
+            }
+            self.quit_requested = true;
+        } else {
+            // Idle: quit
+            self.request_quit_if_idle();
         }
-        state.cancel_pending_to_input();
-        state.permission.close_prompt();
-        state.enter_insert_mode();
-        state.status.message.clear();
-        return true;
+        true
     }
-    false
-}
 
-pub(super) fn handle_quit(
-    state: &mut AppState,
-    cancel_controller: Option<&CancelController>,
-) -> bool {
-    if state.phase != crate::state::UiPhase::Idle {
-        // Busy: cancel the running turn and quit
-        if let Some(controller) = cancel_controller {
-            controller.request_cancel();
+    pub(super) fn handle_enter_insert_mode(&mut self) -> bool {
+        if self.phase == UiPhase::Idle {
+            self.enter_insert_mode();
+            return true;
         }
-        state.quit_requested = true;
-    } else {
-        // Idle: quit
-        state.request_quit_if_idle();
+        false
     }
-    true
-}
 
-pub(super) fn handle_enter_insert_mode(state: &mut AppState) -> bool {
-    if state.phase == UiPhase::Idle {
-        state.enter_insert_mode();
-        return true;
+    pub(super) fn handle_enter_visual_mode(&mut self) -> bool {
+        if self.phase != UiPhase::Idle {
+            return false;
+        }
+        // Scroll domain: focus guard, selection start, status lines. The input
+        // mode transition stays here (input domain).
+        let entered = self.scroll.enter_visual_mode(&mut self.status);
+        if entered {
+            self.input.mode = InputMode::Visual;
+        }
+        true
     }
-    false
-}
 
-pub(super) fn handle_enter_visual_mode(state: &mut AppState) -> bool {
-    if state.phase != UiPhase::Idle {
-        return false;
+    pub(super) fn handle_enter_normal_mode_from_chord(&mut self) -> bool {
+        if self.phase == UiPhase::Idle {
+            self.enter_normal_mode();
+            return true;
+        }
+        false
     }
-    // Scroll domain: focus guard, selection start, status lines. The input
-    // mode transition stays here (input domain).
-    let entered = state.scroll.enter_visual_mode(&mut state.status);
-    if entered {
-        state.input.mode = InputMode::Visual;
-    }
-    true
-}
 
-pub(super) fn handle_enter_normal_mode_from_chord(state: &mut AppState) -> bool {
-    if state.phase == UiPhase::Idle {
-        state.enter_normal_mode();
-        return true;
+    pub(super) fn handle_yank_selection(&mut self) -> bool {
+        if self.input.mode != InputMode::Visual {
+            return false;
+        }
+        // Cross-domain: the payload comes from the transcript model (transcript +
+        // scroll + theme domains), the clipboard request stays here (input domain).
+        if let Some(payload) = self.yank_selection_payload() {
+            self.input.set_clipboard_request(payload);
+        }
+        self.enter_normal_mode();
+        true
     }
-    false
-}
 
-pub(super) fn handle_yank_selection(state: &mut AppState) -> bool {
-    if state.input.mode != InputMode::Visual {
-        return false;
+    pub(super) fn handle_toggle_command_palette(&mut self) -> bool {
+        if self.picker.render_kind() == Some(PickerRenderKind::CommandPalette) {
+            self.picker.close();
+        } else {
+            self.info_panel = None;
+            let entry = self.picker.open(ActivePicker::CommandPalette);
+            entry.state.options = CommandPaletteAction::PALETTE_ACTIONS
+                .iter()
+                .map(|a| PickerOption {
+                    id: a.label().to_string(),
+                    display: a.label().to_string(),
+                    search_text: a.label().to_string(),
+                    section: None,
+                    sort_key: Vec::new(),
+                    payload: PickerPayload::Command(*a),
+                })
+                .collect();
+        }
+        true
     }
-    // Cross-domain: the payload comes from the transcript model (transcript +
-    // scroll + theme domains), the clipboard request stays here (input domain).
-    if let Some(payload) = state.yank_selection_payload() {
-        state.input.set_clipboard_request(payload);
-    }
-    state.enter_normal_mode();
-    true
-}
-
-pub(super) fn handle_toggle_command_palette(state: &mut AppState) -> bool {
-    if state.picker.render_kind() == Some(PickerRenderKind::CommandPalette) {
-        state.picker.close();
-    } else {
-        state.info_panel = None;
-        let entry = state.picker.open(ActivePicker::CommandPalette);
-        entry.state.options = CommandPaletteAction::PALETTE_ACTIONS
-            .iter()
-            .map(|a| PickerOption {
-                id: a.label().to_string(),
-                display: a.label().to_string(),
-                search_text: a.label().to_string(),
-                section: None,
-                sort_key: Vec::new(),
-                payload: PickerPayload::Command(*a),
-            })
-            .collect();
-    }
-    true
 }

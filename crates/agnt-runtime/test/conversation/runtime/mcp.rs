@@ -10,18 +10,17 @@ fn mcp_state_initial_tool_count_is_zero() {
     // With an empty mcp_registry and no mcp_lifecycle_projection, the
     // method filters active_tool_definitions by mcp_registry.is_registered
     // — an empty registry yields 0.
-    use crate::tools::{authz::PermissionsConfig, handler::McpToolRegistry};
+    use crate::tools::{
+        authz::PermissionsConfig,
+        handler::{LlmVisibleTools, McpToolRegistry},
+    };
 
     let tool_definitions: Vec<ToolDefinition> = vec![];
     let mcp_registry = McpToolRegistry::empty();
     let permissions = PermissionsConfig::safe_defaults(true);
 
     // Replicate the method body: filter active_tool_definitions by registry
-    let active = crate::tools::handler::llm_visible_tool_definitions(
-        &tool_definitions,
-        &mcp_registry,
-        &permissions,
-    );
+    let active = tool_definitions.llm_visible(&mcp_registry, &permissions);
     let count = active
         .iter()
         .filter(|tool| mcp_registry.is_registered(tool.name.as_str()))
@@ -34,17 +33,16 @@ fn mcp_state_initial_tool_count_is_zero() {
 fn mcp_state_tool_count_by_server_returns_zero_for_unknown() {
     // Characterise llm_visible_mcp_tool_count_for_server (runtime.rs:379-386).
     // Querying for "nonexistent-server" with an empty registry must return 0.
-    use crate::tools::{authz::PermissionsConfig, handler::McpToolRegistry};
+    use crate::tools::{
+        authz::PermissionsConfig,
+        handler::{LlmVisibleTools, McpToolRegistry},
+    };
 
     let tool_definitions: Vec<ToolDefinition> = vec![];
     let mcp_registry = McpToolRegistry::empty();
     let permissions = PermissionsConfig::safe_defaults(true);
 
-    let active = crate::tools::handler::llm_visible_tool_definitions(
-        &tool_definitions,
-        &mcp_registry,
-        &permissions,
-    );
+    let active = tool_definitions.llm_visible(&mcp_registry, &permissions);
     let count = active
         .iter()
         .filter(|tool| mcp_registry.is_registered(tool.name.as_str()))

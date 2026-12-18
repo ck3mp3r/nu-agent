@@ -11,27 +11,29 @@
 //! bookkeeping.
 //!
 //! `push_entry` is the store's sole push API. The render loop reads entries
-//! directly: the height index measures each entry through the TUI backend, and
-//! [`TranscriptStore::frame_plan`] hands the render layer the entry rows it
-//! paints. The index itself lives in [`height_index`].
+//! directly: the height index measures each entry through the TUI backend and
+//! answers the frame plan, and the pane paints the plan's blocks. The index itself
+//! lives in [`memo`], and the plan is the store's only geometry.
 
 // region:    --- Modules
 
-mod height_index;
+mod list;
 mod measure;
+mod memo;
 mod reasoning;
 mod rows;
 mod version;
 
-use height_index::{HeightIndex, entry_metrics, pending_metrics};
+use memo::MeasureMemo;
 use version::Versions;
 
 pub(crate) use version::EntryVersion;
 
 // endregion: --- Modules
 
-use agnt_render::transcript::entry::{MessageEntry, TranscriptEntry};
-use agnt_render::transcript::ir::{ContentKind, Display, MessageRole, replay_line_text};
+use agnt_render::planner::FramePlan;
+use agnt_render::transcript::entry::TranscriptEntry;
+use agnt_render::transcript::ir::{ContentKind, Display, replay_line_text};
 use agnt_runtime::protocol::events::InferenceId;
 
 const MAX_TRANSCRIPT_ENTRIES: usize = 2000;
@@ -46,8 +48,13 @@ const MAX_TRANSCRIPT_ENTRIES: usize = 2000;
 #[derive(Debug, Clone, Default)]
 pub struct TranscriptStore {
     pub(crate) entries: Vec<TranscriptEntry>,
-    height_index: HeightIndex,
-    pub(crate) height_index_width: Option<usize>,
+    memo: MeasureMemo,
+    /// The frame the pane paints, the scroll math measures, and a click resolves
+    /// against: one block per entry and one per spacer the manager's rules owe.
+    /// Rebuilt from the memo whenever the memo moves ([`Self::rebuild_plan`]), so
+    /// the plan and the memo cannot disagree about a row.
+    frame_plan: FramePlan,
+    pub(crate) memo_width: Option<usize>,
     pub(crate) assistant_stream_start: Option<usize>,
     /// The completion call the open streamed block belongs to. Set whenever a
     /// chunk or a start record names a call, and cleared when the block closes.
@@ -68,7 +75,7 @@ pub struct TranscriptStore {
     /// bookkeeping, so no push site has to thread an evicted out-param.
     evicted_total: usize,
     /// The entries a fold or a push left stale: the paint path re-measures them
-    /// once per frame ([`TranscriptStore::ensure_height_index`]), so a burst of
+    /// once per frame ([`TranscriptStore::ensure_memo`]), so a burst of
     /// chunks costs one measurement per painted frame — and none in the fold.
     stale_entries: std::collections::VecDeque<usize>,
     last_remeasure_index: Option<usize>,
@@ -95,54 +102,30 @@ pub struct TranscriptStore {
 }
 
 impl TranscriptStore {
-    /// Push one entry. This is the store's sole push API. The store holds
-    /// content only — separator rows are a rendering concern decided by
-    /// [`agnt_render::LayoutPlanner`] at render time, not insertion time.
-    /// Returns the number of entries evicted by the cap enforcement (0 when
-    /// nothing was evicted) so the caller can shift its `block_index`
-    /// bookkeeping by that amount.
+    /// Push one entry for a surface that owns its own cap bookkeeping. This is
+    /// the store's sole push API. The store holds content only — separator rows
+    /// are a rendering concern decided by [`agnt_render::LayoutPlanner`] at
+    /// render time, not insertion time. Returns the number of entries evicted by
+    /// the cap enforcement (0 when nothing was evicted) so the caller can shift
+    /// its `block_index` bookkeeping by that amount.
     ///
     /// The entry's widget projection waits for the frame that paints it
-    /// ([`Self::ensure_height_index`]): the fold arm that pushes a big tool
+    /// (`Self::ensure_memo`): the fold arm that pushes a big tool
     /// result must not pay for wrapping its body.
     pub fn push_entry(&mut self, entry: TranscriptEntry) -> usize {
-        self.entries.push(entry);
-        self.versions.push();
-        self.defer_pushed_entry();
+        self.insert_entry(entry);
         self.enforce_transcript_cap()
     }
 
-    /// Key the streamed assistant block on `inference`.
+    /// Push one entry without touching the cap.
     ///
-    /// A key that differs from the open block's closes that block and names the
-    /// new call: the text already rendered belongs to the previous call, and a
-    /// later chunk of this call must not truncate it. A matching key keeps the
-    /// block, so a chunk that folded ahead of its own `Started` keeps the entry
-    /// it opened.
-    ///
-    /// The reasoning rail is scoped to the same call: a chunk of another call
-    /// closes the rail's boundary, so a later discard cannot truncate back over a
-    /// rail a previous call legitimately settled.
-    pub(crate) fn key_assistant_stream(&mut self, inference: InferenceId) {
-        if self.assistant_stream_inference != Some(inference) {
-            self.assistant_stream_start = None;
-            self.assistant_stream_inference = Some(inference);
-            self.diff_gate = None;
-        }
-        if self.reasoning_stream_inference != Some(inference) {
-            self.close_reasoning_stream();
-        }
-    }
-
-    /// Close the streamed assistant block: the caller owns the entry it left,
-    /// and the next chunk opens a new one. The reasoning rail's boundary closes
-    /// with it: the two lanes describe one call, and a boundary that outlived the
-    /// block would cut rows the call no longer owns.
-    pub(crate) fn close_assistant_stream(&mut self) {
-        self.assistant_stream_start = None;
-        self.assistant_stream_inference = None;
-        self.diff_gate = None;
-        self.close_reasoning_stream();
+    /// The record fold appends through this: a fold step may push more than one
+    /// entry, and the cap is enforced once when the step returns, so every index
+    /// the step wrote names the same coordinates the shift is applied to.
+    pub(crate) fn insert_entry(&mut self, entry: TranscriptEntry) {
+        self.entries.push(entry);
+        self.versions.push();
+        self.defer_pushed_entry();
     }
 
     /// The diff matcher's answer for the open block in the current paint window.
@@ -162,6 +145,11 @@ impl TranscriptStore {
             epoch: self.measure_epoch,
             repeats,
         });
+    }
+
+    /// Forget the diff matcher's answer: the block it described has closed.
+    pub(crate) fn reset_diff_gate(&mut self) {
+        self.diff_gate = None;
     }
 
     /// The comparison lines of the nearest tool entry's displayed diff.
@@ -206,71 +194,12 @@ impl TranscriptStore {
         true
     }
 
-    /// Set the completion display on the tool entry at `index` in place. The
-    /// entry keeps its identity, so no companion entry is pushed; the entry
-    /// joins the pending set and the frame that paints it measures it — the fold
-    /// pays nothing. Returns whether the entry is a tool entry.
-    pub(crate) fn set_tool_result_at(&mut self, index: usize, result: Display) -> bool {
-        let Some(TranscriptEntry::Tool(tool)) = self.entries.get_mut(index) else {
-            return false;
-        };
-        tool.result = Some(result);
-        self.bump_revision(index);
-        self.mark_stale(index);
-        true
-    }
-
-    /// Set the producer's measure on the tool entry at `index` in place, so the
-    /// settled rail prints the call's own time. The entry keeps its identity and
-    /// the frame that paints it re-measures it. Returns whether the entry is a
-    /// tool entry.
-    pub(crate) fn set_tool_elapsed_at(&mut self, index: usize, elapsed_millis: u64) -> bool {
-        let Some(TranscriptEntry::Tool(tool)) = self.entries.get_mut(index) else {
-            return false;
-        };
-        tool.elapsed_millis = Some(elapsed_millis);
-        self.bump_revision(index);
-        self.mark_stale(index);
-        true
-    }
-
-    /// Fold one streamed markdown update into the entry at `index`.
-    ///
-    /// The entry keeps its identity: its markdown is replaced and its cached
-    /// rows are marked stale, so a burst of chunks costs one measurement per
-    /// painted frame instead of one per chunk, and no entry is pushed or evicted
-    /// per chunk. When `index` holds no assistant message — the streamed cursor
-    /// was lost — the tail from `index` is dropped and one fresh assistant entry
-    /// is pushed, which is what the pre-fold streaming shape did on every chunk.
-    pub(crate) fn fold_stream_markdown_at(&mut self, index: usize, markdown: String) {
-        let slot_is_streamed = matches!(
-            self.entries.get(index),
-            Some(TranscriptEntry::Message(message)) if message.role == MessageRole::Assistant
-        );
-        if !slot_is_streamed {
-            self.truncate(index);
-            self.push_entry(TranscriptEntry::Message(MessageEntry {
-                role: MessageRole::Assistant,
-                markdown,
-                timestamp_millis: None,
-                model: None,
-                agent: None,
-            }));
-            return;
-        }
-        if let Some(TranscriptEntry::Message(message)) = self.entries.get_mut(index) {
-            message.markdown = markdown;
-        }
-        self.mark_stale(index);
-    }
-
     /// Move entry `index`'s content revision, so no rows parked for its previous
     /// content are served again. The id stays, so the entry's parked canvas is
     /// replaced rather than accumulated.
     ///
-    /// Every mutation site calls this — the in-place setters through
-    /// [`TranscriptStore::remeasure_entry_at`], and a status stamped behind the
-    /// store's back through this method directly.
+    /// Every mutation site reaches this through the list's `entry_mut`, and a
+    /// status stamped behind the store's back through this method directly.
     pub(crate) fn bump_revision(&mut self, index: usize) {
         self.versions.bump(index);
     }
@@ -280,17 +209,17 @@ impl TranscriptStore {
         self.versions.get(index)
     }
 
-    /// Mark the height index stale — the next `rebuild_height_index` must
+    /// Mark the height index stale — the next `rebuild_memo` must
     /// re-measure. Called when the width changes (the resize site); in-place
     /// entry mutations re-measure through `remeasure_entry_at` instead.
-    pub(crate) fn invalidate_height_index(&mut self) {
-        self.height_index_width = None;
+    pub(crate) fn invalidate_memo(&mut self) {
+        self.memo_width = None;
     }
 
-    /// Whether the index is valid for `width`.
-    pub(crate) fn height_index_valid(&self, width: usize) -> bool {
-        self.height_index_width == Some(width)
-            && self.height_index.entries.len() == self.entries.len()
+    /// Whether the plan is valid for `width`: the memo was measured at this width,
+    /// and it covers every entry the store holds.
+    pub(crate) fn memo_valid(&self, width: usize) -> bool {
+        self.memo_width == Some(width) && self.memo.metrics.len() == self.entries.len()
     }
 
     /// Enforce the transcript entry cap: drain the oldest overflow entries,
@@ -310,10 +239,10 @@ impl TranscriptStore {
             }
             self.evicted_total = self.evicted_total.saturating_add(overflow);
             self.shift_indices_after_eviction(overflow);
-            if self.height_index_width.is_some() {
-                let drained = overflow.min(self.height_index.metrics.len());
-                self.height_index.metrics.drain(..drained);
-                self.height_index.derive();
+            if self.memo_width.is_some() {
+                let drained = overflow.min(self.memo.metrics.len());
+                self.memo.metrics.drain(..drained);
+                self.rebuild_plan();
             }
         }
         overflow
@@ -362,16 +291,20 @@ impl TranscriptStore {
     pub(crate) fn clear(&mut self) {
         self.entries.clear();
         self.versions.clear();
-        self.height_index = HeightIndex::default();
-        self.height_index_width = None;
+        self.memo = MeasureMemo::default();
+        self.frame_plan = FramePlan::default();
+        self.memo_width = None;
         self.evicted_total = 0;
         self.remeasured_total = 0;
         self.measure_epoch = 0;
         self.stale_entries.clear();
-        self.close_assistant_stream();
-        self.close_reasoning_stream();
+        self.assistant_stream_start = None;
+        self.assistant_stream_inference = None;
+        self.reasoning_stream_start = None;
+        self.reasoning_stream_inference = None;
         self.expanded_rails.clear();
         self.summary_stream_start = None;
+        self.diff_gate = None;
     }
 
     // region:    --- Accessors
@@ -399,9 +332,9 @@ impl TranscriptStore {
             self.expanded_rails.remove(&id);
         }
         self.stale_entries.retain(|&marked| marked < len);
-        if self.height_index_width.is_some() {
-            self.height_index.metrics.truncate(len);
-            self.height_index.derive();
+        if self.memo_width.is_some() {
+            self.memo.metrics.truncate(len);
+            self.rebuild_plan();
         }
     }
 

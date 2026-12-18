@@ -285,10 +285,12 @@ async fn test_fs_tools_acp_edit_tool_response_has_standard_fields() -> Result<()
     for field in [
         "path",
         "mode",
+        "proposal_id",
         "applied",
         "would_change",
         "diff",
         "stats",
+        "diagnostics",
         "changed",
         "replacements",
         "wrote",
@@ -321,6 +323,11 @@ async fn test_fs_tools_acp_edit_tool_response_has_standard_fields() -> Result<()
             "the stats block must carry '{field}'"
         );
     }
+    assert_eq!(
+        json["proposal_id"],
+        serde_json::Value::Null,
+        "the envelope carries no proposal id"
+    );
     Ok(())
 }
 

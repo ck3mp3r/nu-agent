@@ -32,7 +32,7 @@ pub struct UnifiedDiff {
     pub stats: DiffStats,
 }
 
-pub fn compute_edit_unified_diff(path: &Path, previous: &str, next: &str) -> UnifiedDiff {
+pub(crate) fn compute_edit_unified_diff(path: &Path, previous: &str, next: &str) -> UnifiedDiff {
     compute_edit_unified_diff_bounded(path, previous, next, DiffBounds::default())
 }
 

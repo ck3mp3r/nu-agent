@@ -34,23 +34,25 @@ const FACTS_CAPACITY: usize = 256;
 /// replay sees the same sequence every run.
 type FamilyKey = (u8, Option<String>);
 
-/// The family one record belongs to.
-fn family_key(fact: &FactRecord) -> FamilyKey {
-    match fact {
-        FactRecord::WorkerPhase(_) => (0, None),
-        FactRecord::PermissionGate(_) => (1, None),
-        FactRecord::SessionUsage(_) => (2, None),
-        FactRecord::ActiveModelIdentity(_) => (3, None),
-        FactRecord::ActiveAgentIdentity(_) => (4, None),
-        FactRecord::ActivePersonaIcon(_) => (5, None),
-        FactRecord::ContextWindowMaxTokens(_) => (6, None),
-        FactRecord::McpServerState { server, .. } => (7, Some(server.clone())),
-        FactRecord::McpVisibleToolTotal(_) => (8, None),
-        FactRecord::McpVisibleToolCount { server, .. } => (9, Some(server.clone())),
-        FactRecord::McpVisibleToolNames { server, .. } => (10, Some(server.clone())),
-        FactRecord::CommandAvailability(_) => (11, None),
-        FactRecord::PluginLoaded { name, .. } => (12, Some(name.clone())),
-        FactRecord::PluginSkipped { name, .. } => (13, Some(name.clone())),
+impl FactRecord {
+    /// The family this record belongs to.
+    pub(crate) fn family_key(&self) -> FamilyKey {
+        match self {
+            Self::WorkerPhase(_) => (0, None),
+            Self::PermissionGate(_) => (1, None),
+            Self::SessionUsage(_) => (2, None),
+            Self::ActiveModelIdentity(_) => (3, None),
+            Self::ActiveAgentIdentity(_) => (4, None),
+            Self::ActivePersonaIcon(_) => (5, None),
+            Self::ContextWindowMaxTokens(_) => (6, None),
+            Self::McpServerState { server, .. } => (7, Some(server.clone())),
+            Self::McpVisibleToolTotal(_) => (8, None),
+            Self::McpVisibleToolCount { server, .. } => (9, Some(server.clone())),
+            Self::McpVisibleToolNames { server, .. } => (10, Some(server.clone())),
+            Self::CommandAvailability(_) => (11, None),
+            Self::PluginLoaded { name, .. } => (12, Some(name.clone())),
+            Self::PluginSkipped { name, .. } => (13, Some(name.clone())),
+        }
     }
 }
 
@@ -79,7 +81,7 @@ impl Facts {
     /// Publish one snapshot: the family's retained value is replaced, then the
     /// record rides the ring as before.
     pub fn publish(&self, fact: FactRecord) -> Result<usize, PublishError> {
-        self.lock_latest().insert(family_key(&fact), fact.clone());
+        self.lock_latest().insert(fact.family_key(), fact.clone());
         self.ring.publish(fact)
     }
 

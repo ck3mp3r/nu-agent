@@ -185,7 +185,7 @@ fn priced_model_option() -> agnt_runtime::protocol::picker::ModelPickerOption {
         configured: false,
         provider_display_name: String::new(),
         levels: Vec::new(),
-        cost: Some("$3.00/MTok".to_string()),
+        cost: Some(price_per_mtok(3.0, 15.0)),
     }
 }
 
@@ -197,7 +197,7 @@ fn assert_ctx_and_price_columns(driver: &RenderLoopDriver) -> Result<()> {
         super::render::frame::ModalPanelKind::Models,
     );
     let popup_text = driver.buffer_text_in_rect(popup);
-    for needle in ["CTX", "PRICE", "200k", "$3.00/MTok"] {
+    for needle in ["CTX", "PRICE", "200k", "$3.00/$15.00"] {
         assert!(
             popup_text.contains(needle),
             "the models popup must render {needle:?}; popup:\n{popup_text}"

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use super::{apply_peer_event, forward_peer_events};
+use super::forward_peer_events;
 use crate::discovery::PeerEvent;
 use crate::{Peer, PeerCache};
 use tokio::sync::mpsc;
@@ -109,11 +109,7 @@ async fn test_apply_peer_event_loss_of_unknown_peer_keeps_own_entry() -> Result<
     cache.add_or_update(peer_fixture("agent-40000", 40000));
 
     // -- Exec
-    apply_peer_event(
-        &cache,
-        OWN_URL,
-        &PeerEvent::PeerLost("ghost-51999".to_string()),
-    );
+    cache.apply_event(OWN_URL, &PeerEvent::PeerLost("ghost-51999".to_string()));
 
     // -- Check
     assert_eq!(cache.list().len(), 1);
@@ -129,24 +125,16 @@ fn test_apply_peer_event_logs_a_repeat_at_debug_and_a_change_at_info() -> Result
     testing_logger::setup();
     let cache = PeerCache::default();
     let mut peer = peer_fixture("researcher-51234", 51234);
-    apply_peer_event(
-        &cache,
-        OWN_URL,
-        &PeerEvent::PeerDiscovered(Box::new(peer.clone())),
-    );
+    cache.apply_event(OWN_URL, &PeerEvent::PeerDiscovered(Box::new(peer.clone())));
 
     // -- Exec: the same peer again — a rediscover's re-announcement — then a
     // peer whose card name moved.
-    apply_peer_event(
-        &cache,
-        OWN_URL,
-        &PeerEvent::PeerDiscovered(Box::new(peer.clone())),
-    );
+    cache.apply_event(OWN_URL, &PeerEvent::PeerDiscovered(Box::new(peer.clone())));
     peer.card = Some(crate::AgentCard {
         name: "renamed".to_string(),
         ..Default::default()
     });
-    apply_peer_event(&cache, OWN_URL, &PeerEvent::PeerDiscovered(Box::new(peer)));
+    cache.apply_event(OWN_URL, &PeerEvent::PeerDiscovered(Box::new(peer)));
 
     // -- Check
     let logs = captured();

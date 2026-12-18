@@ -42,8 +42,7 @@ fn inline_slash_command_routing_table() {
                 crate::test_support::both_commands_available()
             ))
     );
-    let changed =
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Enter), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Enter), None);
     assert!(changed);
     assert!(state.transcript.entries().is_empty());
     assert_eq!(
@@ -81,8 +80,7 @@ fn inline_slash_command_routing_table() {
                 ))
         );
 
-        let changed =
-            dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Enter), None);
+        let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Enter), None);
         assert!(changed);
         assert_eq!(state.phase, UiPhase::Idle);
         assert!(!state.is_active_cycle());
@@ -110,7 +108,7 @@ fn inline_slash_command_routing_table() {
         state.picker.selected_slash_label(),
         Some("/status".to_string())
     );
-    let changed = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Tab), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Tab), None);
     assert!(changed);
     assert_eq!(
         state.take_next_command_for_execution(),
@@ -138,8 +136,7 @@ fn test_interaction_inline_slash_plugin_command_rides_the_prompt_lane() -> Resul
         InputState::default().with_pending_submit_text("/team refactor the parser".to_string());
 
     // -- Exec
-    let changed =
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Enter), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Enter), None);
 
     // -- Check: the prompt lane owns it, and the user's row reaches the transcript.
     assert!(changed);
@@ -171,8 +168,7 @@ fn test_interaction_inline_slash_plugin_command_rides_the_prompt_lane() -> Resul
     unknown.input = InputState::default().with_pending_submit_text("/teamwork go".to_string());
 
     // -- Exec
-    let changed =
-        dispatch_terminal_event(&mut unknown, &TerminalEvent::Key(TerminalKey::Enter), None);
+    let changed = unknown.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Enter), None);
 
     // -- Check: the command lane keeps it, and nothing queues a turn.
     assert!(changed);
@@ -199,8 +195,7 @@ fn test_interaction_inline_slash_esc_closes_only_while_busy() -> Result<()> {
     assert_eq!(state.input.mode, InputMode::Insert);
 
     // -- Exec: one Esc.
-    let changed = dispatch_terminal_event(
-        &mut state,
+    let changed = state.reduce_terminal_event(
         &TerminalEvent::Key(TerminalKey::Esc),
         Some(&cancel_controller),
     );

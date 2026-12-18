@@ -3,33 +3,35 @@
 use std::path::PathBuf;
 
 use agnt_runtime::config::CompactionSettings;
-use agnt_runtime::session::RigStoreConfig;
 use agnt_runtime::session::prefix::dir_prefix;
 use agnt_runtime::types::{AssistantContent, Message, UserContent};
 
-use crate::AgentArgs;
-use crate::SessionCommand;
-use crate::SessionIdArgs;
 use crate::error::{Error, Result};
+use crate::{AgentArgs, SessionCommand, SessionIdArgs};
 
-use super::super::config::{resolve_session_store_type_from_config, resolve_store_type_from_clap};
 use super::table::print_table;
 
-// region:    --- Functions
+// region:    --- SessionCommand: Impls
 
-/// Dispatch an `agent session` subcommand.
-pub async fn run_session_command(args: &AgentArgs, command: &SessionCommand) -> Result<()> {
-    match command {
-        SessionCommand::List => run_session_list(args).await,
-        SessionCommand::Clear(id) => run_session_clear(args, id).await,
-        SessionCommand::Inspect(id) => run_session_inspect(args, id).await,
+impl SessionCommand {
+    /// Dispatch an `agent session` subcommand.
+    pub(crate) async fn run(&self, args: &AgentArgs) -> Result<()> {
+        match self {
+            Self::List => run_session_list(args).await,
+            Self::Clear(id) => run_session_clear(args, id).await,
+            Self::Inspect(id) => run_session_inspect(args, id).await,
+        }
     }
 }
+
+// endregion: --- SessionCommand: Impls
+
+// region:    --- Functions
 
 /// List all sessions for the current working directory.
 async fn run_session_list(args: &AgentArgs) -> Result<()> {
     let cwd = current_dir()?;
-    let rig = open_rig(args)?;
+    let rig = args.open_session_store()?;
 
     let prefixed = format!("{}-", dir_prefix(&cwd));
 
@@ -70,7 +72,7 @@ async fn run_session_list(args: &AgentArgs) -> Result<()> {
 /// Delete a session by ID.
 async fn run_session_clear(args: &AgentArgs, id: &SessionIdArgs) -> Result<()> {
     let cwd = current_dir()?;
-    let rig = open_rig(args)?;
+    let rig = args.open_session_store()?;
 
     let prefix = dir_prefix(&cwd);
     let target_id = format!("{prefix}-{}", id.id);
@@ -92,7 +94,7 @@ async fn run_session_clear(args: &AgentArgs, id: &SessionIdArgs) -> Result<()> {
 /// Display full details of a specific session.
 async fn run_session_inspect(args: &AgentArgs, id: &SessionIdArgs) -> Result<()> {
     let cwd = current_dir()?;
-    let rig = open_rig(args)?;
+    let rig = args.open_session_store()?;
 
     let prefix = dir_prefix(&cwd);
     let session_id = format!("{prefix}-{}", id.id);
@@ -163,14 +165,6 @@ fn load_compaction_settings() -> CompactionSettings {
 fn current_dir() -> Result<PathBuf> {
     std::env::current_dir()
         .map_err(|e| Error::Custom(format!("Failed to resolve working directory: {e}")))
-}
-
-fn open_rig(args: &AgentArgs) -> Result<RigStoreConfig> {
-    let store_type = resolve_store_type_from_clap(args, resolve_session_store_type_from_config())?;
-    let config = agnt_runtime::config::PluginConfig::load_bootstrap().unwrap_or_default();
-    let paths = agnt_runtime::config::Paths::resolve_for_process(config.paths.as_ref())
-        .map_err(|e| Error::Custom(format!("Failed to resolve application paths: {e}")))?;
-    Ok(RigStoreConfig::new(store_type).with_store_path(paths.store_path))
 }
 
 /// Extract the role and text content from a stored message.

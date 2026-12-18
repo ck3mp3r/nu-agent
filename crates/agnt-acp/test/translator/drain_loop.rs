@@ -6,8 +6,7 @@ use agnt_runtime::protocol::events::CompactionSource;
 
 use super::support::*;
 use crate::translator::{
-    EventTranslator, TurnReceivers, TurnSources, drain_bus_to_notifications,
-    drain_receiver_to_notifications, run_turn_with_notifications,
+    EventTranslator, TurnReceivers, drain_receiver_to_notifications, run_turn_with_notifications,
 };
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
@@ -269,13 +268,13 @@ async fn test_translator_drain_bus_subscribes_and_forwards_events() -> Result<()
     let drain = tokio::spawn(async move {
         let mut translator = EventTranslator::new(SESSION);
         let mut bridge = permission_bridge(selected("allow-once"), empty_pending());
-        drain_bus_to_notifications(
-            TurnSources {
-                stream: publisher.stream(),
-                narration: publisher.narration(),
-                control: publisher.control(),
-                dispositions: publisher.dispositions(),
-            },
+        let mut stream_rx = publisher.stream().subscribe();
+        let mut disposition_rx = publisher.dispositions().subscribe();
+        let mut narration_rx = publisher.narration().subscribe();
+        drain_receiver_to_notifications(
+            &mut stream_rx,
+            &mut disposition_rx,
+            &mut narration_rx,
             drain_sink.as_ref(),
             &mut translator,
             &mut bridge,

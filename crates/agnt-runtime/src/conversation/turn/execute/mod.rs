@@ -260,7 +260,7 @@ where
             meter: ctx.tool_infra.meter.clone(),
             turn_usage: ctx.tool_infra.turn_usage.clone(),
             session_usage: ctx.tool_infra.session_usage.clone(),
-            store_latch: Arc::clone(&ctx.tool_infra.store_latch),
+            store_latch: ctx.tool_infra.store_latch.clone(),
             pending_summary: ctx.tool_infra.pending_summary.clone(),
         },
     );

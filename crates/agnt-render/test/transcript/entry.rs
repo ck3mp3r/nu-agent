@@ -1,9 +1,7 @@
-//! Transcript entry tests: the tool entry's payload and the entry padding.
+//! Transcript entry tests: the tool entry's payload and the user turn's surface.
 
 use super::{BannerEntry, MessageEntry, NoticeEntry, TaskEntry, ToolEntry, TranscriptEntry};
-use crate::transcript::ir::{
-    ContentKind, Display, DisplaySection, MessageRole, NoticeKind, ToolName,
-};
+use crate::transcript::ir::{MessageRole, NoticeKind, RowSurface, ToolName};
 use crate::transcript::renderer::ItemStatus;
 use agnt_kernel::{BuiltinKind, ToolCall, ToolKind, ToolSource};
 
@@ -41,128 +39,6 @@ fn test_entry_tool_entry_carries_call_preview_result_and_status() -> Result<()> 
     assert!(tool.preview.is_none());
     assert!(tool.result.is_none());
     assert_eq!(tool.status, ItemStatus::InProgress);
-    Ok(())
-}
-
-/// Component-owned padding: prose, notices, and banners are flush — the pair
-/// table carries their spacing. A tool entry whose display paints a code or
-/// diff surface closes with one blank row below its band. The padding is the
-/// entry's own property, derived from its payload — never a renderer heuristic.
-#[test]
-fn test_entry_padding_belongs_to_the_entry() -> Result<()> {
-    // -- Setup & Fixtures
-    let call = ToolCall::new(ToolName("read".to_string()), ToolSource::Unknown, "");
-    let cases = [
-        (
-            TranscriptEntry::Message(MessageEntry {
-                role: MessageRole::User,
-                markdown: "hi".to_string(),
-                timestamp_millis: None,
-                model: None,
-                agent: None,
-            }),
-            (0usize, 0usize),
-        ),
-        (
-            TranscriptEntry::Message(MessageEntry {
-                role: MessageRole::Assistant,
-                markdown: "hi".to_string(),
-                timestamp_millis: None,
-                model: None,
-                agent: None,
-            }),
-            (0, 0),
-        ),
-        (
-            TranscriptEntry::Tool(ToolEntry {
-                call,
-                preview: None,
-                result: None,
-                status: ItemStatus::Done,
-                elapsed_millis: None,
-            }),
-            (0, 0),
-        ),
-        (
-            TranscriptEntry::Tool(ToolEntry {
-                call: ToolCall::new(ToolName("nu".to_string()), ToolSource::Unknown, ""),
-                preview: None,
-                result: Some(Display {
-                    title: None,
-                    sections: vec![DisplaySection {
-                        label: None,
-                        kind: ContentKind::Code {
-                            language: "nu".to_string(),
-                        },
-                        content: "ls".to_string(),
-                        stats: None,
-                    }],
-                }),
-                status: ItemStatus::Done,
-                elapsed_millis: None,
-            }),
-            (0, 0),
-        ),
-        (
-            TranscriptEntry::Tool(ToolEntry {
-                call: ToolCall::new(ToolName("nu".to_string()), ToolSource::Unknown, ""),
-                preview: Some(Display {
-                    title: None,
-                    sections: vec![DisplaySection {
-                        label: None,
-                        kind: ContentKind::Code {
-                            language: "nu".to_string(),
-                        },
-                        content: "ls".to_string(),
-                        stats: None,
-                    }],
-                }),
-                result: None,
-                status: ItemStatus::InProgress,
-                elapsed_millis: None,
-            }),
-            (0, 1),
-        ),
-        (
-            TranscriptEntry::Tool(ToolEntry {
-                call: ToolCall::new(ToolName("edit".to_string()), ToolSource::Unknown, ""),
-                preview: None,
-                result: Some(Display {
-                    title: None,
-                    sections: vec![DisplaySection {
-                        label: None,
-                        kind: ContentKind::Diff {
-                            language: "diff".to_string(),
-                            path: "a.rs".to_string(),
-                        },
-                        content: "@@ -1 +1 @@".to_string(),
-                        stats: None,
-                    }],
-                }),
-                status: ItemStatus::Done,
-                elapsed_millis: None,
-            }),
-            (0, 1),
-        ),
-        (
-            TranscriptEntry::Notice(NoticeEntry {
-                kind: NoticeKind::System,
-                text: "note".to_string(),
-            }),
-            (0, 0),
-        ),
-        (
-            TranscriptEntry::Banner(BannerEntry {
-                text: "logo".to_string(),
-            }),
-            (0, 0),
-        ),
-    ];
-
-    // -- Exec & Check
-    for (entry, expected) in cases {
-        assert_eq!(entry.padding(), expected, "padding of {entry:?}");
-    }
     Ok(())
 }
 
@@ -286,7 +162,7 @@ fn test_entry_nu_summary_prints_the_measure_or_the_bound() -> Result<()> {
 fn test_entry_message_has_footer_follows_the_facts() -> Result<()> {
     // -- Setup & Fixtures
     let entry = |timestamp_millis, model: Option<&str>, agent: Option<&str>| MessageEntry {
-        role: MessageRole::Assistant,
+        role: MessageRole::User,
         markdown: "hi".to_string(),
         timestamp_millis,
         model: model.map(str::to_string),
@@ -301,11 +177,67 @@ fn test_entry_message_has_footer_follows_the_facts() -> Result<()> {
             entry(Some(1_700_000_000_000), Some("openai/gpt-5"), Some("coder")),
             true,
         ),
+        // A slot holding an empty identity is unknown, not a segment.
+        (entry(None, Some(""), None), false),
     ];
 
     // -- Exec & Check
     for (entry, expected) in cases {
         assert_eq!(entry.has_footer(), expected, "has_footer of {entry:?}");
+    }
+    Ok(())
+}
+
+/// WHEN an assistant turn carries facts, THEN it SHALL carry no footer: the
+/// composition describes the prompt that was sent, not the reply.
+#[test]
+fn test_entry_message_assistant_carries_no_footer() -> Result<()> {
+    // -- Setup & Fixtures
+    let mut entry = MessageEntry {
+        role: MessageRole::User,
+        markdown: "hi".to_string(),
+        timestamp_millis: Some(1_700_000_000_000),
+        model: Some("openai/gpt-5".to_string()),
+        agent: Some("coder".to_string()),
+    };
+    assert!(entry.has_footer(), "the fixture carries every fact");
+
+    // -- Exec
+    entry.role = MessageRole::Assistant;
+
+    // -- Check
+    assert!(
+        !entry.has_footer(),
+        "the reply owns no footer for the prompt's facts"
+    );
+    Ok(())
+}
+
+/// WHEN a user turn projects its rows, THEN every row SHALL name the user
+/// surface; assistant prose SHALL name none. The entry owns the surface its role
+/// paints, so no surface assigns it of its own.
+#[test]
+fn test_entry_message_lines_name_the_user_surface() -> Result<()> {
+    // -- Setup & Fixtures
+    let message = |role| MessageEntry {
+        role,
+        markdown: "two lines\n\nof prose".to_string(),
+        timestamp_millis: None,
+        model: None,
+        agent: None,
+    };
+
+    // -- Exec
+    let user = message(MessageRole::User).lines(Some(80));
+    let assistant = message(MessageRole::Assistant).lines(Some(80));
+
+    // -- Check
+    assert!(!user.is_empty(), "the turn projects rows");
+    for row in &user {
+        assert_eq!(row.surface, Some(RowSurface::User), "{row:?}");
+    }
+    for row in &assistant {
+        assert_eq!(row.surface, None, "{row:?}");
     }
     Ok(())
 }

@@ -6,6 +6,11 @@ use ratatui::{
 };
 use unicode_width::UnicodeWidthStr;
 
+use agnt_render::catalog::picker::{
+    AGENT_HEADER, LEVEL_HEADER, MODEL_HEADER, THEME_HEADER, THEME_HINT,
+};
+use agnt_runtime::protocol::picker::{ModelPrice, PriceUnit};
+
 use crate::runtime::panels::{
     AGENT_PICKER_EMPTY_STATE_MESSAGE, MODEL_PICKER_EMPTY_STATE_MESSAGE, PICKER_HIGHLIGHT_SYMBOL,
     REASONING_PICKER_EMPTY_STATE_MESSAGE, THEME_PICKER_EMPTY_STATE_MESSAGE, picker_action_keys,
@@ -15,13 +20,14 @@ use crate::runtime::render::frame::{
     ModalPanelKind, modal_rect_for_panel, picker_column_budgets, popup_body_rows,
 };
 use crate::runtime::render::picker_table::{
-    PickerTableLayout, blank_picker_row, render_picker_table, rows_with_sections,
+    PickerTableLayout, SectionedRows, blank_picker_row, render_picker_table,
 };
 use crate::runtime::render::{
     PickerFooter, UnhandledPayload, render_empty_state, render_modal_frame, render_popup_hint_row,
 };
 use crate::runtime::status::format::ellipsize;
 use crate::state::PickerPayload;
+use crate::view::TuiView;
 
 use crate::runtime::RuntimeCoordinator;
 
@@ -29,7 +35,7 @@ use crate::runtime::RuntimeCoordinator;
 
 /// The models picker's column constraints: MODEL, CTX, PRICE, the active
 /// marker, and the configured marker. Shared with the width unit test so the
-/// asserted budgets are the rendered ones (task 5f57acbb).
+/// asserted budgets are the rendered ones.
 pub(in crate::runtime::render) const MODEL_PICKER_COLUMNS: [Constraint; 5] = [
     Constraint::Min(20),
     Constraint::Length(6),
@@ -121,7 +127,7 @@ impl RuntimeCoordinator {
                 .copied()
                 .unwrap_or_default()
                 .saturating_sub(usize::from(MODEL_PICKER_TEXT_INDENT - LIST_TEXT_INDENT));
-            let sectioned = rows_with_sections(
+            let sectioned = SectionedRows::sectioned(
                 &options,
                 picker_state.selection,
                 &self.theme,
@@ -159,7 +165,7 @@ impl RuntimeCoordinator {
                     let context_cell = context_window
                         .map(|n| format!("{}k", n / 1000))
                         .unwrap_or_default();
-                    let cost_cell = cost.clone().unwrap_or_default();
+                    let cost_cell = cost.map(|price| price.price_cell()).unwrap_or_default();
                     let mut row = Row::new(vec![
                         Cell::from(format!("  {}", ellipsize(identity, identity_budget))),
                         Cell::from(Line::from(context_cell).right_aligned()),
@@ -185,9 +191,9 @@ impl RuntimeCoordinator {
             );
 
             let header = Row::new(vec![
-                Cell::from("MODEL"),
-                Cell::from(Line::from("CTX").right_aligned()),
-                Cell::from(Line::from("PRICE").right_aligned()),
+                Cell::from(MODEL_HEADER[0]),
+                Cell::from(Line::from(MODEL_HEADER[1]).right_aligned()),
+                Cell::from(Line::from(MODEL_HEADER[2]).right_aligned()),
                 Cell::from(""),
                 Cell::from(""),
             ]);
@@ -250,7 +256,7 @@ impl RuntimeCoordinator {
         render_picker_table(
             frame,
             rows[1],
-            Row::new(vec!["Level"]),
+            Row::new(LEVEL_HEADER),
             table_rows,
             PickerTableLayout {
                 columns: &[Constraint::Min(12)],
@@ -350,7 +356,7 @@ impl RuntimeCoordinator {
             render_picker_table(
                 frame,
                 rows[1],
-                Row::new(vec!["Agent", "Description", "A"]),
+                Row::new(AGENT_HEADER),
                 table_rows,
                 PickerTableLayout {
                     columns: &columns,
@@ -376,12 +382,7 @@ impl RuntimeCoordinator {
             &self.theme,
         );
         let rows = popup_body_rows(inner, 0);
-        render_popup_hint_row(
-            frame,
-            rows[0],
-            Line::from("Select a color theme"),
-            &self.theme,
-        );
+        render_popup_hint_row(frame, rows[0], Line::from(THEME_HINT), &self.theme);
 
         let Some(picker_state) = self.state.picker.active_state() else {
             return;
@@ -404,7 +405,7 @@ impl RuntimeCoordinator {
             render_picker_table(
                 frame,
                 rows[1],
-                Row::new(vec!["Theme"]),
+                Row::new(THEME_HEADER),
                 table_rows,
                 PickerTableLayout {
                     columns: &[Constraint::Min(12)],
@@ -418,3 +419,18 @@ impl RuntimeCoordinator {
 }
 
 // endregion: --- RuntimeCoordinator
+
+// region:    --- TuiView
+
+impl TuiView for ModelPrice {
+    /// The cell's bytes: the input rate, a slash, then the output rate, each as
+    /// dollars quoted per the unit the price carries. The rounding and the
+    /// glyphs are this drawer's, so a format change lands in this file alone.
+    fn price_cell(&self) -> String {
+        match self.unit {
+            PriceUnit::PerMillionTokens => format!("${:.2}/${:.2}", self.input, self.output),
+        }
+    }
+}
+
+// endregion: --- TuiView

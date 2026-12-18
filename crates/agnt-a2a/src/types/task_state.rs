@@ -38,6 +38,30 @@ impl TaskState {
             TaskState::Completed | TaskState::Failed | TaskState::Canceled | TaskState::Rejected
         )
     }
+
+    /// Whether the state machine allows a move from this state to `to`.
+    ///
+    /// Valid transitions:
+    /// - `Submitted` → `Working` | `Canceled` | `Rejected`
+    /// - `Working` → `InputRequired` | `Completed` | `Failed` | `Canceled` | `Rejected`
+    /// - `InputRequired` → `Working` | `Canceled`
+    ///
+    /// Every transition from a terminal state is invalid.
+    pub(crate) fn can_transition_to(&self, to: &TaskState) -> bool {
+        matches!(
+            (self, to),
+            (TaskState::Submitted, TaskState::Working)
+                | (TaskState::Submitted, TaskState::Canceled)
+                | (TaskState::Submitted, TaskState::Rejected)
+                | (TaskState::Working, TaskState::InputRequired)
+                | (TaskState::Working, TaskState::Completed)
+                | (TaskState::Working, TaskState::Failed)
+                | (TaskState::Working, TaskState::Canceled)
+                | (TaskState::Working, TaskState::Rejected)
+                | (TaskState::InputRequired, TaskState::Working)
+                | (TaskState::InputRequired, TaskState::Canceled)
+        )
+    }
 }
 
 impl fmt::Display for TaskState {

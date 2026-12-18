@@ -2,9 +2,8 @@ use super::*;
 
 // --- tool_success rehydration tests ---
 
-/// A row without a persisted verdict flag rehydrates as tool_success ==
-/// Some(true) — the verdict flag decides the success mapping, whatever the
-/// output text looks like.
+/// A call whose stored result carried no error flag rehydrates as a success —
+/// the verdict flag decides the status, whatever the output text looks like.
 #[test]
 fn hydrate_unflagged_tool_results_rehydrate_as_success() -> Result<()> {
     // -- Setup & Fixtures
@@ -42,15 +41,11 @@ fn hydrate_unflagged_tool_results_rehydrate_as_success() -> Result<()> {
     // -- Exec & Check
     for (name, call_id, text) in cases {
         let entries = tool_call_entries(call_id, text, false)?;
-        let snapshots = hydrate(&entries, std::path::Path::new("."));
-        let tool = snapshots
-            .iter()
-            .find(|snapshot| snapshot.role() == "tool")
-            .ok_or("should be a tool snapshot")?;
+        let records = hydrate(&entries);
         assert_eq!(
-            tool.tool_success(),
-            Some(true),
-            "{name}: unflagged rows must rehydrate as success — the verdict flag decides"
+            outcomes(&records).first().map(|outcome| outcome.status()),
+            Some(ToolStatus::Success),
+            "{name}: unflagged calls must rehydrate as success — the verdict flag decides"
         );
     }
     Ok(())
@@ -59,8 +54,7 @@ fn hydrate_unflagged_tool_results_rehydrate_as_success() -> Result<()> {
 // --- multi-call display pairing tests ---
 
 /// A display-yielding result pairs with its own call: with calls [A, B, C] in
-/// one assistant message and only A yielding a display, the display snapshot
-/// lands between A and B.
+/// one assistant message, each call keeps its place and its own identity.
 #[test]
 fn hydrate_multi_call_turn_pairs_display_with_owning_call() -> Result<()> {
     // -- Setup & Fixtures
@@ -71,23 +65,25 @@ fn hydrate_multi_call_turn_pairs_display_with_owning_call() -> Result<()> {
     ])?;
 
     // -- Exec
-    let snapshots = hydrate(&entries, std::path::Path::new("."));
+    let records = hydrate(&entries);
 
-    // -- Check: one snapshot per call, in call order. The display is derived by
-    // the surface from each row's data, so the fold carries no display rows.
-    let roles: Vec<&str> = snapshots.iter().map(|snapshot| snapshot.role()).collect();
+    // -- Check: one row per call, in call order. The display is derived by the
+    // surface from each row's data, so the log carries no display rows.
     assert_eq!(
-        roles,
+        row_kinds(&records),
         vec!["tool", "tool", "tool"],
         "the nu call keeps its place ahead of the get_task rows"
     );
-    assert_eq!(snapshots[0].tool_name(), Some("nu"));
+    assert_eq!(
+        call_names(&records),
+        vec!["nu", "c5t__get_task", "c5t__get_task"]
+    );
 
     Ok(())
 }
 
-/// Every display-yielding call in one assistant message interleaves with its
-/// own tool snapshot in call order.
+/// Every display-yielding call in one assistant message keeps its own identity,
+/// in call order.
 #[test]
 fn hydrate_multi_call_turn_interleaves_every_display() -> Result<()> {
     // -- Setup & Fixtures
@@ -98,33 +94,41 @@ fn hydrate_multi_call_turn_interleaves_every_display() -> Result<()> {
     ])?;
 
     // -- Exec
-    let snapshots = hydrate(&entries, std::path::Path::new("."));
+    let records = hydrate(&entries);
 
-    // -- Check: one snapshot per call, in call order. The fold carries data; the
+    // -- Check: one row per call, in call order. The log carries data; the
     // surface derives each display from the call it belongs to.
-    let roles: Vec<&str> = snapshots.iter().map(|snapshot| snapshot.role()).collect();
     assert_eq!(
-        roles,
+        row_kinds(&records),
         vec!["tool", "tool", "tool"],
         "one row per call, in call order"
     );
-    let names: Vec<Option<&str>> = snapshots
+    assert_eq!(
+        call_names(&records),
+        vec!["nu", "nu", "nu"],
+        "every call keeps its own identity"
+    );
+    let arguments: Vec<&str> = started_calls(&records)
         .iter()
-        .map(|snapshot| snapshot.tool_name())
+        .map(|call| call.arguments.as_str())
         .collect();
     assert_eq!(
-        names,
-        vec![Some("nu"), Some("nu"), Some("nu")],
-        "every call keeps its own identity"
+        arguments,
+        vec![
+            r#"{"command":"ls"}"#,
+            r#"{"command":"pwd"}"#,
+            r#"{"command":"date"}"#
+        ],
+        "each call keeps its own arguments"
     );
 
     Ok(())
 }
 
-/// A ToolResult whose call id has no matching ToolCall yields no display
-/// snapshot. The payload embeds a valid `display` object so the pin bites: a
-/// regression that derives and emits a display for an orphan result would
-/// otherwise pass this test vacuously.
+/// A ToolResult whose call id has no matching ToolCall yields no row. The
+/// payload embeds a valid `display` object so the pin bites: a regression that
+/// derives and emits a display for an orphan result would otherwise pass this
+/// test vacuously.
 #[test]
 fn hydrate_orphan_tool_result_emits_no_display() -> Result<()> {
     // -- Setup & Fixtures
@@ -151,49 +155,50 @@ fn hydrate_orphan_tool_result_emits_no_display() -> Result<()> {
     }];
 
     // -- Exec
-    let snapshots = hydrate(&entries, std::path::Path::new("."));
+    let records = hydrate(&entries);
 
     // -- Check
     assert!(
-        snapshots.is_empty(),
-        "an orphan result must emit no snapshot, got: {snapshots:?}"
+        records.is_empty(),
+        "an orphan result must emit no row, got: {records:?}"
     );
 
     Ok(())
 }
 
-/// A persisted verdict flag decides tool_success, regardless of the output
-/// text.
+/// A persisted verdict flag decides the status, regardless of the output text.
 #[test]
 fn hydrate_flagged_tool_results_use_persisted_verdict() -> Result<()> {
-    // -- Case 1: nu_agent_success=true wins over failure-shaped text
+    // -- Case 1: is_error=false wins over failure-shaped text
     let entries = tool_call_entries(
         "call_flag_ok_1",
         "Tool 'nonexistent' is not available.",
         false,
     )?;
-    let snapshots = hydrate(&entries, std::path::Path::new("."));
-    assert_eq!(snapshots.len(), 1, "flag must not change snapshot count");
-    assert_eq!(snapshots[0].role(), "tool");
+    let records = hydrate(&entries);
     assert_eq!(
-        snapshots[0].tool_success(),
-        Some(true),
-        "persisted nu_agent_success=true must win over the `Tool '` text sniff"
+        row_kinds(&records),
+        vec!["tool"],
+        "the flag must not change the row count"
+    );
+    assert_eq!(
+        outcomes(&records).first().map(|outcome| outcome.status()),
+        Some(ToolStatus::Success),
+        "a stored success flag must win over the `Tool '` text"
     );
 
-    // -- Case 2: nu_agent_success=false rehydrates as failure
+    // -- Case 2: is_error=true rehydrates as failure
     let entries = tool_call_entries(
         "call_flag_fail_1",
         "read failed: No such file or directory (os error 2)",
         true,
     )?;
-    let snapshots = hydrate(&entries, std::path::Path::new("."));
-    assert_eq!(snapshots.len(), 1);
-    assert_eq!(snapshots[0].role(), "tool");
+    let records = hydrate(&entries);
+    assert_eq!(row_kinds(&records), vec!["tool"]);
     assert_eq!(
-        snapshots[0].tool_success(),
-        Some(false),
-        "persisted nu_agent_success=false must rehydrate as failure"
+        outcomes(&records).first().map(|outcome| outcome.status()),
+        Some(ToolStatus::Failed),
+        "a stored failure flag must rehydrate as failure"
     );
 
     Ok(())

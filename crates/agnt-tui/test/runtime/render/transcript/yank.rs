@@ -19,10 +19,7 @@ fn yank_payload_matches_displayed_rows() -> Result<()> {
         .push_entry(assistant_entry("assistant reply"));
     let columns = 40u16;
     let list_width = columns - 2;
-    coord
-        .state
-        .transcript
-        .rebuild_height_index(list_width as usize);
+    coord.state.transcript.rebuild_memo(list_width as usize);
     let total = coord.state.transcript.total_visual_rows();
     assert!(total > 1, "fixture must span several visual rows");
 
@@ -75,10 +72,7 @@ fn yank_payload_carries_the_prompt_footer() -> Result<()> {
         }));
     let columns = 40u16;
     let list_width = columns - 2;
-    coord
-        .state
-        .transcript
-        .rebuild_height_index(list_width as usize);
+    coord.state.transcript.rebuild_memo(list_width as usize);
     let total = coord.state.transcript.total_visual_rows();
     assert!(
         total >= 2,
@@ -155,10 +149,7 @@ fn short_transcript_highlight_and_yank_share_the_painted_rows() -> Result<()> {
     let columns = 40u16;
     let rows = 24u16;
     let list_width = columns - 2;
-    coord
-        .state
-        .transcript
-        .rebuild_height_index(list_width as usize);
+    coord.state.transcript.rebuild_memo(list_width as usize);
     let total = coord.state.transcript.total_visual_rows();
     assert!(
         total < rows as usize,

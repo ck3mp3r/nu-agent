@@ -14,6 +14,11 @@
 //! recognised as the edge. Matching is exact, so a compound name built from an
 //! excluded word (`MarkdownSection`) is not a term.
 //!
+//! One path is exempt, by recorded ruling: the record → item fold under
+//! `agnt-render/src/transcript/` owns its own public API, so the orchestration
+//! half does not scan those files. The term list is unchanged — `SessionRecord`
+//! still bans the name in every drawer file outside that directory.
+//!
 //! The orchestration terms are the settled bus vocabulary of
 //! `docs/bus-channels.md`: the six concern names, the six payload families, and
 //! the `Bus` type they are reached through. The rendering terms are the drawer's
@@ -37,9 +42,15 @@ use crate::architecture::sources::Workspace;
 /// The scan is by symbol, never by text: a word in a doc comment or a string
 /// literal is not a name, so a document that mentions a channel is not a
 /// violation and a syntax-highlighting scope is not one either.
+///
+/// The drawer crate's `transcript/` fold is the one path the orchestration half
+/// does not scan; see `RENDER_TRANSCRIPT_PREFIX`.
 pub fn arch_2_vocabulary_purity(ws: &Workspace) -> Vec<Violation> {
     let mut violations = Vec::new();
     for (label, _) in ws.sources() {
+        if label.starts_with(RENDER_TRANSCRIPT_PREFIX) {
+            continue;
+        }
         let terms: &[&str] = if label.starts_with(RUNTIME_PREFIX) {
             &RENDERING_TERMS
         } else if label.starts_with(RENDER_PREFIX) {
@@ -74,6 +85,18 @@ const ASSERTION: &str = "ARCH-2";
 const RUNTIME_PREFIX: &str = "agnt-runtime/src/";
 const RENDER_PREFIX: &str = "agnt-render/src/";
 
+/// The drawer crate's transcript fold, the one path the orchestration half does
+/// not scan.
+///
+/// The fold reduces a `SessionRecord` into transcript items, so it owns the
+/// record's name in its own public API: a signature that takes the record is the
+/// fold's vocabulary, not a leak from the orchestration side. The exemption is by
+/// path and by nothing else — the term stays in [`ORCHESTRATION_TERMS`], and every
+/// drawer file outside this directory is measured exactly as before. The trailing
+/// separator is load-bearing: a sibling directory whose name merely starts with
+/// `transcript` is not exempt.
+const RENDER_TRANSCRIPT_PREFIX: &str = "agnt-render/src/transcript/";
+
 /// The bus vocabulary, read off `docs/bus-channels.md`.
 ///
 /// The six concern names, the six payload families that ride them, and the type
@@ -102,13 +125,21 @@ const ORCHESTRATION_TERMS: [&str; 13] = [
 ///
 /// Distinctive names only: each is a term no runtime file carries today, so a
 /// hit is a leak rather than a shared word.
-const RENDERING_TERMS: [&str; 13] = [
-    "RenderBackend",
+///
+/// A name the tree no longer declares is not a term: `RenderBackend` and
+/// `PlannedEntry` left the list with the types that carried them. `PlannedFrame`
+/// was never added — the plan renamed to `FramePlan` before landing, and the list
+/// already holds that name.
+const RENDERING_TERMS: [&str; 16] = [
+    "TranscriptBackend",
+    "FamilyRender",
     "RowRect",
+    "RowIR",
+    "RowContext",
     "LayoutPlanner",
     "EntryFamily",
     "FramePlan",
-    "PlannedEntry",
+    "PlannedItem",
     "PlainBackend",
     "ToolView",
     "ContentKind",

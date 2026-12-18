@@ -15,20 +15,15 @@ mod records;
 mod submit;
 mod support;
 
-pub use fold::{Fold, RenderInput, reduce};
+pub use fold::{Fold, RenderInput};
 
 pub(crate) use labels::{
     narration_kind_label, narration_payload_bytes, record_kind_label, record_payload_bytes,
 };
 
-pub(crate) use records::{prompt_facts, release_turn};
+pub(crate) use records::prompt_facts;
 
 pub(crate) use support::VISUAL_REQUIRES_TRANSCRIPT_FOCUS_STATUS;
-
-// The status strings and the permission-card helper are consumed by the test
-// suites at this module path; the library build reaches them where they live.
-#[cfg(test)]
-pub(crate) use records::apply_permission_request_display;
 
 #[cfg(test)]
 pub(crate) use support::{ESC_ABORT_CONFIRM_STATUS, ESC_SETTLED_STATUS};

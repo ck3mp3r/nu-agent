@@ -138,14 +138,15 @@ fn test_cli_parses_utility_subcommands() -> Result<()> {
 }
 
 #[test]
-fn test_cli_mode_defaults_to_tui_on_both_entry_points() -> Result<()> {
+fn test_cli_mode_is_absent_without_the_flag_on_both_entry_points() -> Result<()> {
     // -- Exec
     let agent = Cli::try_parse_from(["agent"])?;
     let a2a = Cli::try_parse_from(["agent", "a2a"])?;
 
-    // -- Check: the TUI is the default whatever the terminal state.
-    assert_eq!(agent.args.mode, AgentMode::Tui);
-    assert_eq!(a2a.args.mode, AgentMode::Tui);
+    // -- Check: an absent flag leaves the mode for the resolver, which reads
+    // `AGENT_MODE`, then config.toml, then the built-in `tui`.
+    assert_eq!(agent.args.mode, None);
+    assert_eq!(a2a.args.mode, None);
     Ok(())
 }
 
@@ -161,10 +162,10 @@ fn test_cli_parses_every_mode_value_on_both_entry_points() -> Result<()> {
     // -- Exec & Check
     for (value, expected) in cases {
         let agent = Cli::try_parse_from(["agent", "--mode", value])?;
-        assert_eq!(agent.args.mode, expected, "agent --mode {value}");
+        assert_eq!(agent.args.mode, Some(expected), "agent --mode {value}");
 
         let a2a = Cli::try_parse_from(["agent", "a2a", "--mode", value])?;
-        assert_eq!(a2a.args.mode, expected, "agent a2a --mode {value}");
+        assert_eq!(a2a.args.mode, Some(expected), "agent a2a --mode {value}");
     }
     Ok(())
 }

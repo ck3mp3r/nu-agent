@@ -51,7 +51,7 @@ A genuine extraction is still the legitimate path, and it grows no baseline row:
 
 ## 2. The kernel is a data plane, not a processing stage
 
-**Status:** enforced for records and display types. The transcript fold lives in `agnt-storage` (see §8).
+**Status:** enforced for records, display types, and the fold home. The transcript fold and the row→record projection both live in `agnt-storage` (see §8).
 
 `agnt-kernel` carries records, events, the bus, rings, cancel state, and the methods that keep that data coherent. It may contain moving parts.
 
@@ -100,6 +100,11 @@ A display payload built by the producer is the defect. Relocating it to a third 
 
 **Adding a tool that draws something** is one arm in `call_line` and, if it draws a result or a preview, one arm in `result_body` / `preview_body`. `tool_view.rs` is the only file that changes.
 
+**The same rule holds for a role's ink.** A span names a role; what the role wears — its slot and its modifiers — is resolved once, in `StyleHint::ink`, and each surface translates that answer into its own target (`SpanInk`). A surface that keeps a colour or a modifier of its own has decided what the render layer already answers.
+
+- ✅ The lane's gutter marker names a role too (the `StyleHint::MarkerUser` / `MarkerTool` / `MarkerNotice` / `MarkerBanner` / `MarkerMuted` family): the lane accent and the rail's one dim. `SpanInk::dim` has those single writers — no text role dims, so the `Meta`/`Muted` slots stay a colour and the rail stays chrome.
+- ❌ A surface that adds a modifier to a resolved role — the pane's marker style once carried its own `DIM`, and when the drawer's answer lost the dim the two surfaces silently disagreed.
+
 ---
 
 ## 4. Text is parsed once, at the boundary
@@ -111,7 +116,7 @@ A display payload built by the producer is the defect. Relocating it to a third 
 - ✅ User-visible strings are frozen: whoever owns the text reproduces it byte-for-byte.
 - ❌ Branching behaviour on a name string, a message prefix, or a serialized token.
 
-**A layer that needs text declares its own trait on the kernel type.** The session-grant cache keys on the `ToolSource` variant, not on its label. `ToolSourceLabel` in `agnt-tty` writes the tool lines; the session-grant cache matches the variant. The trait stays inside the layer that draws, and the kernel supplies no mapping.
+**A layer that needs text declares its own trait on the kernel type.** The session-grant cache keys on the `ToolSource` variant, not on its label. `TtyView` in `agnt-tty` writes the tool lines; the session-grant cache matches the variant. The trait stays inside the layer that draws, and the kernel supplies no mapping.
 
 ---
 
@@ -180,15 +185,17 @@ pub async fn run(runtime: R, config: LoopConfig<F, H>) -> Result<Value, LabeledE
 
 ## 8. The store owns the transcript ETL
 
-**Status:** direction.
+**Status:** enforced.
 
 What goes into a transcript for posterity ends up in `agnt-storage`, and that is where the ETL layer lives. The same store feeds re-hydration after a session reload, so live and replayed data converge because both derive from one transcript.
 
-- ✅ `agnt-storage` owns the stream→transcript fold.
+- ✅ `agnt-storage` owns both halves of the round trip: the stream→transcript fold (`transcript/fold.rs`) and the row→record projection the reload answers from (`transcript/rehydrate.rs`). A resumed session folds `SessionRecord`s — exactly what a live turn publishes — so the reload mints no role text and parses none.
 - ✅ Surfaces keep projection caches over what the store hands them; a cache is not a source of truth.
 - ❌ A canonical fold in the kernel.
 - ❌ A surface-owned fold as the canonical source for other surfaces.
 - ❌ Rendering a derived line into a persisted row: the row holds the data, the drawer derives the line.
+
+**The write's owner.** The store's rows are written where the session's conversation is rewritten: the settle writes them for a settled turn, and the compaction path writes them for a sweep or an undo. The fold's input is the record log the conversation's entries decode to, and the fold positions a row across the whole session, so the writer holds the session's whole log. A live record stream does not carry that log — it publishes the records of the turn in flight — so the writer's input is the conversation the store already keeps, decoded once per write. The reload writes nothing: it projects the rows back, and a store holding no row is answered by the same decode the writer folds, so a refused write never costs a transcript.
 
 ---
 

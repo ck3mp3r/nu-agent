@@ -351,16 +351,13 @@ async fn run_hydrated_interactive_loop_hydrates_before_first_pump() -> TResult {
     };
     let ui = FakeInteractiveUi::with_prompts(&[]).with_bus(bus.clone());
 
-    let messages = vec![
-        UiMessageSnapshot::new("user", "from history"),
-        UiMessageSnapshot::new("assistant", "from assistant"),
-    ];
+    let messages = hydration_log("from history", "from assistant");
 
     let spawner = ui.make_event_spawner();
     let (_runtime, result) = drive_loop(
         runtime,
         LoopConfig::default()
-            .with_hydration(messages, None)
+            .with_hydration(messages)
             .with_bus(bus)
             .with_event_sink(spawner),
         Span::test_data(),
@@ -385,20 +382,12 @@ async fn run_hydrated_interactive_loop_hydrates_exactly_once() -> TResult {
     };
     let ui = FakeInteractiveUi::with_prompts(&[]).with_bus(bus.clone());
 
-    let messages = vec![UiMessageSnapshot::new("user", "history"), {
-        let mut s = UiMessageSnapshot::new("assistant", "response");
-        s.usage = Some(UiMessageUsageSnapshot {
-            input_tokens: None,
-            output_tokens: None,
-            total_tokens: Some(321),
-        });
-        s
-    }];
+    let messages = hydration_log("history", "response");
     let spawner = ui.make_event_spawner();
     let (_runtime, result) = drive_loop(
         runtime,
         LoopConfig::default()
-            .with_hydration(messages, None)
+            .with_hydration(messages)
             .with_bus(bus)
             .with_event_sink(spawner),
         Span::test_data(),

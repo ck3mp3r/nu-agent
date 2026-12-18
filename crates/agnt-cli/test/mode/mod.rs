@@ -18,11 +18,23 @@ mod lifecycle;
 #[path = "single_turn.rs"]
 mod single_turn;
 
+#[path = "slash.rs"]
+mod slash;
+
 #[path = "support.rs"]
 mod support;
 
+#[path = "theme.rs"]
+mod theme;
+
 #[path = "tty.rs"]
 mod tty;
+
+#[path = "tty_a2a.rs"]
+mod tty_a2a;
+
+#[path = "tty_loop.rs"]
+mod tty_loop;
 
 // endregion: --- Modules
 

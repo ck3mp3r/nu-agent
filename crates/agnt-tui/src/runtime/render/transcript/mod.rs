@@ -1,21 +1,21 @@
-//! The transcript pane: the frame plan painted through the ratatui backend.
+//! The transcript pane: the frame plan painted through the pane's encoder.
 //!
-//! The pane owns the two things no entry widget can know: the scroll window and
-//! the gap rows between neighbours. It asks the store for the frame plan of the
-//! visible window, paints each planned entry through [`RatatuiBackend`], and
-//! paints the gap rows itself — a gap row bleeds the user surface when a user
-//! turn borders it, which is a fact about two neighbours, not about one entry.
-//! The pane also owns the cursor slot and the selection overlay: the backend
-//! paints entry content only.
+//! The pane owns the two things no entry widget can know: the scroll window and the
+//! cursor slot with the selection overlay. The frame's rows — every block's rect,
+//! the spacer rows between neighbours, and the trailing rows after the last entry —
+//! are the store's frame plan's, so the pane reads them and decides nothing.
 //!
 //! One entry's own rows — its canvas, the rows the window copies out of it, and
-//! the cell whose glyph names the frame clock — live in [`entry_paint`].
+//! the cell whose glyph names the frame clock — live in [`entry_paint`]. The plan's
+//! encoder, which asks the cache for an unchanged entry and the plan for a spacer,
+//! lives in [`plan_paint`].
 
 // region:    --- Modules
 
 mod entry_paint;
+mod plan_paint;
 
-use entry_paint::{EntryPaint, animated_indicator_cell, paint_entry_rows};
+use plan_paint::{PanePaint, paint_chrome};
 
 // endregion: --- Modules
 
@@ -26,15 +26,13 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState};
 
 use agnt_render::Theme;
-use agnt_render::planner::PlannedEntry;
-use agnt_render::transcript::entry::TranscriptEntry;
-use agnt_render::transcript::ir::MessageRole;
+use agnt_render::transcript::render::RowContext;
 
 use crate::rendering::theme::TuiTheme;
 use crate::runtime::render::clock_cells::ClockCell;
-use crate::runtime::render::paint_user_rail_row;
 use crate::runtime::render::row_cache::RowCache;
 use crate::state::{InputMode, PaneFocus, TranscriptStore};
+use crate::view::TuiView;
 use crate::widgets::PaintCtx;
 
 use crate::runtime::RuntimeCoordinator;
@@ -58,19 +56,32 @@ impl RuntimeCoordinator {
             return Vec::new();
         }
         let width = transcript_list_area.width as usize;
-        let viewport_height = transcript_list_area.height as usize;
-        if width == 0 || viewport_height == 0 {
+        let pane_height = transcript_list_area.height as usize;
+        if width == 0 || pane_height == 0 {
             return Vec::new();
         }
+
+        // The pane's boot chrome is the scrollable surface's first rows: the
+        // banner the session opened with and the empty row it closes on, above the
+        // plan's own rows. The offset measures both — chrome and plan — so the
+        // banner leaves the viewport as the transcript grows past it, exactly as a
+        // first item would, instead of standing pinned above the scrolled plan.
+        let chrome =
+            self.state
+                .boot_chrome
+                .rows(&RowContext::new(width, false, self.frame_clock_millis));
+        let chrome_rows = chrome.len();
 
         // Settle the height index before anything reads it: a wholesale rebuild
         // when the width changed, and the one re-measure a streamed fold left
         // pending — so a burst of chunks costs one measurement per frame.
-        self.state.transcript.ensure_height_index(width);
+        self.state.transcript.ensure_memo(width);
 
         let total_visual_rows = self.state.transcript.total_visual_rows();
-        self.state.scroll.viewport_height = viewport_height;
-        let max_scroll = self.state.scroll.sync_after_render(total_visual_rows);
+        let scrollable_rows = chrome_rows.saturating_add(total_visual_rows);
+        self.state.scroll.viewport_height = pane_height;
+        self.state.scroll.chrome_rows = chrome_rows;
+        let max_scroll = self.state.scroll.sync_after_render(scrollable_rows);
         let effective_offset: usize = if transcript_following_tail {
             max_scroll
         } else {
@@ -82,15 +93,20 @@ impl RuntimeCoordinator {
         // user-controlled — untouched.
 
         // Bottom-align content shorter than the viewport: the padding splits
-        // evenly above and below, so a fresh session's logo sits just above
-        // the input box instead of at the top of an empty pane.
-        let top_pad = viewport_height.saturating_sub(total_visual_rows) / 2;
+        // evenly above and below the surface — the chrome and the plan together — so
+        // a fresh session's logo sits just above the input box.
+        let top_pad = pane_height.saturating_sub(scrollable_rows) / 2;
+
+        // The paint maps the visible rows through the joint domain: the chrome rows
+        // below the offset paint first, the plan's window starts at the first plan
+        // row in view, and the chrome rows already scrolled off sit above it.
+        let chrome_in_view = chrome.get(effective_offset..).unwrap_or_default();
         let window = PaintWindow {
             theme: &self.theme,
             width,
-            first_row: effective_offset,
-            height: viewport_height,
-            top: top_pad,
+            first_row: effective_offset.saturating_sub(chrome_rows),
+            height: pane_height.saturating_sub(chrome_in_view.len()),
+            top: top_pad.saturating_add(chrome_in_view.len()),
             now_millis: self.frame_clock_millis,
         };
 
@@ -98,41 +114,59 @@ impl RuntimeCoordinator {
             0,
             0,
             u16::try_from(width).unwrap_or(u16::MAX),
-            u16::try_from(viewport_height).unwrap_or(u16::MAX),
+            u16::try_from(pane_height).unwrap_or(u16::MAX),
         ));
-        let clock_cells = paint_transcript_rows(
-            &self.state.transcript,
-            &window,
-            &mut self.row_cache,
+        paint_chrome(
             &mut canvas,
+            chrome_in_view,
+            top_pad,
+            width,
+            PaintCtx {
+                theme: &Theme::from(&self.theme.palette),
+                now_millis: self.frame_clock_millis,
+            },
         );
+        let clock_cells =
+            self.state
+                .transcript
+                .paint_transcript_rows(&window, &mut self.row_cache, &mut canvas);
         blit(frame.buffer_mut(), &canvas, transcript_list_area);
 
-        // Post-render buffer manipulation: apply selection highlight to visual rows
+        // Post-render buffer manipulation: apply selection highlight to visual rows.
+        // The selection's rows are the scroll domain's; the window's are the plan's,
+        // so the chrome's own rows — which name no plan row — are dropped here.
         if self.state.input.mode == InputMode::Visual
             && let Some(sel) = &self.state.scroll.selection
         {
             let (sel_start, sel_end) = sel.normalized_range();
-            Self::apply_selection_highlight(
-                frame.buffer_mut(),
-                transcript_list_area,
-                sel_start,
-                sel_end,
-                &window,
-                self.theme.selection_bg,
-            );
+            if let Some(sel_end) = self.state.scroll.plan_row(sel_end) {
+                let sel_start = self.state.scroll.plan_row(sel_start).unwrap_or(0);
+                Self::apply_selection_highlight(
+                    frame.buffer_mut(),
+                    transcript_list_area,
+                    sel_start,
+                    sel_end,
+                    &window,
+                    self.theme.selection_bg,
+                );
+            }
         }
 
         // Overlay > cursor indicator at the correct screen position. The
         // backend paints the cursor slot blank, so the pane owns it. The row
         // comes from the same [`PaintWindow`] the paint used, so the marker
-        // rides the window's `top` padding with its own content row.
+        // rides the window's `top` padding with its own content row. The cursor
+        // is a scroll-domain row, so only a plan row carries the marker: the
+        // chrome's rows are no row of the transcript's to mark.
         if self.state.scroll.pane_focus == PaneFocus::Transcript
             && (self.state.input.mode == InputMode::Normal
                 || self.state.input.mode == InputMode::Visual)
-            && window.contains(self.state.scroll.cursor_visual_row)
-            && let Ok(buffer_row) =
-                u16::try_from(window.buffer_row(self.state.scroll.cursor_visual_row))
+            && let Some(cursor_row) = self
+                .state
+                .scroll
+                .plan_row(self.state.scroll.cursor_visual_row)
+            && window.contains(cursor_row)
+            && let Ok(buffer_row) = u16::try_from(window.buffer_row(cursor_row))
         {
             let cursor_screen_y = transcript_list_area.y.saturating_add(buffer_row);
             frame.render_widget(
@@ -141,7 +175,7 @@ impl RuntimeCoordinator {
             );
         }
 
-        if total_visual_rows > viewport_height {
+        if scrollable_rows > pane_height {
             let mut scrollbar_state = ScrollbarState::new(max_scroll).position(effective_offset);
             frame.render_stateful_widget(
                 Scrollbar::new(ScrollbarOrientation::VerticalRight)
@@ -192,137 +226,39 @@ impl PaintWindow<'_> {
     }
 }
 
-/// Paint the transcript window into `buf`.
-///
-/// Pure apart from the frame clock: no scroll state, no terminal. The pane and
-/// the yank path both render through it, so the visible frame and the copied
-/// text cannot drift apart.
-///
-/// `cache` carries each entry's painted rows from one frame to the next. It is
-/// a memo, never a source of truth: the bytes are the same whether a frame
-/// blits a parked canvas or re-renders the entry.
-///
-/// Returns the cells whose glyph reads the frame clock, in buffer coordinates.
-pub(crate) fn paint_transcript_rows(
-    store: &TranscriptStore,
-    window: &PaintWindow<'_>,
-    cache: &mut RowCache,
-    buf: &mut Buffer,
-) -> Vec<ClockCell> {
-    if window.width == 0 || window.height == 0 {
-        return Vec::new();
-    }
-    let (first, last) = store.visible_window(window.first_row, window.height);
-    let plan = store.frame_plan(first, last, window.width);
-    let entries = store.entries();
-    let paint_theme = Theme::from(&window.theme.palette);
-    let now_millis = window.now_millis;
-    // A width or theme that moved since the last frame drops every parked
-    // canvas, before this frame reads one.
-    cache.begin_frame(window.width, paint_theme);
-    let ctx = PaintCtx {
-        theme: &paint_theme,
-        now_millis,
-    };
-    let mut clock_cells: Vec<ClockCell> = Vec::new();
-
-    for planned in &plan.entries {
-        let Some(entry) = entries.get(planned.index) else {
-            continue;
-        };
-        let previous = planned
-            .index
-            .checked_sub(1)
-            .and_then(|index| entries.get(index));
-        paint_gap_rows(buf, planned, previous, entry, window);
-        paint_entry_rows(
-            buf,
-            planned,
-            EntryPaint {
-                entry,
-                version: store.entry_version(planned.index),
-                rail_expanded: store.is_reasoning_expanded(planned.index),
-            },
-            window,
-            ctx,
-            cache,
-        );
-        if let Some(cell) = animated_indicator_cell(planned, entry, window, &paint_theme) {
-            clock_cells.push(cell);
+impl TuiView for TranscriptStore {
+    /// Paint the transcript window into `buf`.
+    ///
+    /// Pure apart from the frame clock: no scroll state, no terminal. The pane and
+    /// the yank path both render through it, so the visible frame and the copied
+    /// text cannot drift apart.
+    ///
+    /// The rows are the store's frame plan's: the window is a range of the plan's
+    /// absolute rows, and the encoder paints the blocks that range covers. Nothing
+    /// here plans, measures or places a row.
+    ///
+    /// `cache` carries each entry's painted rows from one frame to the next. It is
+    /// a memo, never a source of truth: the bytes are the same whether a frame
+    /// blits a parked canvas or re-renders the entry.
+    ///
+    /// Returns the cells whose glyph reads the frame clock, in buffer coordinates.
+    fn paint_transcript_rows(
+        &self,
+        window: &PaintWindow<'_>,
+        cache: &mut RowCache,
+        buf: &mut Buffer,
+    ) -> Vec<ClockCell> {
+        if window.width == 0 || window.height == 0 {
+            return Vec::new();
         }
-    }
-
-    if let Some(planned) = plan.entries.last() {
-        let trailing_start = planned.rect.end();
-        let trailing_bleed = entries.get(planned.index).is_some_and(is_user_turn);
-        for row in trailing_start..trailing_start.saturating_add(plan.trailing_gap) {
-            if !window.contains(row) {
-                continue;
-            }
-            paint_gap_row(
-                buf,
-                window.buffer_row(row),
-                window.width,
-                window.theme,
-                trailing_bleed,
-            );
-        }
-    }
-
-    clock_cells
-}
-
-/// Paint the separator rows before one planned entry. The first row of a run
-/// bleeds the user surface when the previous entry is a user turn; the last
-/// row bleeds when the incoming entry is one. A bleeding row carries the user
-/// rail so the box's top and bottom rows keep the gutter.
-fn paint_gap_rows(
-    buf: &mut Buffer,
-    planned: &PlannedEntry,
-    previous: Option<&TranscriptEntry>,
-    entry: &TranscriptEntry,
-    window: &PaintWindow<'_>,
-) {
-    if planned.gap_before == 0 {
-        return;
-    }
-    // A planned rect starts at the entry's top padding row, so its gap rows
-    // sit directly above it.
-    let gap_end = planned.rect.row;
-    let gap_start = gap_end.saturating_sub(planned.gap_before);
-    let previous_is_user = previous.is_some_and(is_user_turn);
-    let incoming_is_user = is_user_turn(entry);
-    for row in gap_start..gap_end {
-        if !window.contains(row) {
-            continue;
-        }
-        let bleed =
-            (row == gap_start && previous_is_user) || (row + 1 == gap_end && incoming_is_user);
-        paint_gap_row(
-            buf,
-            window.buffer_row(row),
-            window.width,
-            window.theme,
-            bleed,
-        );
-    }
-}
-
-/// Paint one separator row: the row background, and the user rail when the row
-/// sits inside the user box.
-fn paint_gap_row(buf: &mut Buffer, y: usize, width: usize, theme: &TuiTheme, bleed: bool) {
-    let Ok(y) = u16::try_from(y) else {
-        return;
-    };
-    let bg = if bleed { theme.row_user_bg } else { theme.base };
-    let width = u16::try_from(width).unwrap_or(u16::MAX).min(buf.area.width);
-    for x in buf.area.left()..width {
-        if let Some(cell) = buf.cell_mut((x, y)) {
-            cell.set_bg(bg);
-        }
-    }
-    if bleed {
-        paint_user_rail_row(buf, y, usize::from(width), theme);
+        let plan = self.frame_plan();
+        let paint_theme = Theme::from(&window.theme.palette);
+        // A width or theme that moved since the last frame drops every parked
+        // canvas, before this frame reads one.
+        cache.begin_frame(window.width, paint_theme);
+        let mut backend = PanePaint::new(self, window, cache, buf);
+        plan.paint(&mut backend, &paint_theme);
+        backend.into_clock_cells()
     }
 }
 
@@ -355,15 +291,6 @@ pub(super) fn blit(target: &mut Buffer, canvas: &Buffer, area: Rect) {
             }
         }
     }
-}
-
-/// Whether an entry is a user turn. The gap rows around a user turn bleed the
-/// user surface, so the box reads as one block.
-fn is_user_turn(entry: &TranscriptEntry) -> bool {
-    matches!(
-        entry,
-        TranscriptEntry::Message(message) if message.role == MessageRole::User
-    )
 }
 
 // endregion: --- Paint

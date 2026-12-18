@@ -8,6 +8,7 @@ use std::sync::Arc;
 use super::harness::*;
 use super::*;
 use crate::session::management::SessionPersistence;
+use crate::session::rig_state::SessionStateStore;
 use crate::session::settle::SettleInput;
 
 /// A runtime on a store that lives on disk: the facts one open writes are the
@@ -48,12 +49,9 @@ async fn seed(
     let mut conversation = rig_memory::load(&*store, id)?;
     conversation.extend(messages.iter().cloned());
     rig_memory::save(&*store, id, &mut conversation)?;
-    crate::session::rig_state::write_state_records(
-        Arc::clone(&store),
-        "test/model".to_string(),
-        None,
-    )
-    .await?;
+    Arc::clone(&store)
+        .write_state_records("test/model".to_string(), None)
+        .await?;
     Ok(())
 }
 

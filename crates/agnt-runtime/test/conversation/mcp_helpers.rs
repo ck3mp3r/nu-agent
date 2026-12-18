@@ -1,7 +1,7 @@
 use super::*;
 
 use crate::conversation::test_helpers::{mcp_server_config, mcp_tool, tool_definition_named};
-use crate::tools::handler::McpToolRegistry;
+use crate::tools::handler::{LlmVisibleTools, McpToolRegistry};
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -25,11 +25,7 @@ fn enabling_startup_disabled_server_registers_all_discovered_mcp_tools() -> Resu
     .map_err(|e| format!("toggle merge should succeed: {e:?}"))?;
 
     let permissions = crate::tools::authz::PermissionsConfig::safe_defaults(true);
-    let visible = crate::tools::handler::llm_visible_tool_definitions(
-        &tool_definitions,
-        &registry,
-        &permissions,
-    );
+    let visible = tool_definitions.llm_visible(&registry, &permissions);
 
     assert!(visible.iter().any(|tool| tool.name == "k8s__list_pods"));
     assert!(visible.iter().any(|tool| tool.name == "k8s__delete_pod"));
@@ -129,12 +125,12 @@ fn lifecycle_projection_recomputes_from_registry_state_without_runtime() -> Resu
     assert_eq!(projection[0].name, "gh");
     assert!(projection[0].enabled);
     assert!(!projection[0].connected);
-    assert_eq!(projection[0].visible_tool_count, 1);
+    assert_eq!(projection[0].visible_tool_count(), 1);
 
     assert_eq!(projection[1].name, "k8s");
     assert!(!projection[1].enabled);
     assert!(!projection[1].connected);
-    assert_eq!(projection[1].visible_tool_count, 0);
+    assert_eq!(projection[1].visible_tool_count(), 0);
     Ok(())
 }
 

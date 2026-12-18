@@ -1,7 +1,8 @@
 use super::*;
 
 use crate::state::{StatusMessageKind, TranscriptStore};
-use agnt_render::transcript::entry::ToolEntry;
+use agnt_render::transcript::entry::{ToolEntry, TranscriptEntry};
+use agnt_render::transcript::fold::TranscriptList;
 use agnt_render::transcript::ir::{ContentKind, Display, DisplaySection, ToolName};
 use agnt_render::transcript::renderer::ItemStatus;
 use agnt_runtime::protocol::events::InferenceRecord;
@@ -28,8 +29,8 @@ fn test_llm_assistant_stream_folds_chunks_within_one_frame_measure() -> Result<(
     // -- Setup & Fixtures: a streamed turn with an indexed transcript.
     let mut state = busy_state_with_clean_transcript();
     reduce_llm(&mut state, assistant_message("first chunk"));
-    state.transcript.rebuild_height_index(WIDTH);
-    state.transcript.ensure_height_index(WIDTH);
+    state.transcript.rebuild_memo(WIDTH);
+    state.transcript.ensure_memo(WIDTH);
     let start = state
         .transcript
         .assistant_stream_start
@@ -59,7 +60,7 @@ fn test_llm_assistant_stream_folds_chunks_within_one_frame_measure() -> Result<(
     );
 
     // -- Exec: the paint reads the index.
-    state.transcript.ensure_height_index(WIDTH);
+    state.transcript.ensure_memo(WIDTH);
 
     // -- Check: one measure for the burst, and the rows match a wholesale
     // rebuild of the accumulated text.
@@ -91,8 +92,8 @@ fn test_llm_assistant_stream_diff_gate_answers_once_per_frame() -> Result<()> {
     // the sample diff does not repeat it, and a fresh paint window.
     let mut state = AppState::default();
     push_edit_with_diff(&mut state, "other");
-    state.transcript.rebuild_height_index(WIDTH);
-    state.transcript.ensure_height_index(WIDTH);
+    state.transcript.rebuild_memo(WIDTH);
+    state.transcript.ensure_memo(WIDTH);
 
     // -- Exec: the first sample-diff chunk of the window.
     reduce_llm(&mut state, assistant_message(SAMPLE_DIFF));
@@ -105,9 +106,12 @@ fn test_llm_assistant_stream_diff_gate_answers_once_per_frame() -> Result<()> {
     );
 
     // -- Setup & Fixtures: the nearest tool display now carries the same diff.
-    state
-        .transcript
-        .set_tool_result_at(0, diff_display(&["sample"]));
+    {
+        let Some(TranscriptEntry::Tool(tool)) = state.transcript.entry_mut(0) else {
+            return Err("the fixture's first entry must be a tool entry".into());
+        };
+        tool.result = Some(diff_display(&["sample"]));
+    }
 
     // -- Exec: a second chunk of the same window.
     reduce_llm(&mut state, assistant_message(SAMPLE_DIFF));
@@ -120,7 +124,7 @@ fn test_llm_assistant_stream_diff_gate_answers_once_per_frame() -> Result<()> {
     );
 
     // -- Exec: the next frame opens a new window, then the chunk folds again.
-    state.transcript.ensure_height_index(WIDTH);
+    state.transcript.ensure_memo(WIDTH);
     reduce_llm(&mut state, assistant_message(SAMPLE_DIFF));
 
     // -- Check: the new window asked again and dropped the regurgitation.
@@ -145,8 +149,8 @@ fn test_llm_assistant_stream_diff_gate_records_one_projection_per_window() -> Re
     // -- Setup & Fixtures: a completed edit showing a diff for another file.
     let mut state = AppState::default();
     push_edit_with_diff(&mut state, "other");
-    state.transcript.rebuild_height_index(WIDTH);
-    state.transcript.ensure_height_index(WIDTH);
+    state.transcript.rebuild_memo(WIDTH);
+    state.transcript.ensure_memo(WIDTH);
     let calls_before = state.transcript.diff_gate_cost().1;
 
     // -- Exec: the first diff-signature chunk of the window.
@@ -222,8 +226,8 @@ fn test_llm_assistant_stream_silent_discard_drops_the_pending_measure() -> Resul
     // -- Setup & Fixtures: a streamed block with a fold pending.
     let mut state = busy_state_with_clean_transcript();
     reduce_llm(&mut state, assistant_message("provisional one"));
-    state.transcript.rebuild_height_index(WIDTH);
-    state.transcript.ensure_height_index(WIDTH);
+    state.transcript.rebuild_memo(WIDTH);
+    state.transcript.ensure_memo(WIDTH);
     for chunk in 2..=5 {
         reduce_llm(&mut state, assistant_message(&accumulated_text(chunk)));
     }
@@ -242,7 +246,7 @@ fn test_llm_assistant_stream_silent_discard_drops_the_pending_measure() -> Resul
     assert!(state.transcript.assistant_stream_start.is_none());
 
     // -- Exec: the next paint reads the index.
-    state.transcript.ensure_height_index(WIDTH);
+    state.transcript.ensure_memo(WIDTH);
 
     // -- Check: nothing was measured for the dropped entry, and the index
     // matches a wholesale rebuild of what is left.
@@ -352,16 +356,15 @@ fn diff_display(names: &[&str]) -> Display {
 /// entries at the test width.
 fn assert_geometry_matches_wholesale(state: &AppState) -> Result<()> {
     let mut wholesale: TranscriptStore = state.transcript.clone();
-    wholesale.rebuild_height_index(WIDTH);
+    wholesale.rebuild_memo(WIDTH);
     assert_eq!(
         state.transcript.total_visual_rows(),
         wholesale.total_visual_rows(),
         "the deferred measure must match a wholesale rebuild"
     );
-    let len = state.transcript.len();
     assert_eq!(
-        state.transcript.frame_plan(0, len, WIDTH),
-        wholesale.frame_plan(0, len, WIDTH),
+        state.transcript.frame_plan(),
+        wholesale.frame_plan(),
         "the frame plan must match a wholesale rebuild"
     );
     Ok(())

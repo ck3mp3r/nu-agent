@@ -283,14 +283,11 @@ fn test_state_llm_reasoning_replays_as_settled_rails() -> Result<()> {
     let inference = InferenceId::mint();
 
     // -- Exec
-    crate::state::hydration::replay_records(
-        &mut state,
-        [
-            reasoning_chunk(inference, "replayed thought"),
-            reasoning_settled(inference, Some("replayed thought"), false, None),
-            reasoning_settled(InferenceId::mint(), None, true, None),
-        ],
-    );
+    state.replay_records([
+        reasoning_chunk(inference, "replayed thought"),
+        reasoning_settled(inference, Some("replayed thought"), false, None),
+        reasoning_settled(InferenceId::mint(), None, true, None),
+    ]);
 
     // -- Check
     let rails = rails(&state);
@@ -324,7 +321,7 @@ fn test_state_llm_reasoning_expansion_draws_the_streamed_text() -> Result<()> {
         &mut state,
         reasoning_chunk(inference, &vec!["thinking"; 40].join(" ")),
     );
-    state.transcript.rebuild_height_index(40);
+    state.transcript.rebuild_memo(40);
     let collapsed_rows = state.transcript.total_visual_rows();
 
     // -- Exec: the user opens the rail while the call is still thinking.
@@ -333,7 +330,7 @@ fn test_state_llm_reasoning_expansion_draws_the_streamed_text() -> Result<()> {
         .entry_at_visual_row(0)
         .ok_or("the rail covers the first row")?;
     let changed = state.transcript.toggle_reasoning_at(rail);
-    state.transcript.ensure_height_index(40);
+    state.transcript.ensure_memo(40);
 
     // -- Check
     assert!(changed, "the toggle reports the expansion");
@@ -357,7 +354,7 @@ fn test_state_llm_reasoning_stream_burst_measures_once_per_frame() -> Result<()>
     let mut state = busy_state_with_clean_transcript();
     let inference = InferenceId::mint();
     reduce_llm(&mut state, reasoning_chunk(inference, "one"));
-    state.transcript.rebuild_height_index(40);
+    state.transcript.rebuild_memo(40);
     let rail = state
         .transcript
         .entry_at_visual_row(0)
@@ -369,7 +366,7 @@ fn test_state_llm_reasoning_stream_burst_measures_once_per_frame() -> Result<()>
     for text in ["one two", "one two three", "one two three four"] {
         reduce_llm(&mut state, reasoning_chunk(inference, text));
     }
-    state.transcript.ensure_height_index(40);
+    state.transcript.ensure_memo(40);
 
     // -- Check
     assert_eq!(
@@ -388,7 +385,7 @@ fn test_state_llm_reasoning_collapsed_delta_repaints_without_growing() -> Result
     let mut state = busy_state_with_clean_transcript();
     let inference = InferenceId::mint();
     reduce_llm(&mut state, reasoning_chunk(inference, "a thought"));
-    state.transcript.rebuild_height_index(40);
+    state.transcript.rebuild_memo(40);
     let rail = state
         .transcript
         .len()
@@ -405,7 +402,7 @@ fn test_state_llm_reasoning_collapsed_delta_repaints_without_growing() -> Result
         &mut state,
         reasoning_chunk(inference, "a thought, still going"),
     );
-    state.transcript.ensure_height_index(40);
+    state.transcript.ensure_memo(40);
 
     // -- Check
     let after = state

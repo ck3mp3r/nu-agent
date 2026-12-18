@@ -1,3 +1,5 @@
+use crate::transcript::ir::StyleHint;
+
 /// Spinner animation frames for [`ItemStatus::InProgress`]. The indicator is
 /// the status type's own rendering concern, so the frames live with
 /// `ItemStatus` rather than with any particular renderer.
@@ -14,8 +16,35 @@ pub enum ItemStatus {
 }
 
 impl ItemStatus {
+    /// The status a settled call shows, as the record classified it.
+    ///
+    /// One mapping for every surface: a call that succeeded, failed, or produced
+    /// no result settles the same glyph wherever it is drawn.
+    pub fn of_tool(status: agnt_kernel::ToolStatus) -> Self {
+        match status {
+            agnt_kernel::ToolStatus::Success => Self::Done,
+            agnt_kernel::ToolStatus::Failed => Self::Failed,
+            agnt_kernel::ToolStatus::Cancelled => Self::Cancelled,
+        }
+    }
+
+    /// The accent a status mark wears: the bright status colors, with the idle
+    /// states on the faint slot.
+    ///
+    /// The mark's ink is the status's own datum, not a surface's: both surfaces
+    /// resolve this one hint onto their own vocabulary, so a settled call cannot
+    /// wear one accent on the pane and another in the drawer.
+    pub fn hint(&self) -> StyleHint {
+        match self {
+            Self::InProgress => StyleHint::StatusRunning,
+            Self::Done => StyleHint::Success,
+            Self::Failed => StyleHint::Error,
+            Self::Cancelled | Self::Queued | Self::Unknown => StyleHint::StatusIdle,
+        }
+    }
+
     /// The indicator character for this status. Terminal statuses are fixed
-    /// glyphs; `InProgress` cycles through [`IN_PROGRESS_SPINNER_FRAMES`], one
+    /// glyphs; `InProgress` cycles through `IN_PROGRESS_SPINNER_FRAMES`, one
     /// frame every 100 ms of wall-clock time.
     pub fn indicator_char(&self, now_millis: u128) -> &'static str {
         match self {

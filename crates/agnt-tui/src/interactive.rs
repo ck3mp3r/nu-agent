@@ -135,14 +135,15 @@ impl TuiInteractiveUi {
             .set_llm_visible_mcp_tool_count(count);
     }
 
+    /// Seed the transcript with the record log a prior session left, folded
+    /// exactly as a live turn's records fold.
     pub fn hydrate_transcript(
         &mut self,
-        messages: Vec<agnt_runtime::protocol::contracts::UiMessageSnapshot>,
-        last_total_tokens: Option<u64>,
+        records: Vec<agnt_runtime::protocol::events::SessionRecord>,
     ) {
         self.renderer
             .coordinator
-            .hydrate_transcript_from_messages(messages, last_total_tokens);
+            .hydrate_transcript_from_records(records);
     }
 
     pub fn set_mcp_visible_tool_count_by_server_name(&mut self, server_name: &str, count: usize) {
@@ -210,8 +211,8 @@ impl TuiInteractiveUi {
         self.renderer.set_repo_branch_caller_cwd(caller_cwd);
     }
 
-    pub fn push_startup_logo(&mut self) {
-        self.renderer.coordinator.state.push_startup_logo();
+    pub fn show_startup_logo(&mut self) {
+        self.renderer.coordinator.state.show_startup_logo();
     }
 
     pub fn make_render_loop_spawner(

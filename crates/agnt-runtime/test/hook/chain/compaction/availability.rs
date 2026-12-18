@@ -91,15 +91,15 @@ async fn test_hook_chain_command_availability_post_compaction_flips_the_pair() -
     .await?;
 
     // -- Exec: the sweep runs and splices its summary in.
-    let swept = run_compaction(
+    let swept = CompactionPath::new(
+        fx.memory.as_ref(),
+        &fx.compaction,
+        &fx.meter,
+        &Default::default(),
+        &fx.model,
+    )
+    .run(
         "conv-1",
-        &CompactionPath::new(
-            fx.memory.as_ref(),
-            &fx.compaction,
-            &fx.meter,
-            &Default::default(),
-            &fx.model,
-        ),
         CompactionSource::Manual,
         fx.bus.stream(),
         fx.bus.narration(),
@@ -134,15 +134,15 @@ async fn test_hook_chain_command_availability_post_undo_flips_the_pair_back() ->
         ],
     )
     .await?;
-    let swept = run_compaction(
+    let swept = CompactionPath::new(
+        fx.memory.as_ref(),
+        &fx.compaction,
+        &fx.meter,
+        &Default::default(),
+        &fx.model,
+    )
+    .run(
         "conv-1",
-        &CompactionPath::new(
-            fx.memory.as_ref(),
-            &fx.compaction,
-            &fx.meter,
-            &Default::default(),
-            &fx.model,
-        ),
         CompactionSource::Manual,
         fx.bus.stream(),
         fx.bus.narration(),
@@ -189,15 +189,15 @@ async fn test_hook_chain_command_availability_new_messages_after_compaction_offe
         ],
     )
     .await?;
-    let swept = run_compaction(
+    let swept = CompactionPath::new(
+        fx.memory.as_ref(),
+        &fx.compaction,
+        &fx.meter,
+        &Default::default(),
+        &fx.model,
+    )
+    .run(
         "conv-1",
-        &CompactionPath::new(
-            fx.memory.as_ref(),
-            &fx.compaction,
-            &fx.meter,
-            &Default::default(),
-            &fx.model,
-        ),
         CompactionSource::Manual,
         fx.bus.stream(),
         fx.bus.narration(),
@@ -277,15 +277,15 @@ async fn test_hook_chain_command_availability_follows_the_four_states() -> Resul
     );
 
     // -- Setup & Fixtures: state 3 — the sweep lands.
-    let swept = run_compaction(
+    let swept = CompactionPath::new(
+        fx.memory.as_ref(),
+        &fx.compaction,
+        &fx.meter,
+        &Default::default(),
+        &fx.model,
+    )
+    .run(
         "conv-1",
-        &CompactionPath::new(
-            fx.memory.as_ref(),
-            &fx.compaction,
-            &fx.meter,
-            &Default::default(),
-            &fx.model,
-        ),
         CompactionSource::Manual,
         fx.bus.stream(),
         fx.bus.narration(),

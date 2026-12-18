@@ -13,6 +13,7 @@ use crate::conversation::turn::proxy::FilteredToolProxy;
 use crate::conversation::turn::reasoning::ReasoningDelivery;
 use crate::hook::chain::HookChain;
 use crate::hook::permission_resolver::AsyncPermissionResolver;
+use crate::session::rig_state::SessionStateStore;
 use crate::types::{Message, ToolDefinition};
 
 use super::DEFAULT_MAX_TURNS;
@@ -242,12 +243,9 @@ where
             .messages
             .as_deref()
             .and_then(crate::session::rig_state::title_of_messages);
-        match crate::session::rig_state::write_state_records(
-            Arc::clone(store),
-            model.clone(),
-            title.clone(),
-        )
-        .await
+        match Arc::clone(store)
+            .write_state_records(model.clone(), title.clone())
+            .await
         {
             Ok(saved) => {
                 if let (Some(facts), Some(session_id)) = (&facts, &state_session) {

@@ -35,25 +35,20 @@ fn test_transcript_store_entry_version_moves_on_a_content_change() -> Result<()>
     let mut state = AppState::default();
     state.transcript.push_entry(simple_tool_entry());
     push_assistant(&mut state, "first");
-    state.transcript.rebuild_height_index(width);
+    state.transcript.rebuild_memo(width);
     let tool = state.transcript.entry_version(0).ok_or("entry 0 exists")?;
     let streamed = state.transcript.entry_version(1).ok_or("entry 1 exists")?;
 
     // -- Exec: the tool result lands, then a streamed chunk folds.
-    assert!(
-        state.transcript.set_tool_result_at(
-            0,
-            Display {
-                title: None,
-                sections: Vec::new(),
-            }
-        ),
-        "the fixture's first entry must be a tool entry"
-    );
-    state
-        .transcript
-        .fold_stream_markdown_at(1, "first\nsecond".to_string());
-    state.transcript.ensure_height_index(width);
+    let Some(TranscriptEntry::Tool(entry)) = state.transcript.entry_mut(0) else {
+        return Err("the fixture's first entry must be a tool entry".into());
+    };
+    entry.result = Some(Display {
+        title: None,
+        sections: Vec::new(),
+    });
+    stream_into(&mut state, 1, "first\nsecond");
+    state.transcript.ensure_memo(width);
 
     // -- Check: both revisions moved, both ids stayed.
     let tool_after = state.transcript.entry_version(0).ok_or("entry 0 exists")?;

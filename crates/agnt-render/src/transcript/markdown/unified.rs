@@ -6,8 +6,9 @@ use super::project_markdown_to_lines;
 /// pulldown-cmark pipeline. Preserves single blank lines between blocks
 /// for readability, but collapses consecutive blanks and drops leading/trailing ones.
 ///
-/// `max_width` is threaded through to the projection layer for future width-aware
-/// table rendering; it is not yet used for clamping (that is a separate task).
+/// `max_width` is the width the projection fits a table inside: the cells wrap
+/// rather than any column being dropped, and every other block's rows are the text
+/// the projection produces at any width.
 pub fn render_markdown_lines(text: &str, max_width: Option<u16>) -> Vec<ContentLine> {
     let projected: Vec<ContentLine> = project_markdown_to_lines(text, max_width);
 

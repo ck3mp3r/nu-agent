@@ -116,13 +116,13 @@ async fn session_switch_success_clears_and_hydrates_transcript() {
         .await;
     let _ = recv_command(worker_rx);
 
-    let snapshot = UiMessageSnapshot::new("user", "hello");
+    let record = hydration_log("hello", "");
     let mut ctx = make_ctx(worker_tx, blocking_tx, concurrent_tx, bus, state);
     stage
         .handle_blocking_response(
             UiRequestResponse::SessionSwitch {
                 id: "sess-1".to_string(),
-                result: Ok(vec![snapshot]),
+                result: Ok(record),
             },
             &mut ctx,
         )

@@ -2,7 +2,7 @@ use super::*;
 
 use crate::runtime::RuntimeCoordinator;
 use agnt_render::transcript::entry::TranscriptEntry;
-use agnt_runtime::session::resolver::{StoredEntry, hydrate_transcript_messages};
+use agnt_runtime::session::resolver::{StoredEntry, hydrate_transcript_records};
 use agnt_runtime::session::tool_status::{ToolStatus, ToolStatusMap};
 use agnt_runtime::types::{
     AssistantContent, AssistantMessage, CallId, Message, Text, ToolCall, ToolFunction, ToolName,
@@ -28,7 +28,7 @@ fn test_tool_parity_live_and_rehydrate_entry_lists_match_per_variant() -> Result
     // -- Exec & Check
     for (label, status, expected) in cases {
         let live = live_entries("read", arguments, cwd, status, None, None)?;
-        let rehydrated = rehydrated_entries("read", arguments, cwd, "", status)?;
+        let rehydrated = rehydrated_entries("read", arguments, "", status)?;
 
         assert_eq!(
             entry_projection(&live),
@@ -72,7 +72,7 @@ fn test_tool_parity_cancelled_nu_shapes_rehydrate_as_one_row() -> Result<()> {
         Some("ls | sort"),
     )?;
     for (label, row_text) in rows {
-        let rehydrated = rehydrated_entries("nu", arguments, cwd, row_text, ToolStatus::Cancelled)?;
+        let rehydrated = rehydrated_entries("nu", arguments, row_text, ToolStatus::Cancelled)?;
 
         assert_eq!(
             entry_projection(&live),
@@ -139,10 +139,10 @@ fn live_entries(
         )
     };
     coordinator.fold_record(&SessionRecord::Tool(ToolRecord::Started { call: call() }));
-    apply_permission_request_display(
-        &mut coordinator.state,
-        &permission_requested(tool_call(tool, arguments), preview),
-    );
+    coordinator.fold_record(&SessionRecord::Permission(permission_requested(
+        tool_call(tool, arguments),
+        preview,
+    )));
     coordinator.fold_record(&SessionRecord::Tool(ToolRecord::Completed {
         call: call(),
         outcome: outcome_of_with(status, "", message.map(str::to_string)),
@@ -152,11 +152,11 @@ fn live_entries(
 }
 
 /// Drive the rehydration plane: the persisted rows, read with the status the
-/// store carries for them, then the coordinator's transcript hydration.
+/// store carries for them, decoded once into the record log, then folded by the
+/// coordinator's transcript hydration.
 fn rehydrated_entries(
     tool: &str,
     arguments: &str,
-    cwd: &std::path::Path,
     row_text: &str,
     status: ToolStatus,
 ) -> Result<Vec<TranscriptEntry>> {
@@ -180,9 +180,8 @@ fn rehydrated_entries(
     ];
     let mut statuses = ToolStatusMap::new();
     statuses.insert(call.to_string(), status);
-    let snapshots = hydrate_transcript_messages(
+    let records = hydrate_transcript_records(
         &rows,
-        cwd,
         &statuses,
         &std::collections::HashMap::new(),
         &[],
@@ -190,7 +189,7 @@ fn rehydrated_entries(
         &std::collections::HashMap::new(),
     );
     let mut coordinator = RuntimeCoordinator::new(120, 30, Some(true));
-    coordinator.hydrate_transcript_from_messages(snapshots, None);
+    coordinator.hydrate_transcript_from_records(records);
     Ok(coordinator.state().transcript.entries().to_vec())
 }
 

@@ -194,12 +194,12 @@ fn test_vault_auto_chain_bounds_a_parked_keychain_probe() -> Result<()> {
     let deadline = std::time::Duration::from_millis(150);
     let probes = VaultProbes {
         keychain_deadline: deadline,
-        keychain: Box::new(|| {
+        keychain: || {
             loop {
                 std::thread::park();
             }
-        }),
-        file: Box::new(|_| Ok(FileBackend::new("/nonexistent"))),
+        },
+        file: |_: &std::path::Path| Ok(FileBackend::new("/nonexistent")),
     };
 
     // -- Exec

@@ -130,11 +130,9 @@ where
             return;
         };
         if let Some(hydration) = self.config.hydration.take() {
-            // The construction-time seed: the surface folds the projected
-            // records before the loop publishes anything else, so a resumed
-            // session renders exactly what a live one would.
-            let (records, _projected_total) =
-                crate::protocol::contracts::project_snapshots(hydration.messages);
+            // The construction-time seed: the surface folds the stored record log
+            // before the loop publishes anything else, so a resumed session
+            // renders exactly what a live one would.
             let _ = self.config.bus.stream().publish(SessionRecord::Session(
                 SessionLifecycle::Started {
                     session_id: SessionId::new(
@@ -143,7 +141,7 @@ where
                     hydrated: true,
                 },
             ));
-            for record in records {
+            for record in hydration.records {
                 let _ = self.config.bus.stream().publish(record);
             }
             let _ = self

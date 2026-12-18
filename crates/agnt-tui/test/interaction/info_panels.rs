@@ -1,6 +1,6 @@
 use super::*;
 
-use crate::interaction::reducer::{RenderInput, reduce};
+use crate::interaction::reducer::RenderInput;
 use agnt_kernel::{InferenceId, InferenceRecord, SessionRecord};
 
 // region:    --- Test Support
@@ -18,7 +18,7 @@ fn fold_settled_thinking(
         redacted,
         elapsed_millis,
     });
-    let _ = reduce(state, RenderInput::Record(&record), None);
+    let _ = state.reduce(RenderInput::Record(&record), None);
 }
 
 /// The index of the rail in `state`'s transcript.
@@ -41,12 +41,12 @@ fn rail_index(state: &AppState) -> Result<usize> {
 #[test]
 fn escape_closes_info_panel_without_mode_regression() {
     let mut state = AppState::default();
-    let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlP), None);
-    let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Enter), None);
+    let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlP), None);
+    let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Enter), None);
     assert_eq!(state.info_panel, Some(InfoPanel::Help));
     assert_eq!(state.input.mode, InputMode::Insert);
 
-    let changed = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Esc), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Esc), None);
     assert!(changed);
     assert_eq!(state.info_panel, None);
     assert_eq!(state.input.mode, InputMode::Insert);
@@ -59,16 +59,14 @@ fn help_panel_control_j_and_k_scroll_the_panel() {
     state.open_info_panel(crate::state::InfoPanel::Help);
 
     // -- Exec: Ctrl-J scrolls down one line.
-    let changed =
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlJ), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlJ), None);
 
     // -- Check
     assert!(changed);
     assert_eq!(state.info_panel_scroll, 1);
 
     // -- Exec: Ctrl-K scrolls back up.
-    let changed =
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlK), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlK), None);
 
     // -- Check
     assert!(changed);
@@ -86,8 +84,7 @@ fn test_ctrl_t_toggles_the_current_rail_inline() -> Result<()> {
     assert!(!state.transcript.is_reasoning_expanded(rail));
 
     // -- Exec: Ctrl-t opens it, in insert mode, without touching the mode.
-    let changed =
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlT), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlT), None);
 
     // -- Check
     assert!(changed, "opening a rail repaints");
@@ -96,7 +93,7 @@ fn test_ctrl_t_toggles_the_current_rail_inline() -> Result<()> {
     assert_eq!(state.info_panel, None, "no modal opens");
 
     // -- Exec & Check: the same key closes it again.
-    dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlT), None);
+    state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlT), None);
     assert!(!state.transcript.is_reasoning_expanded(rail));
     Ok(())
 }
@@ -111,11 +108,7 @@ fn test_bare_t_types_and_never_toggles_a_rail() -> Result<()> {
     let rail = rail_index(&state)?;
 
     // -- Exec: the reducer's own view of a bare `t`.
-    let changed = dispatch_terminal_event(
-        &mut state,
-        &TerminalEvent::Key(TerminalKey::Char('t')),
-        None,
-    );
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Char('t')), None);
 
     // -- Check: it is not a surface action, so nothing folds and no rail moves.
     assert!(
@@ -135,8 +128,7 @@ fn test_ctrl_t_with_no_rail_changes_nothing() -> Result<()> {
     let mut state = AppState::default();
 
     // -- Exec
-    let changed =
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlT), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlT), None);
 
     // -- Check
     assert!(!changed);
@@ -150,8 +142,7 @@ fn help_panel_scroll_table() {
     state.open_info_panel(crate::state::InfoPanel::Help);
     assert_eq!(state.info_panel_scroll, 0);
 
-    let changed =
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlN), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlN), None);
 
     assert!(changed);
     assert_eq!(state.info_panel_scroll, 1);
@@ -161,8 +152,7 @@ fn help_panel_scroll_table() {
     state.open_info_panel(crate::state::InfoPanel::Help);
     state.info_panel_scroll = 3;
 
-    let changed =
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlP), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlP), None);
 
     assert!(changed);
     assert_eq!(state.info_panel_scroll, 2);
@@ -172,11 +162,7 @@ fn help_panel_scroll_table() {
     state.open_info_panel(crate::state::InfoPanel::Help);
     state.info_panel_scroll = 0;
 
-    let _changed = dispatch_terminal_event(
-        &mut state,
-        &TerminalEvent::Key(TerminalKey::Char('j')),
-        None,
-    );
+    let _changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Char('j')), None);
 
     assert_eq!(state.info_panel_scroll, 0);
 }

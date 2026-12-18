@@ -71,6 +71,7 @@ Top-level sections:
 - `[paths]` — base-directory overrides for the data, cache, and state trees (optional, see [Paths](#paths))
 - `a2a_enabled` — reported to plugins as `a2a-enabled` by `agent-config`
   (default: `false`); the key switches nothing on, see [A2A](#a2a)
+- `mode` — execution mode the run starts in (optional, see [Execution mode](#execution-mode))
 - `theme` — default TUI theme (optional, see [Theme](#theme))
 - `highlight_languages` — languages the transcript renderer highlights (optional,
   see [Highlight languages](#highlight-languages))
@@ -79,6 +80,21 @@ Top-level sections:
 - `on_prompt_budget_tokens` — token budget the plugins' `on_prompt` augmentation may fill
   (optional, default `4096`, see [`on_prompt` budget](#on-prompt-budget))
 - `cmd_timeout_secs` — timeout in seconds for a `cmd:` reference (optional, see [`cmd:` reference syntax](#cmd-reference-syntax))
+
+#### Execution mode
+
+The `mode` key sets the surface the run starts in when neither `--mode` nor
+`AGENT_MODE` names one. Valid values are `tui` (full-screen), `tty` (plain-text
+prompt), and `headless` (the standing A2A log, served by `agent a2a`):
+
+```toml
+mode = "tty"
+```
+
+Precedence, highest first: `--mode` > `AGENT_MODE` > `mode` in `config.toml` >
+the built-in `tui`. An empty `AGENT_MODE` counts as unset. A value no mode
+answers to is a hard error that names its source: the key, with the line it sits
+on, or the variable.
 
 #### `on_prompt` budget
 
@@ -1109,6 +1125,7 @@ Environment variables still work as a fallback when `config.toml` and the Vault 
 - `AGENT_REPETITION_GUARD` — enable repetition guard (tool-call + output repetition detection); `true`/`false` (default `true`)
 - `AGENT_READ_TIMEOUT_SECS` — HTTP read timeout in seconds (default 120). 0 disables.
 - `AGENT_A2A_ENABLED` — the parsed env fallback for `a2a_enabled`, but nothing reads the value it feeds; the `a2a-enabled` value plugins read follows `a2a_enabled` in `config.toml`, see [A2A](#a2a)
+- `AGENT_MODE` — execution mode: `tui`, `tty`, or `headless`; it outranks `mode` in `config.toml` and is outranked by `--mode` (see [Execution mode](#execution-mode))
 - `AGENT_PLUGIN_PATH` — plugin directory; it outranks `[plugins].path` and is outranked by `--plugin-path`
 - `AGENT_ON_PROMPT_BUDGET_TOKENS` — token budget the plugins' `on_prompt` augmentation may fill (default `4096`); it outranks `on_prompt_budget_tokens` in `config.toml`
 - `AGENT_SESSION_STORE_TYPE` — `sqlite` or `memory`

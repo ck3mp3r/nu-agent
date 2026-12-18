@@ -40,7 +40,7 @@ fn level_row_ids(state: &AppState) -> Result<Vec<String>> {
 /// already hold.
 fn confirm_model(state: &mut AppState, identity: &str) -> Result<()> {
     state.picker.position_selection(identity);
-    let changed = dispatch_terminal_event(state, &TerminalEvent::Key(TerminalKey::Enter), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Enter), None);
     if !changed {
         return Err(format!("{identity} confirm should repaint or submit").into());
     }
@@ -145,8 +145,7 @@ fn test_picker_level_confirm_sends_default_or_the_suffixed_identity() -> Result<
         state.picker.position_selection(row);
 
         // -- Exec
-        let changed =
-            dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Enter), None);
+        let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Enter), None);
 
         // -- Check
         assert!(changed, "{row} confirm should submit");
@@ -200,7 +199,7 @@ fn test_picker_esc_in_the_level_popup_returns_to_the_model_list() -> Result<()> 
         .ok_or("the level popup should preselect a row")?;
 
     // -- Exec: Esc steps back, and confirming again reopens the same popup.
-    let changed = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Esc), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Esc), None);
     assert!(changed);
     assert_eq!(
         state.picker.render_kind(),
@@ -212,8 +211,7 @@ fn test_picker_esc_in_the_level_popup_returns_to_the_model_list() -> Result<()> 
         None,
         "Esc must not dispatch a switch"
     );
-    let reopened =
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Enter), None);
+    let reopened = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Enter), None);
     assert!(reopened);
 
     // -- Check: the reopened popup sits on the row it preselected, and that
@@ -228,8 +226,7 @@ fn test_picker_esc_in_the_level_popup_returns_to_the_model_list() -> Result<()> 
         reselected.id, preselected.id,
         "the model selection was preserved across Esc"
     );
-    let submitted =
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Enter), None);
+    let submitted = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Enter), None);
     assert!(submitted);
     assert_eq!(
         state.take_next_switch_request(),
@@ -326,7 +323,7 @@ fn test_picker_level_popup_query_matches_level_words() -> Result<()> {
 
     // -- Exec
     for ch in "hig".chars() {
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Char(ch)), None);
+        state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Char(ch)), None);
     }
 
     // -- Check

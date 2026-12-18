@@ -1,6 +1,6 @@
 //! Architecture assertions: the structural properties the workspace is accepted against.
 //!
-//! Each assertion is a `pub` check under [`assertions`] that reads the workspace
+//! Each assertion is a `pub` check under `assertions` that reads the workspace
 //! and returns the violations it finds. The drivers are `#[cfg(test)]` modules in
 //! `test/architecture/`, so a surface crate can call a check from its own test
 //! tree without depending on this crate's drivers.
@@ -75,6 +75,11 @@ pub const REVIEW_CHECKS: &str = concat!(
     "        `Markdown`, `Display`) stay off the list by design, so a compound built from\n",
     "        an omitted word (`MarkdownSection`) is not a term. The scan reads parsed\n",
     "        symbols, so a word in a doc comment or a string literal is not a site.\n",
+    "        One recorded exemption narrows the scan: the record → item fold under\n",
+    "        `agnt-render/src/transcript/` is not scanned, because the fold owns the\n",
+    "        record's name as its own vocabulary there (the ruling lives in\n",
+    "        `docs/target-architecture.md`); the term list keeps every entry, and\n",
+    "        every drawer file outside that path is still measured.\n",
     "ARCH-3  One crate owns each extensible axis: a builtin tool touches `agnt-runtime`\n",
     "        and, only when it draws, `agnt-render`; a surface touches its own crate and\n",
     "        `agnt-cli`; an event variant touches `agnt-kernel` and the consumers that act\n",

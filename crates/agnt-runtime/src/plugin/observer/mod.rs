@@ -27,7 +27,7 @@
 //!
 //! The payload is the record's own data (`payload`): raw arguments, counts,
 //! deltas, and the record's enumerated classification. A turn's counts fold from
-//! that turn's stream records into [`TurnFold`], because only the turn's own
+//! that turn's stream records into `TurnFold`, because only the turn's own
 //! records know them; the turn's end that dispatches the event arrives on the
 //! spine and carries the one fact no record folds — its wall clock. Two channels
 //! have no shared order, so a turn's end drains the stream before it reads the

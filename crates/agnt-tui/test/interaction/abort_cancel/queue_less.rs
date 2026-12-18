@@ -33,8 +33,7 @@ fn test_interaction_abort_cancel_queue_less_arms_on_a_peer_turn() -> Result<()> 
     );
 
     // -- Exec
-    let changed = dispatch_terminal_event(
-        &mut state,
+    let changed = state.reduce_terminal_event(
         &TerminalEvent::Key(TerminalKey::Esc),
         Some(&cancel_controller),
     );
@@ -59,16 +58,14 @@ fn test_interaction_abort_cancel_queue_less_arms_on_a_peer_turn() -> Result<()> 
 fn test_interaction_abort_cancel_queue_less_confirms_on_the_second_press() -> Result<()> {
     // -- Setup & Fixtures: a peer turn armed by one Esc.
     let (mut state, cancel_controller) = queue_less_peer_turn();
-    dispatch_terminal_event(
-        &mut state,
+    state.reduce_terminal_event(
         &TerminalEvent::Key(TerminalKey::Esc),
         Some(&cancel_controller),
     );
     assert_eq!(state.phase, UiPhase::AbortPending);
 
     // -- Exec
-    let changed = dispatch_terminal_event(
-        &mut state,
+    let changed = state.reduce_terminal_event(
         &TerminalEvent::Key(TerminalKey::Esc),
         Some(&cancel_controller),
     );
@@ -106,8 +103,7 @@ fn test_interaction_abort_cancel_queue_less_stale_arm_rearms_while_busy() -> Res
     // -- Setup & Fixtures: a peer turn armed by one Esc, its arm window
     // already over.
     let (mut state, cancel_controller) = queue_less_peer_turn();
-    dispatch_terminal_event(
-        &mut state,
+    state.reduce_terminal_event(
         &TerminalEvent::Key(TerminalKey::Esc),
         Some(&cancel_controller),
     );
@@ -116,8 +112,7 @@ fn test_interaction_abort_cancel_queue_less_stale_arm_rearms_while_busy() -> Res
     state.abort.arm_window = Duration::ZERO;
 
     // -- Exec
-    let changed = dispatch_terminal_event(
-        &mut state,
+    let changed = state.reduce_terminal_event(
         &TerminalEvent::Key(TerminalKey::Esc),
         Some(&cancel_controller),
     );
@@ -155,8 +150,7 @@ fn test_interaction_abort_cancel_queue_less_settle_owes_the_notice() -> Result<(
     // -- Setup & Fixtures: a peer turn armed by one Esc, then the turn settles
     // through the completed fold.
     let (mut state, cancel_controller) = queue_less_peer_turn();
-    dispatch_terminal_event(
-        &mut state,
+    state.reduce_terminal_event(
         &TerminalEvent::Key(TerminalKey::Esc),
         Some(&cancel_controller),
     );
@@ -167,8 +161,7 @@ fn test_interaction_abort_cancel_queue_less_settle_owes_the_notice() -> Result<(
     assert!(!state.abort.pending);
 
     // -- Exec
-    let changed = dispatch_terminal_event(
-        &mut state,
+    let changed = state.reduce_terminal_event(
         &TerminalEvent::Key(TerminalKey::Esc),
         Some(&cancel_controller),
     );
@@ -210,8 +203,7 @@ fn test_interaction_abort_cancel_queue_less_slash_immediate_arms_and_cancels() -
     );
 
     // -- Exec: one press to arm, one to confirm.
-    let changed = dispatch_terminal_event(
-        &mut state,
+    let changed = state.reduce_terminal_event(
         &TerminalEvent::Key(TerminalKey::Esc),
         Some(&cancel_controller),
     );
@@ -223,8 +215,7 @@ fn test_interaction_abort_cancel_queue_less_slash_immediate_arms_and_cancels() -
         "the arm does not cancel"
     );
 
-    let changed = dispatch_terminal_event(
-        &mut state,
+    let changed = state.reduce_terminal_event(
         &TerminalEvent::Key(TerminalKey::Esc),
         Some(&cancel_controller),
     );
@@ -258,8 +249,7 @@ fn test_interaction_abort_cancel_queue_less_queue_cycle_arms_confirms_and_restor
     );
 
     // -- Exec: one press to arm, one to confirm.
-    let changed = dispatch_terminal_event(
-        &mut state,
+    let changed = state.reduce_terminal_event(
         &TerminalEvent::Key(TerminalKey::Esc),
         Some(&cancel_controller),
     );
@@ -275,8 +265,7 @@ fn test_interaction_abort_cancel_queue_less_queue_cycle_arms_confirms_and_restor
         "the arm presses nothing: the confirm press owns the cancel"
     );
 
-    let changed = dispatch_terminal_event(
-        &mut state,
+    let changed = state.reduce_terminal_event(
         &TerminalEvent::Key(TerminalKey::Esc),
         Some(&cancel_controller),
     );
@@ -320,16 +309,14 @@ fn test_interaction_abort_cancel_queue_less_queue_cycle_arms_confirms_and_restor
 fn test_interaction_abort_cancel_queue_less_confirm_restores_no_input() -> Result<()> {
     // -- Setup & Fixtures: a peer turn armed by one Esc.
     let (mut state, cancel_controller) = queue_less_peer_turn();
-    dispatch_terminal_event(
-        &mut state,
+    state.reduce_terminal_event(
         &TerminalEvent::Key(TerminalKey::Esc),
         Some(&cancel_controller),
     );
     assert_eq!(state.phase, UiPhase::AbortPending);
 
     // -- Exec
-    let changed = dispatch_terminal_event(
-        &mut state,
+    let changed = state.reduce_terminal_event(
         &TerminalEvent::Key(TerminalKey::Esc),
         Some(&cancel_controller),
     );

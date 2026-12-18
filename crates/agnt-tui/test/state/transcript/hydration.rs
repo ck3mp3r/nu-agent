@@ -14,19 +14,16 @@ fn hydration_reconstructs_tool_entries_and_display() -> Result<()> {
     let mut state = AppState::default();
 
     // -- Exec: a single finished tool call.
-    hydrate_by_replay(
-        &mut state,
-        vec![
-            UiMessageSnapshot::new("tool", "→ {\"namespace\":\"prod\"}")
-                .with_tool_name("k8s__list_pods".to_string())
-                .with_tool_details(
-                    Some(r#"{"namespace":"prod"}"#.to_string()),
-                    Some("[]".to_string()),
-                    Some(true),
-                ),
-        ],
-        None,
-    );
+    state.replay_records(reload_log([
+        reloaded_tool(
+            "k8s__list_pods",
+            r#"{"namespace":"prod"}"#,
+            ToolOutcome::Success {
+                text: "[]".to_string(),
+            },
+        ),
+        reloaded_turn_end(),
+    ]));
 
     // -- Check: one Tool entry, not a start entry plus separate finish entries.
     assert_eq!(state.transcript.len(), 1);
@@ -43,18 +40,19 @@ fn hydration_reconstructs_tool_entries_and_display() -> Result<()> {
 
     // -- Setup & Fixtures: an edit row whose own result carries the diff.
     let mut with_body = AppState::default();
-    let snapshots = vec![
-        UiMessageSnapshot::new("tool", r#"{"path":"a.rs","diff":"--- a\n+++ b\n"}"#)
-            .with_tool_name("edit".to_string())
-            .with_tool_details(
-                Some(r#"{"path":"a.rs"}"#.to_string()),
-                Some(r#"{"path":"a.rs","diff":"--- a\n+++ b\n"}"#.to_string()),
-                Some(true),
-            ),
-    ];
+    let records = reload_log([
+        reloaded_tool(
+            "edit",
+            r#"{"path":"a.rs"}"#,
+            ToolOutcome::Success {
+                text: r#"{"path":"a.rs","diff":"--- a\n+++ b\n"}"#.to_string(),
+            },
+        ),
+        reloaded_turn_end(),
+    ]);
 
     // -- Exec
-    hydrate_by_replay(&mut with_body, snapshots, None);
+    with_body.replay_records(records);
 
     // -- Check: one entry; the body is derived from the result data, and the
     // gate-preview slot stays empty because no diff was ever in the transcript.
@@ -89,15 +87,14 @@ fn hydration_reconstructs_tool_entries_and_display() -> Result<()> {
         "the persisted diff is the completion body"
     );
 
-    // -- Setup & Fixtures: one role-"user" snapshot with multi-line content.
+    // -- Setup & Fixtures: one stored prompt with multi-line content.
     let mut user = AppState::default();
 
     // -- Exec
-    hydrate_by_replay(
-        &mut user,
-        vec![UiMessageSnapshot::new("user", "line1\n\nline2")],
-        None,
-    );
+    user.replay_records(reload_log([
+        reloaded_prompt("line1\n\nline2"),
+        reloaded_turn_end(),
+    ]));
 
     // -- Check: one User entry whose rail is contiguous on every rendered row.
     assert_eq!(
@@ -119,8 +116,8 @@ fn hydration_reconstructs_tool_entries_and_display() -> Result<()> {
     // -- Exec: the entry renders through the message widget at the pane width.
     let width = 80usize;
     let mut backend = crate::widgets::RatatuiBackend::new(80, 8);
-    let rows = agnt_render::RenderBackend::measure(&backend, entry, width);
-    agnt_render::RenderBackend::render(
+    let rows = crate::test_support::entry_rows(entry, width);
+    crate::test_support::paint_entry(
         &mut backend,
         entry,
         agnt_render::RowRect::new(0, width, rows),

@@ -17,7 +17,7 @@ use super::task_status::TaskStatus;
 /// An incoming task received from a remote A2A agent via the HTTP API.
 ///
 /// This is delivered to consumers via the event channel obtained from
-/// [`A2aServer::take_incoming_task_receiver`].
+/// [`A2aServer::take_incoming_task_receiver`](crate::A2aServer::take_incoming_task_receiver).
 #[derive(Clone, Debug)]
 pub struct IncomingTask {
     /// The server-assigned UUID of the task.
@@ -80,6 +80,32 @@ pub struct A2aCompletionEvent {
     pub agent_name: String,
 }
 
+impl A2aCompletionEvent {
+    /// The completion event for `task`, or `None` when it binds to no task the
+    /// watcher subscribed to.
+    ///
+    /// The watcher owns the id it subscribed to, so a record naming any other
+    /// task is refused here, before it can leave this boundary: nothing
+    /// downstream can tell a spliced record from a real one once it has reached
+    /// the loop.
+    pub(crate) fn from_task(
+        task: Task,
+        agent_name: &str,
+        subscribed_task_id: &str,
+    ) -> Option<Self> {
+        match crate::identity::accept_task_binding(subscribed_task_id, &task.id) {
+            Ok(()) => Some(Self {
+                task,
+                agent_name: agent_name.to_string(),
+            }),
+            Err(refusal) => {
+                log::warn!("dropping A2A completion for task {subscribed_task_id}: {refusal}");
+                None
+            }
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // TaskEvent — notification channel event for live subscribers
 // ---------------------------------------------------------------------------
@@ -90,6 +116,39 @@ pub struct A2aCompletionEvent {
 pub enum TaskEvent {
     StatusChanged { task_id: String, status: TaskStatus },
     ArtifactAdded { task_id: String, artifact: Artifact },
+}
+
+impl TaskEvent {
+    /// This event in the A2A StreamResponse JSON format (spec §4.2.1, §4.2.2,
+    /// §4.3.3).
+    ///
+    /// `StatusChanged` becomes `{"statusUpdate": {...}}` and `ArtifactAdded`
+    /// becomes `{"artifactUpdate": {...}}` — the same shape the SSE handlers
+    /// emit. `context_id` is included when the task has one.
+    pub(crate) fn stream_response(&self, context_id: Option<&str>) -> Value {
+        match self {
+            Self::StatusChanged { task_id, status } => {
+                let mut update = serde_json::json!({
+                    "taskId": task_id,
+                    "status": status,
+                });
+                if let Some(ctx) = context_id {
+                    update["contextId"] = serde_json::json!(ctx);
+                }
+                serde_json::json!({ "statusUpdate": update })
+            }
+            Self::ArtifactAdded { task_id, artifact } => {
+                let mut update = serde_json::json!({
+                    "taskId": task_id,
+                    "artifact": artifact,
+                });
+                if let Some(ctx) = context_id {
+                    update["contextId"] = serde_json::json!(ctx);
+                }
+                serde_json::json!({ "artifactUpdate": update })
+            }
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------

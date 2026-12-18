@@ -160,6 +160,24 @@ pub const SANCTIONED_GROWTH: &[SanctionedGrowth] = &[
         ],
         ruling: "user-ordered line-range edit form, task 60324ae7, 2026-12-11",
     },
+    SanctionedGrowth {
+        file: "crates/agnt-testkit/test/architecture/baselines_arch6/agnt_storage.rs",
+        keys: &[
+            "ARCH-6 agnt-storage/src/transcript/record.rs: `TranscriptStamp` has no consumer outside `agnt-storage`",
+            "ARCH-6 agnt-storage/src/transcript/record.rs: `with_turn_seq` has no consumer outside `agnt-storage`",
+        ],
+        ruling: "user-ruled §8 fold home, task 4fbe00da, slice 43f53c9f: the fold moved into `agnt-storage`, so the row family's payload vocabulary has no consumer outside the store",
+    },
+    SanctionedGrowth {
+        file: "crates/agnt-testkit/test/architecture/baselines_arch6/agnt_storage.rs",
+        keys: &[
+            "ARCH-6 agnt-storage/src/transcript/record.rs: `TranscriptRow` has no consumer outside `agnt-storage`",
+            "ARCH-6 agnt-storage/src/transcript/record.rs: `session` has no consumer outside `agnt-storage`",
+            "ARCH-6 agnt-storage/src/transcript/record.rs: `turn_seq` has no consumer outside `agnt-storage`",
+            "ARCH-6 agnt-storage/src/transcript/record.rs: `row` has no consumer outside `agnt-storage`",
+        ],
+        ruling: "user-ruled §8 fold home, task 4fbe00da, slice 424c2f07: the runtime reload consumes the store's row projection rather than the rows, so the row family and its accessors have no consumer outside the store that owns them",
+    },
 ];
 
 // endregion: --- Record

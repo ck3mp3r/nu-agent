@@ -3,14 +3,13 @@
 
 use super::RuntimeCoordinator;
 use crate::rendering::chrome::{Chrome, ContainerBorder};
-use crate::rendering::layout::MAIN_SIDE_MARGIN;
 use crate::runtime::backend::FrameSync;
 use crate::runtime::frame_timing::FrameKind;
 use crate::runtime::layout::{STATS_BAND_ROWS, compute_bottom_box_height, compute_status_h};
-use crate::runtime::render::bottom_box::{queued_prompt_entries, stacked_messages_height};
+use crate::runtime::render::bottom_box::stacked_messages_height;
 use crate::runtime::render::clock_cells::{ClockCell, PaintedFrame};
 use crate::runtime::render::transcript::PaintWindow;
-use crate::runtime::status::{status_left_content, status_right_content};
+use crate::runtime::status::status_right_content;
 use crate::state::PickerRenderKind;
 use ratatui::layout::{Constraint, Direction, Layout, Margin, Rect};
 use ratatui::style::Style;
@@ -183,11 +182,7 @@ impl RuntimeCoordinator {
         };
 
         let main = horizontal[0];
-        let side_margin = if main.width >= MAIN_SIDE_MARGIN_FLOOR {
-            MAIN_SIDE_MARGIN
-        } else {
-            0
-        };
+        let side_margin = agnt_render::layout::pane_side_margin(main.width);
         let content_main = main.inner(Margin {
             vertical: 0,
             horizontal: side_margin,
@@ -211,7 +206,9 @@ impl RuntimeCoordinator {
             .unwrap_or(0)
         };
         let pre_left_width = {
-            let probe = status_left_content(None, &self.state, &self.theme, available_inner_w);
+            let probe = self
+                .state
+                .status_left_content(None, &self.theme, available_inner_w);
             probe
                 .spans
                 .iter()
@@ -225,7 +222,7 @@ impl RuntimeCoordinator {
             pre_right_width,
             has_message,
         );
-        let stack_entries = queued_prompt_entries(&self.state);
+        let stack_entries = self.state.queued_prompt_entries();
         let stack_h = stacked_messages_height(&stack_entries, available_inner_w);
         let bottom_box_h = compute_bottom_box_height(
             stack_h,
@@ -320,15 +317,11 @@ impl RuntimeCoordinator {
 /// The main pane's share of the frame width when the side pane is visible.
 const SIDE_PANE_MAIN_PERCENT: u16 = 70;
 
-/// The narrowest main pane that keeps its side margin; a narrower pane folds the
-/// margin so its content keeps the cells.
-const MAIN_SIDE_MARGIN_FLOOR: u16 = 8;
-
 /// The columns the transcript's entry list occupies on a `columns`-wide
 /// terminal, with the side pane visible when `has_side`.
 ///
 /// The frame splits 70/30 when the side pane is visible and takes the whole
-/// width otherwise, insets the main pane by [`MAIN_SIDE_MARGIN`] on both edges
+/// width otherwise, insets the main pane by the shared pane margin on both edges
 /// when it is wide enough for the margin, and insets the transcript list by one
 /// column an edge. The paint path sizes the list with it, and the width the
 /// surface publishes to a plugin is derived from the same number, so a card a
@@ -346,12 +339,7 @@ pub(super) fn transcript_list_columns(columns: u16, has_side: bool) -> u16 {
     } else {
         columns
     };
-    let side_margin = if main >= MAIN_SIDE_MARGIN_FLOOR {
-        MAIN_SIDE_MARGIN
-    } else {
-        0
-    };
-    main.saturating_sub(2 * side_margin + 2)
+    agnt_render::layout::pane_columns(main).saturating_sub(2)
 }
 
 // endregion: --- Frame Geometry

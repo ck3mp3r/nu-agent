@@ -21,7 +21,42 @@ pub use crate::hook::turn_usage::TurnUsage;
 /// The last clean store refusal, shared by the hook chain and the turn's
 /// tool infrastructure: `None` while the session store opens, and the refusal
 /// text once it could not, so no further per-turn attempt is made.
-pub type StoreLatch = Arc<Mutex<Option<String>>>;
+#[derive(Clone, Default)]
+pub struct StoreLatch {
+    refusal: Arc<Mutex<Option<String>>>,
+}
+
+impl StoreLatch {
+    /// The latched refusal, `None` while the store opens.
+    pub(crate) fn refusal(&self) -> Option<String> {
+        self.lock_refusal().clone()
+    }
+
+    /// Latch a refusal, answering whether this call took the latch.
+    ///
+    /// A second refusal finds the latch set and answers `false`, so the caller
+    /// emits its one clean line only once.
+    pub(crate) fn latch(&self, refusal: impl Into<String>) -> bool {
+        let mut slot = self.lock_refusal();
+        if slot.is_some() {
+            return false;
+        }
+        *slot = Some(refusal.into());
+        true
+    }
+
+    /// Clear the latch: a store that opened, or a switch to another session.
+    ///
+    /// A refusal belongs to one conversation, so it never survives a switch.
+    pub(crate) fn clear(&self) {
+        *self.lock_refusal() = None;
+    }
+
+    /// The refusal cell, recovered if a writer panicked mid-update.
+    fn lock_refusal(&self) -> MutexGuard<'_, Option<String>> {
+        self.refusal.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
 
 /// Why the turn's run stopped, recorded by the hook that decided to stop.
 ///

@@ -15,7 +15,7 @@
 //!
 //! The file is the only target: a path that does not open falls back to a
 //! per-process file in the temp directory, so a release binary never drops a log
-//! line and never aborts a run for the sink. Beside it, the [`LogRing`] keeps
+//! line and never aborts a run for the sink. Beside it, the `LogRing` keeps
 //! the most recent lines in memory. The file holds every line the logger accepted
 //! as it is written, so the ring is appended to the instance's own file only when
 //! that file holds none of those lines: a silenced run, a fallback target, or a
@@ -73,7 +73,7 @@ const UNRESOLVED_LADDER: &str = "the state ladder did not resolve";
 pub enum LogRole {
     /// The interaction route: TUI, TTY, and single-prompt runs.
     Tui,
-    /// The A2A agent server route, in both its TUI and stderr modes.
+    /// The A2A agent server route, in its served modes (see the dispatch's mode gate).
     A2a,
     /// The Agent Client Protocol server route.
     Acp,

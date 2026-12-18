@@ -1,32 +1,35 @@
 use super::*;
 
-use crate::state::CompactionStatus;
+pub(super) use crate::test_support::fold_record;
+pub(super) use agnt_runtime::protocol::events::{
+    CompactionRecord, CompactionSource, SessionRecord,
+};
 
 /// In-place tool mutations defer their measure to the frame: the index stays
 /// valid at the current width, and the frame's flush equals a wholesale rebuild.
 #[test]
-fn test_transcript_store_set_tool_result_at_keeps_the_height_index_valid() -> Result<()> {
+fn test_transcript_store_set_tool_result_at_keeps_the_memo_valid() -> Result<()> {
     // -- Setup & Fixtures: an indexed store whose tool entry has a preview.
     let width = 60;
     let mut state = AppState::default();
     push_user(&mut state, "run the edit");
     state.transcript.push_entry(tool_entry());
-    state.transcript.rebuild_height_index(width);
-    assert!(state.transcript.height_index_valid(width));
+    state.transcript.rebuild_memo(width);
+    assert!(state.transcript.memo_valid(width));
 
     // -- Exec: complete the tool with a tall diff display.
     let index = state.transcript.len() - 1;
-    assert!(
-        state.transcript.set_tool_result_at(index, diff_display()),
-        "the entry must be a tool entry"
-    );
+    let Some(TranscriptEntry::Tool(tool)) = state.transcript.entry_mut(index) else {
+        return Err("the entry must be a tool entry".into());
+    };
+    tool.result = Some(diff_display());
 
     // -- Check: the index is still valid, and the frame's flush matches.
     assert!(
-        state.transcript.height_index_valid(width),
+        state.transcript.memo_valid(width),
         "an in-place result must not invalidate the height index"
     );
-    state.transcript.ensure_height_index(width);
+    state.transcript.ensure_memo(width);
     assert_matches_wholesale(&state, width, "after set_tool_result_at")?;
     Ok(())
 }
@@ -34,14 +37,14 @@ fn test_transcript_store_set_tool_result_at_keeps_the_height_index_valid() -> Re
 /// The preview path behaves like the result path: the frame's flush measures the
 /// mutated entry and the index stays valid.
 #[test]
-fn test_transcript_store_set_tool_preview_at_keeps_the_height_index_valid() -> Result<()> {
+fn test_transcript_store_set_tool_preview_at_keeps_the_memo_valid() -> Result<()> {
     // -- Setup & Fixtures
     let width = 48;
     let mut state = AppState::default();
     push_user(&mut state, "write the file");
     state.transcript.push_entry(tool_entry());
-    state.transcript.rebuild_height_index(width);
-    assert!(state.transcript.height_index_valid(width));
+    state.transcript.rebuild_memo(width);
+    assert!(state.transcript.memo_valid(width));
 
     // -- Exec: attach a multi-row code preview.
     let index = state.transcript.len() - 1;
@@ -52,10 +55,10 @@ fn test_transcript_store_set_tool_preview_at_keeps_the_height_index_valid() -> R
 
     // -- Check
     assert!(
-        state.transcript.height_index_valid(width),
+        state.transcript.memo_valid(width),
         "an in-place preview must not invalidate the height index"
     );
-    state.transcript.ensure_height_index(width);
+    state.transcript.ensure_memo(width);
     assert_matches_wholesale(&state, width, "after set_tool_preview_at")?;
     Ok(())
 }
@@ -72,7 +75,7 @@ fn test_transcript_store_tool_card_attach_defers_to_the_frame() -> Result<()> {
     let mut state = AppState::default();
     push_user(&mut state, "run the edit");
     state.transcript.push_entry(tool_entry());
-    state.transcript.rebuild_height_index(width);
+    state.transcript.rebuild_memo(width);
     let (_, calls_before) = state.transcript.remeasure_cost();
     let tool_index = state.transcript.len() - 1;
 
@@ -92,7 +95,7 @@ fn test_transcript_store_tool_card_attach_defers_to_the_frame() -> Result<()> {
     );
 
     // -- Exec: the frame reads the index.
-    state.transcript.ensure_height_index(width);
+    state.transcript.ensure_memo(width);
 
     // -- Check: the frame measured the card's entry once, and it is the entry
     // the warn will name.
@@ -122,77 +125,83 @@ fn test_transcript_store_in_place_mutation_does_not_fake_validity() -> Result<()
     let mut state = AppState::default();
     push_user(&mut state, "run the edit");
     state.transcript.push_entry(tool_entry());
-    assert!(!state.transcript.height_index_valid(width));
+    assert!(!state.transcript.memo_valid(width));
 
     // -- Exec
     let index = state.transcript.len() - 1;
-    assert!(state.transcript.set_tool_result_at(index, diff_display()));
+    let Some(TranscriptEntry::Tool(tool)) = state.transcript.entry_mut(index) else {
+        return Err("the entry must be a tool entry".into());
+    };
+    tool.result = Some(diff_display());
 
     // -- Check: the mutation does not invent validity — and the next rebuild
     // yields the wholesale geometry.
     assert!(
-        !state.transcript.height_index_valid(width),
+        !state.transcript.memo_valid(width),
         "a mutation must not report an index it never built"
     );
-    state.transcript.rebuild_height_index(width);
+    state.transcript.rebuild_memo(width);
     assert_matches_wholesale(&state, width, "after the rebuild")?;
     Ok(())
 }
 
-/// `Compaction::finish_block` carries the scanned row index into the
-/// re-measure, so the task line's status change keeps the index valid.
+/// A compaction sweep's completion moves the task line's status in place, so the
+/// index stays valid and the frame's flush matches a wholesale rebuild.
 #[test]
-fn test_transcript_store_compaction_finish_block_keeps_the_height_index_valid() -> Result<()> {
+fn test_transcript_store_compaction_completion_keeps_the_memo_valid() -> Result<()> {
     // -- Setup & Fixtures: an in-progress compaction block, indexed.
     let width = 72;
     let mut state = AppState::default();
     push_user(&mut state, "compact please");
-    state.compaction.start_block(&mut state.transcript, "auto");
-    state.transcript.rebuild_height_index(width);
-    assert!(state.transcript.height_index_valid(width));
+    fold_record(
+        &mut state,
+        SessionRecord::Compaction(CompactionRecord::Started {
+            source: CompactionSource::Auto,
+        }),
+    );
+    state.transcript.rebuild_memo(width);
+    assert!(state.transcript.memo_valid(width));
 
     // -- Exec
-    state
-        .compaction
-        .finish_block(&mut state.transcript, "auto", CompactionStatus::Done);
+    fold_record(
+        &mut state,
+        SessionRecord::Compaction(CompactionRecord::Completed {
+            source: Some(CompactionSource::Auto),
+            summary: "the swept context".to_string(),
+        }),
+    );
 
     // -- Check: the task line moved to Done and the index stayed valid.
     assert!(
-        state.transcript.height_index_valid(width),
+        state.transcript.memo_valid(width),
         "an in-place task-status mutation must not invalidate the height index"
     );
-    assert_matches_wholesale(&state, width, "after finish_block")?;
+    state.transcript.ensure_memo(width);
+    assert_matches_wholesale(&state, width, "after the sweep completed")?;
     Ok(())
 }
 
 // -- Test Support
 
-/// Assert the store's index is valid at `width`, then compare its total, every
-/// start row, and its whole frame plan against a wholesale rebuild of the same
-/// entries.
+/// Assert the store's plan is valid at `width`, then compare its total and its
+/// whole frame plan against a wholesale rebuild of the same entries. The plan is
+/// the only geometry, so its equality pins every rect and every spacer row — a
+/// start row compared on its own would pin less.
 fn assert_matches_wholesale(state: &AppState, width: usize, context: &str) -> Result<()> {
     assert!(
-        state.transcript.height_index_valid(width),
+        state.transcript.memo_valid(width),
         "index must stay valid {context}"
     );
     let mut wholesale = state.transcript.clone();
-    wholesale.rebuild_height_index(width);
+    wholesale.rebuild_memo(width);
     assert_eq!(
         state.transcript.total_visual_rows(),
         wholesale.total_visual_rows(),
         "total rows must equal a wholesale rebuild {context}"
     );
-    for index in 0..state.transcript.len() {
-        assert_eq!(
-            state.transcript.start_row_of(index),
-            wholesale.start_row_of(index),
-            "start row of entry {index} must equal a wholesale rebuild {context}"
-        );
-    }
-    let len = state.transcript.len();
     assert_eq!(
-        state.transcript.frame_plan(0, len, width),
-        wholesale.frame_plan(0, len, width),
+        state.transcript.frame_plan(),
+        wholesale.frame_plan(),
         "frame plan must equal a wholesale rebuild {context}"
     );
     Ok(())

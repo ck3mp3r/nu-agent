@@ -19,6 +19,25 @@ use super::TurnFold;
 
 // endregion: --- Modules
 
+// region:    --- Types
+
+/// The name each enumerated classification travels as on the plugin wire.
+///
+/// The plugin protocol's own vocabulary, so the layer that emits it owns the
+/// mapping, and a caller reads it as a method on the variant it holds instead of a
+/// free table it has to remember to reach. Each impl below is for a kernel enum
+/// this layer emits, so dispatch is static — the concrete enum is known at every
+/// call site and nothing goes through a vtable.
+///
+/// A payload's other fields are the record's data; this trait names only the
+/// enumerated classification it carries, never a label chosen for a reader.
+pub(crate) trait WireName {
+    /// The wire name of this classification.
+    fn wire_name(&self) -> &'static str;
+}
+
+// endregion: --- Types
+
 // region:    --- Lifecycle Events
 
 /// The notification one lifecycle record names, and the payload its own data
@@ -87,21 +106,21 @@ pub(crate) fn session_event(
             Some(LifecycleEvent::ModelSwitched)
         }
         SessionEvent::CompactionStarted { source } => {
-            context.payload = json!({ "source": compaction_source_name(source) });
+            context.payload = json!({ "source": source.wire_name() });
             Some(LifecycleEvent::CompactionStarted)
         }
         SessionEvent::CompactionCompleted { source, summary } => {
             // The whole summary: truncating it is the drawer's decision, never
             // the producer's.
             context.payload = json!({
-                "source": compaction_source_name(source),
+                "source": source.wire_name(),
                 "summary": summary,
             });
             Some(LifecycleEvent::CompactionCompleted)
         }
         SessionEvent::CompactionFailed { source, message } => {
             context.payload = json!({
-                "source": compaction_source_name(source),
+                "source": source.wire_name(),
                 "message": message,
             });
             Some(LifecycleEvent::CompactionFailed)
@@ -168,7 +187,7 @@ pub(super) fn agent_event(event: AgentEvent, context: &mut LifecycleContext) -> 
 fn tool_started_payload(call: &ToolCall) -> Value {
     json!({
         "name": call.name.0,
-        "source": tool_source_name(call.source),
+        "source": call.source.wire_name(),
         "arguments": call.arguments,
     })
 }
@@ -178,10 +197,10 @@ fn tool_started_payload(call: &ToolCall) -> Value {
 fn tool_completed_payload(call: &ToolCall, outcome: &ToolOutcome) -> Value {
     json!({
         "name": call.name.0,
-        "source": tool_source_name(call.source),
+        "source": call.source.wire_name(),
         "arguments": call.arguments,
         "success": outcome.status() == ToolStatus::Success,
-        "error_kind": outcome.error().map(|error| tool_error_kind_name(error.kind)),
+        "error_kind": outcome.error().map(|error| error.kind.wire_name()),
         "message": outcome.error().map(|error| &error.message),
     })
 }
@@ -237,7 +256,7 @@ fn permission_payload(record: &PermissionRecord) -> Value {
         } => json!({
             "request_id": request_id.as_str(),
             "tool_key": call.id().as_str(),
-            "source": tool_source_name(call.source),
+            "source": call.source.wire_name(),
             "mode": mode,
             "matched_rule_identity": rule_identity,
             "scope": scope,
@@ -275,7 +294,7 @@ fn permission_payload(record: &PermissionRecord) -> Value {
             ..
         } => json!({
             "matched_rule_identity": rule_identity,
-            "action": auto_resolution_name(*action),
+            "action": action.wire_name(),
             "reason": reason,
         }),
     }
@@ -283,49 +302,57 @@ fn permission_payload(record: &PermissionRecord) -> Value {
 
 // endregion: --- Permission Payloads
 
-// region:    --- Support
+// region:    --- Implementations
 
 /// The wire name of a tool's origin: the enumerated classification, not a label.
-fn tool_source_name(source: ToolSource) -> &'static str {
-    match source {
-        ToolSource::Closure => "closure",
-        ToolSource::Builtin => "builtin",
-        ToolSource::Mcp => "mcp",
-        ToolSource::Unknown => "unknown",
+impl WireName for ToolSource {
+    fn wire_name(&self) -> &'static str {
+        match self {
+            Self::Closure => "closure",
+            Self::Builtin => "builtin",
+            Self::Mcp => "mcp",
+            Self::Unknown => "unknown",
+        }
     }
 }
 
 /// The wire name of why a call has no result.
-fn tool_error_kind_name(kind: ToolErrorKind) -> &'static str {
-    match kind {
-        ToolErrorKind::InvalidArgs => "invalid_args",
-        ToolErrorKind::Timeout => "timeout",
-        ToolErrorKind::Cancelled => "cancelled",
-        ToolErrorKind::NotFound => "not_found",
-        ToolErrorKind::PermissionDenied => "permission_denied",
-        ToolErrorKind::RateLimited => "rate_limited",
-        ToolErrorKind::Provider => "provider",
-        ToolErrorKind::Network => "network",
-        ToolErrorKind::Other => "other",
-        ToolErrorKind::ToolResultError => "tool_result_error",
-        ToolErrorKind::Denied => "denied",
+impl WireName for ToolErrorKind {
+    fn wire_name(&self) -> &'static str {
+        match self {
+            Self::InvalidArgs => "invalid_args",
+            Self::Timeout => "timeout",
+            Self::Cancelled => "cancelled",
+            Self::NotFound => "not_found",
+            Self::PermissionDenied => "permission_denied",
+            Self::RateLimited => "rate_limited",
+            Self::Provider => "provider",
+            Self::Network => "network",
+            Self::Other => "other",
+            Self::ToolResultError => "tool_result_error",
+            Self::Denied => "denied",
+        }
     }
 }
 
 /// The wire name of a policy's resolution.
-fn auto_resolution_name(action: AutoResolution) -> &'static str {
-    match action {
-        AutoResolution::Allow => "allow",
-        AutoResolution::Deny => "deny",
+impl WireName for AutoResolution {
+    fn wire_name(&self) -> &'static str {
+        match self {
+            Self::Allow => "allow",
+            Self::Deny => "deny",
+        }
     }
 }
 
 /// The wire name of a compaction's origin.
-fn compaction_source_name(source: CompactionSource) -> &'static str {
-    match source {
-        CompactionSource::Auto => "auto",
-        CompactionSource::Manual => "manual",
+impl WireName for CompactionSource {
+    fn wire_name(&self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Manual => "manual",
+        }
     }
 }
 
-// endregion: --- Support
+// endregion: --- Implementations

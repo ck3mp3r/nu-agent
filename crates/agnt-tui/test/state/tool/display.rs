@@ -96,8 +96,7 @@ fn edit_display_renders_one_visual_row_per_line_without_blank_rows() -> Result<(
         .entries()
         .first()
         .ok_or("should have tool entry")?;
-    let probe = crate::widgets::RatatuiBackend::new(120, 0);
-    let rendered_rows = agnt_render::RenderBackend::measure(&probe, entry, 120);
+    let rendered_rows = crate::test_support::entry_rows(entry, 120);
     assert_eq!(
         rendered_rows,
         display_lines.len() + 3,
@@ -238,9 +237,12 @@ fn completion_without_display_leaves_no_result_and_no_extra_entries() -> Result<
     // -- Setup & Fixtures: a previewed call that completes drawing no body.
     let mut previewed = AppState::default();
     reduce_ui(&mut previewed, started("nu", r#"{"command":"ls"}"#));
-    apply_permission_request_display(
+    fold_record(
         &mut previewed,
-        &permission_requested(tool_call("nu", r#"{"command":"ls"}"#), Some("ls")),
+        SessionRecord::Permission(permission_requested(
+            tool_call("nu", r#"{"command":"ls"}"#),
+            Some("ls"),
+        )),
     );
     complete_with_result(&mut previewed, "nu", r#"{"command":"ls"}"#, "out");
 

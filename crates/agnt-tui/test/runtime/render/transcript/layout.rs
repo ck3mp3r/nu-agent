@@ -1,8 +1,10 @@
 use super::*;
 
+use agnt_render::Theme;
 use agnt_render::backend::RowRect;
 use agnt_render::planner::LayoutPlanner;
-use agnt_render::{RenderBackend, Theme};
+use agnt_render::transcript::manager::TranscriptManager;
+use agnt_render::transcript::render::RowContext;
 
 use crate::widgets::RatatuiBackend;
 
@@ -19,8 +21,8 @@ fn test_transcript_layout_tool_code_preview_accounts_surface_margins() -> Result
 
     // -- Exec & Check
     for width in [80usize, 120] {
-        store.rebuild_height_index(width);
-        let rows = RatatuiBackend::new(0, 0).measure(&entry, width);
+        store.rebuild_memo(width);
+        let rows = crate::test_support::entry_rows(&entry, width);
         assert_eq!(
             store.total_visual_rows(),
             rows,
@@ -30,7 +32,12 @@ fn test_transcript_layout_tool_code_preview_accounts_surface_margins() -> Result
         let columns = u16::try_from(width).map_err(|_| "width must fit u16")?;
         let height = u16::try_from(rows).map_err(|_| "rows must fit u16")?;
         let mut backend = RatatuiBackend::new(columns, height);
-        backend.render(&entry, RowRect::new(0, width, rows), &Theme::default());
+        crate::test_support::paint_entry(
+            &mut backend,
+            &entry,
+            RowRect::new(0, width, rows),
+            &Theme::default(),
+        );
         let surface = Theme::default().code_surface;
         let surface_bg = ratatui::style::Color::Rgb(surface.r, surface.g, surface.b);
 
@@ -88,11 +95,16 @@ fn test_transcript_layout_status_indicator_wraps_within_pane_width() -> Result<(
 
     for width in [80usize, 120] {
         // -- Exec
-        let rows = RatatuiBackend::new(0, 0).measure(&entry, width);
+        let rows = crate::test_support::entry_rows(&entry, width);
         let columns = u16::try_from(width).map_err(|_| "width must fit u16")?;
         let height = u16::try_from(rows).map_err(|_| "rows must fit u16")?;
         let mut backend = RatatuiBackend::new(columns, height);
-        backend.render(&entry, RowRect::new(0, width, rows), &Theme::default());
+        crate::test_support::paint_entry(
+            &mut backend,
+            &entry,
+            RowRect::new(0, width, rows),
+            &Theme::default(),
+        );
 
         // -- Check: every row fits inside the pane's wrap budget, and the
         // planner adds no gap rows ahead of a first entry.
@@ -107,7 +119,9 @@ fn test_transcript_layout_status_indicator_wraps_within_pane_width() -> Result<(
                 text.trim_end()
             );
         }
-        let plan = LayoutPlanner::plan(std::slice::from_ref(&entry), width, &backend);
+        let mut manager = TranscriptManager::default();
+        manager.append(entry.clone());
+        let plan = LayoutPlanner::plan(&manager, &RowContext::new(width, false, 0));
         assert_eq!(
             plan.total_rows, rows,
             "width {width}: plan and measure agree"

@@ -9,8 +9,8 @@ use uuid::Uuid;
 use serde_json::Value;
 
 use crate::{
-    A2aError, Artifact, Message, Part, PushAuthScheme, PushAuthenticationInfo,
-    PushNotificationConfig, Role, Task, TaskEvent, TaskState, TaskStatus,
+    A2aError, Artifact, Message, Part, PushAuthenticationInfo, PushNotificationConfig, Role, Task,
+    TaskEvent, TaskState, TaskStatus,
 };
 
 use super::TaskStoreBackend;
@@ -434,7 +434,7 @@ impl InMemoryTaskStore {
                 .read_tasks()
                 .get(task_id)
                 .and_then(|t| t.context_id.clone());
-            let payload = task_event_to_stream_response(event, &context_id);
+            let payload = event.stream_response(context_id.as_deref());
             let Some(transport) = self.transport.clone() else {
                 log::warn!("push notification skipped: no transport configured");
                 return;
@@ -538,7 +538,7 @@ impl InMemoryTaskStore {
             .get_mut(id)
             .ok_or_else(|| A2aError::TaskNotFound(id.to_string()))?;
 
-        if !is_valid_transition(&task.status.state, &new_state) {
+        if !task.status.state.can_transition_to(&new_state) {
             return Err(A2aError::InvalidStateTransition {
                 from: task.status.state.clone(),
                 to: new_state.clone(),
@@ -648,12 +648,12 @@ impl InMemoryTaskStore {
 
     /// Fail a task with a reason (delegates to `update_status`).
     pub fn fail_task(&self, id: &str, reason: &str) -> Result<Task, A2aError> {
-        self.update_status(id, TaskState::Failed, Some(agent_message(reason)))
+        self.update_status(id, TaskState::Failed, Some(Message::agent_text(reason)))
     }
 
     /// Reject a task with a reason (delegates to `update_status`).
     pub fn reject_task(&self, id: &str, reason: &str) -> Result<Task, A2aError> {
-        self.update_status(id, TaskState::Rejected, Some(agent_message(reason)))
+        self.update_status(id, TaskState::Rejected, Some(Message::agent_text(reason)))
     }
 
     /// Complete a task with a result artifact.
@@ -666,7 +666,7 @@ impl InMemoryTaskStore {
             .get_mut(id)
             .ok_or_else(|| A2aError::TaskNotFound(id.to_string()))?;
 
-        if !is_valid_transition(&task.status.state, &TaskState::Completed) {
+        if !task.status.state.can_transition_to(&TaskState::Completed) {
             return Err(A2aError::InvalidStateTransition {
                 from: task.status.state.clone(),
                 to: TaskState::Completed,
@@ -744,42 +744,10 @@ impl InMemoryTaskStore {
     }
 }
 
-/// Convert an internal [`TaskEvent`] into the A2A StreamResponse JSON format
-/// (spec §4.2.1, §4.2.2, §4.3.3).
-///
-/// `TaskEvent::StatusChanged` becomes `{"statusUpdate": {...}}` and
-/// `TaskEvent::ArtifactAdded` becomes `{"artifactUpdate": {...}}` — the same
-/// shape the SSE handlers emit. `context_id` is included when the task has one.
-pub fn task_event_to_stream_response(event: &TaskEvent, context_id: &Option<String>) -> Value {
-    match event {
-        TaskEvent::StatusChanged { task_id, status } => {
-            let mut update = serde_json::json!({
-                "taskId": task_id,
-                "status": status,
-            });
-            if let Some(ctx) = context_id {
-                update["contextId"] = serde_json::json!(ctx);
-            }
-            serde_json::json!({ "statusUpdate": update })
-        }
-        TaskEvent::ArtifactAdded { task_id, artifact } => {
-            let mut update = serde_json::json!({
-                "taskId": task_id,
-                "artifact": artifact,
-            });
-            if let Some(ctx) = context_id {
-                update["contextId"] = serde_json::json!(ctx);
-            }
-            serde_json::json!({ "artifactUpdate": update })
-        }
-    }
-}
-
 /// Deliver a push notification to a single webhook endpoint.
 ///
-/// Applies any configured authentication scheme (Bearer, Basic, or Custom).
-/// Custom schemes are not supported for direct webhook delivery and will log
-/// a warning.
+/// The configured authentication scheme rides the request it authorizes; a
+/// custom scheme has no direct webhook form, so it logs and sends unauthenticated.
 async fn deliver_push(transport: &reqwest::Client, config: PushNotificationConfig, payload: Value) {
     let mut req = transport
         .post(&config.url)
@@ -787,58 +755,10 @@ async fn deliver_push(transport: &reqwest::Client, config: PushNotificationConfi
         .json(&payload);
 
     if let Some(auth) = &config.authentication {
-        match &auth.scheme {
-            PushAuthScheme::Bearer { token } => {
-                req = req.header("Authorization", format!("Bearer {token}"));
-            }
-            PushAuthScheme::Basic { username, password } => {
-                req = req.basic_auth(username, Some(password));
-            }
-            PushAuthScheme::Custom { .. } => {
-                log::warn!("custom push auth scheme not supported for webhook delivery");
-            }
-        }
+        req = auth.scheme.apply_to(req);
     }
 
     if let Err(e) = req.send().await {
         log::warn!("push notification to {} failed: {e}", config.url);
-    }
-}
-
-/// Validate a state transition in the A2A task state machine.
-///
-/// Valid transitions:
-/// - `Submitted` → `Working` | `Canceled` | `Rejected`
-/// - `Working` → `InputRequired` | `Completed` | `Failed` | `Canceled` | `Rejected`
-/// - `InputRequired` → `Working` | `Canceled`
-///
-/// All transitions from terminal states (`Completed`, `Failed`, `Canceled`,
-/// `Rejected`) are invalid.
-pub fn is_valid_transition(from: &TaskState, to: &TaskState) -> bool {
-    matches!(
-        (from, to),
-        (TaskState::Submitted, TaskState::Working)
-            | (TaskState::Submitted, TaskState::Canceled)
-            | (TaskState::Submitted, TaskState::Rejected)
-            | (TaskState::Working, TaskState::InputRequired)
-            | (TaskState::Working, TaskState::Completed)
-            | (TaskState::Working, TaskState::Failed)
-            | (TaskState::Working, TaskState::Canceled)
-            | (TaskState::Working, TaskState::Rejected)
-            | (TaskState::InputRequired, TaskState::Working)
-            | (TaskState::InputRequired, TaskState::Canceled)
-    )
-}
-
-/// Build an agent-authored status message carrying `text`.
-fn agent_message(text: &str) -> Message {
-    Message {
-        role: Role::Agent,
-        parts: vec![Part::Text {
-            text: text.to_string(),
-        }],
-        message_id: Uuid::new_v4().to_string(),
-        extensions: None,
-        metadata: None,
     }
 }

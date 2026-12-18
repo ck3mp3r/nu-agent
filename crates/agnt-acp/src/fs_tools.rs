@@ -14,7 +14,6 @@ use agnt_runtime::tools::fs::core::{
     EditMatchMode, EditOccurrence, EditOperation, EditPlan, plan_create_from_content,
     plan_search_replace_from_content, split_lines_preserving_terminators, version_token,
 };
-use agnt_runtime::tools::fs::diff::compute_edit_unified_diff;
 use agnt_runtime::tools::handler::edit::{EditToolMode, parse_edit_mode};
 use agnt_runtime::tools::handler::resolve_fs_path;
 use agnt_runtime::tools::limits::truncate_tool_output;
@@ -162,11 +161,12 @@ pub fn make_acp_read_tool(
 /// instead of the local filesystem.
 ///
 /// The tool keeps the standard edit tool's name, description, and parameters,
-/// so the model cannot tell the two apart. The returned JSON has the same shape
-/// as [`agnt_runtime::tools::handler::edit::EditTool`]: `path`, `mode`, `applied`,
-/// `would_change`, `diff`, `stats`, `diagnostics`, `changed`, `replacements`,
-/// `wrote`, `noop`, `conflict`, `expected_version`, `previous_version`, and
-/// `new_version`.
+/// so the model cannot tell the two apart. The answer is the plan owner's own
+/// contract — [`agnt_runtime::tools::fs::core::EditPlan::contract_response`] — so
+/// the JSON carries the standard edit tool's field shape: `path`, `mode`,
+/// `proposal_id`, `applied`, `would_change`, `diff`, `stats`, `diagnostics`,
+/// `changed`, `replacements`, `wrote`, `noop`, `conflict`, `expected_version`,
+/// `previous_version`, and `new_version`.
 pub fn make_acp_edit_tool(
     def: ToolDefinition,
     cwd: PathBuf,
@@ -204,21 +204,8 @@ pub fn make_acp_edit_tool(
             let resolved_path = resolve_fs_path(&args.path, &cwd);
             log::info!("ACP edit tool: path={} mode={}", args.path, mode_str);
 
-            let plan = match operation {
-                ResolvedEditOperation::SearchReplace(op) => {
-                    let content =
-                        read_client_file(&connection, &session_id, &resolved_path).await?;
-                    plan_search_replace_from_content(&content, &op).map_err(|e| {
-                        ToolExecutionError::invalid_args(format!("edit failed: {e}"))
-                    })?
-                }
-                ResolvedEditOperation::Create { content } => {
-                    let existing = read_client_file(&connection, &session_id, &resolved_path)
-                        .await
-                        .ok();
-                    plan_create_from_content(&content, existing)
-                }
-            };
+            let plan =
+                plan_client_edit(&connection, &session_id, &resolved_path, operation).await?;
 
             let applied = if mode == EditToolMode::Apply && !plan.conflict && plan.would_change {
                 write_client_file(&connection, &session_id, &resolved_path, &plan.new_content)
@@ -228,7 +215,7 @@ pub fn make_acp_edit_tool(
                 false
             };
 
-            let result = build_edit_response(&args.path, mode_str, plan, applied);
+            let result = plan.contract_response(&args.path, mode, applied, None);
             let json_str = serde_json::to_string(&result).map_err(|e| {
                 ToolExecutionError::other(format!("JSON serialization failed: {e}"))
             })?;
@@ -300,6 +287,30 @@ fn resolve_edit_operation(
     }
 }
 
+/// Plan the edit against the buffer the client hands back: a search-replace
+/// reads the file it edits, a create reads only to learn whether the path is
+/// already there.
+async fn plan_client_edit(
+    connection: &ConnectionTo<Client>,
+    session_id: &str,
+    resolved_path: &Path,
+    operation: ResolvedEditOperation,
+) -> Result<EditPlan, ToolExecutionError> {
+    match operation {
+        ResolvedEditOperation::SearchReplace(op) => {
+            let content = read_client_file(connection, session_id, resolved_path).await?;
+            plan_search_replace_from_content(&content, &op)
+                .map_err(|e| ToolExecutionError::invalid_args(format!("edit failed: {e}")))
+        }
+        ResolvedEditOperation::Create { content } => {
+            let existing = read_client_file(connection, session_id, resolved_path)
+                .await
+                .ok();
+            Ok(plan_create_from_content(&content, existing))
+        }
+    }
+}
+
 /// Read `path` through the client's `fs/read_text_file` capability.
 async fn read_client_file(
     connection: &ConnectionTo<Client>,
@@ -351,45 +362,6 @@ async fn write_client_file(
         content.len()
     );
     Ok(())
-}
-
-/// Build the edit response JSON, matching the standard edit tool's field shape.
-fn build_edit_response(path: &str, mode: &str, plan: EditPlan, applied: bool) -> serde_json::Value {
-    let diff =
-        compute_edit_unified_diff(Path::new(path), &plan.previous_content, &plan.new_content);
-    let changed = plan.would_change;
-    let wrote = applied && plan.would_change;
-
-    serde_json::json!({
-        "path": path,
-        "mode": mode,
-        "proposal_id": serde_json::Value::Null,
-        "applied": applied,
-        "would_change": changed,
-        "diff": diff.text,
-        "stats": {
-            "replacements": plan.replacements,
-            "previous_bytes": plan.previous_bytes,
-            "new_bytes": plan.new_bytes,
-            "previous_lines": plan.previous_lines,
-            "new_lines": plan.new_lines,
-            "files_changed": diff.stats.files_changed,
-            "insertions": diff.stats.insertions,
-            "deletions": diff.stats.deletions,
-            "diff_truncated": diff.truncated,
-            "omitted_files": diff.omitted_files,
-            "omitted_hunks": diff.omitted_hunks
-        },
-        "diagnostics": [],
-        "changed": changed,
-        "replacements": plan.replacements,
-        "wrote": wrote,
-        "noop": plan.noop,
-        "conflict": plan.conflict,
-        "expected_version": plan.expected_version,
-        "previous_version": plan.previous_version,
-        "new_version": plan.new_version,
-    })
 }
 
 // endregion: --- Support

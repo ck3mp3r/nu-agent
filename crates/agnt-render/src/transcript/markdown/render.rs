@@ -68,7 +68,7 @@ pub(crate) fn project_code_block_lines(language: &str, source: &str) -> Vec<Cont
         lines.push(ContentLine {
             spans,
             hang_indent: 4,
-            diff_tint: None,
+            ..ContentLine::default()
         });
     }
     lines
@@ -187,7 +187,7 @@ pub(crate) fn project_diff_lines(source: &str, language_hint: &str) -> Vec<Conte
                 // The highlighter appends a newline to each source line; the diff
                 // body is a single line, so strip it from the last token. A
                 // trailing newline would make the word wrapper emit an extra
-                // blank visual row per diff line (task 7bd175d2).
+                // blank visual row per diff line.
                 if let Some((last_text, _)) =
                     token_lines.last_mut().and_then(|line| line.last_mut())
                 {
@@ -210,6 +210,7 @@ pub(crate) fn project_diff_lines(source: &str, language_hint: &str) -> Vec<Conte
             spans,
             hang_indent: 0,
             diff_tint: Some(tint),
+            ..ContentLine::default()
         });
     }
 

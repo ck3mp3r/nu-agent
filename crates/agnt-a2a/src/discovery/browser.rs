@@ -66,12 +66,12 @@ struct FetchState {
     announced: bool,
 }
 
-/// Events emitted by the [`DiscoveryBrowser`] when peers appear or disappear.
+/// Events emitted by the `DiscoveryBrowser` when peers appear or disappear.
 #[derive(Debug, Clone)]
 pub enum PeerEvent {
     /// A new peer was discovered and resolved.
     PeerDiscovered(Box<Peer>),
-    /// An existing peer is no longer available.
+    /// The peer this URL resolved to is gone from the network.
     PeerLost(String),
 }
 

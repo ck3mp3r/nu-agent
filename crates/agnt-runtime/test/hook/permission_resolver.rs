@@ -8,6 +8,9 @@
 #[path = "permission_resolver/cancel.rs"]
 mod cancel;
 
+#[path = "permission_resolver/channel.rs"]
+mod channel;
+
 #[path = "permission_resolver/deny_reason.rs"]
 mod deny_reason;
 

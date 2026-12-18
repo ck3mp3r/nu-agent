@@ -9,22 +9,22 @@ pub const ROWS: &[&str] = &[
     "ARCH-6 agnt-plugin/src/command/agent/input.rs:58: `extract_context_from_input` has no consumer outside `agnt-plugin`",
     "ARCH-6 agnt-plugin/src/command/agent/runtime_build.rs:30: `resolve_config` has no consumer outside `agnt-plugin`",
     "ARCH-6 agnt-plugin/src/command/config/init.rs:8: `AgentConfigInit` has no consumer outside `agnt-plugin`",
-    "ARCH-6 agnt-plugin/src/command/mcp/auth/login.rs:40: `AgentAuthMcpLogin` has no consumer outside `agnt-plugin`",
+    "ARCH-6 agnt-plugin/src/command/mcp/auth/login.rs:44: `AgentAuthMcpLogin` has no consumer outside `agnt-plugin`",
     "ARCH-6 agnt-plugin/src/command/mcp/auth/logout.rs:27: `AgentAuthMcpLogout` has no consumer outside `agnt-plugin`",
-    "ARCH-6 agnt-plugin/src/command/mcp/auth/status.rs:53: `AgentAuthMcpStatus` has no consumer outside `agnt-plugin`",
+    "ARCH-6 agnt-plugin/src/command/mcp/auth/status.rs:14: `AgentAuthMcpStatus` has no consumer outside `agnt-plugin`",
     "ARCH-6 agnt-plugin/src/command/models/list.rs:8: `AgentModelsList` has no consumer outside `agnt-plugin`",
     "ARCH-6 agnt-plugin/src/command/models/sync.rs:8: `AgentModelsSync` has no consumer outside `agnt-plugin`",
     "ARCH-6 agnt-plugin/src/command/provider/auth/login.rs:10: `AgentProviderAuthLogin` has no consumer outside `agnt-plugin`",
     "ARCH-6 agnt-plugin/src/command/provider/auth/logout.rs:11: `AgentProviderAuthLogout` has no consumer outside `agnt-plugin`",
     "ARCH-6 agnt-plugin/src/command/provider/auth/status.rs:11: `AgentProviderAuthStatus` has no consumer outside `agnt-plugin`",
     "ARCH-6 agnt-plugin/src/command/session/clear.rs:23: `AgentSessionClear` has no consumer outside `agnt-plugin`",
-    "ARCH-6 agnt-plugin/src/command/session/inspect.rs:23: `AgentSessionInspect` has no consumer outside `agnt-plugin`",
+    "ARCH-6 agnt-plugin/src/command/session/inspect.rs:24: `AgentSessionInspect` has no consumer outside `agnt-plugin`",
     "ARCH-6 agnt-plugin/src/command/session/list.rs:23: `AgentSessionList` has no consumer outside `agnt-plugin`",
 ];
 
 /// The impl-member rows: a `pub` member on a type this crate surfaces, with no
 /// consumer outside it.
 pub const MEMBER_ROWS: &[&str] = &[
-    "ARCH-6 agnt-plugin/src/plugin.rs:33: `runtime` has no consumer outside `agnt-plugin`",
-    "ARCH-6 agnt-plugin/src/plugin.rs:40: `resolve_store_type` has no consumer outside `agnt-plugin`",
+    "ARCH-6 agnt-plugin/src/plugin.rs:34: `runtime` has no consumer outside `agnt-plugin`",
+    "ARCH-6 agnt-plugin/src/plugin.rs:41: `resolve_store_type` has no consumer outside `agnt-plugin`",
 ];

@@ -14,7 +14,7 @@ async fn attach_a2a_context_derives_prefixed_session_key()
     let mut runtime = AttachContextRuntime {
         attached_session_id: Arc::clone(&attached_session_id),
         cwd,
-        snapshots: Vec::new(),
+        records: Vec::new(),
         current_session_id: None,
         attach_error: None,
     };
@@ -70,7 +70,7 @@ async fn attach_a2a_context_clears_transcript_when_snapshots_empty()
     let mut runtime = AttachContextRuntime {
         attached_session_id: Arc::clone(&attached_session_id),
         cwd,
-        snapshots: Vec::new(),
+        records: Vec::new(),
         current_session_id: None,
         attach_error: None,
     };
@@ -162,7 +162,11 @@ async fn attach_a2a_context_hydrates_transcript_when_snapshots_present()
     let mut runtime = AttachContextRuntime {
         attached_session_id: Arc::clone(&attached_session_id),
         cwd,
-        snapshots: vec![UiMessageSnapshot::new("user", "hello")],
+        records: vec![SessionRecord::Prompt(agnt_kernel::PromptRecord {
+            text: "hello".to_string(),
+            stamps: agnt_kernel::PromptStamps::default(),
+            task_id: None,
+        })],
         current_session_id: None,
         attach_error: None,
     };
@@ -241,7 +245,11 @@ async fn attach_a2a_context_same_session_skips_clear_and_hydrate()
     let mut runtime = AttachContextRuntime {
         attached_session_id: Arc::clone(&attached_session_id),
         cwd,
-        snapshots: vec![UiMessageSnapshot::new("user", "hello")],
+        records: vec![SessionRecord::Prompt(agnt_kernel::PromptRecord {
+            text: "hello".to_string(),
+            stamps: agnt_kernel::PromptStamps::default(),
+            task_id: None,
+        })],
         current_session_id: Some(active_key),
         attach_error: None,
     };

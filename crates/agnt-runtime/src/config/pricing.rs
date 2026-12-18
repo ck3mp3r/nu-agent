@@ -53,7 +53,7 @@ impl ResolvedPricing {
     pub fn from_config(config_pricing: Option<&ModelCost>) -> Self {
         match config_pricing {
             Some(cost) => Self {
-                pricing: Some(pricing_of(cost)),
+                pricing: Some(cost.pricing()),
                 rung: LadderRung::Config,
             },
             None => Self {
@@ -72,21 +72,23 @@ pub struct PricingView<'a> {
 
 // endregion: --- Types
 
-// region:    --- Support
+// region:    --- ModelCost
 
-/// The cache row's cost as rig prices, in the same USD-per-million units.
-fn pricing_of(cost: &ModelCost) -> Pricing {
-    let mut pricing = Pricing::new(cost.input, cost.output);
-    if let Some(rate) = cost.cache_read {
-        pricing = pricing.with_cache_read(rate);
+impl ModelCost {
+    /// The cache row's cost as rig prices it, in the same USD-per-million units.
+    fn pricing(&self) -> Pricing {
+        let mut pricing = Pricing::new(self.input, self.output);
+        if let Some(rate) = self.cache_read {
+            pricing = pricing.with_cache_read(rate);
+        }
+        if let Some(rate) = self.cache_write {
+            pricing = pricing.with_cache_write(rate);
+        }
+        pricing
     }
-    if let Some(rate) = cost.cache_write {
-        pricing = pricing.with_cache_write(rate);
-    }
-    pricing
 }
 
-// endregion: --- Support
+// endregion: --- ModelCost
 
 // region:    --- PricingView
 
@@ -110,7 +112,7 @@ impl<'a> PricingView<'a> {
     ) -> ResolvedPricing {
         if let Some(cost) = config_pricing {
             return ResolvedPricing {
-                pricing: Some(pricing_of(cost)),
+                pricing: Some(cost.pricing()),
                 rung: LadderRung::Config,
             };
         }
@@ -120,7 +122,7 @@ impl<'a> PricingView<'a> {
             .and_then(|spec| spec.cost.as_ref())
         {
             return ResolvedPricing {
-                pricing: Some(pricing_of(cost)),
+                pricing: Some(cost.pricing()),
                 rung: LadderRung::Catalog,
             };
         }

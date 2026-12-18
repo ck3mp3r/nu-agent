@@ -1,7 +1,10 @@
 //! The instance log's mode-aware file policy: which invocations write a file.
 //!
-//! The decision is a pure function of the parsed flags and the route, so the
-//! tables below pin it without opening anything.
+//! The decision is a pure function of the parsed flags, the route, and the mode
+//! the route resolved, so the tables below pin it without opening anything.
+//!
+//! `None` is the mode of a route that takes none — ACP and the one-shot
+//! subcommands.
 
 use super::*;
 
@@ -11,25 +14,29 @@ type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
 // region:    --- Tests
 
-/// WHEN `agent a2a --mode headless` runs without `--log-level`, THEN no instance
-/// file is written; an explicit level — `off` included — opts back in.
+/// WHEN the A2A route resolves `headless` and carries no `--log-level`, THEN no
+/// instance file is written; an explicit level — `off` included — opts back in.
 #[test]
-fn test_logging_log_file_enabled_is_off_only_for_headless_a2a_without_a_level() -> Result<()> {
+fn test_logging_writes_instance_log_is_off_only_for_headless_a2a_without_a_level() -> Result<()> {
     // -- Setup & Fixtures
-    let cases: [(&[&str], bool); 3] = [
-        (&["a2a", "--mode", "headless"], false),
-        (&["a2a", "--mode", "headless", "--log-level", "info"], true),
-        (&["a2a", "--mode", "headless", "--log-level", "off"], true),
+    let cases: [(&[&str], Option<AgentMode>, bool); 3] = [
+        (&["a2a"], Some(AgentMode::Headless), false),
+        (
+            &["a2a", "--log-level", "info"],
+            Some(AgentMode::Headless),
+            true,
+        ),
+        (
+            &["a2a", "--log-level", "off"],
+            Some(AgentMode::Headless),
+            true,
+        ),
     ];
 
     // -- Exec & Check
-    for (argv, expected) in cases {
+    for (argv, mode, expected) in cases {
         let cli = parse(argv)?;
-        assert_eq!(
-            log_file_enabled(&cli.args, &cli.command),
-            expected,
-            "agent {argv:?}"
-        );
+        assert_eq!(cli.writes_instance_log(mode), expected, "agent {argv:?}");
     }
     Ok(())
 }
@@ -38,22 +45,26 @@ fn test_logging_log_file_enabled_is_off_only_for_headless_a2a_without_a_level() 
 /// mode: the interactive modes, ACP, the standing log under the TUI, and the
 /// one-shot subcommands keep the default-on behavior.
 #[test]
-fn test_logging_log_file_enabled_is_on_for_every_other_route() -> Result<()> {
+fn test_logging_writes_instance_log_is_on_for_every_other_route() -> Result<()> {
     // -- Setup & Fixtures
-    let cases: [&[&str]; 7] = [
-        &[],
-        &["--mode", "tty"],
-        &["--mode", "headless"],
-        &["acp"],
-        &["a2a"],
-        &["a2a", "--mode", "tty"],
-        &["--mode", "headless", "session", "list"],
+    let cases: [(&[&str], Option<AgentMode>); 8] = [
+        (&[], Some(AgentMode::Tui)),
+        (&["--mode", "tty"], Some(AgentMode::Tty)),
+        (&["--mode", "headless"], Some(AgentMode::Headless)),
+        (&["acp"], None),
+        (&["a2a"], Some(AgentMode::Tui)),
+        (&["a2a", "--mode", "tty"], Some(AgentMode::Tty)),
+        (&["session", "list"], Some(AgentMode::Tui)),
+        (
+            &["--mode", "headless", "session", "list"],
+            Some(AgentMode::Headless),
+        ),
     ];
 
     // -- Exec & Check
-    for argv in cases {
+    for (argv, mode) in cases {
         let cli = parse(argv)?;
-        assert!(log_file_enabled(&cli.args, &cli.command), "agent {argv:?}");
+        assert!(cli.writes_instance_log(mode), "agent {argv:?}");
     }
     Ok(())
 }

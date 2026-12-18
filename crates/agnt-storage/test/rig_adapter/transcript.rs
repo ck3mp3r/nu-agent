@@ -1,9 +1,6 @@
 use super::*;
 
-use crate::{
-    Entries, MediaKind, MediaOwner, MediaSource, ToolCallStatus, TranscriptRecord, TranscriptRow,
-    TranscriptStamp, Work,
-};
+use crate::{Entries, ToolCallStatus, TranscriptRecord, TranscriptRow, TranscriptStamp, Work};
 
 /// The store hands out the rows it folded, in the order the fold gave them.
 #[tokio::test]
@@ -228,6 +225,7 @@ fn the_transcript() -> Vec<TranscriptRecord> {
                 result: Some("the file's text".to_owned()),
                 success: Some(true),
                 status: Some(ToolCallStatus::Success),
+                error_kind: None,
             },
         )
         .with_turn_seq(Some(1)),
@@ -241,6 +239,7 @@ fn the_transcript() -> Vec<TranscriptRecord> {
                 result: None,
                 success: None,
                 status: Some(ToolCallStatus::Cancelled),
+                error_kind: Some("cancelled".to_owned()),
             },
         )
         .with_turn_seq(Some(2)),
@@ -259,40 +258,9 @@ fn the_transcript() -> Vec<TranscriptRecord> {
         .with_turn_seq(Some(2)),
         record(
             6,
-            TranscriptRow::Media {
-                owner: MediaOwner::User,
-                kind: MediaKind::Document,
-                source: MediaSource::Base64("JVBERi0xLjQ=".to_owned()),
-                text: None,
-                media_type: Some("pdf".to_owned()),
-                detail: None,
-            },
-        ),
-        record(
-            7,
-            TranscriptRow::Media {
-                owner: MediaOwner::ToolResult,
-                kind: MediaKind::Image,
-                source: MediaSource::Raw(vec![0x89, b'P', b'N', b'G']),
-                text: None,
-                media_type: Some("png".to_owned()),
-                detail: Some("high".to_owned()),
-            },
-        )
-        .with_turn_seq(Some(2)),
-        record(
-            8,
             TranscriptRow::Reasoning {
                 text: "the model's reasoning".to_owned(),
                 redacted: false,
-            },
-        )
-        .with_turn_seq(Some(2)),
-        record(
-            9,
-            TranscriptRow::Opaque {
-                item: "{\"type\":\"server_tool_use\"}".to_owned(),
-                replay: true,
             },
         )
         .with_turn_seq(Some(2)),

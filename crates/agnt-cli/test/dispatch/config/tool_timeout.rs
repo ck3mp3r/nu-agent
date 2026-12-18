@@ -8,7 +8,7 @@ fn test_dispatch_config_tool_timeout_default() -> Result<()> {
     let args = parse_args(&[])?;
 
     // -- Exec
-    let timeout = extract_tool_timeout_from_clap(&args)?;
+    let timeout = args.tool_timeout()?;
 
     // -- Check
     assert_eq!(timeout, Duration::from_secs(30));
@@ -35,11 +35,7 @@ fn test_dispatch_config_tool_timeout_units() -> Result<()> {
     for (input, expected) in cases {
         let arg = format!("--tool-timeout={input}");
         let args = parse_args(&[&arg])?;
-        assert_eq!(
-            extract_tool_timeout_from_clap(&args)?,
-            expected,
-            "input={input}"
-        );
+        assert_eq!(args.tool_timeout()?, expected, "input={input}");
     }
     Ok(())
 }
@@ -53,7 +49,8 @@ fn test_dispatch_config_tool_timeout_invalid_errors() -> Result<()> {
     for input in cases {
         let arg = format!("--tool-timeout={input}");
         let args = parse_args(&[&arg])?;
-        let err = extract_tool_timeout_from_clap(&args)
+        let err = args
+            .tool_timeout()
             .err()
             .ok_or("should reject invalid duration")?;
         assert!(err.to_string().contains("duration"), "input={input}");

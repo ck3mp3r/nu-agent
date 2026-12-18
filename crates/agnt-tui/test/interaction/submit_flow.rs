@@ -1,5 +1,5 @@
 use super::*;
-use crate::interaction::reducer::{RenderInput, reduce};
+use crate::interaction::reducer::RenderInput;
 use crate::state::StatusMessageKind;
 use crate::test_support::entry_text;
 use agnt_runtime::bus::{CommandFacts, CompactionAvailability, ControlCommand, FactRecord};
@@ -12,8 +12,7 @@ fn submit_path_appends_prompt_and_keeps_input_editable() {
         ..Default::default()
     };
 
-    let changed =
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Enter), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Enter), None);
 
     assert!(changed);
     assert_eq!(state.phase, UiPhase::Busy);
@@ -29,27 +28,21 @@ fn dispatch_edit_actions_are_noops() {
     // Backspace and cursor movement are handled by TextArea, not the dispatch path.
     let mut state = AppState::default();
 
-    let changed = dispatch_terminal_event(
-        &mut state,
-        &TerminalEvent::Key(TerminalKey::Backspace),
-        None,
-    );
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Backspace), None);
     assert!(!changed);
 
     // Alt+Enter and Shift+Enter are handled by the coordinator (TextArea),
     // not the dispatch path. The dispatch path's InsertNewline is a no-op.
     let mut state = AppState::default();
 
-    let changed =
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::AltEnter), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::AltEnter), None);
     assert!(!changed);
     assert_eq!(state.phase, UiPhase::Idle);
     assert!(state.transcript.entries().is_empty());
 
     // Enter still submits via pending_submit_text
     state.input.pending_submit_text = Some("h".to_string());
-    let changed =
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Enter), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Enter), None);
     assert!(changed);
     assert_eq!(state.phase, UiPhase::Busy);
     let _ = state.take_next_prompt_for_execution();
@@ -78,8 +71,7 @@ fn test_interaction_submit_refuses_an_unavailable_compact_with_the_reason() -> R
     state.input = InputState::default().with_pending_submit_text("/compact".to_string());
 
     // -- Exec: one typed submit.
-    let changed =
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Enter), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Enter), None);
 
     // -- Check: the refusal is the reason the surface carried, in a warning line.
     assert!(changed);
@@ -120,8 +112,7 @@ fn test_interaction_submit_refuses_an_unavailable_uncompact_with_the_reason() ->
     state.input = InputState::default().with_pending_submit_text("/uncompact".to_string());
 
     // -- Exec: one typed submit.
-    let changed =
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Enter), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Enter), None);
 
     // -- Check: the refusal is the reason the surface carried, in a warning line.
     assert!(changed);
@@ -161,8 +152,7 @@ fn test_interaction_submit_dispatches_an_available_compact() -> Result<()> {
     );
 
     // -- Exec
-    let changed =
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Enter), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Enter), None);
 
     // -- Check: the command went out on its own lane, and no block or prompt row
     // was invented.
@@ -212,7 +202,7 @@ fn test_interaction_submit_refuses_an_unavailable_compact_from_inline_suggestion
                 ..CommandFacts::default()
             }))
     );
-    let changed = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Tab), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Tab), None);
 
     // -- Check: the submit lane refuses with the reason the surface carries, and
     // nothing reaches the orchestrator.
@@ -238,8 +228,7 @@ fn test_interaction_submit_stats_toggles_without_enqueueing() -> Result<()> {
 
     // -- Exec: one typed submit.
     state.input = InputState::default().with_pending_submit_text("/stats".to_string());
-    let changed =
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Enter), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Enter), None);
 
     // -- Check: the toggle applied, and the command went nowhere else.
     assert!(changed);
@@ -274,8 +263,7 @@ fn test_interaction_submit_stats_toggles_back_off() -> Result<()> {
 
     // -- Exec: the same submit again.
     state.input = InputState::default().with_pending_submit_text("/stats".to_string());
-    let changed =
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Enter), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Enter), None);
 
     // -- Check
     assert!(changed);
@@ -302,7 +290,7 @@ fn test_interaction_submit_stats_accepts_from_inline_suggestions() -> Result<()>
     );
 
     // -- Exec: accept the highlighted suggestion.
-    let changed = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Tab), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Tab), None);
 
     // -- Check
     assert!(changed);
@@ -326,12 +314,12 @@ fn test_interaction_submit_stats_control_action_flips_once() -> Result<()> {
     };
 
     // -- Exec & Check: the first fold queues the action and the drain applies it.
-    assert!(reduce(&mut state, RenderInput::Control(&command), None));
+    assert!(state.reduce(RenderInput::Control(&command), None));
     assert!(state.drain_launch_requests());
     assert!(state.render_stats_visible, "one action shows the popup");
 
     // -- Exec & Check: the second fold flips it back, once.
-    assert!(reduce(&mut state, RenderInput::Control(&command), None));
+    assert!(state.reduce(RenderInput::Control(&command), None));
     assert!(state.drain_launch_requests());
     assert!(!state.render_stats_visible, "one action hides the popup");
     Ok(())
@@ -348,10 +336,8 @@ fn test_interaction_submit_stats_esc_keeps_its_contract() -> Result<()> {
     assert!(shown.render_stats_visible);
 
     // -- Exec: one bare Esc over each surface.
-    let hidden_changed =
-        dispatch_terminal_event(&mut hidden, &TerminalEvent::Key(TerminalKey::Esc), None);
-    let shown_changed =
-        dispatch_terminal_event(&mut shown, &TerminalEvent::Key(TerminalKey::Esc), None);
+    let hidden_changed = hidden.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Esc), None);
+    let shown_changed = shown.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Esc), None);
 
     // -- Check: one outcome, and the press never touches the popup.
     assert_eq!(hidden_changed, shown_changed);

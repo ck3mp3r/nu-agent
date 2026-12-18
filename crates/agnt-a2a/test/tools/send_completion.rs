@@ -6,8 +6,7 @@
 
 use chrono::Utc;
 
-use super::completion_event;
-use crate::{Task, TaskState, TaskStatus};
+use crate::{A2aCompletionEvent, Task, TaskState, TaskStatus};
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -19,7 +18,7 @@ fn test_tools_send_completion_event_naming_another_task_is_dropped() -> Result<(
     let task = terminal_task("task-b");
 
     // -- Exec
-    let event = completion_event(task, "peer", "task-a");
+    let event = A2aCompletionEvent::from_task(task, "peer", "task-a");
 
     // -- Check
     assert!(
@@ -37,7 +36,7 @@ fn test_tools_send_completion_event_for_the_subscribed_task_is_published() -> Re
     let task = terminal_task("task-a");
 
     // -- Exec
-    let event = completion_event(task, "peer", "task-a")
+    let event = A2aCompletionEvent::from_task(task, "peer", "task-a")
         .ok_or("a bound record must be published as its completion")?;
 
     // -- Check

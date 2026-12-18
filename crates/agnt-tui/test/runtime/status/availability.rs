@@ -344,22 +344,19 @@ fn inline_slash_row_styles(
     state: &AppState,
     popup_width: u16,
 ) -> Vec<(String, Vec<(String, ratatui::style::Style)>)> {
-    crate::runtime::status::help::inline_slash_lines_for_render(
-        state,
-        &TuiTheme::default(),
-        popup_width,
-    )
-    .into_iter()
-    .map(|line| {
-        let text = line.to_string();
-        let spans = line
-            .spans
-            .into_iter()
-            .map(|span| (span.content.to_string(), span.style))
-            .collect();
-        (text, spans)
-    })
-    .collect()
+    state
+        .inline_slash_lines(&TuiTheme::default(), popup_width)
+        .into_iter()
+        .map(|line| {
+            let text = line.to_string();
+            let spans = line
+                .spans
+                .into_iter()
+                .map(|span| (span.content.to_string(), span.style))
+                .collect();
+            (text, spans)
+        })
+        .collect()
 }
 
 // endregion: --- Test Support

@@ -1,6 +1,7 @@
 //! Row construction: the catalog types the runtime hands the surface, turned
 //! into picker options with their sort keys and section heads.
 
+use agnt_render::catalog::SessionDay;
 use agnt_runtime::protocol::picker::{AgentPickerOption, ModelPickerOption};
 
 use super::types::{PickerOption, PickerPayload, PickerSortKeyPart};
@@ -61,7 +62,7 @@ impl From<agnt_runtime::session::SessionInfo> for PickerOption {
         // rows that have one.
         let section = info
             .last_active
-            .map(|instant| session_day(instant).to_string());
+            .map(|instant| SessionDay::of(instant).key());
         let sort_key = match info.last_active {
             Some(instant) => vec![PickerSortKeyPart::Recent(std::cmp::Reverse(instant))],
             None => vec![PickerSortKeyPart::Unknown],
@@ -85,11 +86,4 @@ impl From<agnt_runtime::session::SessionInfo> for PickerOption {
 
 pub(super) fn sort_picker_options(options: &mut [PickerOption]) {
     options.sort_by(|a, b| a.sort_key.cmp(&b.sort_key));
-}
-
-/// The local calendar day a timestamp falls on. The session options carry it
-/// as their section key and the session picker labels its day heads from it, so
-/// both agree.
-pub(crate) fn session_day(timestamp: chrono::DateTime<chrono::Utc>) -> chrono::NaiveDate {
-    timestamp.with_timezone(&chrono::Local).date_naive()
 }

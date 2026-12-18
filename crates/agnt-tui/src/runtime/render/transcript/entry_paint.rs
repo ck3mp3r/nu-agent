@@ -1,4 +1,4 @@
-//! One planned entry's rows: the canvas it renders into, the rows the window
+//! One planned block's rows: the canvas it renders into, the rows the window
 //! shows, and the cell whose glyph names the frame clock.
 //!
 //! The pane decides which entries are visible and where; this module paints one
@@ -9,18 +9,19 @@
 use ratatui::buffer::{Buffer, Cell};
 use ratatui::layout::Position;
 
-use agnt_render::backend::RowRect;
 use agnt_render::catalog::LaneKind;
-use agnt_render::planner::PlannedEntry;
+use agnt_render::planner::PlannedItem;
 use agnt_render::transcript::entry::TranscriptEntry;
+use agnt_render::transcript::render::{FamilyRender, RowContext};
 use agnt_render::transcript::renderer::ItemStatus;
-use agnt_render::{RenderBackend, Theme};
+use agnt_render::{RowRect, Theme, TranscriptBackend};
 
 use crate::runtime::render::clock_cells::{ClockCell, ClockGlyph};
 use crate::runtime::render::row_cache::RowCache;
 use crate::runtime::render::transcript::PaintWindow;
 use crate::state::EntryVersion;
-use crate::widgets::{PaintCtx, RatatuiBackend, status_style};
+use crate::view::TuiView;
+use crate::widgets::{PaintCtx, RatatuiBackend};
 
 /// One entry's paint inputs beyond the frame's window and cache: the entry
 /// itself, its cache identity, and whether the surface has its reasoning rail
@@ -46,7 +47,7 @@ pub(super) struct EntryPaint<'a> {
 /// the next.
 pub(super) fn paint_entry_rows(
     buf: &mut Buffer,
-    planned: &PlannedEntry,
+    planned: &PlannedItem,
     paint: EntryPaint<'_>,
     window: &PaintWindow<'_>,
     ctx: PaintCtx<'_>,
@@ -88,14 +89,22 @@ pub(super) fn paint_entry_rows(
         return;
     }
 
-    let mut backend = RatatuiBackend::new(u16::try_from(window.width).unwrap_or(u16::MAX), rows)
-        .with_rail_expanded(rail_expanded);
+    // One block for this entry alone: the rows the family shapes, on a rect that
+    // starts at the canvas's own first row.
+    let shaped = entry.rows(&RowContext::new(
+        window.width,
+        rail_expanded,
+        ctx.now_millis,
+    ));
+    let block = PlannedItem {
+        index: planned.index,
+        entry: planned.entry,
+        rect: RowRect::new(0, window.width, shaped.len()),
+        rows: shaped,
+    };
+    let mut backend = RatatuiBackend::new(u16::try_from(window.width).unwrap_or(u16::MAX), rows);
     backend.set_now_millis(ctx.now_millis);
-    backend.render(
-        entry,
-        RowRect::new(0, window.width, planned.rect.rows).with_content_offset(content_offset),
-        ctx.theme,
-    );
+    backend.paint_item(&block, ctx.theme);
     if let Some(version) = parkable {
         cache.insert(
             version,
@@ -146,35 +155,41 @@ fn copy_entry_rows(
     }
 }
 
-/// The cell an animated entry's indicator occupies, or `None` when the entry
-/// does not animate or its indicator row is outside the window.
-///
-/// An entry's call row opens its content, so the indicator sits at the entry's
-/// first row, one gutter past the buffer's left edge — the columns its lane
-/// reserves before the content.
-pub(super) fn animated_indicator_cell(
-    planned: &PlannedEntry,
-    entry: &TranscriptEntry,
-    window: &PaintWindow<'_>,
-    paint_theme: &Theme,
-) -> Option<ClockCell> {
-    let status = entry_clock_status(entry)?;
-    if !window.contains(planned.rect.row) {
-        return None;
+// region:    --- TuiView
+
+impl TuiView for PlannedItem {
+    /// The cell an animated entry's indicator occupies, or `None` when the entry
+    /// does not animate or its indicator row is outside the window.
+    ///
+    /// An entry's call row opens its content, so the indicator sits at the entry's
+    /// first row, one gutter past the buffer's left edge — the columns its lane
+    /// reserves before the content.
+    fn animated_indicator_cell(
+        &self,
+        entry: &TranscriptEntry,
+        window: &PaintWindow<'_>,
+        paint_theme: &Theme,
+    ) -> Option<ClockCell> {
+        let status = entry_clock_status(entry)?;
+        if !window.contains(self.rect.row) {
+            return None;
+        }
+        let x = u16::try_from(LaneKind::of_entry(entry).prefix_width()).ok()?;
+        if usize::from(x) >= window.width {
+            return None;
+        }
+        Some(ClockCell {
+            position: Position {
+                x,
+                y: u16::try_from(window.buffer_row(self.rect.row)).ok()?,
+            },
+            glyph: ClockGlyph::Item(status),
+            style: status.status_style(paint_theme),
+        })
     }
-    let x = u16::try_from(LaneKind::of_entry(entry).prefix_width()).ok()?;
-    if usize::from(x) >= window.width {
-        return None;
-    }
-    Some(ClockCell {
-        position: Position {
-            x,
-            y: u16::try_from(window.buffer_row(planned.rect.row)).ok()?,
-        },
-        glyph: ClockGlyph::Item(status),
-        style: status_style(status, paint_theme),
-    })
 }
+
+// endregion: --- TuiView
 
 /// The status an entry's indicator reads from the frame clock, or `None` when
 /// the entry paints no clock-reading indicator.

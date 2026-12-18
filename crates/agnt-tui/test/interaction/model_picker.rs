@@ -73,29 +73,21 @@ fn model_picker_navigation_table() -> Result<()> {
     );
     state.picker.open(ActivePicker::Model);
 
-    let changed =
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlN), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlN), None);
 
     assert!(changed);
     assert_eq!(picker_selection(&state)?, 1);
 
     // Query picker Ctrl-N moves to the next item consistently.
     let mut palette_state = AppState::default();
-    let _ = dispatch_terminal_event(
-        &mut palette_state,
-        &TerminalEvent::Key(TerminalKey::CtrlP),
-        None,
-    );
+    let _ = palette_state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlP), None);
     assert_eq!(
         palette_state.picker.render_kind(),
         Some(PickerRenderKind::CommandPalette)
     );
 
-    let palette_changed = dispatch_terminal_event(
-        &mut palette_state,
-        &TerminalEvent::Key(TerminalKey::CtrlN),
-        None,
-    );
+    let palette_changed =
+        palette_state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlN), None);
     assert!(palette_changed);
     assert_eq!(palette_selection(&palette_state)?, 1);
 
@@ -134,11 +126,10 @@ fn model_picker_navigation_table() -> Result<()> {
     );
     state.picker.open(ActivePicker::Model);
 
-    let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Down), None);
+    let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Down), None);
     assert_eq!(picker_selection(&state)?, 1);
 
-    let changed =
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlP), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlP), None);
 
     assert!(changed);
     assert_eq!(picker_selection(&state)?, 0);
@@ -183,16 +174,8 @@ fn model_picker_query_table() -> Result<()> {
     );
     state.picker.open(ActivePicker::Model);
 
-    let j_changed = dispatch_terminal_event(
-        &mut state,
-        &TerminalEvent::Key(TerminalKey::Char('j')),
-        None,
-    );
-    let k_changed = dispatch_terminal_event(
-        &mut state,
-        &TerminalEvent::Key(TerminalKey::Char('k')),
-        None,
-    );
+    let j_changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Char('j')), None);
+    let k_changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Char('k')), None);
 
     assert!(j_changed);
     assert!(k_changed);
@@ -247,36 +230,26 @@ fn model_picker_query_table() -> Result<()> {
     );
     state.picker.open(ActivePicker::Model);
 
-    let down_changed =
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Down), None);
+    let down_changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Down), None);
     assert!(down_changed);
     assert_eq!(picker_selection(&state)?, 1);
 
-    let j_changed = dispatch_terminal_event(
-        &mut state,
-        &TerminalEvent::Key(TerminalKey::Char('j')),
-        None,
-    );
+    let j_changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Char('j')), None);
     assert!(j_changed);
     assert_eq!(picker_query(&state)?, "j");
     assert_eq!(picker_selection(&state)?, 0);
 
-    let k_changed = dispatch_terminal_event(
-        &mut state,
-        &TerminalEvent::Key(TerminalKey::Char('k')),
-        None,
-    );
+    let k_changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Char('k')), None);
     assert!(k_changed);
     assert_eq!(picker_query(&state)?, "jk");
     assert_eq!(picker_selection(&state)?, 0);
 
     let down_again_changed =
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Down), None);
+        state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Down), None);
     assert!(down_again_changed);
     assert_eq!(picker_selection(&state)?, 1);
 
-    let up_changed =
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Up), None);
+    let up_changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Up), None);
     assert!(up_changed);
     assert_eq!(picker_selection(&state)?, 0);
     Ok(())
@@ -297,8 +270,7 @@ fn model_picker_control_j_and_k_move_without_touching_the_query() -> Result<()> 
     state.picker.open(ActivePicker::Model);
 
     // -- Exec: Ctrl-J moves the selection down one row.
-    let changed =
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlJ), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlJ), None);
 
     // -- Check: the move repaints, moves one row and leaves the query empty.
     assert!(changed);
@@ -307,8 +279,7 @@ fn model_picker_control_j_and_k_move_without_touching_the_query() -> Result<()> 
     assert_eq!(picker_filtered_len(&state)?, 3);
 
     // -- Exec: Ctrl-K moves it back up.
-    let changed =
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlK), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlK), None);
 
     // -- Check
     assert!(changed);

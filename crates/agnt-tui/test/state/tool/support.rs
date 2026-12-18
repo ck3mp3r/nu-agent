@@ -3,9 +3,7 @@
 //! Holds the imports and the helper functions every topical tool test file
 //! needs. Sub-files pull them in with `use super::*;`.
 
-pub(super) use crate::interaction::reducer::{
-    RenderInput, apply_permission_request_display, reduce,
-};
+pub(super) use crate::interaction::reducer::RenderInput;
 pub(super) use crate::state::AppState;
 pub(super) use crate::test_support::entry_text;
 pub(super) use agnt_render::tool_view::ToolView;
@@ -16,16 +14,51 @@ pub(super) use agnt_render::transcript::ir::{
     ContentKind, DiffTint, Display, DisplaySection, MessageRole,
 };
 pub(super) use agnt_render::transcript::renderer::ItemStatus;
-pub(super) use agnt_runtime::protocol::contracts::UiMessageSnapshot;
 pub(super) use agnt_runtime::protocol::events::{
     ErrorRecord, PermissionRecord, RequestId, SessionRecord, ToolCall, ToolCallId, ToolErrorKind,
     ToolOutcome, ToolRecord,
 };
 pub(super) use agnt_runtime::session::tool_status::ToolStatus;
 
+pub(super) use crate::test_support::{
+    fold_record, reload_log, reloaded_tool, reloaded_turn_end, tool_completed, tool_started,
+};
+
 pub(super) type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
 // region:    --- Test Support
+
+/// Fold one call's dispatch: its entry, its card, and the surface's row.
+pub(super) fn start_tool(state: &mut AppState, call: &ToolCall) {
+    fold_record(state, tool_started(call.clone()));
+}
+
+/// Fold one gate record: its card lands on the call's own entry.
+pub(super) fn fold_beat(state: &mut AppState, record: PermissionRecord) {
+    fold_record(state, SessionRecord::Permission(record));
+}
+
+/// The outcome a disposition is worth, as a test's call settles.
+fn settled_outcome(status: ToolStatus) -> ToolOutcome {
+    match status {
+        ToolStatus::Success => ToolOutcome::Success {
+            text: String::new(),
+        },
+        ToolStatus::Failed => ToolOutcome::Failed {
+            text: String::new(),
+            error: ErrorRecord::new(ToolErrorKind::Other, "failed"),
+        },
+        ToolStatus::Cancelled => ToolOutcome::Cancelled {
+            text: String::new(),
+            error: ErrorRecord::new(ToolErrorKind::Cancelled, "cancelled"),
+        },
+    }
+}
+
+/// Fold one call's completion with `status`, and settle the surface's row.
+pub(super) fn finish_tool(state: &mut AppState, call: &ToolCall, status: ToolStatus) {
+    fold_record(state, tool_completed(call.clone(), settled_outcome(status)));
+}
 
 /// The unified display of a tool entry: `result.or(preview)`, the one slot the
 /// backends render.
@@ -162,7 +195,7 @@ pub(super) fn completed_with(
 
 /// Fold one stream record through the reducer.
 pub(super) fn reduce_ui(state: &mut AppState, record: SessionRecord) -> bool {
-    reduce(state, RenderInput::Record(&record), None)
+    state.reduce(RenderInput::Record(&record), None)
 }
 
 /// A tool call for `name`/`arguments` with the shared test source.

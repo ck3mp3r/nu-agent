@@ -135,7 +135,7 @@ where
                     session_usage: self.tool_infra.session_usage.clone(),
                     bus: self.tool_infra.bus.clone(),
                     cwd: self.tool_infra.cwd.clone(),
-                    store_latch: Arc::clone(&self.tool_infra.store_latch),
+                    store_latch: self.tool_infra.store_latch.clone(),
                     pending_summary: self.tool_infra.pending_summary.clone(),
                 },
                 attempt_cfg.unwrap_or(self.config),

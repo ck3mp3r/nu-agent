@@ -10,7 +10,9 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use agnt_kernel::PermissionRecord;
 
 use crate::session::tool_status::ToolStatus;
-use crate::types::{CallId, ToolCall, ToolName};
+use crate::types::{
+    AssistantContent, CallId, Message, ToolCall, ToolFunction, ToolName, UserContent,
+};
 
 // region:    --- Types
 
@@ -181,15 +183,81 @@ impl TurnToolLog {
 /// so every dispatched call has a record. A batch's siblings that a stop left
 /// unpolled have none: the streamed call whose id matches no record is the
 /// call the turn never ran.
-pub fn undispatched_streamed_calls(
-    streamed: &[ToolCall],
-    records: &[TurnToolRecord],
-) -> Vec<ToolCall> {
-    streamed
-        .iter()
-        .filter(|call| !records.iter().any(|record| record.call_id == call.id))
-        .cloned()
-        .collect()
+pub(crate) trait UndispatchedCalls {
+    /// The streamed calls this record set does not name, in streamed order.
+    fn undispatched(&self, streamed: &[ToolCall]) -> Vec<ToolCall>;
+}
+
+impl UndispatchedCalls for [TurnToolRecord] {
+    fn undispatched(&self, streamed: &[ToolCall]) -> Vec<ToolCall> {
+        streamed
+            .iter()
+            .filter(|call| !self.iter().any(|record| record.call_id == call.id))
+            .cloned()
+            .collect()
+    }
+}
+
+/// What a stopped turn's record log answers about the delta it persists.
+///
+/// The record log is the only source of this: a stop drops the in-flight batch
+/// from rig's history, so the delta the turn reports no longer carries every
+/// call the turn really ran.
+pub(crate) trait RecoveredCalls {
+    /// The assistant tool-call blocks for every record whose call id `delta`
+    /// does not carry.
+    fn missing_calls(&self, delta: &[Message]) -> Vec<AssistantContent>;
+
+    /// The `(call id, result text, is_error)` of every record that settled.
+    fn settled_results(&self) -> Vec<(CallId, String, bool)>;
+}
+
+impl RecoveredCalls for [TurnToolRecord] {
+    fn missing_calls(&self, delta: &[Message]) -> Vec<AssistantContent> {
+        let present = delta_call_ids(delta);
+        self.iter()
+            .filter(|record| !present.contains(&record.call_id))
+            .map(|record| {
+                AssistantContent::ToolCall(ToolCall::new(
+                    record.call_id.clone(),
+                    ToolFunction::parse(record.name.clone(), &record.arguments),
+                ))
+            })
+            .collect()
+    }
+
+    fn settled_results(&self) -> Vec<(CallId, String, bool)> {
+        self.iter()
+            .filter_map(|record| {
+                let result = record.result.clone()?;
+                Some((
+                    record.call_id.clone(),
+                    result,
+                    record.success == Some(false),
+                ))
+            })
+            .collect()
+    }
+}
+
+/// Every call id `delta` already carries, as a call or as a result.
+fn delta_call_ids(delta: &[Message]) -> std::collections::HashSet<CallId> {
+    let mut present = std::collections::HashSet::new();
+    for message in delta {
+        match message {
+            Message::Assistant(assistant) => {
+                present.extend(assistant.tool_calls().map(|call| call.id.clone()));
+            }
+            Message::User { content } => {
+                present.extend(content.iter().filter_map(|item| match item {
+                    UserContent::ToolResult(result) => Some(result.call.clone()),
+                    _ => None,
+                }));
+            }
+            Message::System { .. } => {}
+        }
+    }
+    present
 }
 
 // endregion: --- Functions

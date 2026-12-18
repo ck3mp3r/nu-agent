@@ -12,37 +12,7 @@ use agnt_runtime::bus::{
 use crate::permission::{AcpPermissionBridge, PermissionRequestSink};
 
 use super::support::{handle_record, send_input};
-use super::types::{EventTranslator, SessionUpdateSink, TranslateInput, TurnSources};
-
-/// Drain the session bus into `session/update` notifications until the bus
-/// closes.
-///
-/// Subscribes a fresh receiver, so events published before the call are lost.
-/// For a prompt turn, prefer [`run_turn_with_notifications`]: it owns the
-/// receiver, so it can flush the events published just before the turn
-/// completes.
-pub async fn drain_bus_to_notifications<S, P>(
-    sources: TurnSources<'_>,
-    sink: &S,
-    translator: &mut EventTranslator,
-    bridge: &mut AcpPermissionBridge<P>,
-) where
-    S: SessionUpdateSink,
-    P: PermissionRequestSink,
-{
-    let mut stream_rx = sources.stream.subscribe();
-    let mut disposition_rx = sources.dispositions.subscribe();
-    let mut narration_rx = sources.narration.subscribe();
-    drain_receiver_to_notifications(
-        &mut stream_rx,
-        &mut disposition_rx,
-        &mut narration_rx,
-        sink,
-        translator,
-        bridge,
-    )
-    .await;
-}
+use super::types::{EventTranslator, SessionUpdateSink, TranslateInput};
 
 /// Drain an existing bus receiver into `session/update` notifications until the
 /// bus closes.

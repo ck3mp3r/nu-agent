@@ -5,7 +5,7 @@ use super::*;
 // region:    --- runnable models per block
 
 #[test]
-fn test_picker_build_model_picker_catalog_lists_runnable_models_per_block() -> Result<()> {
+fn test_picker_model_picker_catalog_lists_runnable_models_per_block() -> Result<()> {
     // -- Setup & Fixtures: the cache files ollama's models under
     // `ollama-cloud`. The local `ollama` block declares no catalog, so it
     // serves only what it declares and joins no metadata; the `ollama-cloud`
@@ -27,20 +27,19 @@ fn test_picker_build_model_picker_catalog_lists_runnable_models_per_block() -> R
             ),
         ],
     )]);
-    let config = plugin_config(&[
-        ("ollama", &["llama3.3", "qwen3", "mistral-small"]),
-        (
-            "ollama-cloud",
-            &["deepseek-v4.1-flash", "deepseek-v4.1-pro"],
-        ),
-    ]);
+    let config = with_cache(
+        plugin_config(&[
+            ("ollama", &["llama3.3", "qwen3", "mistral-small"]),
+            (
+                "ollama-cloud",
+                &["deepseek-v4.1-flash", "deepseek-v4.1-pro"],
+            ),
+        ]),
+        cache,
+    );
 
     // -- Exec
-    let options = build_model_picker_catalog(
-        Some(&cache),
-        &config,
-        &agnt_kernel::ActiveModel::new("ollama/llama3.3"),
-    );
+    let options = config.model_picker_catalog(&agnt_kernel::ActiveModel::new("ollama/llama3.3"));
 
     // -- Check
     let mut identities: Vec<&str> = options.iter().map(|o| o.identity.as_str()).collect();
@@ -84,7 +83,10 @@ fn test_picker_build_model_picker_catalog_lists_runnable_models_per_block() -> R
     assert_eq!(cloud.provider_display_name, "ollama-cloud");
     assert!(cloud.configured);
     assert_eq!(cloud.context_window, Some(128_000));
-    assert_eq!(cloud.cost.as_deref(), Some("$0.20/$0.80"));
+    assert_eq!(
+        cloud.cost.map(|price| (price.input, price.output)),
+        Some((0.2, 0.8))
+    );
 
     let undeclared = options
         .iter()
@@ -95,7 +97,10 @@ fn test_picker_build_model_picker_catalog_lists_runnable_models_per_block() -> R
         "a section row the block does not declare is not configured"
     );
     assert_eq!(undeclared.context_window, Some(200_000));
-    assert_eq!(undeclared.cost.as_deref(), Some("$1.40/$4.40"));
+    assert_eq!(
+        undeclared.cost.map(|price| (price.input, price.output)),
+        Some((1.4, 4.4))
+    );
 
     for identity in [
         "ollama-cloud/llama3.3",

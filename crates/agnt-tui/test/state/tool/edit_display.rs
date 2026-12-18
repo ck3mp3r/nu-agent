@@ -93,19 +93,16 @@ fn edit_display_replays_the_face_text_as_the_diff_card() -> Result<()> {
     let mut state = AppState::default();
 
     // -- Exec
-    hydrate_by_replay(
-        &mut state,
-        vec![
-            UiMessageSnapshot::new("tool", String::new())
-                .with_tool_name("edit".to_string())
-                .with_tool_details(
-                    Some(r#"{"path":"sample.txt"}"#.to_string()),
-                    Some(diff.to_string()),
-                    Some(true),
-                ),
-        ],
-        None,
-    );
+    state.replay_records(reload_log([
+        reloaded_tool(
+            "edit",
+            r#"{"path":"sample.txt"}"#,
+            ToolOutcome::Success {
+                text: diff.to_string(),
+            },
+        ),
+        reloaded_turn_end(),
+    ]));
 
     // -- Check: the diff renders, and the counted stats row is the face's own.
     let lines: Vec<String> = state

@@ -23,7 +23,7 @@ fn test_transcript_view_fold_prompt_is_the_user_row() -> Result<()> {
     let fold = fold_records(&records);
 
     // -- Check
-    let entries = fold.entries();
+    let entries = fold.manager().entries().cloned().collect::<Vec<_>>();
     assert_eq!(entries.len(), 1, "one prompt is one row");
     let TranscriptEntry::Message(message) = &entries[0] else {
         return Err("the prompt row must be a message entry".into());
@@ -57,7 +57,7 @@ fn test_transcript_view_fold_chunks_fill_one_assistant_block() -> Result<()> {
     let fold = fold_records(&records);
 
     // -- Check
-    let entries = fold.entries();
+    let entries = fold.manager().entries().cloned().collect::<Vec<_>>();
     assert_eq!(entries.len(), 1, "one call is one streamed block");
     let TranscriptEntry::Message(message) = &entries[0] else {
         return Err("the streamed block must be a message entry".into());
@@ -88,8 +88,8 @@ fn test_transcript_view_fold_second_call_opens_a_second_block() -> Result<()> {
     let fold = fold_records(&records);
 
     // -- Check
-    let markdown: Vec<&str> = fold
-        .entries()
+    let entries = fold.manager().entries().cloned().collect::<Vec<_>>();
+    let markdown: Vec<&str> = entries
         .iter()
         .filter_map(|entry| match entry {
             TranscriptEntry::Message(message) => Some(message.markdown.as_str()),
@@ -111,7 +111,7 @@ fn test_transcript_view_fold_stop_reports_its_reason_as_a_row() -> Result<()> {
     let fold = fold_records(&records);
 
     // -- Check
-    let entries = fold.entries();
+    let entries = fold.manager().entries().cloned().collect::<Vec<_>>();
     assert_eq!(entries.len(), 1);
     let TranscriptEntry::Message(message) = &entries[0] else {
         return Err("the stop reason must be a message entry".into());
@@ -137,7 +137,7 @@ fn test_transcript_view_fold_user_cancel_adds_no_row() -> Result<()> {
 
     // -- Check
     assert_eq!(
-        fold.entries().len(),
+        fold.manager().entries().count(),
         1,
         "the streamed block is kept and the cancel paints nothing"
     );
@@ -164,7 +164,7 @@ fn test_transcript_view_fold_reasoning_is_one_rail_morphed_by_its_settle() -> Re
     let fold = fold_records(&records);
 
     // -- Check
-    let entries = fold.entries();
+    let entries = fold.manager().entries().cloned().collect::<Vec<_>>();
     assert_eq!(entries.len(), 1, "one call is one rail");
     let TranscriptEntry::Reasoning(rail) = &entries[0] else {
         return Err("the rail must be a reasoning entry".into());
@@ -191,7 +191,7 @@ fn test_transcript_view_fold_completion_stops_a_rail_without_a_settle() -> Resul
     let fold = fold_records(&records);
 
     // -- Check
-    let entries = fold.entries();
+    let entries = fold.manager().entries().cloned().collect::<Vec<_>>();
     let Some(TranscriptEntry::Reasoning(rail)) = entries.first() else {
         return Err("the rail must be a reasoning entry".into());
     };
@@ -215,7 +215,7 @@ fn test_transcript_view_fold_redacted_reasoning_pushes_its_settled_rail() -> Res
     let fold = fold_records(&records);
 
     // -- Check
-    let entries = fold.entries();
+    let entries = fold.manager().entries().cloned().collect::<Vec<_>>();
     assert_eq!(entries.len(), 1, "a settle with no rail pushes one");
     let TranscriptEntry::Reasoning(rail) = &entries[0] else {
         return Err("the rail must be a reasoning entry".into());
@@ -241,7 +241,7 @@ fn test_transcript_view_fold_boundaries_are_not_rows() -> Result<()> {
 
     // -- Check
     assert_eq!(
-        fold.entries().len(),
+        fold.manager().entries().count(),
         1,
         "only the prompt is a row; the boundaries are bookkeeping"
     );
@@ -263,8 +263,8 @@ fn test_transcript_view_fold_notices_are_system_rows() -> Result<()> {
     let fold = fold_records(&records);
 
     // -- Check
-    let texts: Vec<&str> = fold
-        .entries()
+    let entries = fold.manager().entries().cloned().collect::<Vec<_>>();
+    let texts: Vec<&str> = entries
         .iter()
         .filter_map(|entry| match entry {
             TranscriptEntry::Notice(notice) => Some(notice.text.as_str()),

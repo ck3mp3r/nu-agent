@@ -18,7 +18,6 @@ use rig_memory::request_tokens;
 
 use agnt_kernel::bus::{LifecycleEvent, NarrationEvent};
 use agnt_kernel::{CompactionRecord, CompactionSource, NoticeKind, SessionRecord};
-use agnt_storage::StorageError;
 
 use crate::bus::{LifecycleTx, NarrationTx, Stream};
 use crate::conversation::compaction::NOTHING_TO_SUMMARIZE;
@@ -109,11 +108,7 @@ pub(super) async fn decide_compaction(
     // A store that already refused to open makes no further attempt: the
     // conversation cannot be read, so no decision can be made from it, and the
     // one clean line was emitted when the latch was set.
-    if store_latch
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .is_some()
-    {
+    if store_latch.refusal().is_some() {
         return CompletionCallAction::continue_run();
     }
     // A model whose input limit is unknown has no threshold to cross, and a
@@ -123,9 +118,7 @@ pub(super) async fn decide_compaction(
         return CompletionCallAction::continue_run();
     };
 
-    let Some(mut conversation) =
-        current_conversation(conversation_id, path, stream, lifecycle).await
-    else {
+    let Some(mut conversation) = path.conversation(conversation_id, stream, lifecycle).await else {
         return CompletionCallAction::continue_run();
     };
     if conversation.messages().is_empty() {
@@ -192,189 +185,159 @@ pub(super) async fn decide_compaction(
     CompletionCallAction::continue_run()
 }
 
-/// The conversation the session's rig-memory store holds right now.
-///
-/// Store errors are surfaced as a `CompactionRecord::Failed` on the stream and
-/// a `LifecycleEvent::CompactionFailed` on the spine, and yield `None` so the
-/// turn proceeds without a compaction decision. The conversation is returned
-/// whole, entries and their ids alike: the trigger resolves the metered entry
-/// in it.
-async fn current_conversation(
-    conversation_id: &str,
-    path: &CompactionPath<'_>,
-    stream: &Stream,
-    lifecycle: &LifecycleTx,
-) -> Option<Conversation> {
-    let store = match path.memory.rig_store(conversation_id).await {
-        Ok(store) => store,
-        Err(e) => {
-            emit_store_dead(path, &e, CompactionSource::Auto, stream, lifecycle).await;
-            return None;
+impl CompactionPath<'_> {
+    /// The conversation the session's rig-memory store holds right now.
+    ///
+    /// Store errors are surfaced as a `CompactionRecord::Failed` on the stream
+    /// and a `LifecycleEvent::CompactionFailed` on the spine, and yield `None` so
+    /// the turn proceeds without a compaction decision. The conversation is
+    /// returned whole, entries and their ids alike: the trigger resolves the
+    /// metered entry in it.
+    async fn conversation(
+        &self,
+        conversation_id: &str,
+        stream: &Stream,
+        lifecycle: &LifecycleTx,
+    ) -> Option<Conversation> {
+        let store = match self.memory.rig_store(conversation_id).await {
+            Ok(store) => store,
+            Err(e) => {
+                self.latch_store_dead(&e, CompactionSource::Auto, stream, lifecycle)
+                    .await;
+                return None;
+            }
+        };
+        let log = conversation_id.to_owned();
+        let loaded =
+            crate::session::blocking::on_pool(move || rig_memory::load(&*store, &log)).await;
+        match loaded {
+            Ok(Ok(conversation)) => Some(conversation),
+            Ok(Err(e)) => {
+                (stream, lifecycle).emit_failure(
+                    CompactionSource::Auto,
+                    &format!("Failed to load the session: {e}"),
+                );
+                None
+            }
+            Err(e) => {
+                (stream, lifecycle).emit_failure(
+                    CompactionSource::Auto,
+                    &format!("Failed to load the session: {e}"),
+                );
+                None
+            }
         }
-    };
-    let log = conversation_id.to_owned();
-    let loaded = crate::session::blocking::on_pool(move || rig_memory::load(&*store, &log)).await;
-    match loaded {
-        Ok(Ok(conversation)) => Some(conversation),
-        Ok(Err(e)) => {
-            emit_compaction_failed(
-                stream,
-                lifecycle,
-                CompactionSource::Auto,
-                &format!("Failed to load the session: {e}"),
-            );
-            None
+    }
+
+    /// Latch a store that cannot be opened and emit its one clean refusal line.
+    ///
+    /// The latch makes the compaction path skip every further attempt, so an
+    /// unreadable store costs one line rather than one per completion call. A
+    /// second refusal finds the latch set and emits nothing.
+    async fn latch_store_dead(
+        &self,
+        error: &crate::session::MemoryError,
+        source: CompactionSource,
+        stream: &Stream,
+        lifecycle: &LifecycleTx,
+    ) {
+        let message = error.clean_line();
+        if self.store_latch.latch(&message) {
+            (stream, lifecycle).emit_failure(source, &message);
         }
-        Err(e) => {
-            emit_compaction_failed(
-                stream,
-                lifecycle,
-                CompactionSource::Auto,
-                &format!("Failed to load the session: {e}"),
-            );
-            None
+    }
+
+    /// Run a compaction for `conversation_id`, returning the post-splice
+    /// history when compaction ran, or `None` when there was nothing to compact.
+    ///
+    /// Called by the router when the orchestrator dispatches a `RunCompaction`
+    /// worker command. The events after the request, the hook envelopes, and the
+    /// store carry the source as text, so the source is derived here once.
+    /// `compact()` emits all `Started`/`SummaryChunk`/`Completed`/`Failed`
+    /// events; a sweep with nothing to summarize narrates a warning instead,
+    /// because no compaction ran and no completion is owed.
+    ///
+    /// The conversation is read from the rig-memory store of the session, which
+    /// is what a run loads at its start: the splice `compact()` makes IS the
+    /// context from then on.
+    pub(crate) async fn run(
+        &self,
+        conversation_id: &str,
+        source: CompactionSource,
+        stream: &Stream,
+        narration: &NarrationTx,
+        lifecycle: &LifecycleTx,
+    ) -> Option<Vec<Message>> {
+        let store = match self.memory.rig_store(conversation_id).await {
+            Ok(store) => store,
+            Err(e) => {
+                self.latch_store_dead(&e, source, stream, lifecycle).await;
+                return None;
+            }
+        };
+        // The store opened: whatever refused before is gone, so the latch clears
+        // and the automatic decision resumes on the next completion.
+        self.store_latch.clear();
+
+        // One consumer for both sources: the flag marks a request the provider
+        // refused as too long, and the compaction that follows — asked for or
+        // scheduled — is the one that answers it. Consuming it here is what keeps
+        // a stale verdict from making the next decision plan a second, deeper
+        // cut.
+        let reason = self.compaction.take_overflowed();
+        match self
+            .compaction
+            .compact(store, conversation_id, reason, source)
+            .await
+        {
+            Ok(Some(outcome)) => {
+                // Compaction succeeded: the request and the usage it would meter
+                // no longer describe the (now summarized) context. Forget both,
+                // so the next decision meters the spliced conversation whole.
+                self.meter.reset();
+                // The splice is the conversation now, so the store's transcript
+                // rows are the post-sweep conversation's: the writer reads the
+                // conversation, so it runs wherever the conversation is rewritten.
+                self.memory.record_transcript(conversation_id).await;
+                Some(outcome.messages)
+            }
+            Ok(None) => {
+                // Nothing was summarized, so nothing completed: the completion a
+                // surface draws a block from would report a sweep that never ran.
+                // The notice is the honest feedback, it is the same text the
+                // availability fact carries, and it narrates: no sweep ran, so
+                // there is no record to persist and no row a resume would replay.
+                let _ = narration.publish(NarrationEvent::SystemMessage {
+                    kind: NoticeKind::Warning,
+                    text: NOTHING_TO_SUMMARIZE.to_string(),
+                });
+                None
+            }
+            // `compact()` already emitted `Failed`; fall back to the full history
+            // so the turn is not lost.
+            Err(_) => None,
         }
     }
 }
 
-/// Latch a store that cannot be opened and emit its one clean refusal line.
-///
-/// The latch makes the compaction path skip every further attempt, so an
-/// unreadable store costs one line rather than one per completion call. A
-/// second refusal finds the latch set and emits nothing.
-async fn emit_store_dead(
-    path: &CompactionPath<'_>,
-    error: &crate::session::MemoryError,
-    source: CompactionSource,
-    stream: &Stream,
-    lifecycle: &LifecycleTx,
-) {
-    let message = store_refusal_text(error);
-    let first = {
-        let mut latch = path
-            .store_latch
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if latch.is_some() {
-            false
-        } else {
-            *latch = Some(message.clone());
-            true
-        }
-    };
-    if first {
-        emit_compaction_failed(stream, lifecycle, source, &message);
-    }
+/// One compaction failure, on the two lanes that carry it: the record every
+/// folding consumer reads and the spine row the ordered consumers read.
+trait CompactionFailure {
+    /// Publish the failure record and its spine row.
+    fn emit_failure(&self, source: CompactionSource, message: &str);
 }
 
-/// Publish one compaction failure: the record every folding consumer reads and
-/// the spine row the ordered consumers read.
-fn emit_compaction_failed(
-    stream: &Stream,
-    lifecycle: &LifecycleTx,
-    source: CompactionSource,
-    message: &str,
-) {
-    let _ = stream.publish(SessionRecord::Compaction(CompactionRecord::Failed {
-        source,
-        message: message.to_string(),
-    }));
-    let _ = lifecycle.publish(LifecycleEvent::CompactionFailed {
-        source,
-        message: message.to_string(),
-    });
-}
-
-/// The clean refusal line a store failure reports.
-///
-/// The storage refusal itself is the line when the error chain carries one;
-/// the wrapper above it (`Memory backend error: …`) is never part of what the
-/// user reads.
-fn store_refusal_text(error: &crate::session::MemoryError) -> String {
-    let mut current = std::error::Error::source(error);
-    while let Some(source) = current {
-        if let Some(storage) = source.downcast_ref::<StorageError>() {
-            return storage.to_string();
-        }
-        current = source.source();
-    }
-    std::error::Error::source(error)
-        .map(ToString::to_string)
-        .unwrap_or_else(|| error.to_string())
-}
-
-/// Run a compaction for `conversation_id`, returning the post-splice history
-/// when compaction ran, or `None` when there was nothing to compact.
-///
-/// Called by the router when the orchestrator dispatches a `RunCompaction`
-/// worker command. The events after the request, the hook envelopes, and the
-/// store carry the source as text, so `compaction_source_text` derives it here
-/// once. `compact()` emits all `Started`/`SummaryChunk`/`Completed`/`Failed`
-/// events; a sweep with nothing to summarize narrates a warning instead,
-/// because no compaction ran and no completion is owed.
-///
-/// The conversation is read from the rig-memory store of the session, which is
-/// what a run loads at its start: the splice `compact()` makes IS the context
-/// from then on.
-pub(crate) async fn run_compaction(
-    conversation_id: &str,
-    path: &CompactionPath<'_>,
-    source: CompactionSource,
-    stream: &Stream,
-    narration: &NarrationTx,
-    lifecycle: &LifecycleTx,
-) -> Option<Vec<Message>> {
-    let CompactionPath {
-        memory,
-        compaction,
-        meter,
-        store_latch,
-        ..
-    } = path;
-    let store = match memory.rig_store(conversation_id).await {
-        Ok(store) => store,
-        Err(e) => {
-            emit_store_dead(path, &e, source, stream, lifecycle).await;
-            return None;
-        }
-    };
-    // The store opened: whatever refused before is gone, so the latch clears
-    // and the automatic decision resumes on the next completion.
-    *store_latch
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
-
-    // One consumer for both sources: the flag marks a request the provider
-    // refused as too long, and the compaction that follows — asked for or
-    // scheduled — is the one that answers it. Consuming it here is what keeps a
-    // stale verdict from making the next decision plan a second, deeper cut.
-    let reason = compaction.take_overflowed();
-    match compaction
-        .compact(store, conversation_id, reason, source)
-        .await
-    {
-        Ok(Some(outcome)) => {
-            // Compaction succeeded: the request and the usage it would meter no
-            // longer describe the (now summarized) context. Forget both, so the
-            // next decision meters the spliced conversation whole.
-            meter.reset();
-            Some(outcome.messages)
-        }
-        Ok(None) => {
-            // Nothing was summarized, so nothing completed: the completion a
-            // surface draws a block from would report a sweep that never ran.
-            // The notice is the honest feedback, it is the same text the
-            // availability fact carries, and it narrates: no sweep ran, so there
-            // is no record to persist and no row a resume would replay.
-            let _ = narration.publish(NarrationEvent::SystemMessage {
-                kind: NoticeKind::Warning,
-                text: NOTHING_TO_SUMMARIZE.to_string(),
-            });
-            None
-        }
-        // `compact()` already emitted `Failed`; fall back to the full history so
-        // the turn is not lost.
-        Err(_) => None,
+impl CompactionFailure for (&Stream, &LifecycleTx) {
+    fn emit_failure(&self, source: CompactionSource, message: &str) {
+        let (stream, lifecycle) = *self;
+        let _ = stream.publish(SessionRecord::Compaction(CompactionRecord::Failed {
+            source,
+            message: message.to_string(),
+        }));
+        let _ = lifecycle.publish(LifecycleEvent::CompactionFailed {
+            source,
+            message: message.to_string(),
+        });
     }
 }
 

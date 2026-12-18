@@ -48,3 +48,21 @@ pub enum PushAuthScheme {
         credentials: serde_json::Value,
     },
 }
+
+impl PushAuthScheme {
+    /// This scheme applied to the webhook request it authorizes.
+    ///
+    /// A custom scheme has no direct webhook form, so it leaves the request
+    /// untouched and says so; the credential stays in the config, never on the
+    /// wire.
+    pub(crate) fn apply_to(&self, req: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+        match self {
+            Self::Bearer { token } => req.header("Authorization", format!("Bearer {token}")),
+            Self::Basic { username, password } => req.basic_auth(username, Some(password)),
+            Self::Custom { .. } => {
+                log::warn!("custom push auth scheme not supported for webhook delivery");
+                req
+            }
+        }
+    }
+}

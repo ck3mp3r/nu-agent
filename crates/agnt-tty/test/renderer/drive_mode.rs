@@ -22,10 +22,10 @@ use agnt_kernel::{
 use agnt_render::transcript::entry::{MessageEntry, ReasoningEntry, ToolEntry, TranscriptEntry};
 use agnt_render::transcript::ir::MessageRole;
 use agnt_render::transcript::renderer::ItemStatus;
-use agnt_render::{RenderBackend, RowRect, Theme, ThemeName};
+use agnt_render::{Theme, ThemeName};
 
 use crate::policy::{ContentTier, UiPolicy};
-use crate::renderer::backend::{ASSISTANT_PREFIX, TtyBackend};
+use crate::renderer::backend::{TtyBackend, assistant_head};
 use crate::renderer::{RenderInput, StderrUiRenderer, UiRenderer};
 
 /// The width every fixture renders at: wider than any fixture row, so neither
@@ -57,7 +57,7 @@ fn tool_row_matches_the_entry_model() -> Result<()> {
     // -- Check
     let row = rows.first().ok_or("the record draws a call row")?;
     assert_eq!(Some(row.as_str()), entry_rows.first().map(String::as_str));
-    assert_eq!(row, "[tool] ✓ read → a.rs");
+    assert_eq!(row, "  ⚙ ✓ read → a.rs");
     Ok(())
 }
 
@@ -88,7 +88,7 @@ fn reasoning_row_matches_the_entry_model() -> Result<()> {
     // -- Check
     let row = rows.first().ok_or("the record draws a rail row")?;
     assert_eq!(Some(row.as_str()), entry_rows.first().map(String::as_str));
-    assert_eq!(row, "Thinking · 1.2s");
+    assert_eq!(row, "  ✻ ✓ Thinking · 1.2s");
     Ok(())
 }
 
@@ -125,18 +125,30 @@ fn assistant_rows_match_the_entry_model() -> Result<()> {
     // -- Exec
     let entry_rows = entry_rows(&entry);
 
-    // -- Check: every projection row is the entry model's, and the family
-    // attribution rides the block's first row alone.
+    // -- Check: every projection row is the entry model's, and the lane's head
+    // rides the block's first row alone.
+    let body: Vec<String> = entry_rows
+        .iter()
+        .enumerate()
+        .map(|(index, row)| {
+            let head = if index == 0 {
+                assistant_head()
+            } else {
+                "  ".to_string()
+            };
+            row.strip_prefix(head.as_str()).unwrap_or(row).to_string()
+        })
+        .collect();
     let attributed = rows.first().ok_or("the block's first row")?;
-    let projection = attributed.strip_prefix(ASSISTANT_PREFIX);
+    let projection = attributed.strip_prefix(assistant_head().as_str());
     assert_eq!(
         projection,
-        entry_rows.first().map(String::as_str),
+        body.first().map(String::as_str),
         "the block opens on the projection's first row, attributed: {rows:?}"
     );
     assert_eq!(
         rows.get(1..),
-        entry_rows.get(1..).map(<[String]>::as_ref),
+        body.get(1..).map(<[String]>::as_ref),
         "the rest of the block is the entry model's rows: {rows:?}"
     );
     assert_eq!(projection, Some("Title"));
@@ -188,10 +200,14 @@ fn record_rows(steps: &[Step]) -> Result<Vec<String>> {
 /// The rows the entry model draws for one entry, at the same width and with
 /// color off.
 fn entry_rows(entry: &TranscriptEntry) -> Vec<String> {
+    use agnt_render::TranscriptBackend;
+
     let mut backend = TtyBackend::new(false);
-    let rows = backend.measure(entry, WIDTH);
-    backend.render(entry, RowRect::new(0, WIDTH, rows), &theme());
-    backend.output().to_vec()
+    backend.paint_item(
+        &crate::renderer::backend::support::item(entry, WIDTH, false, 0),
+        &theme(),
+    );
+    backend.into_rows()
 }
 
 fn theme() -> Theme {

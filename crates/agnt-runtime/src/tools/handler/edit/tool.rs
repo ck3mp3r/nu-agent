@@ -8,7 +8,7 @@ use super::super::{ErrorRecord, ToolErrorKind, builtin_tool::BuiltinTool};
 use super::errors::{create_conflict_error, map_mutate_error};
 use super::misses::search_miss_error;
 use super::resolve::resolve_edit_operation;
-use super::response::{build_edit_contract_response, edit_preview_diff, embed_diff};
+use super::response::{edit_preview_diff, embed_diff};
 use super::types::{EditArgs, EditToolMode, ResolvedEditOperation, parse_edit_mode};
 use crate::tools::fs::core::apply_search_replace_edit;
 use crate::types::{ToolOutput, ToolResultContent};
@@ -61,12 +61,9 @@ impl BuiltinTool for EditTool {
                 };
 
                 match mode {
-                    EditToolMode::Preview => {
-                        Ok(
-                            build_edit_contract_response(&edit_args.path, mode, plan, false, None)
-                                .into(),
-                        )
-                    }
+                    EditToolMode::Preview => Ok(plan
+                        .contract_response(&edit_args.path, mode, false, None)
+                        .into()),
                     EditToolMode::Apply => {
                         if !plan.would_change {
                             return Err(search_miss_error(
@@ -98,13 +95,8 @@ impl BuiltinTool for EditTool {
                             ));
                         }
 
-                        let mut response = build_edit_contract_response(
-                            &edit_args.path,
-                            mode,
-                            plan,
-                            true,
-                            Some(&summary),
-                        );
+                        let mut response =
+                            plan.contract_response(&edit_args.path, mode, true, Some(&summary));
                         embed_diff(&mut response, &preview_diff);
                         Ok(response.into())
                     }
@@ -122,12 +114,9 @@ impl BuiltinTool for EditTool {
                 };
 
                 match mode {
-                    EditToolMode::Preview => {
-                        Ok(
-                            build_edit_contract_response(&edit_args.path, mode, plan, false, None)
-                                .into(),
-                        )
-                    }
+                    EditToolMode::Preview => Ok(plan
+                        .contract_response(&edit_args.path, mode, false, None)
+                        .into()),
                     EditToolMode::Apply => {
                         let preview_diff = edit_preview_diff(&edit_args.path, &plan);
 
@@ -140,13 +129,8 @@ impl BuiltinTool for EditTool {
                             Err(err) => return Err(map_mutate_error(err)),
                         };
 
-                        let mut response = build_edit_contract_response(
-                            &edit_args.path,
-                            mode,
-                            plan,
-                            true,
-                            Some(&summary),
-                        );
+                        let mut response =
+                            plan.contract_response(&edit_args.path, mode, true, Some(&summary));
                         embed_diff(&mut response, &preview_diff);
                         Ok(response.into())
                     }
@@ -167,12 +151,9 @@ impl BuiltinTool for EditTool {
                 };
 
                 match mode {
-                    EditToolMode::Preview => {
-                        Ok(
-                            build_edit_contract_response(&edit_args.path, mode, plan, false, None)
-                                .into(),
-                        )
-                    }
+                    EditToolMode::Preview => Ok(plan
+                        .contract_response(&edit_args.path, mode, false, None)
+                        .into()),
                     EditToolMode::Apply => {
                         if plan.conflict {
                             return Err(create_conflict_error(&edit_args.path));
@@ -192,13 +173,8 @@ impl BuiltinTool for EditTool {
                             return Err(create_conflict_error(&edit_args.path));
                         }
 
-                        let mut response = build_edit_contract_response(
-                            &edit_args.path,
-                            mode,
-                            plan,
-                            true,
-                            Some(&summary),
-                        );
+                        let mut response =
+                            plan.contract_response(&edit_args.path, mode, true, Some(&summary));
                         embed_diff(&mut response, &preview_diff);
                         Ok(response.into())
                     }

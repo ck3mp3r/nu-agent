@@ -46,6 +46,12 @@ pub const ARCH_11B: &str = "ARCH-11.b";
 /// The assertion ARCH-12, the kernel's dependency boundary.
 pub const ARCH_12: &str = "ARCH-12";
 
+/// The assertion ARCH-13, the surfaces hold no transcript-spacing logic.
+///
+/// It holds no baseline row: the tree is clean from landing, so a row would have
+/// no site to record and a violation has no recording path.
+pub const ARCH_13: &str = "ARCH-13";
+
 /// The file-name marker check. It carries no ARCH number: it is a naming rule of
 /// the suite, not a target assertion, and it holds no baseline row.
 pub const NAMES: &str = "NAMES";
@@ -93,19 +99,19 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
         ARCH_4,
         &[
             "ARCH-4 agnt-kernel/src/records.rs:445: `NoticeKind` is declared 2 times in the workspace",
-            "ARCH-4 agnt-render/src/transcript/ir.rs:59: `NoticeKind` is declared 2 times in the workspace",
+            "ARCH-4 agnt-render/src/transcript/ir/mod.rs:98: `NoticeKind` is declared 2 times in the workspace",
             "ARCH-4 agnt-kernel/src/records.rs:404: `PermissionDecision` is declared 2 times in the workspace",
-            "ARCH-4 agnt-runtime/src/hook/permission_resolver/mod.rs:59: `PermissionDecision` is declared 2 times in the workspace",
-            "ARCH-4 agnt-tui/src/state/app_state/types.rs:35: `ToolCallStatus` is declared 2 times in the workspace",
+            "ARCH-4 agnt-runtime/src/hook/permission_resolver/mod.rs:65: `PermissionDecision` is declared 2 times in the workspace",
+            "ARCH-4 agnt-tui/src/state/app_state/types.rs:39: `ToolCallStatus` is declared 2 times in the workspace",
             "ARCH-4 agnt-storage/src/services/tool_calls.rs:20: `ToolCallStatus` is declared 2 times in the workspace",
             "ARCH-4 agnt-tty/src/renderer/ui_renderer.rs:8: `RenderInput` is declared 2 times in the workspace",
-            "ARCH-4 agnt-tui/src/interaction/reducer/fold.rs:25: `RenderInput` is declared 2 times in the workspace",
+            "ARCH-4 agnt-tui/src/interaction/reducer/fold.rs:22: `RenderInput` is declared 2 times in the workspace",
         ],
     ),
     (
         ARCH_8,
         &[
-            "ARCH-8 agnt-acp/src/session/types.rs:63: `Bus` is a struct field",
+            "ARCH-8 agnt-acp/src/session/types.rs:65: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/conversation/builder.rs:397: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/conversation/compaction/compactor.rs:102: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/conversation/compaction/compactor.rs:127: `Bus` is a parameter",
@@ -117,22 +123,22 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
             "ARCH-8 agnt-runtime/src/conversation/runtime/accessors.rs:172: `Bus` is a return type",
             "ARCH-8 agnt-runtime/src/conversation/runtime/seams.rs:49: `Bus` is a return type",
             "ARCH-8 agnt-runtime/src/conversation/runtime_build.rs:57: `Bus` is a struct field",
-            "ARCH-8 agnt-runtime/src/conversation/turn/execute/prompt_config.rs:37: `Bus` is a struct field",
+            "ARCH-8 agnt-runtime/src/conversation/turn/execute/prompt_config.rs:38: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/conversation/turn/execute/drain.rs:50: `Bus` is a parameter",
             "ARCH-8 agnt-runtime/src/conversation/turn/executor/core.rs:138: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/conversation/turn/proxy.rs:18: `Bus` is a struct field",
-            "ARCH-8 agnt-runtime/src/hook/chain/mod.rs:67: `Bus` is a struct field",
-            "ARCH-8 agnt-runtime/src/hook/chain/mod.rs:97: `Bus` is a struct field",
-            "ARCH-8 agnt-runtime/src/orchestrator/config.rs:137: `Bus` is a parameter",
-            "ARCH-8 agnt-runtime/src/orchestrator/config.rs:237: `Bus` is a struct field",
-            "ARCH-8 agnt-runtime/src/orchestrator/config.rs:37: `Bus` is a struct field",
+            "ARCH-8 agnt-runtime/src/hook/chain/mod.rs:65: `Bus` is a struct field",
+            "ARCH-8 agnt-runtime/src/hook/chain/mod.rs:95: `Bus` is a struct field",
+            "ARCH-8 agnt-runtime/src/orchestrator/config.rs:136: `Bus` is a parameter",
+            "ARCH-8 agnt-runtime/src/orchestrator/config.rs:231: `Bus` is a struct field",
+            "ARCH-8 agnt-runtime/src/orchestrator/config.rs:36: `Bus` is a struct field",
             // Ruled sanctioned: `PluginHost` retains the session `Bus` so the
             // observer task folds `stream` + `lifecycle`. The host already took
             // the whole `Bus` (the parameter row below); this field is that
             // retention, not new composition-root authority.
             "ARCH-8 agnt-runtime/src/plugin/loader/construct.rs:31: `Bus` is a parameter",
             "ARCH-8 agnt-runtime/src/plugin/loader/mod.rs:104: `Bus` is a struct field",
-            "ARCH-8 agnt-tui/src/interactive.rs:219: `Bus` is a parameter",
+            "ARCH-8 agnt-tui/src/interactive.rs:220: `Bus` is a parameter",
         ],
     ),
     (ARCH_11A, &[]),
@@ -140,8 +146,8 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
     (
         ARCH_9B,
         &[
-            "ARCH-9.b agnt-cli/src/dispatch/a2a.rs:156: reqwest::Client::builder",
-            "ARCH-9.b agnt-cli/src/main.rs:229: rustls::crypto::aws_lc_rs::default_provider::install_default",
+            "ARCH-9.b agnt-cli/src/dispatch/a2a.rs:160: reqwest::Client::builder",
+            "ARCH-9.b agnt-cli/src/main.rs:374: rustls::crypto::aws_lc_rs::default_provider::install_default",
             "ARCH-9.b agnt-plugin/src/main.rs:9: rustls::crypto::aws_lc_rs::default_provider::install_default",
             "ARCH-9.b agnt-runtime/src/config/models_cache.rs:128: reqwest::blocking::Client::new",
             "ARCH-9.b agnt-runtime/src/conversation/providers/clients.rs:25: ensure_crypto_provider",
@@ -159,13 +165,12 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
             "ARCH-10 agnt-acp/src/runtime/builder.rs:36: AgentConversationRuntime",
             "ARCH-10 agnt-acp/src/runtime/mod.rs:36: AgentConversationRuntime",
             "ARCH-10 agnt-acp/src/session/mod.rs:42: AgentConversationRuntime",
-            "ARCH-10 agnt-acp/src/session/support.rs:21: AgentConversationRuntime",
-            "ARCH-10 agnt-acp/src/session/support.rs:32: AgentConversationRuntime",
+            "ARCH-10 agnt-acp/src/session/support.rs:33: AgentConversationRuntime",
             "ARCH-10 agnt-acp/src/session/support.rs:9: AgentConversationRuntime",
-            "ARCH-10 agnt-acp/src/session/types.rs:164: AgentConversationRuntime",
-            "ARCH-10 agnt-acp/src/session/types.rs:171: AgentConversationRuntime",
+            "ARCH-10 agnt-acp/src/session/types.rs:166: AgentConversationRuntime",
+            "ARCH-10 agnt-acp/src/session/types.rs:173: AgentConversationRuntime",
             "ARCH-10 agnt-acp/src/session/types.rs:15: AgentConversationRuntime",
-            "ARCH-10 agnt-acp/src/session/types.rs:64: AgentConversationRuntime",
+            "ARCH-10 agnt-acp/src/session/types.rs:66: AgentConversationRuntime",
         ],
     ),
     (ARCH_11B, &[]),

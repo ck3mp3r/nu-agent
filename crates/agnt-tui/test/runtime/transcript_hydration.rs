@@ -2,27 +2,24 @@ use super::*;
 use agnt_render::tool_view::ToolView;
 use agnt_render::transcript::entry::TranscriptEntry;
 
-/// Coordinator hydration skips blank lines, shows a role outside the persisted
-/// vocabulary as a system notice, reconstructs tool rows matching the live
-/// shape, and uses the tool's tailored call line.
+/// Coordinator hydration skips blank rows, shows a persisted system line as
+/// the notice it is, lands one entry per stored call, and uses the tool's
+/// tailored call line.
 #[test]
 fn coordinator_hydration_and_tool_rows() -> Result<()> {
     // -- Setup & Fixtures
     let mut coordinator = RuntimeCoordinator::new(120, 30, Some(true));
 
     // -- Exec
-    coordinator.hydrate_transcript_from_messages(
-        vec![
-            UiMessageSnapshot::new("user", "line1\n\nline2"),
-            UiMessageSnapshot::new("assistant", "\n\nreply\n"),
-            UiMessageSnapshot::new("tool", "tool output"),
-            UiMessageSnapshot::new("mystery", "system fallback"),
-        ],
-        None,
-    );
+    coordinator.hydrate_transcript_from_records(reload_log([
+        reloaded_prompt("line1\n\nline2"),
+        reloaded_assistant("\n\nreply\n"),
+        reloaded_notice("system fallback"),
+        reloaded_turn_end(),
+    ]));
 
-    // -- Check: blank lines are preserved; a line outside the closed role set
-    // replays as a system notice.
+    // -- Check: blank lines are preserved; a persisted system line replays as a
+    // system notice.
     let lines = coordinator.state().transcript.entries().to_vec();
     assert_eq!(
         lines
@@ -40,18 +37,16 @@ fn coordinator_hydration_and_tool_rows() -> Result<()> {
     let mut tool = RuntimeCoordinator::new(120, 30, Some(true));
 
     // -- Exec
-    tool.hydrate_transcript_from_messages(
-        vec![
-            UiMessageSnapshot::new("tool", "→ {\"namespace\":\"prod\"}")
-                .with_tool_name("k8s__list_pods".to_string())
-                .with_tool_details(
-                    Some("{\"namespace\":\"prod\"}".to_string()),
-                    Some("[{\"name\":\"api-0\"}]".to_string()),
-                    Some(true),
-                ),
-        ],
-        None,
-    );
+    tool.hydrate_transcript_from_records(reload_log([
+        reloaded_tool(
+            "k8s__list_pods",
+            r#"{"namespace":"prod"}"#,
+            ToolOutcome::Success {
+                text: r#"[{"name":"api-0"}]"#.to_string(),
+            },
+        ),
+        reloaded_turn_end(),
+    ]));
 
     // -- Check: one Tool entry matching the live shape.
     assert_eq!(tool.state().transcript.len(), 1);
@@ -68,18 +63,16 @@ fn coordinator_hydration_and_tool_rows() -> Result<()> {
     let mut nu = RuntimeCoordinator::new(120, 30, Some(true));
 
     // -- Exec
-    nu.hydrate_transcript_from_messages(
-        vec![
-            UiMessageSnapshot::new("tool", "→ \"ls\"")
-                .with_tool_name("nu".to_string())
-                .with_tool_details(
-                    Some(r#"{"command":"ls | select name type size"}"#.to_string()),
-                    None,
-                    Some(true),
-                ),
-        ],
-        None,
-    );
+    nu.hydrate_transcript_from_records(reload_log([
+        reloaded_tool(
+            "nu",
+            r#"{"command":"ls | select name type size"}"#,
+            ToolOutcome::Success {
+                text: String::new(),
+            },
+        ),
+        reloaded_turn_end(),
+    ]));
 
     // -- Check: the nu tool's tailored call line.
     let nu_entries = nu.state().transcript.entries();
@@ -93,21 +86,16 @@ fn coordinator_hydration_and_tool_rows() -> Result<()> {
     let mut edit = RuntimeCoordinator::new(120, 30, Some(true));
 
     // -- Exec
-    edit.hydrate_transcript_from_messages(
-        vec![
-            UiMessageSnapshot::new("tool", "→ \"a.rs\" (diff)")
-                .with_tool_name("edit".to_string())
-                .with_tool_details(
-                    Some(
-                        r#"{"path":"a.rs","operation":{"type":"create","content":"x"}}"#
-                            .to_string(),
-                    ),
-                    None,
-                    Some(true),
-                ),
-        ],
-        None,
-    );
+    edit.hydrate_transcript_from_records(reload_log([
+        reloaded_tool(
+            "edit",
+            r#"{"path":"a.rs","operation":{"type":"create","content":"x"}}"#,
+            ToolOutcome::Success {
+                text: String::new(),
+            },
+        ),
+        reloaded_turn_end(),
+    ]));
 
     // -- Check: the edit tool's tailored inline call line.
     let edit_entries = edit.state().transcript.entries();
@@ -129,13 +117,11 @@ async fn coordinator_hydration_markdown_projection() -> Result<()> {
     let mut coordinator = RuntimeCoordinator::new(120, 30, Some(true));
 
     // -- Exec
-    coordinator.hydrate_transcript_from_messages(
-        vec![
-            UiMessageSnapshot::new("user", "# user stays literal"),
-            UiMessageSnapshot::new("assistant", "# heading\n\n`x`"),
-        ],
-        None,
-    );
+    coordinator.hydrate_transcript_from_records(reload_log([
+        reloaded_prompt("# user stays literal"),
+        reloaded_assistant("# heading\n\n`x`"),
+        reloaded_turn_end(),
+    ]));
 
     // -- Check: user text is literal; assistant markdown projects.
     let raw_lines: Vec<(TranscriptRole, String)> = coordinator
@@ -169,10 +155,10 @@ async fn coordinator_hydration_markdown_projection() -> Result<()> {
     let markdown = markdown_fixture("unsupported_fallback.md");
 
     // -- Exec
-    unsupported.hydrate_transcript_from_messages(
-        vec![UiMessageSnapshot::new("assistant", &markdown)],
-        None,
-    );
+    unsupported.hydrate_transcript_from_records(reload_log([
+        reloaded_assistant(markdown.as_str()),
+        reloaded_turn_end(),
+    ]));
 
     // -- Check: tables render with separators; alt text is readable.
     let projected_lines: Vec<String> = unsupported
@@ -211,10 +197,10 @@ async fn coordinator_hydration_markdown_projection() -> Result<()> {
     let markdown = markdown_fixture("malformed.md");
 
     // -- Exec
-    malformed.hydrate_transcript_from_messages(
-        vec![UiMessageSnapshot::new("assistant", &markdown)],
-        None,
-    );
+    malformed.hydrate_transcript_from_records(reload_log([
+        reloaded_assistant(markdown.as_str()),
+        reloaded_turn_end(),
+    ]));
 
     // -- Check: the message is not dropped.
     let malformed_blocks = malformed.state().transcript.entries();
@@ -323,51 +309,43 @@ fn assistant_message_event_sanitizes_pseudo_and_control_tags() -> Result<()> {
     Ok(())
 }
 
-/// A stray persisted display row names no call and adds nothing: each hydrated
-/// row's completion body comes from its own result data, and no row invents a
-/// card — the card's content is the producer's, and the store keeps no gate
-/// record.
+/// A reloaded log lands ONE entry per stored call: each row's completion body
+/// comes from its own result data, and no row invents a card — the card's
+/// content is the producer's, and the reloaded log carries no gate record.
 #[test]
-fn hydration_ignores_a_stray_display_row() -> Result<()> {
+fn hydration_lands_one_entry_per_call_without_derived_cards() -> Result<()> {
     // -- Setup & Fixtures
     let mut coordinator = RuntimeCoordinator::new(120, 30, Some(true));
 
     // -- Exec
-    coordinator.hydrate_transcript_from_messages(
-        vec![
-            UiMessageSnapshot::new("tool", String::new())
-                .with_tool_name("nu".to_string())
-                .with_tool_details(
-                    Some(r#"{"command":"ls"}"#.to_string()),
-                    Some("out".to_string()),
-                    Some(true),
-                ),
-            UiMessageSnapshot::new("tool_display", String::new()),
-            UiMessageSnapshot::new("tool", String::new())
-                .with_tool_name("read_file".to_string())
-                .with_tool_details(
-                    Some(r#"{"path":"a.txt"}"#.to_string()),
-                    Some("a.txt".to_string()),
-                    Some(true),
-                ),
-            UiMessageSnapshot::new("tool", String::new())
-                .with_tool_name("edit".to_string())
-                .with_tool_details(
-                    Some(r#"{"path":"b.rs"}"#.to_string()),
-                    Some(r#"{"path":"b.rs","diff":"--- a\n+++ b\n"}"#.to_string()),
-                    Some(true),
-                ),
-        ],
-        None,
-    );
+    coordinator.hydrate_transcript_from_records(reload_log([
+        reloaded_tool(
+            "nu",
+            r#"{"command":"ls"}"#,
+            ToolOutcome::Success {
+                text: "out".to_string(),
+            },
+        ),
+        reloaded_tool(
+            "read_file",
+            r#"{"path":"a.txt"}"#,
+            ToolOutcome::Success {
+                text: "a.txt".to_string(),
+            },
+        ),
+        reloaded_tool(
+            "edit",
+            r#"{"path":"b.rs"}"#,
+            ToolOutcome::Success {
+                text: r#"{"path":"b.rs","diff":"--- a\n+++ b\n"}"#.to_string(),
+            },
+        ),
+        reloaded_turn_end(),
+    ]));
 
-    // -- Check: three tool entries; the stray display row adds none.
+    // -- Check: three tool entries, one per stored call.
     let entries = coordinator.state().transcript.entries();
-    assert_eq!(
-        entries.len(),
-        3,
-        "the display row pushes no companion entry"
-    );
+    assert_eq!(entries.len(), 3, "one entry per stored call");
     let TranscriptEntry::Tool(nu) = &entries[0] else {
         return Err("expected Tool entry".into());
     };
@@ -379,7 +357,7 @@ fn hydration_ignores_a_stray_display_row() -> Result<()> {
     };
     assert!(
         nu.preview.is_none(),
-        "a hydrated row carries no card: the store keeps no gate record"
+        "a hydrated row carries no card: the reloaded log keeps no gate record"
     );
     assert!(generic.preview.is_none(), "a generic tool draws no card");
     assert!(
@@ -392,26 +370,24 @@ fn hydration_ignores_a_stray_display_row() -> Result<()> {
     );
     assert!(
         edit.result.is_some(),
-        "a snapshot riding a result yields the result body"
+        "a call riding a result yields the result body"
     );
     Ok(())
 }
 
-/// Hydration does not duplicate lines on a single call, and an empty message
-/// snapshot leaves the empty-session behavior unchanged.
+/// Hydration does not duplicate lines on a single call, and an empty record log
+/// leaves the empty-session behavior unchanged.
 #[test]
 fn coordinator_hydration_regression() -> Result<()> {
     // -- Setup & Fixtures
     let mut coordinator = RuntimeCoordinator::new(120, 30, Some(true));
 
     // -- Exec
-    coordinator.hydrate_transcript_from_messages(
-        vec![
-            UiMessageSnapshot::new("user", "dup-check"),
-            UiMessageSnapshot::new("assistant", "dup-check-reply"),
-        ],
-        None,
-    );
+    coordinator.hydrate_transcript_from_records(reload_log([
+        reloaded_prompt("dup-check"),
+        reloaded_assistant("dup-check-reply"),
+        reloaded_turn_end(),
+    ]));
 
     // -- Check: no duplicate lines.
     let user_count = coordinator
@@ -431,11 +407,11 @@ fn coordinator_hydration_regression() -> Result<()> {
     assert_eq!(user_count, 1);
     assert_eq!(assistant_count, 1);
 
-    // -- Setup & Fixtures: an empty snapshot.
+    // -- Setup & Fixtures: an empty log.
     let mut empty = RuntimeCoordinator::new(120, 30, Some(true));
 
     // -- Exec
-    empty.hydrate_transcript_from_messages(Vec::<UiMessageSnapshot>::new(), None);
+    empty.hydrate_transcript_from_records(Vec::<SessionRecord>::new());
 
     // -- Check: the empty-session behavior is unchanged.
     let state = empty.state();

@@ -137,7 +137,8 @@ async fn session_grant_arc_is_shared_across_resolver_instances() {
         "expected Deny before any session grant is inserted, got {before:?}"
     );
 
-    // Simulate what apply_ask_choice(AllowAlways) would write into the cache.
+    // Simulate what PermissionDecision::apply_ask_choice(AllowAlways) would write
+    // into the cache.
     // The evaluate() for ASK_TOOL ("some_mcp_tool") against safe_defaults(true)
     // matches the global rule: identity="global:*", source="unknown" (not in any
     // registry), target_field=None.
@@ -163,7 +164,8 @@ async fn session_grant_arc_is_shared_across_resolver_instances() {
         );
     }
 
-    // resolver2 must now return Allow — the cache hit via apply_session_grant_override
+    // resolver2 must now return Allow — the cache hit via
+    // SessionGrantCache::override_decision
     // upgrades Ask → Allow before the NoOpAskHook is even consulted.
     let after = resolver2
         .resolve(
@@ -182,8 +184,8 @@ async fn session_grant_arc_is_shared_across_resolver_instances() {
     );
 }
 
-// AllowAlways write path fixed in commit 30a4611: apply_ask_choice is now called
-// after the TUI oneshot resolves in InteractivePermissionResolver::resolve().
+// AllowAlways write path fixed in commit 30a4611: PermissionDecision::apply_ask_choice
+// is now called after the TUI oneshot resolves in InteractivePermissionResolver::resolve().
 // Regression test: interactive_allow_always_writes_grant_and_auto_allows_subsequent_call
 
 // Test: interactive_allow_always_uses_captured_decision_not_re_evaluation

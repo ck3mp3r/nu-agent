@@ -5,7 +5,6 @@
 use super::*;
 
 use crate::hook::TurnToolRecord;
-use crate::protocol::contracts::project_snapshots;
 use crate::session::RigStoreConfig;
 use crate::session::StoreType;
 use crate::session::settle::{FactStore, SettleInput};
@@ -164,7 +163,7 @@ async fn reload_skips_a_stored_kind_that_names_no_variant() -> Result<()> {
 
 // region:    --- Support
 
-/// The record log a reload of `session_id` projects, with `call` answered by
+/// The record log a reload of `session_id` decodes, with `call` answered by
 /// `text`.
 async fn reload(
     facts: &FactStore,
@@ -174,16 +173,14 @@ async fn reload(
 ) -> Result<Vec<SessionRecord>> {
     let read = facts.read(session_id).await?;
     let entries = call_entries(call, text)?;
-    let snapshots = crate::session::resolver::hydrate_transcript_messages(
+    Ok(crate::session::resolver::hydrate_transcript_records(
         &entries,
-        std::path::Path::new("/tmp"),
         &read.status_map(),
         &read.error_kind_map(),
         &read.turns,
         &read.completion_records(),
         &read.gates,
-    );
-    Ok(project_snapshots(snapshots).0)
+    ))
 }
 
 /// The entries one answered call folds to: the call and its result.

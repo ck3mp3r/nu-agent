@@ -21,9 +21,9 @@ pub use params::AcpRuntimeParams;
 
 // region:    --- Tests
 
-// The suite was written against one file, so it reads the names the module's own
-// imports used to put here through `super::`. They stay here, test-only, because
-// no production module needs them at this depth.
+// The suite was written against one file, so it reads these names at the module's
+// own depth rather than through `super::`. They sit here, test-only, because no
+// production module needs them at this depth.
 #[cfg(all(test, feature = "integration"))]
 use crate::error::AcpError;
 #[cfg(all(test, feature = "integration"))]

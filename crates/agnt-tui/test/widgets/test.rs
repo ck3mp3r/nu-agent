@@ -12,6 +12,9 @@ mod banner;
 #[path = "backend.rs"]
 mod backend;
 
+#[path = "cross_surface.rs"]
+mod cross_surface;
+
 #[path = "message.rs"]
 mod message;
 

@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use agnt_kernel::{PermissionRecord, RequestId};
 
-use crate::bus::{DispositionsTx, FactsTx, settle_permission};
+use crate::bus::{DispositionsTx, FactsTx, PermissionGates};
 use crate::conversation::runtime::PendingPermissions;
 use crate::tools::authz::{PermissionsConfig, PermissionsOverlay, SessionGrantCache};
 
@@ -153,14 +153,10 @@ impl Drop for GateTeardown {
             log::warn!(
                 "permission gate {request_id} was still open at teardown: settling it as cancelled"
             );
-            settle_permission(
-                &self.dispositions,
-                &self.facts,
-                PermissionRecord::Cancelled {
-                    request_id: RequestId::from_minted(request_id),
-                    rule_identity: String::default(),
-                },
-            );
+            (&self.dispositions, &self.facts).settle_permission(PermissionRecord::Cancelled {
+                request_id: RequestId::from_minted(request_id),
+                rule_identity: String::default(),
+            });
         }
     }
 }

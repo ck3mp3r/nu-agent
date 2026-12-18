@@ -3,22 +3,32 @@
 //! Holds the imports and the helper functions every topical picker test file
 //! needs. Sub-files pull them in with `use super::*;`.
 
-pub(super) use crate::interaction::dispatch::dispatch_terminal_event;
 pub(super) use crate::interaction::input::{TerminalEvent, TerminalKey};
-pub(super) use crate::interaction::reducer::{RenderInput, reduce};
+pub(super) use crate::interaction::reducer::RenderInput;
 pub(super) use crate::state::*;
 pub(super) use crate::test_support::open_command_palette_for_test;
 pub(super) use agnt_runtime::bus::ControlCommand;
 pub(super) use agnt_runtime::protocol::contracts::SharedUiAction;
-pub(super) use agnt_runtime::protocol::picker::{AgentPickerOption, ModelPickerOption};
+pub(super) use agnt_runtime::protocol::picker::{
+    AgentPickerOption, ModelPickerOption, ModelPrice, PriceUnit,
+};
 
 pub(super) type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
 // region:    --- Test Support
 
+/// A price quoted per million tokens, as the runtime ships one.
+pub(super) fn price_per_mtok(input: f64, output: f64) -> ModelPrice {
+    ModelPrice {
+        input,
+        output,
+        unit: PriceUnit::PerMillionTokens,
+    }
+}
+
 /// Fold one control command through the reducer, as the render loop does.
 pub(super) fn fold_control(state: &mut AppState, command: &ControlCommand) -> bool {
-    reduce(state, RenderInput::Control(command), None)
+    state.reduce(RenderInput::Control(command), None)
 }
 
 pub(super) fn palette_ids(state: &AppState) -> Result<Vec<String>> {
@@ -93,7 +103,9 @@ pub(super) fn test_session_options() -> Vec<PickerOption> {
             id: "old".to_string(),
             display: "old".to_string(),
             search_text: "old".to_string(),
-            section: Some(crate::state::session_day(now - chrono::Duration::days(1)).to_string()),
+            section: Some(
+                agnt_render::catalog::SessionDay::of(now - chrono::Duration::days(1)).key(),
+            ),
             sort_key: vec![PickerSortKeyPart::Recent(std::cmp::Reverse(
                 now - chrono::Duration::days(1),
             ))],
@@ -109,7 +121,7 @@ pub(super) fn test_session_options() -> Vec<PickerOption> {
             id: "new".to_string(),
             display: "new".to_string(),
             search_text: "new".to_string(),
-            section: Some(crate::state::session_day(now).to_string()),
+            section: Some(agnt_render::catalog::SessionDay::of(now).key()),
             sort_key: vec![PickerSortKeyPart::Recent(std::cmp::Reverse(now))],
             payload: PickerPayload::Session {
                 session_id: "new".to_string(),

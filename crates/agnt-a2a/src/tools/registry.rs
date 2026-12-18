@@ -109,12 +109,12 @@ impl Tool {
 
     pub(crate) async fn handle(&self, ctx: A2aToolContext, params: Value) -> ToolResult {
         match self {
-            Tool::Send => super::send::handle(ctx, params).await,
-            Tool::Get => super::get::handle(ctx, params).await,
-            Tool::List => super::list::handle(ctx, params).await,
-            Tool::Cancel => super::cancel::handle(ctx, params).await,
-            Tool::AgentList => super::agent::handle(ctx, params).await,
-            Tool::GetCard => super::get_card::handle(ctx, params).await,
+            Tool::Send => ctx.send(params).await,
+            Tool::Get => ctx.get(params).await,
+            Tool::List => ctx.list(params).await,
+            Tool::Cancel => ctx.cancel(params).await,
+            Tool::AgentList => ctx.agent_list(params).await,
+            Tool::GetCard => ctx.get_card(params).await,
         }
     }
 }
@@ -170,7 +170,7 @@ pub fn a2a_tool_defs() -> Vec<A2aToolDef> {
 // ---------------------------------------------------------------------------
 
 /// Register all A2A tools (agent_list, agent_getCard, tasks_send, etc.) on a
-/// rig [`ToolServerHandle`] using DynamicTool.
+/// rig [`rig::tool::server::ToolServerHandle`] using DynamicTool.
 ///
 /// # Errors
 ///

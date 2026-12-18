@@ -14,7 +14,6 @@ use crate::bus::{Bus, ControlRx, LifecycleRx, NarrationRx};
 use crate::catalog::PickerCatalog;
 use crate::conversation::runtime::PendingPermissions;
 use crate::orchestrator::events::{UiRequestResponse, WorkerCommand};
-use crate::orchestrator::handlers::{submit_command, submit_prompt};
 use crate::orchestrator::stages::slash::SlashStage;
 use crate::orchestrator::stages::{OrchestrationContext, SlashHandler};
 use agnt_kernel::bus::{ControlCommand, LifecycleEvent, NarrationEvent, SharedUiAction};
@@ -94,16 +93,10 @@ impl Fixture {
         match lane {
             Lane::Prompt => {
                 let mut deferred = None;
-                submit_prompt(
-                    text.to_string(),
-                    &mut self.stage,
-                    &(),
-                    &mut deferred,
-                    &mut ctx,
-                )
-                .await;
+                ctx.submit_prompt(text.to_string(), &mut self.stage, &(), &mut deferred)
+                    .await;
             }
-            Lane::Command => submit_command(text.to_string(), &mut self.stage, &mut ctx).await,
+            Lane::Command => ctx.submit_command(text.to_string(), &mut self.stage).await,
         }
     }
 

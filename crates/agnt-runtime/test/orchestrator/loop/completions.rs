@@ -18,7 +18,9 @@ use super::*;
 
 use crate::conversation::turn::TurnEnd;
 use crate::orchestrator::SourceChannels;
-use crate::orchestrator::external::{ExternalCompletion, ExternalTaskState, NoExternalTaskStore};
+use crate::orchestrator::external::{
+    CompletionPrompt, ExternalCompletion, ExternalTaskState, NoExternalTaskStore,
+};
 use agnt_kernel::SessionRecord;
 use agnt_kernel::bus::Subscription;
 
@@ -82,7 +84,7 @@ async fn test_repeated_completion_keeps_one_entry_in_place() -> Result<()> {
     // a second place in the line. The repeat reports a different terminal state,
     // so the entry it leaves is the one the turn runs.
     let repeated = external_completion_in("task-9", ExternalTaskState::Failed);
-    let repeated_line = repeated.record()?.display_line();
+    let repeated_line = repeated.record()?.prompt_text();
     rig.send_completion(repeated).await?;
 
     // -- Exec

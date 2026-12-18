@@ -57,7 +57,7 @@ pub enum ExecuteOutcome {
     EarlyReturn(Value),
 }
 
-/// Bundles the per-turn input parameters for [`TurnExecutor::execute`].
+/// Bundles the per-turn input parameters for `TurnExecutor::execute`.
 pub struct ExecuteInput {
     pub prompt: String,
     pub preamble: Option<String>,

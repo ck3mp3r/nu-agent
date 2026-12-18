@@ -3,7 +3,6 @@ use crate::interaction::{
     input::{
         Key, TerminalEvent, TerminalKey, TerminalMouse, TerminalResize, UiInput, map_terminal_event,
     },
-    reducer::reduce,
 };
 use crate::state::{AppState, InputMode, UiPhase};
 use crate::test_support::{fold_record, inference_started, prompt_record};
@@ -71,7 +70,7 @@ fn test_interaction_input_locked_queues_submit_and_drops_editing_keys() {
     state.input.pending_submit_text = Some("draft".to_string());
 
     // -- Exec & Check: the submit key queues the dispatched draft.
-    let changed = reduce(&mut state, UiInput::KeyPressed { key: Key::Enter }, None);
+    let changed = state.reduce(UiInput::KeyPressed { key: Key::Enter }, None);
     assert!(changed, "a locked submit queues the draft");
     assert_eq!(state.input.pending_submit_text, None);
     assert_eq!(state.pending_prompt_count(), 1);
@@ -82,8 +81,7 @@ fn test_interaction_input_locked_queues_submit_and_drops_editing_keys() {
     );
 
     // -- Exec & Check: an editing key is dropped.
-    let changed = reduce(
-        &mut state,
+    let changed = state.reduce(
         UiInput::KeyPressed {
             key: Key::Char('a'),
         },
@@ -93,15 +91,14 @@ fn test_interaction_input_locked_queues_submit_and_drops_editing_keys() {
 
     // -- Exec & Check: escape is not an editing key: it leaves insert mode and
     // arms the turn-cancel confirmation.
-    let changed = reduce(&mut state, UiInput::KeyPressed { key: Key::Esc }, None);
+    let changed = state.reduce(UiInput::KeyPressed { key: Key::Esc }, None);
     assert!(changed);
     assert_eq!(state.input.mode, InputMode::Normal);
     assert_eq!(state.phase, UiPhase::AbortPending);
 
     // -- Exec & Check: quit stays live: it cancels the turn and quits.
     let cancel_controller = CancelController::default();
-    let changed = reduce(
-        &mut state,
+    let changed = state.reduce(
         UiInput::KeyPressed { key: Key::CtrlC },
         Some(&cancel_controller),
     );

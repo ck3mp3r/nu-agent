@@ -8,15 +8,21 @@ use crate::error::{Error, Result};
 
 use super::table::print_table;
 
-// region:    --- Functions
+// region:    --- ModelsCommand: Impls
 
-/// Dispatch an `agent models` subcommand.
-pub fn run_models_command(command: &ModelsCommand) -> Result<()> {
-    match command {
-        ModelsCommand::Sync => run_models_sync(),
-        ModelsCommand::List(args) => run_models_list(args),
+impl ModelsCommand {
+    /// Dispatch an `agent models` subcommand.
+    pub(crate) fn run(&self) -> Result<()> {
+        match self {
+            Self::Sync => run_models_sync(),
+            Self::List(args) => run_models_list(args),
+        }
     }
 }
+
+// endregion: --- ModelsCommand: Impls
+
+// region:    --- Functions
 
 /// Fetch the latest model specs from models.dev and update the local cache.
 fn run_models_sync() -> Result<()> {

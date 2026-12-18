@@ -3,6 +3,11 @@
 //! A free item is reachable through a path alone — a crate-rooted path, a
 //! `use`-tree leaf, or a call whose callee starts with a name the file imported.
 //! A receiver call names a method, so it consumes no declared item.
+//!
+//! A type is also consumed through the declarations that carry it: a consumed
+//! `pub` enum's variant payloads, and the `pub` field types of a consumed type.
+//! That reachability is one step, and one fixture pins both halves of it — the
+//! variant's payload passes, and a type one step beyond it still fails.
 
 use super::super::support;
 use super::*;
@@ -39,6 +44,41 @@ const LIB_SIBLING: &str = "other.rs";
 /// not evidence of a consumer anywhere else.
 const SELF_CALL_SOURCE: &str =
     "pub fn lonely() -> usize {\n    0\n}\n\nfn call(rig: &Rig) -> usize {\n    rig.lonely()\n}\n";
+
+/// A publisher whose `pub` enum carries a payload type, whose payload holds a
+/// `pub` field of a further type, and whose first payload's field holds one more:
+/// the chain the walk must credit one step of and no further.
+const PAYLOAD_PUBLISHER: &str = "\
+pub struct Payload {
+    pub field: PayloadField,
+}
+
+pub struct PayloadField {
+    pub deep: Deep,
+}
+
+pub struct Deep {}
+
+pub enum Entry {
+    Tool(Payload),
+}
+
+pub struct Lonely {}
+";
+
+/// The consumer: it names the enum and destructures its variant, so it reaches
+/// the payload through the binding and never by name.
+const PAYLOAD_CONSUMER: &str = "\
+use agnt_runtime::Entry;
+
+fn draw(entry: Entry) {
+    match entry {
+        Entry::Tool(payload) => {
+            let _ = payload.field;
+        }
+    }
+}
+";
 
 // endregion: --- Fixtures
 
@@ -253,6 +293,34 @@ fn test_surface_arch_6_public_surface_census_negative_on_an_empty_workspace() ->
     assert!(
         ws.sources().is_empty(),
         "the negative fixture must hold no sources, or it proves nothing"
+    );
+    Ok(())
+}
+
+/// WHEN a `pub` enum has a consumer outside its crate, THEN the census SHALL
+/// credit the types its variants carry and the `pub` fields those types hold,
+/// AND SHALL still report a `pub` type nothing reaches — one step beyond the
+/// payload is not reachable.
+#[test]
+fn test_surface_arch_6_public_surface_census_credits_a_variant_payload() -> Result<()> {
+    // -- Setup & Fixtures
+    let root = support::fixture_root("arch-6-variant-payload")?;
+    support::write_source(&root, PUBLISHER, SOURCE, PAYLOAD_PUBLISHER)?;
+    support::write_source(&root, CONSUMER, SOURCE, PAYLOAD_CONSUMER)?;
+    let ws = Workspace::from_root(&root)?;
+
+    // -- Exec
+    let found = arch_6_public_surface_consumer_census(&ws);
+
+    // -- Check
+    let details: Vec<&str> = found.iter().map(|row| row.detail.as_str()).collect();
+    assert_eq!(
+        details,
+        [
+            "`Deep` has no consumer outside `agnt-runtime`",
+            "`Lonely` has no consumer outside `agnt-runtime`",
+        ],
+        "the payload and its field type are consumed; the chain stops there"
     );
     Ok(())
 }

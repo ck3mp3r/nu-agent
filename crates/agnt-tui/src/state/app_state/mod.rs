@@ -1,14 +1,15 @@
 //! Application state types and the `AppState` reducer root.
 //!
 //! The root keeps the state value and the orchestration that spans more than
-//! one domain; each topical concern the root used to inline lives in its own
-//! submodule.
+//! one domain; each topical concern has its own submodule, and each carries the
+//! `impl AppState` block that serves it.
 
 // region:    --- Modules
 
 mod lifecycle;
 mod support;
 mod tool_dispatch;
+mod transcript;
 mod types;
 mod windowing;
 mod yank;
@@ -33,6 +34,7 @@ use agnt_runtime::orchestrator::events::{
 };
 use agnt_runtime::protocol::contracts::SharedUiAction;
 
+use super::boot_chrome::BootChrome;
 use super::compaction::CompactionState;
 use super::input::InputState;
 use super::llm::LlmState;
@@ -54,6 +56,9 @@ pub struct AppState {
     pub input_locked: bool,
     pub abort: AbortState,
     pub transcript: TranscriptStore,
+    /// The pane's boot chrome: the banner the session opened with, painted above
+    /// the plan. Not a transcript item — the manager never sees it.
+    pub(crate) boot_chrome: BootChrome,
     pub input: InputState,
     pub scroll: ScrollState,
     pub quit_requested: bool,
@@ -95,6 +100,8 @@ pub struct AppState {
     pub llm: LlmState,
     pub compaction: CompactionState,
     pub turn: TurnState,
+    /// The record → entry mapping both surfaces share: the transcript's one fold.
+    pub record_fold: agnt_render::transcript::fold::TranscriptFold,
     pub theme: TuiTheme,
     pub(crate) theme_name: ThemeName,
     pub event_tx: tokio::sync::mpsc::Sender<agnt_runtime::orchestrator::events::OrchestratorEvent>,
@@ -114,6 +121,7 @@ impl Default for AppState {
             input_locked: false,
             abort: AbortState::default(),
             transcript: TranscriptStore::default(),
+            boot_chrome: BootChrome::default(),
             input: InputState::default(),
             scroll: ScrollState::default(),
             quit_requested: false,
@@ -145,6 +153,7 @@ impl Default for AppState {
             llm: LlmState,
             compaction: CompactionState::default(),
             turn: TurnState,
+            record_fold: agnt_render::transcript::fold::TranscriptFold::default(),
             theme: TuiTheme::default(),
             theme_name: ThemeName::default(),
             event_tx,
@@ -300,7 +309,7 @@ impl AppState {
         let Some(input) = map_terminal_event(event) else {
             return false;
         };
-        let folded = crate::interaction::reducer::reduce(self, input, cancel_controller);
+        let folded = self.reduce(input, cancel_controller);
         // A fold that queued a shared UI action cannot apply it inline: the key
         // lens is still borrowing the state it dispatched from.
         folded | self.drain_launch_requests()
@@ -327,5 +336,6 @@ impl AppState {
         for call in &mut self.tool.calls {
             call.block_index = shift(call.block_index);
         }
+        self.record_fold.shift(evicted_count);
     }
 }

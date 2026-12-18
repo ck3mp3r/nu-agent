@@ -7,6 +7,8 @@ pub mod runtime;
 pub mod state;
 pub mod widgets;
 
+pub(crate) mod view;
+
 #[cfg(test)]
 #[path = "../test/architecture/test.rs"]
 mod architecture_test;

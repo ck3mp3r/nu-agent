@@ -116,8 +116,8 @@ async fn test_bottom_box_theme_switch_repaints_status_and_gap() -> Result<()> {
         .ok_or("the queued prompt must paint a stack row")? as u16;
     let top = input_top_row(&driver)?;
     let input_h = driver.coordinator().input_height;
-    let padding_bottom = stack_row + 1;
-    let gap = stack_row - 2;
+    let padding_bottom = stack_row + 2;
+    let gap = stack_row - 3;
     assert_eq!(
         top,
         padding_bottom + 1,
@@ -154,8 +154,8 @@ async fn test_bottom_box_theme_switch_repaints_status_and_gap() -> Result<()> {
         .ok_or("the queued prompt must stay stacked after the switch")? as u16;
     let top = input_top_row(&driver)?;
     let input_h = driver.coordinator().input_height;
-    let padding_bottom = stack_row + 1;
-    let gap = stack_row - 2;
+    let padding_bottom = stack_row + 2;
+    let gap = stack_row - 3;
     assert_eq!(
         top,
         padding_bottom + 1,

@@ -6,10 +6,7 @@
 //! or the effect queue, exactly as production does.
 
 use crate::interaction::input::{Key, UiInput};
-use crate::interaction::{
-    cancel::CancelController,
-    reducer::{RenderInput, reduce},
-};
+use crate::interaction::{cancel::CancelController, reducer::RenderInput};
 use crate::state::{AppState, InputMode, UiPhase};
 use crate::test_support::{
     deliver_outbound, inference, inference_chunk, inference_completed, inference_started,
@@ -63,21 +60,16 @@ fn lifecycle(event: LifecycleEvent) -> Datum {
 /// Fold one scripted datum through the reducer, exactly as the render loop does.
 fn fold_datum(state: &mut AppState, datum: &Datum, cancel_controller: &CancelController) -> bool {
     match datum {
-        Datum::Record(record) => reduce(
-            state,
+        Datum::Record(record) => state.reduce(
             RenderInput::Record(record.as_ref()),
             Some(cancel_controller),
         ),
-        Datum::Narration(event) => reduce(
-            state,
-            RenderInput::Narration(event),
-            Some(cancel_controller),
-        ),
-        Datum::Lifecycle(event) => reduce(
-            state,
-            RenderInput::Lifecycle(event),
-            Some(cancel_controller),
-        ),
+        Datum::Narration(event) => {
+            state.reduce(RenderInput::Narration(event), Some(cancel_controller))
+        }
+        Datum::Lifecycle(event) => {
+            state.reduce(RenderInput::Lifecycle(event), Some(cancel_controller))
+        }
     }
 }
 
@@ -165,8 +157,7 @@ fn golden_log_prompt_submit_streaming_and_turn_completion() -> Result<()> {
     // hands the prompt to the turn executor, then the inference events arrive.
     let mut state = AppState::default();
     state.input.pending_submit_text = Some("say hi".to_string());
-    reduce(
-        &mut state,
+    state.reduce(
         UiInput::KeyPressed { key: Key::Enter },
         Some(&cancel_controller),
     );
@@ -330,11 +321,7 @@ fn golden_log_permission_decision_writes_one_effect() -> Result<()> {
         request_id: RequestId::from_minted("ask-1"),
         decision: PermissionDecision::AllowOnce,
     };
-    let changed = reduce(
-        &mut state,
-        RenderInput::Control(&decision),
-        Some(&cancel_controller),
-    );
+    let changed = state.reduce(RenderInput::Control(&decision), Some(&cancel_controller));
     let effects = deliver_outbound(&mut state, &cancel_controller);
 
     // -- Check

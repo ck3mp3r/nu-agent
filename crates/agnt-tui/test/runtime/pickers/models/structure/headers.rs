@@ -21,7 +21,7 @@ async fn model_picker_renders_column_header_row() -> Result<()> {
             configured: true,
             provider_display_name: String::new(),
             levels: Vec::new(),
-            cost: Some("$3.00/$15.00".to_string()),
+            cost: Some(price_per_mtok(3.0, 15.0)),
         }],
     );
     driver
@@ -86,7 +86,7 @@ async fn model_picker_renders_glyph_columns_at_row_end() -> Result<()> {
                 configured: true,
                 provider_display_name: "OpenAI".to_string(),
                 levels: Vec::new(),
-                cost: Some("$3.00/$15.00".to_string()),
+                cost: Some(price_per_mtok(3.0, 15.0)),
             },
             agnt_runtime::protocol::picker::ModelPickerOption {
                 provider: "anthropic".to_string(),

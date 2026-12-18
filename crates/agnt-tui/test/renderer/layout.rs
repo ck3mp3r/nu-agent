@@ -85,8 +85,8 @@ fn test_renderer_layout_coalesced_user_turn_paints_one_row_per_prompt() -> Resul
     }
     assert_eq!(
         joined_rows,
-        messages.len(),
-        "the soft-break join paints exactly one row per prompt"
+        messages.len() + 2,
+        "the soft-break join paints one row per prompt, between the block's own margins"
     );
     assert!(
         joined_rows < separated_rows,
@@ -94,8 +94,8 @@ fn test_renderer_layout_coalesced_user_turn_paints_one_row_per_prompt() -> Resul
     );
     assert_eq!(
         separated_rows,
-        messages.len() * 2 - 1,
-        "the paragraph join inserts a separator row between prompts"
+        messages.len() * 2 + 1,
+        "the paragraph join inserts a separator row between prompts, between the block's own margins"
     );
     Ok(())
 }

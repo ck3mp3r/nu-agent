@@ -5,6 +5,7 @@ use super::harness::*;
 use super::*;
 use crate::session::management::{SessionPersistence, SessionState};
 use crate::session::prefix::dir_prefix;
+use crate::session::rig_state::SessionStateStore;
 
 use agnt_kernel::bus::{CommandFacts, CompactionAvailability, FactRecord, NarrationEvent};
 use agnt_kernel::{CompactionRecord, NoticeKind, SessionRecord};
@@ -28,12 +29,9 @@ async fn seed_session(
     let mut conversation = rig_memory::load(&*store, id)?;
     conversation.extend(messages.iter().cloned());
     rig_memory::save(&*store, id, &mut conversation)?;
-    crate::session::rig_state::write_state_records(
-        Arc::clone(&store),
-        "test/model".to_string(),
-        None,
-    )
-    .await?;
+    Arc::clone(&store)
+        .write_state_records("test/model".to_string(), None)
+        .await?;
     Ok(())
 }
 
@@ -250,8 +248,15 @@ async fn load_session_hydrates_an_exact_match() -> Result<()> {
 
     // -- Check
     assert_eq!(fixture.runtime.current_session_id(), Some("test-session"));
-    assert_eq!(transcript.len(), 1, "the persisted message must hydrate");
-    assert_eq!(transcript[0].content(), "persisted prompt");
+    assert_eq!(transcript.len(), 2, "the prompt and its turn must hydrate");
+    let prompt = transcript
+        .iter()
+        .find_map(|record| match record {
+            SessionRecord::Prompt(prompt) => Some(prompt),
+            _ => None,
+        })
+        .ok_or("the persisted message must hydrate")?;
+    assert_eq!(prompt.text, "persisted prompt");
     Ok(())
 }
 
@@ -275,8 +280,14 @@ async fn load_session_resolves_a_suffix_match() -> Result<()> {
 
     // -- Check
     assert_eq!(fixture.runtime.current_session_id(), Some("prefix-abc123"));
-    assert_eq!(transcript.len(), 1);
-    assert_eq!(transcript[0].content(), "suffix match");
+    let prompt = transcript
+        .iter()
+        .find_map(|record| match record {
+            SessionRecord::Prompt(prompt) => Some(prompt),
+            _ => None,
+        })
+        .ok_or("the persisted message must hydrate")?;
+    assert_eq!(prompt.text, "suffix match");
     Ok(())
 }
 
@@ -426,8 +437,14 @@ async fn attach_session_hydrates_a_known_session() -> Result<()> {
         fixture.runtime.current_session_id(),
         Some("attached-session")
     );
-    assert_eq!(transcript.len(), 1);
-    assert_eq!(transcript[0].content(), "attached prompt");
+    let prompt = transcript
+        .iter()
+        .find_map(|record| match record {
+            SessionRecord::Prompt(prompt) => Some(prompt),
+            _ => None,
+        })
+        .ok_or("the persisted message must hydrate")?;
+    assert_eq!(prompt.text, "attached prompt");
     Ok(())
 }
 
@@ -505,11 +522,7 @@ async fn session_switch_drops_the_previous_sessions_threshold_inputs() -> Result
         .runtime
         .meter
         .record_usage(rig::completion::Usage::new().input_tokens(500_000));
-    *fixture
-        .runtime
-        .store_latch
-        .lock()
-        .map_err(|_| "store latch poisoned")? = Some("dead".to_string());
+    fixture.runtime.store_latch.latch("dead");
 
     // -- Exec
     fixture.runtime.clear_session();
@@ -522,12 +535,7 @@ async fn session_switch_drops_the_previous_sessions_threshold_inputs() -> Result
         "the previous session's count must not survive the switch"
     );
     assert!(
-        fixture
-            .runtime
-            .store_latch
-            .lock()
-            .map_err(|_| "store latch poisoned")?
-            .is_none(),
+        fixture.runtime.store_latch.refusal().is_none(),
         "the previous session's store latch must not survive the switch"
     );
     Ok(())
@@ -548,11 +556,7 @@ async fn attach_session_drops_the_previous_sessions_threshold_inputs() -> Result
         .runtime
         .meter
         .record_usage(rig::completion::Usage::new().input_tokens(500_000));
-    *fixture
-        .runtime
-        .store_latch
-        .lock()
-        .map_err(|_| "store latch poisoned")? = Some("dead".to_string());
+    fixture.runtime.store_latch.latch("dead");
 
     // -- Exec
     fixture.runtime.attach_session("attached-session").await?;
@@ -569,12 +573,7 @@ async fn attach_session_drops_the_previous_sessions_threshold_inputs() -> Result
         "the previous session's count must not survive the attach"
     );
     assert!(
-        fixture
-            .runtime
-            .store_latch
-            .lock()
-            .map_err(|_| "store latch poisoned")?
-            .is_none(),
+        fixture.runtime.store_latch.refusal().is_none(),
         "the previous session's store latch must not survive the attach"
     );
     Ok(())
@@ -631,16 +630,19 @@ async fn attach_session_stamps_the_joined_turns_facts() -> Result<()> {
     let snapshots = fixture.runtime.attach_session(session_id).await?;
 
     // -- Check: the attach path's row carries the recorded facts.
-    let user = snapshots
+    let prompt = snapshots
         .iter()
-        .find(|snapshot| snapshot.role() == "user")
+        .find_map(|record| match record {
+            SessionRecord::Prompt(prompt) => Some(prompt),
+            _ => None,
+        })
         .ok_or("the attach must hydrate the prompt")?;
     assert_eq!(
-        user.stamp_millis(),
+        prompt.stamps.millis,
         Some(1_790_974_800_000),
         "the attach joins by key exactly as the startup path does"
     );
-    assert_eq!(user.stamp_model(), Some("openai/gpt-5"));
-    assert_eq!(user.stamp_agent(), Some("coder"));
+    assert_eq!(prompt.stamps.model.as_deref(), Some("openai/gpt-5"));
+    assert_eq!(prompt.stamps.agent.as_deref(), Some("coder"));
     Ok(())
 }

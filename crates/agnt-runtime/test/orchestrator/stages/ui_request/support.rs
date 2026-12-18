@@ -17,7 +17,8 @@ pub(super) use crate::conversation::runtime::PendingPermissions;
 pub(super) use crate::orchestrator::events::{UiRequest, UiRequestResponse, WorkerCommand};
 pub(super) use crate::orchestrator::stages::ui_request::UiRequestStage;
 pub(super) use crate::orchestrator::stages::{OrchestrationContext, UiRequestHandler};
-pub(super) use crate::protocol::contracts::{McpUsabilityState, UiMessageSnapshot};
+pub(super) use crate::orchestrator::test_shared::hydration_log;
+pub(super) use crate::protocol::contracts::McpUsabilityState;
 pub(super) use agnt_kernel::plugin::PluginCommand;
 pub(super) use agnt_kernel::{SessionLifecycle, SessionRecord};
 

@@ -1,6 +1,6 @@
 //! Tests for the host-written session state records and the listing cache.
 
-use crate::session::rig_state::{title_of_messages, write_state_records};
+use crate::session::rig_state::{SessionStateStore, title_of_messages};
 use crate::session::{RigStoreConfig, StoreType};
 use crate::types::Message;
 
@@ -45,12 +45,12 @@ async fn write_state_records_persists_model_and_title() -> Result<()> {
     let store = seeded_store().await?;
 
     // -- Exec
-    write_state_records(
-        Arc::clone(&store),
-        "openai/gpt-4o".to_string(),
-        Some("how do I read a file?".to_string()),
-    )
-    .await?;
+    Arc::clone(&store)
+        .write_state_records(
+            "openai/gpt-4o".to_string(),
+            Some("how do I read a file?".to_string()),
+        )
+        .await?;
 
     // -- Check: the state records are readable through the typed accessors.
     let session = Session::read(&*store)?;
@@ -76,23 +76,17 @@ async fn write_state_records_persists_model_and_title() -> Result<()> {
 async fn write_state_records_adds_no_record_for_unchanged_values() -> Result<()> {
     // -- Setup & Fixtures
     let store = seeded_store().await?;
-    write_state_records(
-        Arc::clone(&store),
-        "openai/gpt-4o".to_string(),
-        Some("a title".to_string()),
-    )
-    .await?;
+    Arc::clone(&store)
+        .write_state_records("openai/gpt-4o".to_string(), Some("a title".to_string()))
+        .await?;
     let session = Session::read(&*store)?;
     let log = main_log(&session)?;
     let before = store.read_log(&log)?.len();
 
     // -- Exec: the same values again.
-    write_state_records(
-        Arc::clone(&store),
-        "openai/gpt-4o".to_string(),
-        Some("a title".to_string()),
-    )
-    .await?;
+    Arc::clone(&store)
+        .write_state_records("openai/gpt-4o".to_string(), Some("a title".to_string()))
+        .await?;
 
     // -- Check
     let after = store.read_log(&log)?.len();
@@ -107,20 +101,17 @@ async fn write_state_records_adds_no_record_for_unchanged_values() -> Result<()>
 async fn write_state_records_updates_the_model_on_switch() -> Result<()> {
     // -- Setup & Fixtures
     let store = seeded_store().await?;
-    write_state_records(
-        Arc::clone(&store),
-        "openai/gpt-4o".to_string(),
-        Some("a title".to_string()),
-    )
-    .await?;
+    Arc::clone(&store)
+        .write_state_records("openai/gpt-4o".to_string(), Some("a title".to_string()))
+        .await?;
 
     // -- Exec
-    write_state_records(
-        Arc::clone(&store),
-        "anthropic/claude-sonnet-4".to_string(),
-        Some("a title".to_string()),
-    )
-    .await?;
+    Arc::clone(&store)
+        .write_state_records(
+            "anthropic/claude-sonnet-4".to_string(),
+            Some("a title".to_string()),
+        )
+        .await?;
 
     // -- Check
     let session = Session::read(&*store)?;
@@ -138,20 +129,17 @@ async fn write_state_records_updates_the_model_on_switch() -> Result<()> {
 async fn write_state_records_keeps_the_title_when_none_is_given() -> Result<()> {
     // -- Setup & Fixtures: a session that already carries a title.
     let store = seeded_store().await?;
-    write_state_records(
-        Arc::clone(&store),
-        "openai/gpt-4o".to_string(),
-        Some("the original title".to_string()),
-    )
-    .await?;
+    Arc::clone(&store)
+        .write_state_records(
+            "openai/gpt-4o".to_string(),
+            Some("the original title".to_string()),
+        )
+        .await?;
 
     // -- Exec: a model switch passes no title.
-    write_state_records(
-        Arc::clone(&store),
-        "anthropic/claude-sonnet-4".to_string(),
-        None,
-    )
-    .await?;
+    Arc::clone(&store)
+        .write_state_records("anthropic/claude-sonnet-4".to_string(), None)
+        .await?;
 
     // -- Check: the model follows the switch, the title is untouched.
     let session = Session::read(&*store)?;
@@ -183,12 +171,9 @@ async fn write_state_records_works_on_a_file_store() -> Result<()> {
     rig_memory::save(&*store, CONV, &mut conversation)?;
 
     // -- Exec
-    write_state_records(
-        Arc::clone(&store),
-        "openai/gpt-4o".to_string(),
-        Some("hello".to_string()),
-    )
-    .await?;
+    Arc::clone(&store)
+        .write_state_records("openai/gpt-4o".to_string(), Some("hello".to_string()))
+        .await?;
 
     // -- Check
     let session = Session::read(&*store)?;

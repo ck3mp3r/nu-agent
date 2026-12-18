@@ -542,6 +542,68 @@ fn test_dispatch_a2a_peer_tool_definitions_map_registry_one_to_one() -> Result<(
     Ok(())
 }
 
+/// WHEN the `agent a2a` entry point is asked whether it serves a mode, THEN every
+/// mode is served: headless is the standing log, TUI is the interactive screen,
+/// and TTY hosts the prompt loop over the same bridged lanes.
+#[test]
+fn test_dispatch_a2a_serves_every_mode() -> Result<()> {
+    // -- Exec & Check
+    for mode in [AgentMode::Tui, AgentMode::Tty, AgentMode::Headless] {
+        mode.ensure_a2a_entry_served()
+            .map_err(|e| format!("{mode:?} must be served: {e}"))?;
+    }
+    Ok(())
+}
+
+/// WHEN the TTY arm has a terminal to read keys from, THEN the run is served: the
+/// loop hosts and the server's lanes feed it.
+#[test]
+fn test_dispatch_a2a_serves_tty_with_a_terminal() -> Result<()> {
+    // -- Exec
+    AgentMode::Tty.ensure_surface_served(true)?;
+
+    // -- Check
+    Ok(())
+}
+
+/// WHEN the TTY arm has no terminal to read keys from, THEN the run is refused by
+/// name: the subcommand takes no prompt to fall back to, so there is no loop to
+/// host, and the refusal names the mode that needs none.
+#[test]
+fn test_dispatch_a2a_refuses_tty_without_a_terminal() -> Result<()> {
+    // -- Exec
+    let err = AgentMode::Tty
+        .ensure_surface_served(false)
+        .err()
+        .ok_or("a terminal-less tty run must be refused")?;
+
+    // -- Check
+    assert!(
+        err.to_string().contains("needs a terminal"),
+        "the refusal names what is missing: {err}"
+    );
+    assert!(
+        err.to_string().contains("--mode headless"),
+        "the refusal names the mode that needs no terminal: {err}"
+    );
+    Ok(())
+}
+
+/// WHEN a mode that reads no keys is asked for its surface, THEN it is served
+/// with or without a terminal: only the loop depends on one.
+#[test]
+fn test_dispatch_a2a_serves_headless_without_a_terminal() -> Result<()> {
+    // -- Exec & Check
+    for mode in [AgentMode::Tui, AgentMode::Headless] {
+        for has_terminal in [true, false] {
+            mode.ensure_surface_served(has_terminal).map_err(|e| {
+                format!("{mode:?} with a terminal of {has_terminal} must be served: {e}")
+            })?;
+        }
+    }
+    Ok(())
+}
+
 /// A peer's identity, hook envelopes, facts, and agent card all stamp from the
 /// persona, so a peer must name its own. The configured default is an
 /// interactive convenience; it must not satisfy a mesh peer boot.

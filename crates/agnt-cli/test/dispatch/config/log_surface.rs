@@ -17,7 +17,7 @@ fn test_dispatch_config_log_surface_defaults_by_mode() -> Result<()> {
     // -- Exec & Check
     for (mode, expected) in cases {
         assert_eq!(
-            resolve_log_surface_from_clap(&args, mode, false).format(),
+            args.log_surface(mode, false).format(),
             expected,
             "mode: {mode:?}"
         );
@@ -41,7 +41,7 @@ fn test_dispatch_config_log_surface_flag_wins_over_the_mode() -> Result<()> {
     for (flag, mode, expected) in cases {
         let args = parse_args(&["--log-format", flag])?;
         assert_eq!(
-            resolve_log_surface_from_clap(&args, mode, true).format(),
+            args.log_surface(mode, true).format(),
             expected,
             "flag: {flag}, mode: {mode:?}"
         );
@@ -58,11 +58,11 @@ fn test_dispatch_config_log_surface_carries_the_terminal_fact() -> Result<()> {
 
     // -- Exec & Check
     assert!(
-        resolve_log_surface_from_clap(&args, AgentMode::Tui, true).is_tty(),
+        args.log_surface(AgentMode::Tui, true).is_tty(),
         "a terminal takes the colour and the spinner"
     );
     assert!(
-        !resolve_log_surface_from_clap(&args, AgentMode::Headless, false).is_tty(),
+        !args.log_surface(AgentMode::Headless, false).is_tty(),
         "a container paints no escape"
     );
     Ok(())

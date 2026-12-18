@@ -2,14 +2,15 @@
 //! canonical palette.
 //!
 //! Every styled arm emits one CSI sequence — the named attributes in order,
-//! then the foreground run `38;2;R;G;B`, closed by `\x1b[0m`. The RGB triples
-//! below are written out as literals on purpose: a test that read the slot it
-//! asserts would pin nothing.
+//! then the foreground run `38;2;R;G;B`, then the row's background run
+//! `48;2;R;G;B`, closed by `\x1b[0m`. The RGB triples below are written out as
+//! literals on purpose: a test that read the slot it asserts would pin nothing.
 
 use agnt_render::transcript::ir::StyleHint;
-use agnt_render::{Theme, ThemeName};
 
-use super::style_text;
+use super::ansi_support::{MOCHA_BASE, all_hints, mocha, style_text};
+
+type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
 // ---------------------------------------------------------------------------
 // Status and diff hints
@@ -22,11 +23,11 @@ fn test_ansi_style_text_success_paints_the_success_slot() {
     // Catppuccin Mocha green.
     assert_eq!(
         style_text("ok", &StyleHint::Success, &mocha(), true),
-        "\x1b[38;2;166;227;161mok\x1b[0m"
+        format!("\x1b[38;2;166;227;161;{MOCHA_BASE}mok\x1b[0m")
     );
     assert_eq!(
         style_text("+add", &StyleHint::DiffAdd, &mocha(), true),
-        "\x1b[38;2;166;227;161m+add\x1b[0m"
+        format!("\x1b[38;2;166;227;161;{MOCHA_BASE}m+add\x1b[0m")
     );
 }
 
@@ -37,21 +38,22 @@ fn test_ansi_style_text_error_paints_the_error_slot() {
     // Catppuccin Mocha red.
     assert_eq!(
         style_text("bad", &StyleHint::Error, &mocha(), true),
-        "\x1b[38;2;243;139;168mbad\x1b[0m"
+        format!("\x1b[38;2;243;139;168;{MOCHA_BASE}mbad\x1b[0m")
     );
     assert_eq!(
         style_text("-del", &StyleHint::DiffRemove, &mocha(), true),
-        "\x1b[38;2;243;139;168m-del\x1b[0m"
+        format!("\x1b[38;2;243;139;168;{MOCHA_BASE}m-del\x1b[0m")
     );
 }
 
-/// WHEN `DiffHunk` is styled, THE `style_text` function SHALL CONTINUE TO emit
-/// bold with no foreground: no palette slot carries a hunk color.
+/// WHEN `DiffHunk` is styled, THE `style_text` function SHALL emit bold in the
+/// theme's notice slot: the hunk header wears the same ink the pane paints it.
 #[test]
-fn test_ansi_style_text_diff_hunk_is_bold_with_no_foreground() {
+fn test_ansi_style_text_diff_hunk_is_bold_in_the_notice_slot() {
+    // Catppuccin Mocha subtext0.
     assert_eq!(
         style_text("@@", &StyleHint::DiffHunk, &mocha(), true),
-        "\x1b[1m@@\x1b[0m"
+        format!("\x1b[1;38;2;166;173;200;{MOCHA_BASE}m@@\x1b[0m")
     );
 }
 
@@ -66,30 +68,31 @@ fn test_ansi_style_text_emphasis_carries_weight_in_the_emphasis_slot() {
     // Catppuccin Mocha red.
     assert_eq!(
         style_text("b", &StyleHint::MdBold, &mocha(), true),
-        "\x1b[1;38;2;243;139;168mb\x1b[0m"
+        format!("\x1b[1;38;2;243;139;168;{MOCHA_BASE}mb\x1b[0m")
     );
     assert_eq!(
         style_text("i", &StyleHint::MdItalic, &mocha(), true),
-        "\x1b[3;38;2;243;139;168mi\x1b[0m"
+        format!("\x1b[3;38;2;243;139;168;{MOCHA_BASE}mi\x1b[0m")
     );
     assert_eq!(
         style_text("bi", &StyleHint::MdBoldItalic, &mocha(), true),
-        "\x1b[1;3;38;2;243;139;168mbi\x1b[0m"
+        format!("\x1b[1;3;38;2;243;139;168;{MOCHA_BASE}mbi\x1b[0m")
     );
 }
 
-/// WHEN `Meta` or `Muted` is styled, THE `style_text` function SHALL dim it in
-/// the theme's muted slot.
+/// WHEN `Meta` or `Muted` is styled, THE `style_text` function SHALL paint the
+/// theme's muted slot with no modifier: the pane dims neither, so neither does the
+/// drawer.
 #[test]
-fn test_ansi_style_text_meta_and_muted_are_dim_in_the_muted_slot() {
+fn test_ansi_style_text_meta_and_muted_carry_the_muted_slot_alone() {
     // Catppuccin Mocha overlay1.
     assert_eq!(
         style_text("meta", &StyleHint::Meta, &mocha(), true),
-        "\x1b[2;38;2;127;132;156mmeta\x1b[0m"
+        format!("\x1b[38;2;127;132;156;{MOCHA_BASE}mmeta\x1b[0m")
     );
     assert_eq!(
         style_text("dim", &StyleHint::Muted, &mocha(), true),
-        "\x1b[2;38;2;127;132;156mdim\x1b[0m"
+        format!("\x1b[38;2;127;132;156;{MOCHA_BASE}mdim\x1b[0m")
     );
 }
 
@@ -100,7 +103,7 @@ fn test_ansi_style_text_inline_code_paints_its_slot() {
     // Catppuccin Mocha green.
     assert_eq!(
         style_text("c", &StyleHint::MdInlineCode, &mocha(), true),
-        "\x1b[38;2;166;227;161mc\x1b[0m"
+        format!("\x1b[38;2;166;227;161;{MOCHA_BASE}mc\x1b[0m")
     );
 }
 
@@ -110,29 +113,29 @@ fn test_ansi_style_text_inline_code_paints_its_slot() {
 fn test_ansi_style_text_code_hints_paint_their_own_slots() -> Result<()> {
     let cases = [
         // Catppuccin Mocha mauve.
-        (StyleHint::MdCodeKeyword, "\x1b[38;2;203;166;247m"),
+        (StyleHint::MdCodeKeyword, "38;2;203;166;247"),
         // yellow.
-        (StyleHint::MdCodeType, "\x1b[38;2;249;226;175m"),
+        (StyleHint::MdCodeType, "38;2;249;226;175"),
         // blue.
-        (StyleHint::MdCodeFunction, "\x1b[38;2;137;180;250m"),
+        (StyleHint::MdCodeFunction, "38;2;137;180;250"),
         // text.
-        (StyleHint::MdCodeVariable, "\x1b[38;2;205;214;244m"),
+        (StyleHint::MdCodeVariable, "38;2;205;214;244"),
         // peach.
-        (StyleHint::MdCodeConstant, "\x1b[38;2;250;179;135m"),
+        (StyleHint::MdCodeConstant, "38;2;250;179;135"),
         // green.
-        (StyleHint::MdCodeString, "\x1b[38;2;166;227;161m"),
+        (StyleHint::MdCodeString, "38;2;166;227;161"),
         // peach.
-        (StyleHint::MdCodeNumber, "\x1b[38;2;250;179;135m"),
+        (StyleHint::MdCodeNumber, "38;2;250;179;135"),
         // sky.
-        (StyleHint::MdCodeOperator, "\x1b[38;2;137;220;235m"),
+        (StyleHint::MdCodeOperator, "38;2;137;220;235"),
         // overlay2.
-        (StyleHint::MdCodePunctuation, "\x1b[38;2;147;153;178m"),
+        (StyleHint::MdCodePunctuation, "38;2;147;153;178"),
     ];
 
     for (hint, expected) in cases {
         assert_eq!(
             style_text("t", &hint, &mocha(), true),
-            format!("{expected}t\x1b[0m"),
+            format!("\x1b[{expected};{MOCHA_BASE}mt\x1b[0m"),
             "{hint:?} must paint its own slot"
         );
     }
@@ -146,7 +149,7 @@ fn test_ansi_style_text_code_comment_is_italic_in_its_slot() {
     // Catppuccin Mocha overlay2.
     assert_eq!(
         style_text("// c", &StyleHint::MdCodeComment, &mocha(), true),
-        "\x1b[3;38;2;147;153;178m// c\x1b[0m"
+        format!("\x1b[3;38;2;147;153;178;{MOCHA_BASE}m// c\x1b[0m")
     );
 }
 
@@ -157,18 +160,18 @@ fn test_ansi_style_text_headings_paint_their_level_slot() -> Result<()> {
     // Catppuccin Mocha heading slots 1..=6: red, peach, yellow, green,
     // sapphire, lavender.
     let cases = [
-        (1u8, "\x1b[1;38;2;243;139;168m"),
-        (2, "\x1b[1;38;2;250;179;135m"),
-        (3, "\x1b[1;38;2;249;226;175m"),
-        (4, "\x1b[1;38;2;166;227;161m"),
-        (5, "\x1b[1;38;2;116;199;236m"),
-        (6, "\x1b[1;38;2;180;190;254m"),
+        (1u8, "38;2;243;139;168"),
+        (2, "38;2;250;179;135"),
+        (3, "38;2;249;226;175"),
+        (4, "38;2;166;227;161"),
+        (5, "38;2;116;199;236"),
+        (6, "38;2;180;190;254"),
     ];
 
     for (level, expected) in cases {
         assert_eq!(
             style_text("h", &StyleHint::MdHeading(level), &mocha(), true),
-            format!("{expected}h\x1b[0m"),
+            format!("\x1b[1;{expected};{MOCHA_BASE}mh\x1b[0m"),
             "heading level {level} must paint its own slot"
         );
     }
@@ -183,7 +186,7 @@ fn test_ansi_style_text_heading_fallback_uses_the_generic_slot() {
     for level in [0u8, 7, 250] {
         assert_eq!(
             style_text("h", &StyleHint::MdHeading(level), &mocha(), true),
-            "\x1b[1;38;2;137;180;250mh\x1b[0m",
+            format!("\x1b[1;38;2;137;180;250;{MOCHA_BASE}mh\x1b[0m"),
             "level {level} must fall back to the generic heading slot"
         );
     }
@@ -196,30 +199,33 @@ fn test_ansi_style_text_link_quote_and_list_marker_paint_their_slots() {
     // Catppuccin Mocha lavender, blue, pink, and teal.
     assert_eq!(
         style_text("link", &StyleHint::MdLink, &mocha(), true),
-        "\x1b[38;2;180;190;254mlink\x1b[0m"
+        format!("\x1b[38;2;180;190;254;{MOCHA_BASE}mlink\x1b[0m")
     );
     assert_eq!(
         style_text("url", &StyleHint::MdLinkUrl, &mocha(), true),
-        "\x1b[3;4;38;2;137;180;250murl\x1b[0m"
+        format!("\x1b[3;4;38;2;137;180;250;{MOCHA_BASE}murl\x1b[0m")
     );
     assert_eq!(
         style_text("quote", &StyleHint::MdQuote, &mocha(), true),
-        "\x1b[38;2;245;194;231mquote\x1b[0m"
+        format!("\x1b[38;2;245;194;231;{MOCHA_BASE}mquote\x1b[0m")
     );
     assert_eq!(
         style_text("- ", &StyleHint::MdListMarker, &mocha(), true),
-        "\x1b[38;2;148;226;213m- \x1b[0m"
+        format!("\x1b[38;2;148;226;213;{MOCHA_BASE}m- \x1b[0m")
     );
 }
 
 // ---------------------------------------------------------------------------
-// Gates
+// The row background
 // ---------------------------------------------------------------------------
 
-/// WHEN the hint names no color, THE `style_text` function SHALL CONTINUE TO
-/// return the text unchanged, even with color on.
+/// WHEN a hint names no slot of its own, THE `style_text` function SHALL paint it
+/// in the pane's body ink over the pane's base: the ink a row with no lane sits
+/// in.
 #[test]
-fn test_ansi_style_text_unstyled_hints_stay_plain_with_color_on() {
+fn test_ansi_style_text_unstyled_hints_carry_the_body_ink() {
+    // Catppuccin Mocha text.
+    let body = "38;2;205;214;244";
     let hints = [
         StyleHint::Normal,
         StyleHint::Emphasis,
@@ -228,12 +234,16 @@ fn test_ansi_style_text_unstyled_hints_stay_plain_with_color_on() {
     ];
 
     for hint in hints {
-        assert_eq!(style_text("x", &hint, &mocha(), true), "x", "{hint:?}");
+        assert_eq!(
+            style_text("x", &hint, &mocha(), true),
+            format!("\x1b[{body};{MOCHA_BASE}mx\x1b[0m"),
+            "{hint:?}"
+        );
     }
 }
 
 /// WHEN `use_color` is false, THE `style_text` function SHALL CONTINUE TO return
-/// the text unchanged for every hint.
+/// the text unchanged for every hint: no escape, no background.
 #[test]
 fn test_ansi_style_text_no_color_returns_the_plain_text() -> Result<()> {
     for hint in all_hints() {
@@ -246,128 +256,16 @@ fn test_ansi_style_text_no_color_returns_the_plain_text() -> Result<()> {
     Ok(())
 }
 
-// ---------------------------------------------------------------------------
-// Theme family and attributes
-// ---------------------------------------------------------------------------
-
-/// WHEN the theme is Catppuccin Latte, THE `style_text` function SHALL paint
-/// Latte's own slots: the same hint, a different family.
+/// WHEN a span has no cell to paint, THE `style_text` function SHALL emit no
+/// escape: a blank row has no surface to show.
 #[test]
-fn test_ansi_style_text_latte_paints_its_own_slots() {
-    // Catppuccin Latte green and red.
-    assert_eq!(
-        style_text("ok", &StyleHint::Success, &latte(), true),
-        "\x1b[38;2;64;160;43mok\x1b[0m"
-    );
-    assert_eq!(
-        style_text("bad", &StyleHint::Error, &latte(), true),
-        "\x1b[38;2;210;15;57mbad\x1b[0m"
-    );
-}
-
-/// WHEN any hint is styled, THE `style_text` function SHALL select a foreground
-/// only: no SGR background ever reaches the terminal.
-#[test]
-fn test_ansi_style_text_styled_output_carries_no_background() -> Result<()> {
+fn test_ansi_style_text_blank_text_paints_nothing() -> Result<()> {
     for hint in all_hints() {
-        for theme in [mocha(), latte()] {
-            let styled = style_text("x", &hint, &theme, true);
-            for params in sgr_sequences(&styled) {
-                assert!(
-                    !selects_background(&params),
-                    "{hint:?} must paint no background: {styled:?}"
-                );
-            }
-        }
+        assert_eq!(
+            style_text("", &hint, &mocha(), true),
+            "",
+            "{hint:?} must paint no escape around no cell"
+        );
     }
     Ok(())
-}
-
-// ---------------------------------------------------------------------------
-// Test Support
-// ---------------------------------------------------------------------------
-
-type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
-
-/// The resolved default theme the CLI hands the stderr renderer.
-fn mocha() -> Theme {
-    Theme::from(&ThemeName::CatppuccinMocha.resolve())
-}
-
-/// The light family, so a slot is proven to track its theme and not a constant.
-fn latte() -> Theme {
-    Theme::from(&ThemeName::CatppuccinLatte.resolve())
-}
-
-/// Every hint the table maps.
-fn all_hints() -> Vec<StyleHint> {
-    let mut hints = vec![
-        StyleHint::Normal,
-        StyleHint::Emphasis,
-        StyleHint::Meta,
-        StyleHint::Muted,
-        StyleHint::Success,
-        StyleHint::Error,
-        StyleHint::DiffAdd,
-        StyleHint::DiffRemove,
-        StyleHint::DiffHunk,
-        StyleHint::Cancelled,
-        StyleHint::MdBold,
-        StyleHint::MdItalic,
-        StyleHint::MdBoldItalic,
-        StyleHint::MdInlineCode,
-        StyleHint::MdCodeKeyword,
-        StyleHint::MdCodeType,
-        StyleHint::MdCodeFunction,
-        StyleHint::MdCodeVariable,
-        StyleHint::MdCodeConstant,
-        StyleHint::MdCodeString,
-        StyleHint::MdCodeNumber,
-        StyleHint::MdCodeOperator,
-        StyleHint::MdCodePunctuation,
-        StyleHint::MdCodeComment,
-        StyleHint::MdCodePlain,
-        StyleHint::MdLink,
-        StyleHint::MdLinkUrl,
-        StyleHint::MdQuote,
-        StyleHint::MdListMarker,
-    ];
-    hints.extend((0u8..=7).map(StyleHint::MdHeading));
-    hints
-}
-
-/// The parameter list of every SGR sequence in `text`.
-fn sgr_sequences(text: &str) -> Vec<Vec<u32>> {
-    let mut sequences = Vec::new();
-    let mut rest = text;
-    while let Some(start) = rest.find("\x1b[") {
-        let after = &rest[start + 2..];
-        let Some(end) = after.find('m') else {
-            break;
-        };
-        sequences.push(
-            after[..end]
-                .split(';')
-                .filter_map(|raw| raw.parse::<u32>().ok())
-                .collect(),
-        );
-        rest = &after[end..];
-    }
-    sequences
-}
-
-/// Whether an SGR parameter list selects a background: the `48` extended form
-/// or one of the 40-47 and 100-107 cells. The `38;2;R;G;B` foreground run is
-/// stepped over whole, so a channel value is never read as a code.
-fn selects_background(params: &[u32]) -> bool {
-    let mut index = 0;
-    while let Some(&code) = params.get(index) {
-        match code {
-            38 => index += 5,
-            48 => return true,
-            40..=47 | 100..=107 => return true,
-            _ => index += 1,
-        }
-    }
-    false
 }

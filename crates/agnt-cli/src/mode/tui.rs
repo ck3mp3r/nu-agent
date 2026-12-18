@@ -13,9 +13,7 @@ use agnt_runtime::protocol::McpManagement;
 use agnt_runtime::protocol::contracts::CoreRuntime;
 use agnt_runtime::protocol::event::PermissionDecision;
 use agnt_runtime::protocol::model_switching::ModelSwitching;
-use agnt_runtime::protocol::picker::{
-    build_agent_picker_catalog, model_picker_catalog_from_cached_startup_plugin_config,
-};
+use agnt_runtime::protocol::picker::AgentPickerOption;
 use agnt_runtime::session::management::{SessionPersistence, SessionState};
 use agnt_tty::policy::UiPolicy;
 use agnt_tui::TuiInteractiveUi;
@@ -27,8 +25,7 @@ use nu_protocol::Value;
 use crate::error::{Error, Result};
 
 use super::{
-    AgentLifecycle, TuiHydrationInput, TuiModeOptions, apply_turn_event_to_store,
-    run_with_agent_lifecycle,
+    AgentLifecycle, TaskTerminalRow, TuiHydrationInput, TuiModeOptions, run_with_agent_lifecycle,
 };
 
 // region:    --- Types
@@ -200,12 +197,16 @@ where
     );
     tui_ui.set_active_model(active_model.clone());
     tui_ui.set_instance_log_path(agnt_runtime::logging::LogStore::instance_path());
-    let model_picker_catalog = model_picker_catalog_from_cached_startup_plugin_config(
-        runtime.startup_plugin_config(),
-        &active_model,
-    );
+    let model_picker_catalog = runtime
+        .startup_plugin_config()
+        .map(|config| config.model_picker_catalog(&active_model))
+        .unwrap_or_default();
     tui_ui.set_picker_options(ActivePicker::Model, model_picker_catalog);
-    let agent_picker_catalog = build_agent_picker_catalog(runtime.available_agent_summaries());
+    let agent_picker_catalog = runtime
+        .available_agent_summaries()
+        .iter()
+        .map(AgentPickerOption::from)
+        .collect();
     tui_ui.set_picker_options(ActivePicker::Agent, agent_picker_catalog);
     // Populate session picker from session store
     {
@@ -257,7 +258,7 @@ where
     }
     tui_ui.set_context_window_max_tokens(runtime.max_context_tokens());
 
-    tui_ui.push_startup_logo();
+    tui_ui.show_startup_logo();
 
     // The bridged external-task and completion channels are `tokio::sync`
     // receivers. They are passed directly into `LoopConfig`, and the
@@ -279,7 +280,7 @@ where
             let mut turn_rx = bus.lifecycle().subscribe();
             loop {
                 match turn_rx.recv().await {
-                    Ok(event) => apply_turn_event_to_store(&store, &event),
+                    Ok(event) => event.apply_terminal(&store),
                     Err(agnt_runtime::bus::ReceiveError::Closed) => break,
                     Err(_) => {}
                 }
@@ -312,13 +313,10 @@ where
         // loop subscribes to the UI-state channel, so it is dropped. Push the
         // persisted transcript directly, before `make_render_loop_spawner`
         // moves the coordinator into the render loop.
-        tui_ui.hydrate_transcript(
-            hydration.initial_messages.clone(),
-            hydration.last_total_tokens,
-        );
+        tui_ui.hydrate_transcript(hydration.initial_records.clone());
         let config = LoopConfig::default()
             .with_bus(runtime.bus_handle())
-            .with_hydration(hydration.initial_messages, hydration.last_total_tokens)
+            .with_hydration(hydration.initial_records)
             .with_interactive_pending(Some(Arc::clone(&pending)))
             .with_task_cancel_rx(task_cancel_rx)
             .with_external_task_rx(external_task_rx)

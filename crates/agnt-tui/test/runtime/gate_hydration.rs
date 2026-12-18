@@ -1,13 +1,40 @@
-//! The replayed gate card: the row a hydrated snapshot draws when its gate record
-//! carries the boundary's filled content, and the row it draws when it does not.
+//! The replayed gate card: the row a hydrated log draws when its call's gate
+//! record carries the boundary's filled content, and the row it draws when it
+//! does not.
 //!
-//! The fold's input is the record the replay boundary hands it; these cases build
-//! that record by hand, so no plugin engine runs here. The fill's fidelity to the
+//! The fold's input is the record log the reload hands it; these cases build
+//! that log by hand, so no plugin engine runs here. The fill's fidelity to the
 //! live render is pinned in `agnt-runtime`.
 
 use super::*;
 
 use agnt_render::transcript::entry::TranscriptEntry;
+
+/// The three records one gated call replays as: its start, the gate narration
+/// between the pair, and its completion.
+fn replayed_pair(
+    name: &str,
+    arguments: &str,
+    result: &str,
+    gate: agnt_kernel::PermissionRecord,
+) -> Vec<SessionRecord> {
+    let call = ToolCall::new(
+        ToolName(name.to_string()),
+        agnt_runtime::tools::handler::ToolSource::Unknown,
+        arguments,
+    );
+    vec![
+        tool_started(call.clone()),
+        SessionRecord::Permission(gate),
+        SessionRecord::Tool(ToolRecord::Completed {
+            call,
+            outcome: ToolOutcome::Success {
+                text: result.to_string(),
+            },
+            elapsed_millis: None,
+        }),
+    ]
+}
 
 /// A gate record for the call `name`/`arguments`, carrying `preview` as the
 /// card's content — the shape the replay boundary hands the fold.
@@ -34,37 +61,37 @@ fn gate_record(
     }
 }
 
-/// WHEN a hydrated tool snapshot carries a filled gate record, THE row SHALL
-/// carry the card its content draws; WHEN the record carries no content, THE row
-/// SHALL draw no card and keep the stored body and verdict.
+/// WHEN a hydrated call's log carries a filled gate record, THE row SHALL carry
+/// the card its content draws; WHEN the record carries no content, THE row SHALL
+/// draw no card and keep the stored body and verdict.
 #[test]
-fn hydration_renders_the_gate_card_the_snapshot_carries() -> Result<()> {
+fn hydration_renders_the_gate_card_the_log_carries() -> Result<()> {
     // -- Setup & Fixtures: the boundary's filled record, then a stripped one.
     let preview = "graph TD\nnodes: a, b\nedges:\n  a --> b";
     let filled_args = r#"{"content":"graph TD; a-->b","path":"diagram.md"}"#;
     let stripped_args = r#"{"content":"graph TD; x-->y","path":"other.md"}"#;
     let result_text =
         r#"{"result":"wrote diagram.md","display":"graph TD\nnodes: a, b\nedges:\n  a --> b"}"#;
-    let mut filled = UiMessageSnapshot::new("tool", String::new())
-        .with_tool_name("write_diagram".to_string())
-        .with_tool_details(
-            Some(filled_args.to_string()),
-            Some(result_text.to_string()),
-            Some(true),
-        );
-    filled.gate = Some(gate_record("write_diagram", filled_args, Some(preview)));
-    let mut stripped = UiMessageSnapshot::new("tool", String::new())
-        .with_tool_name("write_diagram".to_string())
-        .with_tool_details(
-            Some(stripped_args.to_string()),
-            Some(result_text.to_string()),
-            Some(true),
-        );
-    stripped.gate = Some(gate_record("write_diagram", stripped_args, None));
+    let filled = replayed_pair(
+        "write_diagram",
+        filled_args,
+        result_text,
+        gate_record("write_diagram", filled_args, Some(preview)),
+    );
+    let stripped = replayed_pair(
+        "write_diagram",
+        stripped_args,
+        result_text,
+        gate_record("write_diagram", stripped_args, None),
+    );
     let mut coordinator = RuntimeCoordinator::new(120, 30, Some(true));
 
     // -- Exec
-    coordinator.hydrate_transcript_from_messages(vec![filled, stripped], None);
+    coordinator.hydrate_transcript_from_records(reload_log([
+        filled,
+        stripped,
+        reloaded_turn_end(),
+    ]));
 
     // -- Check: the filled row draws the record's content; the stripped row
     // draws nothing and keeps its body and verdict.

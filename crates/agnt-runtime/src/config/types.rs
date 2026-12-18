@@ -5,6 +5,8 @@ use std::sync::Arc;
 use rig::completion::Reasoning;
 use serde::{Deserialize, Serialize};
 
+use crate::conversation::mode_logic::AgentMode;
+
 use super::agents::AgentsConfig;
 use super::defaults;
 use super::models_cache::{ModelCost, ModelsCache};
@@ -151,6 +153,11 @@ pub struct PluginConfig {
 
     /// Enable A2A agent-to-agent protocol support (experimental, default: false).
     pub a2a_enabled: Option<bool>,
+
+    /// The execution mode this process starts in: `tui`, `tty`, or `headless`.
+    /// `None` = the built-in `tui`. `--mode` and `AGENT_MODE` outrank it.
+    #[serde(default)]
+    pub mode: Option<AgentMode>,
 
     /// Session store backend configuration (optional, defaults to SQLite).
     #[serde(default)]

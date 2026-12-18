@@ -8,18 +8,11 @@ fn lane_2_rehydrates_used_tokens() -> Result<()> {
     let mut coordinator = RuntimeCoordinator::new(120, 30, Some(true));
 
     // -- Exec
-    coordinator.hydrate_transcript_from_messages(
-        vec![UiMessageSnapshot::new("user", "hello"), {
-            let mut s = UiMessageSnapshot::new("assistant", "history");
-            s.usage = Some(UiMessageUsageSnapshot {
-                input_tokens: None,
-                output_tokens: None,
-                total_tokens: Some(444),
-            });
-            s
-        }],
-        None,
-    );
+    coordinator.hydrate_transcript_from_records(reload_log([
+        reloaded_prompt("hello"),
+        reloaded_assistant_totals("history", 0, 0, 444),
+        reloaded_turn_end(),
+    ]));
 
     // -- Check: the used tokens are rehydrated.
     let lane_2 = crate::runtime::lane_2_status_line_for_test(coordinator.state(), 120);
@@ -36,18 +29,10 @@ fn lane_2_rehydrates_used_tokens() -> Result<()> {
         .set_context_window_max_tokens(Some(1000));
 
     // -- Exec
-    known.hydrate_transcript_from_messages(
-        vec![{
-            let mut s = UiMessageSnapshot::new("assistant", "history");
-            s.usage = Some(UiMessageUsageSnapshot {
-                input_tokens: None,
-                output_tokens: None,
-                total_tokens: Some(250),
-            });
-            s
-        }],
-        None,
-    );
+    known.hydrate_transcript_from_records(reload_log([
+        reloaded_assistant_totals("history", 0, 0, 250),
+        reloaded_turn_end(),
+    ]));
 
     // -- Check: the ratio is shown immediately.
     let lane_2 = crate::runtime::lane_2_status_line_for_test(known.state(), 120);
@@ -58,10 +43,10 @@ fn lane_2_rehydrates_used_tokens() -> Result<()> {
     let mut fallback = RuntimeCoordinator::new(120, 30, Some(true));
 
     // -- Exec
-    fallback.hydrate_transcript_from_messages(
-        vec![UiMessageSnapshot::new("assistant", "history")],
-        None,
-    );
+    fallback.hydrate_transcript_from_records(reload_log([
+        reloaded_assistant("history"),
+        reloaded_turn_end(),
+    ]));
 
     // -- Check: the fallback shows zero.
     let lane_2 = crate::runtime::lane_2_status_line_for_test(fallback.state(), 120);
@@ -78,10 +63,10 @@ fn lane_2_rehydrates_used_tokens() -> Result<()> {
         .set_context_window_max_tokens(Some(100));
 
     // -- Exec
-    known_max.hydrate_transcript_from_messages(
-        vec![UiMessageSnapshot::new("assistant", "history")],
-        None,
-    );
+    known_max.hydrate_transcript_from_records(reload_log([
+        reloaded_assistant("history"),
+        reloaded_turn_end(),
+    ]));
 
     // -- Check: the ratio is shown, not the fallback.
     let lane_2 = crate::runtime::lane_2_status_line_for_test(known_max.state(), 120);
@@ -100,18 +85,10 @@ fn lane_2_rehydrate_replaced_by_live_turn_usage() -> Result<()> {
         .status
         .tokens
         .set_context_window_max_tokens(Some(100));
-    coordinator.hydrate_transcript_from_messages(
-        vec![{
-            let mut s = UiMessageSnapshot::new("assistant", "history");
-            s.usage = Some(UiMessageUsageSnapshot {
-                input_tokens: None,
-                output_tokens: None,
-                total_tokens: Some(7),
-            });
-            s
-        }],
-        None,
-    );
+    coordinator.hydrate_transcript_from_records(reload_log([
+        reloaded_assistant_totals("history", 0, 0, 7),
+        reloaded_turn_end(),
+    ]));
 
     // -- Exec & Check: the rehydrated value.
     let hydrated = crate::runtime::lane_2_status_line_for_test(coordinator.state(), 120);

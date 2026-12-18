@@ -109,15 +109,15 @@ async fn test_hook_chain_compaction_with_nothing_to_do_narrates_a_warning_not_a_
     let mut lifecycle_rx = fx.bus.lifecycle().subscribe();
 
     // -- Exec
-    let result = run_compaction(
+    let result = CompactionPath::new(
+        fx.memory.as_ref(),
+        &fx.compaction,
+        &fx.meter,
+        &Default::default(),
+        &fx.model,
+    )
+    .run(
         "conv-1",
-        &CompactionPath::new(
-            fx.memory.as_ref(),
-            &fx.compaction,
-            &fx.meter,
-            &Default::default(),
-            &fx.model,
-        ),
         CompactionSource::Manual,
         fx.bus.stream(),
         fx.bus.narration(),
@@ -181,26 +181,23 @@ async fn successful_run_compaction_clears_the_latch() -> Result<()> {
     );
     let meter = crate::hook::AnchorMeter::default();
     let store_latch: crate::hook::StoreLatch = Default::default();
-    *store_latch.lock().map_err(|_| "store latch poisoned")? = Some("dead".to_string());
+    store_latch.latch("dead");
     let model = compaction.model();
 
     // -- Exec
-    let _ = run_compaction(
-        "conv-1",
-        &CompactionPath::new(memory.as_ref(), &compaction, &meter, &store_latch, &model),
-        CompactionSource::Manual,
-        bus.stream(),
-        bus.narration(),
-        bus.lifecycle(),
-    )
-    .await;
+    let _ = CompactionPath::new(memory.as_ref(), &compaction, &meter, &store_latch, &model)
+        .run(
+            "conv-1",
+            CompactionSource::Manual,
+            bus.stream(),
+            bus.narration(),
+            bus.lifecycle(),
+        )
+        .await;
 
     // -- Check
     assert!(
-        store_latch
-            .lock()
-            .map_err(|_| "store latch poisoned")?
-            .is_none(),
+        store_latch.refusal().is_none(),
         "a store that opens SHALL clear the latch"
     );
     Ok(())
@@ -227,15 +224,15 @@ async fn run_compaction_consumes_the_overflow_verdict() -> Result<()> {
     fx.compaction.mark_overflowed();
 
     // -- Exec: the user's `/compact`.
-    let _ = run_compaction(
+    let _ = CompactionPath::new(
+        fx.memory.as_ref(),
+        &fx.compaction,
+        &fx.meter,
+        &Default::default(),
+        &fx.model,
+    )
+    .run(
         "conv-1",
-        &CompactionPath::new(
-            fx.memory.as_ref(),
-            &fx.compaction,
-            &fx.meter,
-            &Default::default(),
-            &fx.model,
-        ),
         CompactionSource::Manual,
         fx.bus.stream(),
         fx.bus.narration(),

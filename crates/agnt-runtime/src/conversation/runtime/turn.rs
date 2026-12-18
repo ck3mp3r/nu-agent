@@ -37,7 +37,9 @@ where
         use super::super::turn::executor::{
             ExecuteInput, ExecuteOutcome, ToolInfra, TurnExecutor, build_response,
         };
-        use crate::hook::{InteractivePermissionResolver, PolicyPermissionResolver};
+        use crate::hook::{
+            ChannelGatePermissionResolver, InteractivePermissionResolver, PolicyPermissionResolver,
+        };
 
         self.permission_state.emit_startup_summary_once();
 
@@ -140,7 +142,7 @@ where
                     output_repetition: Arc::clone(&self.output_repetition),
                     repetition_guard: self.repetition_guard,
                     meter: self.meter.clone(),
-                    store_latch: Arc::clone(&self.store_latch),
+                    store_latch: self.store_latch.clone(),
                     pending_summary: crate::hook::chain::PendingSummary::default(),
                     turn_usage: crate::hook::TurnUsage::default(),
                     session_usage: self.session_usage.clone(),
@@ -180,6 +182,35 @@ where
                             task_id,
                         },
                         resolver,
+                        self.final_session_id.as_deref(),
+                    )
+                    .await
+            } else if let Some(channels) = self.gate_channels.clone() {
+                // The surface hosts the gate: the resolver publishes the card on
+                // the surface's ask channel and the record the surface settles is
+                // the answer. The pre-determined policy would deny an ask without
+                // the surface that can answer it ever seeing one.
+                let permission_resolver = ChannelGatePermissionResolver {
+                    channels,
+                    permissions: Arc::clone(&permissions),
+                    session_grants: Arc::clone(&session_grants),
+                    closure_registry: Arc::clone(&closure_registry),
+                    mcp_registry: Arc::clone(&mcp_registry),
+                    cwd: self.cwd.clone(),
+                    previews: self.plugin_host.previews(),
+                    turn_tools: None,
+                };
+                executor
+                    .execute(
+                        ExecuteInput {
+                            prompt,
+                            preamble,
+                            augmentation,
+                            context,
+                            span,
+                            task_id,
+                        },
+                        permission_resolver,
                         self.final_session_id.as_deref(),
                     )
                     .await

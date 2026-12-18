@@ -24,9 +24,7 @@ use crate::tools::authz::{
     AskApprovalHook, AskChoice, AskContext, PermissionDecision, PermissionsConfig,
     SessionGrantCache,
 };
-use crate::tools::handler::{
-    AuthorizationFlowContext, ToolSource, enforce_authorization_for_tool_call,
-};
+use crate::tools::handler::{AuthorizationFlowContext, AuthorizationGate, ToolSource};
 use crate::types::{CallId, ToolCall, ToolFunction, ToolName, ToolServer};
 use nu_protocol::{ShellError, Signals};
 use rig::tool::{DynamicTool, ToolExecutionError, ToolOutput};
@@ -228,8 +226,8 @@ async fn test_plugin_host_declared_tool_registers_through_add_dynamic_tool() -> 
 }
 
 /// A plugin tool is not a builtin, a closure or an MCP tool, so it resolves to an
-/// unknown source — and the gate still decides it: the same
-/// `enforce_authorization_for_tool_call` the turn runs denies it.
+/// unknown source — and the gate still decides it: the same `AuthorizationGate`
+/// the turn runs denies it.
 #[tokio::test]
 async fn test_plugin_host_plugin_tool_call_goes_through_the_gate() -> Result<()> {
     // -- Setup & Fixtures
@@ -242,15 +240,9 @@ async fn test_plugin_host_plugin_tool_call_goes_through_the_gate() -> Result<()>
     let tool_call = plugin_tool_call("greet")?;
 
     // -- Exec
-    let outcome = enforce_authorization_for_tool_call(
-        &tool_call,
-        ToolSource::Unknown,
-        &permissions,
-        grants,
-        &flow_context,
-        &mut ask_hook,
-    )
-    .await;
+    let outcome = AuthorizationGate::new(&permissions, grants, &flow_context)
+        .enforce(&tool_call, ToolSource::Unknown, &mut ask_hook)
+        .await;
 
     // -- Check
     assert!(

@@ -67,7 +67,7 @@ fn status_lines_model_and_mcp_content() -> Result<()> {
             state: McpServerUsabilityState::Disabled,
         },
     ]);
-    let (title, lines) = status_panel_lines(&panel, 200);
+    let (title, lines) = panel.status_panel_lines(200);
     assert_eq!(title, "Status");
     let rendered = lines
         .iter()

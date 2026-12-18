@@ -15,7 +15,7 @@ impl RuntimeCoordinator {
     }
 
     pub(crate) fn has_active_animation(&self) -> bool {
-        crate::runtime::status::model_activity(&self.state).is_busy()
+        self.state.model_activity().is_busy()
             || self.state.transcript.entries().iter().any(|entry| {
                 matches!(
                     entry,
@@ -122,6 +122,7 @@ impl RuntimeCoordinator {
             self.state.transcript.remeasure_cost(),
             self.state.transcript.diff_gate_cost(),
             self.state.transcript.last_remeasure_index(),
+            self.state.transcript.evicted_total(),
         );
         self.stream_arm_timing.format_breakdown(arm_ms)
     }

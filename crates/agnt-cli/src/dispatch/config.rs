@@ -1,4 +1,5 @@
-//! clap-based config, UI policy, theme, and compaction resolution for the CLI.
+//! The clap flags' own resolution: the runtime config, UI policy, log surface,
+//! theme, session store, and tool timeout a run resolves from `AgentArgs`.
 
 use std::path::Path;
 use std::time::Duration;
@@ -7,51 +8,224 @@ use agnt_render::ThemeName;
 use agnt_runtime::config::StoreType;
 use agnt_runtime::config::{self, Config, PluginConfig};
 use agnt_runtime::conversation::mode_logic::AgentMode;
+use agnt_runtime::session::RigStoreConfig;
 use agnt_runtime::utils::process_env;
-use agnt_tty::policy::{ContentTier, UiPolicy, Verbosity};
+use agnt_tty::policy::{UiPolicy, Verbosity};
 use agnt_tty::{LogFormat, LogSurface};
 
-use crate::AgentArgs;
 use crate::error::{Error, Result};
+use crate::{AgentArgs, UiArgs};
 
-// region:    --- Config
+use super::mode_policy::ModePolicy;
 
-/// Resolve the runtime config and plugin config from config.toml and clap flags.
-///
-/// `config_path` is the config file the entry point discovered from the resolved
-/// [`Paths`](agnt_runtime::config::Paths); this function never re-derives it.
-///
-/// `a2a_session` marks the session the a2a subcommand starts: it always runs the
-/// A2A server, so its plugin config is marked a2a-capable even when config.toml
-/// stays silent. Other entry points pass `false` and keep config.toml's value.
-///
-/// Resolution pipeline:
-/// 1. Load `PluginConfig` from config.toml and resolve the active model role.
-///    `--model` selects the role; otherwise `models.default` is used.
-/// 2. Apply clap flag overrides (temperature, max-context/output-tokens, etc.).
-/// 3. Mark the plugin config a2a-capable for an a2a session.
-/// 4. Validate and return.
-pub fn resolve_config_from_clap(
-    args: &AgentArgs,
-    config_path: &Path,
-    a2a_session: bool,
-) -> Result<(Config, PluginConfig)> {
-    let (mut config, mut plugin_config) =
-        config::resolve_startup_config(config_path, args.model.as_deref())
-            .map_err(map_config_load_error)?;
+// region:    --- AgentArgs: Impls
 
-    apply_cli_flags_from_clap(&mut config, args);
+impl AgentArgs {
+    /// Resolve the runtime config and plugin config from config.toml and the
+    /// flags this run carries.
+    ///
+    /// `config_path` is the config file the entry point discovered from the
+    /// resolved [`Paths`](agnt_runtime::config::Paths); this method never
+    /// re-derives it.
+    ///
+    /// `a2a_session` marks the session the a2a subcommand starts: it always runs
+    /// the A2A server, so its plugin config is marked a2a-capable even when
+    /// config.toml stays silent. Other entry points pass `false` and keep
+    /// config.toml's value.
+    ///
+    /// Resolution pipeline:
+    /// 1. Load `PluginConfig` from config.toml and resolve the active model role.
+    ///    `--model` selects the role; otherwise `models.default` is used.
+    /// 2. Apply the flag overrides (temperature, max-context/output-tokens, etc.).
+    /// 3. Mark the plugin config a2a-capable for an a2a session.
+    /// 4. Validate and return.
+    pub(crate) fn resolve_config(
+        &self,
+        config_path: &Path,
+        a2a_session: bool,
+    ) -> Result<(Config, PluginConfig)> {
+        let (mut config, mut plugin_config) =
+            config::resolve_startup_config(config_path, self.model.as_deref())
+                .map_err(map_config_load_error)?;
 
-    if a2a_session {
-        plugin_config.a2a_enabled = Some(true);
+        self.apply_overrides(&mut config);
+
+        if a2a_session {
+            plugin_config.a2a_enabled = Some(true);
+        }
+
+        config
+            .validate()
+            .map_err(|msg| Error::Custom(format!("Config validation failed: {msg}")))?;
+
+        Ok((config, plugin_config))
     }
 
-    config
-        .validate()
-        .map_err(|msg| Error::Custom(format!("Config validation failed: {msg}")))?;
+    /// Apply the flag overrides to `config` (highest precedence).
+    pub(crate) fn apply_overrides(&self, config: &mut Config) {
+        if let Some(api_key) = &self.api_key {
+            config.api_key = Some(api_key.clone());
+        }
+        if let Some(base_url) = &self.base_url {
+            config.base_url = Some(base_url.clone());
+        }
+        if let Some(plugin_path) = &self.plugin_path {
+            config.plugin_path = Some(plugin_path.clone());
+        }
+        if let Some(temperature) = self.temperature {
+            config.temperature = Some(temperature);
+        }
+        if let Some(max_context) = self.max_context_tokens.and_then(|v| u32::try_from(v).ok()) {
+            config.max_context_tokens = Some(max_context);
+        }
+        if let Some(max_output) = self.max_output_tokens.and_then(|v| u32::try_from(v).ok()) {
+            config.max_output_tokens = Some(max_output);
+        }
+        if let Some(max_turns) = self.max_turns {
+            config.max_tool_turns = Some(max_turns);
+        }
 
-    Ok((config, plugin_config))
+        // --repetition-guard: enable/disable repetition guard ("on"/"off").
+        if let Some(val) = &self.repetition_guard {
+            config.repetition_guard = match val.as_str() {
+                "on" => Some(true),
+                "off" => Some(false),
+                _ => None,
+            };
+        }
+    }
+
+    /// The UI policy the `--quiet` / `--verbose` flags ask for in `mode`.
+    pub(crate) fn ui_policy(&self, mode: AgentMode) -> UiPolicy {
+        let quiet = self.quiet;
+        let verbosity = if quiet {
+            Verbosity::Quiet
+        } else {
+            match self.verbose {
+                0 => Verbosity::Normal,
+                1 => Verbosity::Verbose,
+                2 => Verbosity::VeryVerbose,
+                _ => Verbosity::Trace,
+            }
+        };
+        UiPolicy {
+            quiet,
+            verbosity,
+            tier: mode.content_tier(verbosity),
+        }
+    }
+
+    /// The log surface `--log-format` selects in `mode`.
+    ///
+    /// The flag's default is the mode's own: the headless standing log is read by a
+    /// collector, so it writes JSON; every other mode paints rows a human reads. An
+    /// explicit flag wins in both directions — a headless run can ask for the text
+    /// rows, and a TTY run can ask for JSON to pipe.
+    ///
+    /// `is_tty` is stderr's own answer, read at the surface's own boundary: the
+    /// surface paints colour and a spinner only where a terminal takes them.
+    pub(crate) fn log_surface(&self, mode: AgentMode, is_tty: bool) -> LogSurface {
+        let format = self.log_format.unwrap_or(if mode == AgentMode::Headless {
+            LogFormat::Json
+        } else {
+            LogFormat::Text
+        });
+        if mode == AgentMode::Headless {
+            LogSurface::standing(is_tty, format)
+        } else {
+            LogSurface::single_turn(is_tty, format)
+        }
+    }
+
+    /// The session store type: the `--store` flag, then `config_value`, then the
+    /// `StoreType` default.
+    pub(crate) fn store_type(&self, config_value: Option<StoreType>) -> Result<StoreType> {
+        match self.store.as_deref() {
+            Some(s) => s
+                .parse()
+                .map_err(|e: String| Error::Custom(format!("Invalid --store value: {e}"))),
+            None => Ok(config_value.unwrap_or_default()),
+        }
+    }
+
+    /// The session store the `agent session` commands open: the `--store` flag's
+    /// type over the store path the resolved paths carry.
+    pub(crate) fn open_session_store(&self) -> Result<RigStoreConfig> {
+        let store_type = self.store_type(resolve_session_store_type_from_config())?;
+        let config = PluginConfig::load_bootstrap().unwrap_or_default();
+        let paths = config::Paths::resolve_for_process(config.paths.as_ref())
+            .map_err(|e| Error::Custom(format!("Failed to resolve application paths: {e}")))?;
+        Ok(RigStoreConfig::new(store_type).with_store_path(paths.store_path))
+    }
+
+    /// The tool execution timeout `--tool-timeout` asks for.
+    pub(crate) fn tool_timeout(&self) -> Result<Duration> {
+        match self.tool_timeout.as_deref() {
+            Some(s) => parse_duration(s).map_err(Error::Custom),
+            None => Ok(Duration::from_secs(30)),
+        }
+    }
+
+    /// Refuse a flag whose surface the selected mode does not have.
+    ///
+    /// `--log-format` selects the headless log's line shape. The TTY transcript is
+    /// text by definition, so the flag has no meaning there and a run that passes
+    /// both is refused instead of silently ignoring one of them.
+    pub(crate) fn ensure_log_format_served(&self, mode: AgentMode) -> Result<()> {
+        if mode == AgentMode::Tty && self.log_format.is_some() {
+            return Err(Error::Custom(
+                "--log-format serves the headless log; it cannot accompany --mode tty".to_string(),
+            ));
+        }
+        Ok(())
+    }
 }
+
+// endregion: --- AgentArgs: Impls
+
+// region:    --- UiArgs: Impls
+
+impl UiArgs {
+    /// Resolve the effective TUI theme name with precedence:
+    /// 1. `--theme` CLI flag (validated; unknown value = error)
+    /// 2. `theme` in config.toml (unknown value = ignored with a log warning)
+    /// 3. Saved preference file (written by the picker)
+    /// 4. Default: CatppuccinMocha
+    pub(crate) fn theme_name(
+        &self,
+        plugin_config: &PluginConfig,
+        theme_path: &Path,
+    ) -> Result<ThemeName> {
+        if let Some(flag) = self.theme.as_deref() {
+            return ThemeName::from_name(flag).ok_or_else(|| {
+                Error::Custom(format!(
+                    "Unknown theme: '{flag}'. Valid values: {}",
+                    valid_theme_values()
+                ))
+            });
+        }
+
+        if let Some(raw) = plugin_config.theme.as_deref() {
+            if let Some(name) = ThemeName::from_name(raw) {
+                return Ok(name);
+            }
+            log::warn!("Unknown theme in config.toml: '{raw}'; using default");
+        }
+
+        if let Ok(pref) = agnt_runtime::theme_pref::ThemePreference::load_from(theme_path)
+            && let Some(raw) = pref.theme.as_deref()
+            && let Some(name) = ThemeName::from_name(raw)
+        {
+            return Ok(name);
+        }
+
+        Ok(ThemeName::default())
+    }
+}
+
+// endregion: --- UiArgs: Impls
+
+// region:    --- Functions
 
 /// Map a shared config-load error to a CLI error.
 fn map_config_load_error(err: config::ConfigLoadError) -> Error {
@@ -70,201 +244,12 @@ fn map_config_load_error(err: config::ConfigLoadError) -> Error {
     Error::Custom(message)
 }
 
-/// Apply clap flag overrides to a Config (highest precedence).
-pub fn apply_cli_flags_from_clap(config: &mut Config, args: &AgentArgs) {
-    if let Some(api_key) = &args.api_key {
-        config.api_key = Some(api_key.clone());
-    }
-    if let Some(base_url) = &args.base_url {
-        config.base_url = Some(base_url.clone());
-    }
-    if let Some(plugin_path) = &args.plugin_path {
-        config.plugin_path = Some(plugin_path.clone());
-    }
-    if let Some(temperature) = args.temperature {
-        config.temperature = Some(temperature);
-    }
-    if let Some(max_context) = args.max_context_tokens.and_then(|v| u32::try_from(v).ok()) {
-        config.max_context_tokens = Some(max_context);
-    }
-    if let Some(max_output) = args.max_output_tokens.and_then(|v| u32::try_from(v).ok()) {
-        config.max_output_tokens = Some(max_output);
-    }
-    if let Some(max_turns) = args.max_turns {
-        config.max_tool_turns = Some(max_turns);
-    }
-
-    // --repetition-guard: enable/disable repetition guard ("on"/"off").
-    if let Some(val) = &args.repetition_guard {
-        config.repetition_guard = match val.as_str() {
-            "on" => Some(true),
-            "off" => Some(false),
-            _ => None,
-        };
-    }
-}
-
-// endregion: --- Config
-
-// region:    --- UI policy
-
-/// Resolve the UI policy from clap `--quiet` / `--verbose` flags and the mode.
-pub fn resolve_ui_policy_from_clap(args: &AgentArgs, mode: AgentMode) -> UiPolicy {
-    let quiet = args.quiet;
-    let verbosity = if quiet {
-        Verbosity::Quiet
-    } else {
-        match args.verbose {
-            0 => Verbosity::Normal,
-            1 => Verbosity::Verbose,
-            2 => Verbosity::VeryVerbose,
-            _ => Verbosity::Trace,
-        }
-    };
-    UiPolicy {
-        quiet,
-        verbosity,
-        tier: content_tier(mode, verbosity),
-    }
-}
-
-/// The content tier this mode draws at `verbosity`.
-///
-/// The interactive surfaces sit at the last rung at every verbosity: their rows
-/// are a transcript a reader scrolls, so nothing is withheld from them. The
-/// headless log climbs one rung per `-v` — its default is the signal set alone,
-/// `-v 1` adds the call summaries and the turn's token total, and `-v 2` adds the
-/// bodies.
-fn content_tier(mode: AgentMode, verbosity: Verbosity) -> ContentTier {
-    match mode {
-        AgentMode::Tui | AgentMode::Tty => ContentTier::Bodies,
-        AgentMode::Headless => match verbosity {
-            Verbosity::Quiet | Verbosity::Normal => ContentTier::Signals,
-            Verbosity::Verbose => ContentTier::Calls,
-            Verbosity::VeryVerbose | Verbosity::Trace => ContentTier::Bodies,
-        },
-    }
-}
-
-// endregion: --- UI policy
-
-// region:    --- Log surface
-
-/// Resolve the log surface from the clap `--log-format` flag and the mode.
-///
-/// The flag's default is the mode's own: the headless standing log is read by a
-/// collector, so it writes JSON; every other mode paints rows a human reads. An
-/// explicit flag wins in both directions — a headless run can ask for the text
-/// rows, and a TTY run can ask for JSON to pipe.
-///
-/// `is_tty` is stderr's own answer, read at the surface's own boundary: the
-/// surface paints colour and a spinner only where a terminal takes them.
-pub(crate) fn resolve_log_surface_from_clap(
-    args: &AgentArgs,
-    mode: AgentMode,
-    is_tty: bool,
-) -> LogSurface {
-    let format = args.log_format.unwrap_or(if mode == AgentMode::Headless {
-        LogFormat::Json
-    } else {
-        LogFormat::Text
-    });
-    if mode == AgentMode::Headless {
-        LogSurface::standing(is_tty, format)
-    } else {
-        LogSurface::single_turn(is_tty, format)
-    }
-}
-
-// endregion: --- Log surface
-
-// region:    --- Theme
-
-/// Every valid `--theme` value, in picker order, joined with `, `.
-pub(crate) fn valid_theme_values() -> String {
-    ThemeName::all()
-        .iter()
-        .map(|name| name.kebab_name())
-        .collect::<Vec<_>>()
-        .join(", ")
-}
-
-/// Resolve the effective TUI theme name with precedence:
-/// 1. `--theme` CLI flag (validated; unknown value = error)
-/// 2. `theme` in config.toml (unknown value = ignored with a log warning)
-/// 3. Saved preference file (written by the picker)
-/// 4. Default: CatppuccinMocha
-pub fn resolve_theme_from_clap(
-    theme: Option<&str>,
-    plugin_config: &PluginConfig,
-    theme_path: &Path,
-) -> Result<ThemeName> {
-    if let Some(flag) = theme {
-        return ThemeName::from_name(flag).ok_or_else(|| {
-            Error::Custom(format!(
-                "Unknown theme: '{flag}'. Valid values: {}",
-                valid_theme_values()
-            ))
-        });
-    }
-
-    if let Some(raw) = plugin_config.theme.as_deref() {
-        if let Some(name) = ThemeName::from_name(raw) {
-            return Ok(name);
-        }
-        log::warn!("Unknown theme in config.toml: '{raw}'; using default");
-    }
-
-    if let Ok(pref) = agnt_runtime::theme_pref::ThemePreference::load_from(theme_path)
-        && let Some(raw) = pref.theme.as_deref()
-        && let Some(name) = ThemeName::from_name(raw)
-    {
-        return Ok(name);
-    }
-
-    Ok(ThemeName::default())
-}
-
-// endregion: --- Theme
-
-// region:    --- Highlight languages
-
-/// Install the configured highlight-language set.
-///
-/// The renderer keeps one process-wide syntax set and the first install wins,
-/// so a second entry point in the same process keeps the set already installed.
-pub(crate) fn init_highlight_languages(plugin_config: &PluginConfig) {
-    agnt_render::transcript::syntax_packdump::init(
-        agnt_render::transcript::syntax_packdump::SyntaxSetSpec::from_config(
-            plugin_config.highlight_languages.as_deref(),
-        ),
-    );
-}
-
-// endregion: --- Highlight languages
-
-// region:    --- Session store
-
-/// Resolve the session store type from the clap `--store` flag, then the
-/// resolved config value, then the `StoreType` default.
-pub fn resolve_store_type_from_clap(
-    args: &AgentArgs,
-    config_value: Option<StoreType>,
-) -> Result<StoreType> {
-    match args.store.as_deref() {
-        Some(s) => s
-            .parse()
-            .map_err(|e: String| Error::Custom(format!("Invalid --store value: {e}"))),
-        None => Ok(config_value.unwrap_or_default()),
-    }
-}
-
 /// Resolve the session store type from `AGENT_SESSION_STORE_TYPE`, then the
 /// `[session_store]` config block.
 ///
-/// Unlike [`resolve_config_from_clap`], this needs no model role, so commands
+/// Unlike [`AgentArgs::resolve_config`], this needs no model role, so commands
 /// that only touch the session store work without a full config.
-pub fn resolve_session_store_type_from_config() -> Option<StoreType> {
+pub(crate) fn resolve_session_store_type_from_config() -> Option<StoreType> {
     if let Some(store_type) = config::env::session_store_type_from_env(&process_env()) {
         return Some(store_type);
     }
@@ -289,16 +274,25 @@ fn session_store_type_from_config_load(
     }
 }
 
-// endregion: --- Session store
+/// Every valid `--theme` value, in picker order, joined with `, `.
+pub(crate) fn valid_theme_values() -> String {
+    ThemeName::all()
+        .iter()
+        .map(|name| name.kebab_name())
+        .collect::<Vec<_>>()
+        .join(", ")
+}
 
-// region:    --- Tool timeout
-
-/// Extract the tool execution timeout from the clap `--tool-timeout` flag.
-pub fn extract_tool_timeout_from_clap(args: &AgentArgs) -> Result<Duration> {
-    match args.tool_timeout.as_deref() {
-        Some(s) => parse_duration(s).map_err(Error::Custom),
-        None => Ok(Duration::from_secs(30)),
-    }
+/// Install the configured highlight-language set.
+///
+/// The renderer keeps one process-wide syntax set and the first install wins,
+/// so a second entry point in the same process keeps the set already installed.
+pub(crate) fn init_highlight_languages(plugin_config: &PluginConfig) {
+    agnt_render::transcript::syntax_packdump::init(
+        agnt_render::transcript::syntax_packdump::SyntaxSetSpec::from_config(
+            plugin_config.highlight_languages.as_deref(),
+        ),
+    );
 }
 
 /// Parse a Nushell-style duration string (e.g. `30sec`, `500ms`, `2min`).
@@ -330,7 +324,7 @@ fn parse_duration(input: &str) -> std::result::Result<Duration, String> {
     Ok(Duration::from_secs_f64(seconds))
 }
 
-// endregion: --- Tool timeout
+// endregion: --- Functions
 
 // region:    --- Tests
 
@@ -345,6 +339,10 @@ mod config_errors_test;
 #[cfg(test)]
 #[path = "../../test/dispatch/config/log_surface.rs"]
 mod config_log_surface_test;
+
+#[cfg(test)]
+#[path = "../../test/dispatch/config/mode.rs"]
+mod config_mode_test;
 
 #[cfg(test)]
 #[path = "../../test/dispatch/config/resolve.rs"]

@@ -6,7 +6,7 @@
 
 pub(super) use crate::state::AppState;
 pub(super) use crate::test_support::{
-    entry_text, fold_record, prompt_record, tool_completed, tool_started,
+    entry_text, fold_record, prompt_record, shows_boot_banner, tool_completed, tool_started,
 };
 pub(super) use agnt_render::transcript::entry::{BannerEntry, TranscriptEntry};
 pub(super) use agnt_render::transcript::renderer::ItemStatus;

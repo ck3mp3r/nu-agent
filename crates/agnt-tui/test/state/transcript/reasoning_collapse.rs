@@ -3,14 +3,19 @@
 
 use super::*;
 
-use agnt_runtime::protocol::events::InferenceId;
+use agnt_runtime::protocol::events::{InferenceId, InferenceRecord, SessionRecord};
 
 /// Push one settled rail and return its index.
 fn push_rail(state: &mut AppState, thinking: &str) -> Result<usize> {
     let call = InferenceId::mint();
-    state
-        .transcript
-        .settle_reasoning_rail(call, Some(thinking.to_string()), false, Some(1_000));
+    state.fold_record(&SessionRecord::Inference(
+        InferenceRecord::ReasoningSettled {
+            inference: call,
+            thinking: Some(thinking.to_string()),
+            redacted: false,
+            elapsed_millis: Some(1_000),
+        },
+    ));
     state
         .transcript
         .len()
@@ -80,7 +85,7 @@ fn test_state_transcript_collapse_latest_reasoning_remeasures_the_rail() -> Resu
     // -- Setup & Fixtures: one rail with wrapping text, measured at 40 columns.
     let mut state = AppState::default();
     let rail = push_rail(&mut state, &vec!["thinking"; 60].join(" "))?;
-    state.transcript.rebuild_height_index(40);
+    state.transcript.rebuild_memo(40);
     let collapsed_rows = state.transcript.total_visual_rows();
     assert!(state.transcript.toggle_reasoning_at(rail));
     let expanded_rows = state.transcript.total_visual_rows();

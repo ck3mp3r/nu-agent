@@ -174,6 +174,7 @@ impl AgentConversationRuntime {
             cwd: config.cwd,
             paths: config.paths,
             interactive_pending: None,
+            gate_channels: None,
             _gate_teardown: None,
             circuit_breaker: Arc::new(Mutex::new(McpCircuitBreaker::default())),
             doom_state: Arc::new(Mutex::new(crate::hook::DoomLoopState::default())),

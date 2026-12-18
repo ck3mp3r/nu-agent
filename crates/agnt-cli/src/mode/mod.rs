@@ -12,14 +12,16 @@ mod a2a_log;
 mod drain;
 mod log_surface;
 mod tty;
+mod tty_loop;
 mod tui;
 mod turn_terminal;
 
 pub(crate) use a2a_log::run_log_mode;
 pub(crate) use log_surface::{LogRenderer, build_renderer};
 pub(crate) use tty::{TtyModeOptions, run_tty_mode};
+pub(crate) use tty_loop::{TerminalLoop, opens_loop, run_tty_loop_mode};
 pub use tui::run_tui_mode;
-pub use turn_terminal::{TaskTerminal, apply_turn_event_to_store, apply_turn_terminal};
+pub(crate) use turn_terminal::{TaskTerminal, TaskTerminalRow};
 
 // endregion: --- Modules
 
@@ -36,7 +38,7 @@ use agnt_runtime::orchestrator::external::{
     ExternalTaskState, ExternalTaskStatus, ExternalTaskStore,
 };
 use agnt_runtime::plugin::SessionObserver;
-use agnt_runtime::protocol::contracts::UiMessageSnapshot;
+use agnt_runtime::protocol::events::SessionRecord;
 use agnt_runtime::session::management::SessionPersistence;
 use tokio::task::JoinHandle;
 
@@ -60,8 +62,8 @@ pub struct AgentLifecycle {
 /// Hydration context for TUI transcript replay on session attach.
 pub struct TuiHydrationInput {
     pub should_hydrate: bool,
-    pub initial_messages: Vec<UiMessageSnapshot>,
-    pub last_total_tokens: Option<u64>,
+    /// The prior session's transcript, as the record log the surface folds.
+    pub initial_records: Vec<SessionRecord>,
 }
 
 /// A2A channels and handles threaded into the interactive modes.
@@ -120,6 +122,20 @@ pub(crate) struct BootComplete {
 }
 
 // endregion: --- Types
+
+// region:    --- BootComplete: Impls
+
+impl BootComplete {
+    /// Announce the boot-complete datum on the standing log's own surface.
+    ///
+    /// One row, before the drain takes the surface, so it precedes every turn row.
+    /// The wording and the `-q` gate are the drawer's; this hands it the datum.
+    pub(crate) fn announce<W: std::io::Write>(&self, surface: &mut LogRenderer<W>) {
+        surface.draw_ready(&self.agent, &self.local_url);
+    }
+}
+
+// endregion: --- BootComplete: Impls
 
 // region:    --- Functions
 

@@ -29,69 +29,79 @@ pub(super) fn edit_preview_diff(path: &str, plan: &EditPlan) -> String {
     .text
 }
 
-pub(super) fn build_edit_contract_response(
-    path: &str,
-    mode: EditToolMode,
-    plan: EditPlan,
-    applied: bool,
-    summary: Option<&EditSummary>,
-) -> JsonValue {
-    let diff = crate::tools::fs::diff::compute_edit_unified_diff(
-        std::path::Path::new(path),
-        &plan.previous_content,
-        &plan.new_content,
-    );
+impl EditPlan {
+    /// The answer contract the plan answers with: the proposed diff, the stats
+    /// beside it, and the plan's own change flags. `summary` carries what the
+    /// apply step wrote; a preview passes `None` and the plan's own flags stand.
+    ///
+    /// This is the answer's only home. The ACP edit tool — which writes through
+    /// the client and passes `None` for `summary` — names it on the owner through
+    /// `agnt_runtime::tools::fs::core::EditPlan`, the type's own export from the
+    /// filesystem core, and rebuilds no copy of the shape.
+    pub fn contract_response(
+        &self,
+        path: &str,
+        mode: EditToolMode,
+        applied: bool,
+        summary: Option<&EditSummary>,
+    ) -> JsonValue {
+        let diff = crate::tools::fs::diff::compute_edit_unified_diff(
+            std::path::Path::new(path),
+            &self.previous_content,
+            &self.new_content,
+        );
 
-    let (wrote, changed, noop, conflict, expected_version, previous_version, new_version) =
-        match summary {
-            Some(s) => (
-                s.wrote,
-                s.changed,
-                s.noop,
-                s.conflict,
-                s.expected_version.clone(),
-                s.previous_version.clone(),
-                s.new_version.clone(),
-            ),
-            None => (
-                applied && plan.would_change,
-                plan.would_change,
-                plan.noop,
-                plan.conflict,
-                plan.expected_version,
-                plan.previous_version,
-                plan.new_version,
-            ),
-        };
+        let (wrote, changed, noop, conflict, expected_version, previous_version, new_version) =
+            match summary {
+                Some(s) => (
+                    s.wrote,
+                    s.changed,
+                    s.noop,
+                    s.conflict,
+                    s.expected_version.clone(),
+                    s.previous_version.clone(),
+                    s.new_version.clone(),
+                ),
+                None => (
+                    applied && self.would_change,
+                    self.would_change,
+                    self.noop,
+                    self.conflict,
+                    self.expected_version.clone(),
+                    self.previous_version.clone(),
+                    self.new_version.clone(),
+                ),
+            };
 
-    serde_json::json!({
-        "path": path,
-        "mode": mode.as_str(),
-        "proposal_id": serde_json::Value::Null,
-        "applied": applied,
-        "would_change": changed,
-        "diff": diff.text,
-        "stats": {
-            "replacements": plan.replacements,
-            "previous_bytes": plan.previous_bytes,
-            "new_bytes": plan.new_bytes,
-            "previous_lines": plan.previous_lines,
-            "new_lines": plan.new_lines,
-            "files_changed": diff.stats.files_changed,
-            "insertions": diff.stats.insertions,
-            "deletions": diff.stats.deletions,
-            "diff_truncated": diff.truncated,
-            "omitted_files": diff.omitted_files,
-            "omitted_hunks": diff.omitted_hunks
-        },
-        "diagnostics": [],
-        "changed": changed,
-        "replacements": plan.replacements,
-        "wrote": wrote,
-        "noop": noop,
-        "conflict": conflict,
-        "expected_version": expected_version,
-        "previous_version": previous_version,
-        "new_version": new_version,
-    })
+        serde_json::json!({
+            "path": path,
+            "mode": mode.as_str(),
+            "proposal_id": serde_json::Value::Null,
+            "applied": applied,
+            "would_change": changed,
+            "diff": diff.text,
+            "stats": {
+                "replacements": self.replacements,
+                "previous_bytes": self.previous_bytes,
+                "new_bytes": self.new_bytes,
+                "previous_lines": self.previous_lines,
+                "new_lines": self.new_lines,
+                "files_changed": diff.stats.files_changed,
+                "insertions": diff.stats.insertions,
+                "deletions": diff.stats.deletions,
+                "diff_truncated": diff.truncated,
+                "omitted_files": diff.omitted_files,
+                "omitted_hunks": diff.omitted_hunks
+            },
+            "diagnostics": [],
+            "changed": changed,
+            "replacements": self.replacements,
+            "wrote": wrote,
+            "noop": noop,
+            "conflict": conflict,
+            "expected_version": expected_version,
+            "previous_version": previous_version,
+            "new_version": new_version,
+        })
+    }
 }

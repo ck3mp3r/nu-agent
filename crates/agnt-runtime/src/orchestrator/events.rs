@@ -1,14 +1,11 @@
 //! Event and result types flowing through the orchestrator.
 
-use agnt_kernel::{ActiveModel, CompactionSource};
+use agnt_kernel::{ActiveModel, CompactionSource, SessionRecord};
 use nu_protocol::LabeledError;
 use tokio::sync::mpsc;
 
 use crate::protocol::event::PermissionDecisionSubmission;
-use crate::protocol::{
-    contracts::{McpUsabilityState, UiMessageSnapshot},
-    persona::PersonaSummary,
-};
+use crate::protocol::{contracts::McpUsabilityState, persona::PersonaSummary};
 use crate::session::SessionInfo;
 
 pub type McpToggleResult = (
@@ -19,7 +16,7 @@ pub type McpToggleResult = (
 );
 pub type ModelSwitchResult = Result<(ActiveModel, Option<u64>), String>;
 pub type AgentSwitchResult = Result<(String, ActiveModel, Option<u64>, Option<String>), String>;
-pub type SessionSwitchResult = Result<Vec<UiMessageSnapshot>, String>;
+pub type SessionSwitchResult = Result<Vec<SessionRecord>, String>;
 pub type RefreshSessionPickerResult = Result<Vec<SessionInfo>, String>;
 pub type RefreshAgentPickerResult = Result<Vec<PersonaSummary>, String>;
 
@@ -61,7 +58,7 @@ pub enum OrchestratorEvent {
     FatalError(LabeledError),
 }
 
-/// A request from the TUI that requires an async response from the worker.
+/// A request a surface makes of the runtime, answered without a turn.
 #[derive(Clone)]
 pub enum UiRequest {
     SwitchModel {

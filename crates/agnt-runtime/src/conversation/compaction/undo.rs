@@ -69,6 +69,10 @@ pub(crate) async fn uncompact(
 
     match result {
         Ok(()) => {
+            // The restore is the conversation now, so the store's transcript rows
+            // are the restored conversation's: the writer reads the conversation,
+            // so it runs wherever the conversation is rewritten.
+            memory.record_transcript(conversation_id).await;
             let _ = stream.publish(SessionRecord::Compaction(CompactionRecord::Uncompacted {
                 source,
             }));

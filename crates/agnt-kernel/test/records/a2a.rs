@@ -1,83 +1,14 @@
-//! `A2aTaskRecord::display_line` — the one derivation of an A2A completion row.
+//! The A2A task record: the data a session stream carries for a peer task.
 //!
-//! Every fixture is built from typed fields and enum values. The derivation
-//! reads the record; it never inspects a rendered or stored string.
+//! Every fixture is built from typed fields and enum values.
 
 use crate::a2a::{A2aTaskRecord, ExternalTaskRecord, ExternalTaskState, ExternalTaskStatus};
 use crate::records::SessionRecord;
 
 use crate::test_support::Result;
 
-// ---------------------------------------------------------------------------
-// The line
-// ---------------------------------------------------------------------------
-
-/// WHEN the record carries a short id and a completed state, THE line SHALL name
-/// the task, the peer and the state, and nothing else.
-#[test]
-fn test_records_a2a_display_line_reads_the_typed_fields() -> Result<()> {
-    // -- Setup & Fixtures
-    let record = record("task-2", "agent-b", ExternalTaskState::Completed)?;
-
-    // -- Exec
-    let line = record.display_line();
-
-    // -- Check
-    assert_eq!(line, "[A2A] Task task-2 by agent-b: COMPLETED.");
-    Ok(())
-}
-
-/// WHEN the task id is longer than a short sha, THE line SHALL render its first
-/// 8 bytes only.
-#[test]
-fn test_records_a2a_display_line_truncates_the_id_to_eight_bytes() -> Result<()> {
-    // -- Setup & Fixtures
-    let record = record(
-        "afa1fbf3-1111-2222-3333-444444444444",
-        "lucy",
-        ExternalTaskState::Rejected,
-    )?;
-    assert!(record.task.id.len() > 8, "the fixture is a long id");
-
-    // -- Exec
-    let line = record.display_line();
-
-    // -- Check
-    assert_eq!(line, "[A2A] Task afa1fbf3 by lucy: REJECTED.");
-    Ok(())
-}
-
-/// WHEN any of the nine states is carried, THE line SHALL label it in its short
-/// uppercase form, read through the enum.
-#[test]
-fn test_records_a2a_display_line_labels_every_state() -> Result<()> {
-    // -- Setup & Fixtures
-    let cases = [
-        (ExternalTaskState::Unspecified, "UNSPECIFIED"),
-        (ExternalTaskState::Submitted, "SUBMITTED"),
-        (ExternalTaskState::Working, "WORKING"),
-        (ExternalTaskState::InputRequired, "INPUT_REQUIRED"),
-        (ExternalTaskState::Completed, "COMPLETED"),
-        (ExternalTaskState::Failed, "FAILED"),
-        (ExternalTaskState::Canceled, "CANCELED"),
-        (ExternalTaskState::Rejected, "REJECTED"),
-        (ExternalTaskState::AuthRequired, "AUTH_REQUIRED"),
-    ];
-
-    // -- Exec & Check
-    for (state, label) in cases {
-        let record = record("task-2", "agent-b", state)?;
-        assert_eq!(
-            record.display_line(),
-            format!("[A2A] Task task-2 by agent-b: {label}."),
-            "{state:?} must render its short label"
-        );
-    }
-    Ok(())
-}
-
 /// WHEN the record is published as a session record, THE stream SHALL carry the
-/// typed data unchanged: the line is derived, never carried.
+/// typed data unchanged: the row is derived, never carried.
 #[test]
 fn test_records_a2a_task_record_carries_the_task_and_the_label() -> Result<()> {
     // -- Setup & Fixtures

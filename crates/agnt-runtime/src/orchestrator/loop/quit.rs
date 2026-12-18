@@ -1,16 +1,23 @@
 //! The quit arm: one pass that applies what a quit still can, releases what will
 //! never answer, and says whether the loop may exit.
 
+use std::time::Duration;
+
 use crate::bus::RequestCancel;
 use crate::orchestrator::external::ExternalTaskStore;
-use crate::orchestrator::handlers::{
-    dispatch_pending_completions, fold_ui_responses, settle_compaction, settle_ui_responses,
-};
 use crate::orchestrator::r#loop::SourceChannels;
 use crate::orchestrator::stages::{OrchestrationContext, SlashHandler, UiRequestHandler};
 use crate::orchestrator::{CompletionBuffer, PendingRewrites};
-use agnt_kernel::bus::{LifecycleEvent, NarrationEvent};
-use agnt_kernel::{CompactionRecord, CompactionSource, NoticeKind, SessionRecord};
+use agnt_kernel::CompactionSource;
+use agnt_kernel::bus::LifecycleEvent;
+
+/// How long quit waits for what it asked to end: the UI responses already on
+/// their way, and the terminal row of the sweep it cancelled.
+///
+/// Quit abandons what it cannot answer, and abandoning a response that is a
+/// moment away would drop the effect the user just asked for. The wait is
+/// bounded, so a response that never arrives cannot defer the exit.
+pub(crate) const QUIT_SETTLE: Duration = Duration::from_millis(50);
 
 /// What the loop does after one quit pass.
 pub(crate) enum QuitStep {
@@ -69,7 +76,7 @@ where
         if *ctx.worker_active {
             // A turn owns the worker, so no sweep is active and the released
             // rows cannot be read as one.
-            release_queued(ctx, queued_compaction, queued_uncompaction);
+            ctx.release_queued(queued_compaction, queued_uncompaction);
             // The turn in flight is cancelled, and quit waits for its end, so
             // nothing is abandoned under a running turn.
             *self.quit_pending = true;
@@ -83,7 +90,7 @@ where
             // Responses already on their way land first; what never arrives is
             // abandoned, so quit cannot defer on an entry it will never hear
             // about.
-            settle_ui_responses(self.ui_request, self.sources, ctx).await;
+            ctx.settle_ui_responses(self.ui_request, self.sources).await;
             self.ui_request.drain_queued(ctx).await;
         }
         if self.ui_request.has_pending() {
@@ -91,11 +98,10 @@ where
             // Each abandonment answered its entry on that entry's own lane.
             // Folding here releases the surface — the modal, the pickers —
             // before quit breaks, so no wait outlives the loop.
-            fold_ui_responses(
+            ctx.fold_ui_responses(
                 self.ui_request,
                 self.sources.blocking_response_rx,
                 self.sources.concurrent_response_rx,
-                ctx,
             )
             .await;
         }
@@ -106,84 +112,52 @@ where
             // quit window, so the exit never waits on it.
             *self.quit_pending = true;
             let _ = ctx.cancel.request_cancel().await;
-            settle_compaction(self.sources.lifecycle_rx, self.sweep).await;
+            self.settle_compaction().await;
             if self.sweep.is_some() {
-                release_compaction(ctx, source);
+                ctx.release_compaction(source);
                 *self.sweep = None;
             }
         }
         // The sweep is settled first, so the rows the queued rewrites end with
         // cannot be read as the sweep's own terminal row.
-        release_queued(ctx, queued_compaction, queued_uncompaction);
+        ctx.release_queued(queued_compaction, queued_uncompaction);
         if !self.pending_completions.is_empty() {
             // Quit does not abandon a buffered completion. Nothing else would
             // run the flush, so start its first turn here and exit when the
             // buffer is empty.
             *self.quit_pending = true;
-            dispatch_pending_completions(
-                self.pending_completions,
-                self.slash,
-                self.ui_request,
-                ctx,
-            )
-            .await;
+            ctx.dispatch_pending_completions(self.pending_completions, self.slash, self.ui_request)
+                .await;
             return QuitStep::Wait;
         }
         QuitStep::Exit
     }
-}
 
-// region:    --- Support
-
-/// Publish the terminal rows of the rewrites quit took out of the queue.
-///
-/// The two are one call because every quit path releases what it took: the
-/// rows go out whether the worker was busy, whether a sweep was settled, or
-/// whether the queue was all quit owed.
-fn release_queued(
-    ctx: &mut OrchestrationContext<'_>,
-    queued_compaction: Option<CompactionSource>,
-    queued_uncompaction: Option<CompactionSource>,
-) {
-    if let Some(source) = queued_compaction {
-        release_compaction(ctx, source);
+    /// Wait one quit window for the active sweep's own terminal row.
+    ///
+    /// The quit arm asks the engine to cancel the sweep; the engine's cancel arm
+    /// answers with `CompactionFailed` (the row a stream that never resolves still
+    /// gets), and that terminal row is what clears the slot. This reads the spine
+    /// for at most [`QUIT_SETTLE`], so a sweep that cannot answer holds the exit for
+    /// one window and no longer.
+    ///
+    /// Rows the loop would otherwise handle are let go: quit is exiting, and the
+    /// surface that draws them is exiting with it.
+    pub(crate) async fn settle_compaction(&mut self) {
+        let _ = tokio::time::timeout(QUIT_SETTLE, async {
+            while self.sweep.is_some() {
+                match self.sources.lifecycle_rx.recv().await {
+                    Ok(
+                        LifecycleEvent::CompactionCompleted { .. }
+                        | LifecycleEvent::CompactionFailed { .. }
+                        | LifecycleEvent::Uncompacted { .. }
+                        | LifecycleEvent::UncompactFailed { .. },
+                    ) => *self.sweep = None,
+                    Ok(_) => {}
+                    Err(_) => break,
+                }
+            }
+        })
+        .await;
     }
-    if let Some(source) = queued_uncompaction {
-        release_uncompaction(ctx, source);
-    }
 }
-
-/// Publish the terminal rows of a compaction quit releases instead of running.
-///
-/// Both lanes carry it: the stream row is what a folding consumer reads and the
-/// surface draws, and the spine row is what an ordered consumer folds as the
-/// sweep's end.
-fn release_compaction(ctx: &mut OrchestrationContext<'_>, source: CompactionSource) {
-    let message = "Compaction abandoned at quit".to_string();
-    let _ = ctx
-        .stream
-        .publish(SessionRecord::Compaction(CompactionRecord::Failed {
-            source,
-            message: message.clone(),
-        }));
-    let _ = ctx
-        .lifecycle
-        .publish(LifecycleEvent::CompactionFailed { source, message });
-}
-
-/// Publish the terminal rows of an uncompaction quit releases instead of
-/// running: the footer warning the refusal draws, and the spine row that ends
-/// the undo.
-fn release_uncompaction(ctx: &mut OrchestrationContext<'_>, source: CompactionSource) {
-    let message = "Uncompaction abandoned at quit".to_string();
-    // The refusal is footer feedback: it narrates and is never persisted.
-    let _ = ctx.narration.publish(NarrationEvent::SystemMessage {
-        kind: NoticeKind::Warning,
-        text: format!("Nothing undone: {message}"),
-    });
-    let _ = ctx
-        .lifecycle
-        .publish(LifecycleEvent::UncompactFailed { source, message });
-}
-
-// endregion: --- Support

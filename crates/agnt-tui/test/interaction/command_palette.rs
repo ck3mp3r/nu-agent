@@ -25,23 +25,22 @@ fn palette_query(state: &AppState) -> Result<String> {
 fn command_palette_navigation_table() -> Result<()> {
     // Ctrl-P opens the palette; a second Ctrl-P moves the selection up.
     let mut state = AppState::default();
-    let opened = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlP), None);
+    let opened = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlP), None);
     assert!(opened);
     assert_eq!(
         state.picker.render_kind(),
         Some(PickerRenderKind::CommandPalette)
     );
-    let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Down), None);
+    let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Down), None);
     assert_eq!(palette_selection(&state)?, 1);
-    let moved_up =
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlP), None);
+    let moved_up = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlP), None);
     assert!(moved_up);
     assert_eq!(
         state.picker.render_kind(),
         Some(PickerRenderKind::CommandPalette)
     );
     assert_eq!(palette_selection(&state)?, 0);
-    let closed = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Esc), None);
+    let closed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Esc), None);
     assert!(closed);
     assert_ne!(
         state.picker.render_kind(),
@@ -50,10 +49,9 @@ fn command_palette_navigation_table() -> Result<()> {
 
     // Ctrl-N moves the selection down.
     let mut state = AppState::default();
-    let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlP), None);
+    let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlP), None);
     assert_eq!(palette_selection(&state)?, 0);
-    let changed =
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlN), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlN), None);
     assert!(changed);
     assert_eq!(palette_selection(&state)?, 1);
     assert_eq!(
@@ -63,11 +61,10 @@ fn command_palette_navigation_table() -> Result<()> {
 
     // Ctrl-P moves the selection up.
     let mut state = AppState::default();
-    let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlP), None);
-    let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Down), None);
+    let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlP), None);
+    let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Down), None);
     assert_eq!(palette_selection(&state)?, 1);
-    let changed =
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlP), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlP), None);
     assert!(changed);
     assert_eq!(palette_selection(&state)?, 0);
     assert_eq!(
@@ -81,14 +78,13 @@ fn command_palette_navigation_table() -> Result<()> {
 fn command_palette_query_feed_table() -> Result<()> {
     for ch in ['j', 'k'] {
         let mut state = AppState::default();
-        let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlP), None);
+        let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlP), None);
         assert_eq!(
             state.picker.render_kind(),
             Some(PickerRenderKind::CommandPalette)
         );
 
-        let changed =
-            dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Char(ch)), None);
+        let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Char(ch)), None);
 
         assert!(changed);
         assert_eq!(palette_query(&state)?, ch.to_string());
@@ -106,12 +102,12 @@ fn command_palette_escape_table() {
     // Escape closes the palette only and preserves insert mode.
     let mut state = AppState::default();
     assert_eq!(state.input.mode, InputMode::Insert);
-    let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlP), None);
+    let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlP), None);
     assert_eq!(
         state.picker.render_kind(),
         Some(PickerRenderKind::CommandPalette)
     );
-    let changed = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Esc), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Esc), None);
     assert!(changed);
     assert_ne!(
         state.picker.render_kind(),
@@ -121,12 +117,12 @@ fn command_palette_escape_table() {
 
     // Escape closes without a panel route regression.
     let mut state = AppState::default();
-    let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlP), None);
+    let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlP), None);
     assert_eq!(
         state.picker.render_kind(),
         Some(PickerRenderKind::CommandPalette)
     );
-    let changed = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Esc), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Esc), None);
     assert!(changed);
     assert_ne!(
         state.picker.render_kind(),
@@ -139,14 +135,14 @@ fn command_palette_escape_table() {
 fn command_palette_routing_table() -> Result<()> {
     // Arrows and Ctrl-N/P navigate; Enter routes the selected action.
     let mut state = AppState::default();
-    let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlP), None);
-    let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Down), None);
+    let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlP), None);
+    let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Down), None);
     assert_eq!(palette_selection(&state)?, 1);
-    let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlP), None);
+    let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlP), None);
     assert_eq!(palette_selection(&state)?, 0);
-    let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlN), None);
+    let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlN), None);
     assert_eq!(palette_selection(&state)?, 1);
-    let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Enter), None);
+    let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Enter), None);
     assert_eq!(state.info_panel, Some(InfoPanel::Status));
     assert_ne!(
         state.picker.render_kind(),
@@ -155,9 +151,9 @@ fn command_palette_routing_table() -> Result<()> {
 
     // The selection can open the MCPs panel.
     let mut state = AppState::default();
-    let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlP), None);
-    let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Down), None);
-    let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Down), None);
+    let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlP), None);
+    let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Down), None);
+    let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Down), None);
     let selected = state
         .picker
         .active_state()
@@ -165,7 +161,7 @@ fn command_palette_routing_table() -> Result<()> {
         .selected()
         .ok_or("should have a selection")?;
     assert_eq!(selected.id, "MCPs");
-    let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Enter), None);
+    let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Enter), None);
     assert_eq!(state.info_panel, Some(InfoPanel::Mcps));
     assert_ne!(
         state.picker.render_kind(),
@@ -174,9 +170,9 @@ fn command_palette_routing_table() -> Result<()> {
 
     // The selection can open the Skills panel.
     let mut state = AppState::default();
-    let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlP), None);
+    let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlP), None);
     for _ in 0..3 {
-        let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Down), None);
+        let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Down), None);
     }
     let selected = state
         .picker
@@ -185,7 +181,7 @@ fn command_palette_routing_table() -> Result<()> {
         .selected()
         .ok_or("should have a selection")?;
     assert_eq!(selected.id, "Skills");
-    let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Enter), None);
+    let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Enter), None);
     assert_eq!(state.info_panel, Some(InfoPanel::Skills));
     assert_ne!(
         state.picker.render_kind(),
@@ -200,8 +196,7 @@ fn command_palette_routing_table() -> Result<()> {
     );
     assert_ne!(state.picker.render_kind(), Some(PickerRenderKind::Model));
     assert_ne!(state.picker.render_kind(), Some(PickerRenderKind::Agent));
-    let changed =
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlP), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlP), None);
     assert!(changed);
     assert_eq!(
         state.picker.render_kind(),
@@ -210,17 +205,9 @@ fn command_palette_routing_table() -> Result<()> {
 
     // A non-prefix query filters before Enter routes Help.
     let mut state = AppState::default();
-    let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlP), None);
-    let _ = dispatch_terminal_event(
-        &mut state,
-        &TerminalEvent::Key(TerminalKey::Char('h')),
-        None,
-    );
-    let _ = dispatch_terminal_event(
-        &mut state,
-        &TerminalEvent::Key(TerminalKey::Char('p')),
-        None,
-    );
+    let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlP), None);
+    let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Char('h')), None);
+    let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Char('p')), None);
     let ids: Vec<String> = state
         .picker
         .active_state()
@@ -230,7 +217,7 @@ fn command_palette_routing_table() -> Result<()> {
         .map(|o| o.id.clone())
         .collect();
     assert_eq!(ids, vec!["Help"]);
-    let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Enter), None);
+    let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Enter), None);
     assert_eq!(state.info_panel, Some(InfoPanel::Help));
     assert_ne!(
         state.picker.render_kind(),

@@ -42,16 +42,24 @@ pub struct McpServerLifecycle {
     pub configured: bool,
     pub enabled: bool,
     pub connected: bool,
-    pub visible_tool_count: usize,
+    /// The tools this server makes visible to the model, by their callable
+    /// names, sorted and deduplicated. The count a surface shows is this list's
+    /// length: one fact, so a row's column and its details cannot disagree.
+    pub visible_tool_names: Vec<String>,
     /// Why this server is not up, when its last connect failed: one collapsed
     /// row. The full text stays in the log.
     pub failure_reason: Option<String>,
 }
 
-/// The reason this server carries: only an enabled server that is not up can
-/// have failed, so a disabled or connected row shows no reason even when one
-/// was recorded for it before.
 impl McpServerLifecycle {
+    /// How many tools this server makes visible to the model.
+    pub fn visible_tool_count(&self) -> usize {
+        self.visible_tool_names.len()
+    }
+
+    /// The reason this server carries: only an enabled server that is not up can
+    /// have failed, so a disabled or connected row shows no reason even when one
+    /// was recorded for it before.
     pub(crate) fn failure_reason(
         &self,
         failures: &std::collections::BTreeMap<String, String>,

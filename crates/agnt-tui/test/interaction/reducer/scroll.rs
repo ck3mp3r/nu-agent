@@ -21,8 +21,7 @@ fn scroll_line_cursor_and_viewport_table() -> Result<()> {
     for i in 0..20 {
         push_user_line(&mut state, format!("line {i}"));
     }
-    reduce(
-        &mut state,
+    state.reduce(
         UiInput::KeyPressed {
             key: Key::Char('j'),
         },
@@ -47,8 +46,7 @@ fn scroll_line_cursor_and_viewport_table() -> Result<()> {
     for i in 0..20 {
         push_user_line(&mut state, format!("line {i}"));
     }
-    reduce(
-        &mut state,
+    state.reduce(
         UiInput::KeyPressed {
             key: Key::Char('j'),
         },
@@ -75,8 +73,7 @@ fn scroll_line_cursor_and_viewport_table() -> Result<()> {
         push_user_line(&mut state, format!("line {i}"));
     }
     for _ in 0..7 {
-        reduce(
-            &mut state,
+        state.reduce(
             UiInput::KeyPressed {
                 key: Key::Char('j'),
             },
@@ -106,8 +103,7 @@ fn scroll_line_cursor_and_viewport_table() -> Result<()> {
     for i in 0..60 {
         push_user_line(&mut state, format!("line {i}"));
     }
-    reduce(
-        &mut state,
+    state.reduce(
         UiInput::KeyPressed {
             key: Key::Char('k'),
         },
@@ -138,7 +134,7 @@ fn scroll_page_and_selection_table() -> Result<()> {
     for i in 0..30 {
         push_user_line(&mut state, format!("line {i}"));
     }
-    reduce(&mut state, UiInput::KeyPressed { key: Key::PageUp }, None);
+    state.reduce(UiInput::KeyPressed { key: Key::PageUp }, None);
     assert_eq!(state.scroll.cursor_visual_row, 2);
     assert_eq!(state.scroll.scroll_offset, 0);
     assert!(!state.scroll.following_tail);
@@ -160,7 +156,7 @@ fn scroll_page_and_selection_table() -> Result<()> {
     for i in 0..30 {
         push_user_line(&mut state, format!("line {i}"));
     }
-    reduce(&mut state, UiInput::KeyPressed { key: Key::PageDown }, None);
+    state.reduce(UiInput::KeyPressed { key: Key::PageDown }, None);
     assert_eq!(state.scroll.cursor_visual_row, 8);
     assert_eq!(state.scroll.scroll_offset, 8);
     assert!(!state.scroll.following_tail);
@@ -183,7 +179,7 @@ fn scroll_page_and_selection_table() -> Result<()> {
     for i in 0..30 {
         push_user_line(&mut state, format!("line {i}"));
     }
-    reduce(&mut state, UiInput::KeyPressed { key: Key::PageUp }, None);
+    state.reduce(UiInput::KeyPressed { key: Key::PageUp }, None);
     let sel = state.scroll.selection.ok_or("selection should exist")?;
     assert_eq!(state.scroll.cursor_visual_row, 2);
     assert_eq!(sel.cursor(), 2);
@@ -206,7 +202,7 @@ fn scroll_page_and_selection_table() -> Result<()> {
     for i in 0..30 {
         push_user_line(&mut state, format!("line {i}"));
     }
-    reduce(&mut state, UiInput::KeyPressed { key: Key::PageDown }, None);
+    state.reduce(UiInput::KeyPressed { key: Key::PageDown }, None);
     let sel = state.scroll.selection.ok_or("selection should exist")?;
     assert_eq!(state.scroll.cursor_visual_row, 8);
     assert_eq!(sel.cursor(), 8);
@@ -235,8 +231,7 @@ fn test_wheel_scroll_three_lines_per_notch_and_tail_resume() -> Result<()> {
     }
 
     // -- Exec
-    let changed = reduce(
-        &mut state,
+    let changed = state.reduce(
         UiInput::WheelScrolled {
             up: false,
             column: 5,
@@ -252,8 +247,7 @@ fn test_wheel_scroll_three_lines_per_notch_and_tail_resume() -> Result<()> {
     assert!(!state.scroll.following_tail);
 
     // -- Exec
-    reduce(
-        &mut state,
+    state.reduce(
         UiInput::WheelScrolled {
             up: true,
             column: 5,
@@ -274,8 +268,7 @@ fn test_wheel_scroll_three_lines_per_notch_and_tail_resume() -> Result<()> {
     state.scroll.following_tail = false;
 
     // -- Exec
-    reduce(
-        &mut state,
+    state.reduce(
         UiInput::WheelScrolled {
             up: false,
             column: 5,
@@ -309,8 +302,7 @@ fn test_wheel_scroll_hit_test_rejects_outside_transcript_area() -> Result<()> {
     }
 
     // -- Exec
-    let changed = reduce(
-        &mut state,
+    let changed = state.reduce(
         UiInput::WheelScrolled {
             up: false,
             column: 5,
@@ -328,8 +320,7 @@ fn test_wheel_scroll_hit_test_rejects_outside_transcript_area() -> Result<()> {
     state.scroll.transcript_area = Rect::new(10, 2, 40, 10);
 
     // -- Exec: a point left of the area.
-    let changed = reduce(
-        &mut state,
+    let changed = state.reduce(
         UiInput::WheelScrolled {
             up: false,
             column: 9,
@@ -343,8 +334,7 @@ fn test_wheel_scroll_hit_test_rejects_outside_transcript_area() -> Result<()> {
     assert_eq!(state.scroll.cursor_visual_row, 5);
 
     // -- Exec: the area's top-left cell.
-    let changed = reduce(
-        &mut state,
+    let changed = state.reduce(
         UiInput::WheelScrolled {
             up: false,
             column: 10,
@@ -382,8 +372,7 @@ fn test_wheel_scroll_extends_visual_selection() -> Result<()> {
     }
 
     // -- Exec
-    reduce(
-        &mut state,
+    state.reduce(
         UiInput::WheelScrolled {
             up: false,
             column: 5,
@@ -398,8 +387,7 @@ fn test_wheel_scroll_extends_visual_selection() -> Result<()> {
     assert_eq!(sel.cursor(), 13);
 
     // -- Exec
-    reduce(
-        &mut state,
+    state.reduce(
         UiInput::WheelScrolled {
             up: true,
             column: 5,
@@ -421,8 +409,7 @@ fn test_wheel_scroll_insert_mode_noop_reports_scroll_change_only() -> Result<()>
     let mut state = wheel_noop_state(InputMode::Insert);
 
     // -- Exec
-    let changed = reduce(
-        &mut state,
+    let changed = state.reduce(
         UiInput::WheelScrolled {
             up: true,
             column: 5,
@@ -448,8 +435,7 @@ fn test_wheel_scroll_normal_mode_noop_reports_no_change() -> Result<()> {
     let mut state = wheel_noop_state(InputMode::Normal);
 
     // -- Exec
-    let changed = reduce(
-        &mut state,
+    let changed = state.reduce(
         UiInput::WheelScrolled {
             up: true,
             column: 5,
@@ -475,8 +461,7 @@ fn test_wheel_scroll_insert_mode_scroll_change_reports_change() -> Result<()> {
     state.scroll.max_scroll = 20;
 
     // -- Exec
-    let changed = reduce(
-        &mut state,
+    let changed = state.reduce(
         UiInput::WheelScrolled {
             up: true,
             column: 5,

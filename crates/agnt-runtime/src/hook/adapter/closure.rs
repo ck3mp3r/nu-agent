@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use crate::tools::closure::{ClosureRegistry, ClosureToolSpec, ResolvedClosure};
 use crate::tools::executor::ToolExecutor;
-use crate::tools::handler::{execution_error_for_kind, json_to_nu_value, nu_value_to_json};
+use crate::tools::handler::{ExecutionErrorFromKind, json_to_nu_value, nu_value_to_json};
 
 /// Adapts a Nushell closure to rig's DynamicTool interface.
 ///
@@ -116,7 +116,7 @@ impl ClosureToolAdapter {
                     let result = executor
                         .invoke_closure(&resolved.closure, positional_args, span)
                         .await
-                        .map_err(|e| execution_error_for_kind(e.kind, e.message))?;
+                        .map_err(|e| ToolExecutionError::for_kind(e.kind, e.message))?;
 
                     // Convert result back to JSON
                     let result_json = nu_value_to_json(&result).map_err(|e| {

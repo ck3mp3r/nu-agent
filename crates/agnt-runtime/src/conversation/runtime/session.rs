@@ -17,7 +17,6 @@ use crate::catalog::{PickerCatalog, PickerCatalogSource};
 use crate::conversation::compaction::command_availability;
 use crate::conversation::managers::SessionManager;
 use crate::conversation::state::memory::MemoryOf;
-use crate::protocol::contracts::UiMessageSnapshot;
 use crate::session::SessionInfo;
 use crate::session::management::{SessionPersistence, SessionState};
 
@@ -51,11 +50,13 @@ where
     Multi: MultiAgentManager,
 {
     fn clear_session(&mut self) {
-        reset_session_scoped_inputs(&self.store_latch, &self.meter);
+        self.store_latch.clear();
+        self.meter.reset();
     }
 
     fn new_session(&mut self) {
-        reset_session_scoped_inputs(&self.store_latch, &self.meter);
+        self.store_latch.clear();
+        self.meter.reset();
         let new_id = crate::session::resolver::generate_session_id();
         let prefix = crate::session::prefix::dir_prefix(&self.cwd);
         let new_id = format!("{prefix}-{new_id}");
@@ -176,15 +177,15 @@ where
             &self.store_latch,
             &model,
         );
-        let _ = crate::hook::chain::run_compaction(
-            &session_id,
-            &path,
-            source,
-            self.bus.stream(),
-            self.bus.narration(),
-            self.bus.lifecycle(),
-        )
-        .await;
+        let _ = path
+            .run(
+                &session_id,
+                source,
+                self.bus.stream(),
+                self.bus.narration(),
+                self.bus.lifecycle(),
+            )
+            .await;
         // The summary has landed, so the pair every surface derives its rows from
         // is the post-compaction one: the sweep is spent and the undo now has
         // something to put back. A sweep that failed leaves the store as it was,
@@ -237,7 +238,8 @@ where
             // The restored context is what the next decision meters whole, and
             // the store answered: clear both session-scoped inputs, as a
             // successful compaction does.
-            reset_session_scoped_inputs(&self.store_latch, &self.meter);
+            self.store_latch.clear();
+            self.meter.reset();
             // The summary is gone, so the pair flips back: the restored entries are
             // what a sweep would cut, and the undo has nothing left to put back.
             self.publish_compaction_availability().await;
@@ -245,7 +247,7 @@ where
         result
     }
 
-    async fn load_session(&mut self, session_id: &str) -> Result<Vec<UiMessageSnapshot>, String> {
+    async fn load_session(&mut self, session_id: &str) -> Result<Vec<SessionRecord>, String> {
         let memory = Arc::clone(self.session.memory());
 
         // Phase 1: exact match; Phase 2: suffix, then contains, over the
@@ -264,7 +266,8 @@ where
         // read answers the join, the statuses, and the turns.
         let facts = rig_session_facts(&memory, &matched_id).await;
         let entries = rig_messages(&memory, &matched_id, &facts.entry_turns()).await?;
-        reset_session_scoped_inputs(&self.store_latch, &self.meter);
+        self.store_latch.clear();
+        self.meter.reset();
         self.final_session_id = Some(matched_id.clone());
         self.session.inner_memory().warn_repairs(&matched_id).await;
         // The switch starts a new session's usage: the totals cover the
@@ -273,23 +276,22 @@ where
         // The session the surface now shows is the one `/compact` answers for.
         self.publish_compaction_availability().await;
 
-        let snapshots = crate::session::resolver::hydrate_transcript_messages(
+        let records = crate::session::resolver::hydrate_transcript_records(
             &entries,
-            &self.cwd,
             &facts.status_map(),
             &facts.error_kind_map(),
             &facts.turns,
             &facts.completion_records(),
             &facts.gates,
         );
-        Ok(self.fill_gate_previews(snapshots).await)
+        Ok(self.fill_gate_previews(records).await)
     }
 
     async fn list_sessions(&self, cwd: &std::path::Path) -> Result<Vec<SessionInfo>, String> {
         self.picker_catalog().with_cwd(cwd).list_sessions().await
     }
 
-    async fn attach_session(&mut self, session_id: &str) -> Result<Vec<UiMessageSnapshot>, String> {
+    async fn attach_session(&mut self, session_id: &str) -> Result<Vec<SessionRecord>, String> {
         let memory = Arc::clone(self.session.memory());
         // One facts read answers the keyed join, the statuses, and the turns: the
         // attach path joins exactly as the startup resolver does.
@@ -301,7 +303,8 @@ where
         };
 
         // Switch the runtime to the derived session.
-        reset_session_scoped_inputs(&self.store_latch, &self.meter);
+        self.store_latch.clear();
+        self.meter.reset();
         self.final_session_id = Some(session_id.to_string());
         self.session.inner_memory().warn_repairs(session_id).await;
         // The attach starts a new session's usage: the totals cover the
@@ -313,36 +316,19 @@ where
 
         let (statuses, error_kinds, turns) =
             (facts.status_map(), facts.error_kind_map(), &facts.turns);
-        let snapshots = crate::session::resolver::hydrate_transcript_messages(
+        let records = crate::session::resolver::hydrate_transcript_records(
             &entries,
-            &self.cwd,
             &statuses,
             &error_kinds,
             turns,
             &facts.completion_records(),
             &facts.gates,
         );
-        Ok(self.fill_gate_previews(snapshots).await)
+        Ok(self.fill_gate_previews(records).await)
     }
 }
 
 // endregion: --- Session persistence
-
-/// Clear the hook inputs that describe the session the runtime is leaving.
-///
-/// Every active-session switch (`clear_session`, `new_session`, `load_session`,
-/// `attach_session`) goes through here: a store-dead latch and a last reported
-/// token count belong to one conversation, so neither survives a switch to
-/// another.
-fn reset_session_scoped_inputs(
-    store_latch: &crate::hook::StoreLatch,
-    meter: &crate::hook::AnchorMeter,
-) {
-    *store_latch
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
-    meter.reset();
-}
 
 /// A fuzzy pass over stored session ids: the narrower suffix pass, then the
 /// substring pass.

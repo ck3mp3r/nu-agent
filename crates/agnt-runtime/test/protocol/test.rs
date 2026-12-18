@@ -11,9 +11,6 @@ mod agents;
 #[path = "notice_lane.rs"]
 mod notice_lane;
 
-#[path = "projection.rs"]
-mod projection;
-
 #[path = "test/skills.rs"]
 mod skills;
 
@@ -40,6 +37,7 @@ use super::skills::{
 use super::slash::{
     InlineSlashSuggestion, SLASH_COMMAND_ORDER, SlashCommand, SlashParseResult, extract_session_id,
     filter_inline_slash_suggestions, parse_slash_command, resolve_plugin_command,
+    resolve_plugin_prompt,
 };
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;

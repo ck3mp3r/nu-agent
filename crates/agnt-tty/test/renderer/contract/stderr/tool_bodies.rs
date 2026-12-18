@@ -98,7 +98,7 @@ fn headless_default_streams_the_lifecycle_rows_without_the_bodies() -> Result<()
         "the call line must stream: {out:?}"
     );
     assert!(
-        out.contains("[tool] ✓ gh__list_prs"),
+        out.contains("  ⚙ ✓ gh__list_prs"),
         "the settled row must stream: {out:?}"
     );
     assert!(
@@ -123,7 +123,7 @@ fn headless_default_draws_the_edit_row_without_the_diff() -> Result<()> {
 
     // -- Check
     assert!(
-        out.contains("[tool] ✓ edit"),
+        out.contains("  ⚙ ✓ edit"),
         "the settled edit row must stream: {out:?}"
     );
     for absent in ["-world", "+there", "files="] {

@@ -20,10 +20,7 @@ fn short_transcript_cursor_marker_rides_the_painted_content_row() -> Result<()> 
     let columns = 40u16;
     let rows = 24u16;
     let list_width = columns - 2;
-    coord
-        .state
-        .transcript
-        .rebuild_height_index(list_width as usize);
+    coord.state.transcript.rebuild_memo(list_width as usize);
     let total = coord.state.transcript.total_visual_rows();
     assert!(
         total < rows as usize,

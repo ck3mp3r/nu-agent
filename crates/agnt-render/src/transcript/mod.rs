@@ -1,8 +1,13 @@
 pub mod entry;
+pub mod fold;
 pub mod highlight;
 pub mod ir;
+pub mod item;
+pub mod manager;
 pub mod markdown;
+pub mod render;
 pub mod renderer;
+pub mod spacer;
 pub mod syntax_packdump;
 
 #[cfg(test)]

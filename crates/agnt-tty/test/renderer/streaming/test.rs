@@ -59,6 +59,28 @@ pub(super) fn mocha_theme() -> Theme {
     Theme::from(&ThemeName::CatppuccinMocha.resolve())
 }
 
+/// The bytes with every escape sequence and the carriage return the spinner
+/// clear leaves dropped: the text a reader sees.
+pub(super) fn strip(text: &str) -> String {
+    let mut out = String::new();
+    let mut chars = text.chars();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '\x1b' => {
+                // A CSI sequence ends at the first byte in the final-byte range.
+                for next in chars.by_ref() {
+                    if ('@'..='~').contains(&next) && next != '[' {
+                        break;
+                    }
+                }
+            }
+            '\r' => {}
+            other => out.push(other),
+        }
+    }
+    out
+}
+
 /// A writer the test keeps a handle on, so the printed bytes can be read
 /// between chunks instead of only after the renderer is dropped.
 #[derive(Clone, Default)]

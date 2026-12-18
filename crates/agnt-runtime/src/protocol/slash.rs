@@ -127,6 +127,20 @@ impl ResolvedCommand {
     }
 }
 
+/// The prompt a plugin command invocation runs, or `None` when `input` names no
+/// command the registry holds.
+///
+/// The composed prompt is the whole of what a dispatcher needs, so it is what
+/// leaves the runtime: one boundary parses the submission, and every consumer —
+/// the stage that accepts a surface submit and a mode that serves a confirmed
+/// palette row — reads the same string.
+pub fn resolve_plugin_prompt(
+    input: &str,
+    registry: &BTreeMap<String, PluginCommand>,
+) -> Option<String> {
+    resolve_plugin_command(input, registry).map(ResolvedCommand::compose_prompt)
+}
+
 pub const SLASH_COMMAND_ORDER: [SlashCommand; 13] = [
     SlashCommand::Compact,
     SlashCommand::Uncompact,

@@ -24,33 +24,44 @@ pub(crate) trait IntoExecutionError {
     ) -> Result<ToolExecutionError, ToolExecutionError>;
 }
 
+/// The rig error a handler error kind becomes, so downstream retry and refusal
+/// policy sees the real classification instead of a flat provider failure.
+///
+/// A local trait on a foreign type: rig owns `ToolExecutionError`, so the
+/// constructor can only stand as a trait associated function. Kept crate-private
+/// for the same reason as the record mapping beside it — every seam that fails a
+/// tool call inside this crate routes through it.
+pub(crate) trait ExecutionErrorFromKind {
+    /// The rig error `kind` becomes; `message` is its sentence, verbatim.
+    fn for_kind(kind: ToolErrorKind, message: String) -> ToolExecutionError;
+}
+
 // endregion: --- Types
 
-// region:    --- Functions
+// region:    --- ExecutionErrorFromKind
 
-/// Map a handler error kind to the matching rig `ToolExecutionError`
-/// constructor so downstream retry and refusal policy sees the real
-/// classification instead of a flat provider failure.
-pub fn execution_error_for_kind(kind: ToolErrorKind, message: String) -> ToolExecutionError {
-    match kind {
-        ToolErrorKind::InvalidArgs => ToolExecutionError::invalid_args(message),
-        ToolErrorKind::Timeout => ToolExecutionError::timeout(message),
-        ToolErrorKind::PermissionDenied => ToolExecutionError::permission_denied(message),
-        ToolErrorKind::Network => ToolExecutionError::network(message),
-        ToolErrorKind::NotFound
-        | ToolErrorKind::RateLimited
-        | ToolErrorKind::Provider
-        | ToolErrorKind::Other
-        | ToolErrorKind::ToolResultError
-        | ToolErrorKind::Denied => ToolExecutionError::other(message),
-        // rig carries no not-run kind: `cancelled` is its kind for a run that
-        // stopped before producing a result, and the one the transcript's
-        // not-run class reads.
-        ToolErrorKind::Cancelled => ToolExecutionError::cancelled(message),
+impl ExecutionErrorFromKind for ToolExecutionError {
+    fn for_kind(kind: ToolErrorKind, message: String) -> Self {
+        match kind {
+            ToolErrorKind::InvalidArgs => ToolExecutionError::invalid_args(message),
+            ToolErrorKind::Timeout => ToolExecutionError::timeout(message),
+            ToolErrorKind::PermissionDenied => ToolExecutionError::permission_denied(message),
+            ToolErrorKind::Network => ToolExecutionError::network(message),
+            ToolErrorKind::NotFound
+            | ToolErrorKind::RateLimited
+            | ToolErrorKind::Provider
+            | ToolErrorKind::Other
+            | ToolErrorKind::ToolResultError
+            | ToolErrorKind::Denied => ToolExecutionError::other(message),
+            // rig carries no not-run kind: `cancelled` is its kind for a run that
+            // stopped before producing a result, and the one the transcript's
+            // not-run class reads.
+            ToolErrorKind::Cancelled => ToolExecutionError::cancelled(message),
+        }
     }
 }
 
-// endregion: --- Functions
+// endregion: --- ExecutionErrorFromKind
 
 // region:    --- IntoExecutionError
 
@@ -67,20 +78,21 @@ impl IntoExecutionError for ErrorRecord {
         // A record with no payload states its sentence alone: nothing is
         // serialized, so the budget is never read.
         let Some(details) = details else {
-            return Ok(execution_error_for_kind(kind, message));
+            return Ok(ToolExecutionError::for_kind(kind, message));
         };
         // A list of strings is already the model's face: one text block per
         // element, in order, truncated as blocks. The `nu` tool builds this
         // shape so a failed command shows its streams as plain text.
         if let Some(blocks) = text_blocks(&details) {
             let output = truncate_tool_output_blocks(&blocks, model_output_budget)?;
-            return Ok(execution_error_for_kind(kind, message).with_model_output(output));
+            return Ok(ToolExecutionError::for_kind(kind, message).with_model_output(output));
         }
         let payload = serde_json::to_string(&details).map_err(|error| {
             ToolExecutionError::other(format!("JSON serialization failed: {error}"))
         })?;
         let truncated = truncate_tool_output(payload, model_output_budget);
-        Ok(execution_error_for_kind(kind, message).with_model_output(ToolOutput::text(truncated)))
+        Ok(ToolExecutionError::for_kind(kind, message)
+            .with_model_output(ToolOutput::text(truncated)))
     }
 }
 

@@ -40,7 +40,7 @@ fn llm_start_transitions_phase_and_locks_input() -> Result<()> {
     assert_eq!(state.status.tokens.latest_output_tokens, Some(10));
     assert_eq!(state.status.tokens.latest_total_tokens, Some(30));
     assert_eq!(
-        state.status.tokens.session_cost.label().as_deref(),
+        crate::test_support::cost_label(&state.status.tokens.session_cost).as_deref(),
         Some("$0.001")
     );
 
@@ -55,7 +55,7 @@ fn llm_start_transitions_phase_and_locks_input() -> Result<()> {
     assert_eq!(state.status.tokens.latest_output_tokens, Some(7));
     assert_eq!(state.status.tokens.latest_total_tokens, Some(12));
     assert_eq!(
-        state.status.tokens.session_cost.label().as_deref(),
+        crate::test_support::cost_label(&state.status.tokens.session_cost).as_deref(),
         Some("$0.003")
     );
 

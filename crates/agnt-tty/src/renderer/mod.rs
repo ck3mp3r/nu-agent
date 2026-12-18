@@ -1,6 +1,7 @@
 // region:    --- Modules
 
 pub mod backend;
+pub mod entries;
 mod json_renderer;
 mod live_rows;
 mod rows;
@@ -10,8 +11,6 @@ mod ui_renderer;
 
 pub use json_renderer::{JsonLogRenderer, wall_clock};
 pub use ui_renderer::{RenderInput, UiRenderer};
-
-pub(crate) use rows::labels::compaction_source_text;
 
 // endregion: --- Modules
 
@@ -33,6 +32,7 @@ mod tiers_test;
 
 use agnt_kernel::bus::NarrationEvent;
 use agnt_kernel::{InferenceRecord, NoticeKind, SessionRecord, ToolRecord};
+use agnt_render::catalog::{LaneKind, LaneLine};
 use agnt_render::transcript::entry::ReasoningEntry;
 use agnt_render::transcript::ir::StyleHint;
 use agnt_render::transcript::renderer::ItemStatus;
@@ -41,12 +41,11 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use crate::ansi::{style_text, styled_line};
 use crate::markdown_buffer::StreamingMarkdownBuffer;
 use crate::policy::{SurfaceKind, UiPolicy};
 use crate::spinner::SpinnerState;
+use crate::view::TtyView;
 
-use backend::reasoning_row;
 use streamed_markdown::StreamedMarkdown;
 use token_totals::TokenTotals;
 
@@ -87,6 +86,10 @@ pub struct StderrUiRenderer<W: Write> {
     /// twice, and the surface keeps the one it already printed.
     card_content: Option<String>,
     markdown_buffer: StreamingMarkdownBuffer,
+    /// The columns this surface paints at: the width the mode resolved for it, so the
+    /// streamed markdown projects at the terminal's width instead of leaving the wrap
+    /// to the terminal.
+    columns: usize,
     theme: Theme,
     use_color: bool,
     /// The session's working directory, when the surface was handed one: the base
@@ -152,6 +155,7 @@ impl<W: Write> StderrUiRenderer<W> {
             kind: SurfaceKind::SingleTurn,
             card_content: None,
             markdown_buffer: StreamingMarkdownBuffer::default(),
+            columns: crate::transcript_view::DEFAULT_WIDTH,
             theme,
             use_color: stderr_is_tty,
             session_cwd: None,
@@ -165,6 +169,15 @@ impl<W: Write> StderrUiRenderer<W> {
     /// — this crate never resolves one of its own.
     pub fn with_cwd(mut self, cwd: impl Into<PathBuf>) -> Self {
         self.session_cwd = Some(cwd.into());
+        self
+    }
+
+    /// Hand the renderer the columns it paints at: the width the mode resolved for
+    /// this surface, or the fallback a run without a terminal keeps. The mode owns
+    /// the probe — the same one the transcript view is built at — so this crate
+    /// reads no terminal of its own.
+    pub fn with_columns(mut self, columns: usize) -> Self {
+        self.columns = columns.max(1);
         self
     }
 
@@ -189,11 +202,11 @@ impl<W: Write> StderrUiRenderer<W> {
         if self.policy.quiet {
             return;
         }
-        let line = style_text(
+        let line = StyleHint::Success.style(
             &format!("agent={agent} ready url={local_url}"),
-            &StyleHint::Success,
             &self.theme,
             self.use_color,
+            None,
         );
         self.with_persistent_line(&line);
     }
@@ -270,8 +283,13 @@ impl<W: Write> UiRenderer for StderrUiRenderer<W> {
                     redacted: *redacted,
                     elapsed_millis: *elapsed_millis,
                 };
-                let row = styled_line(&reasoning_row(&settled), self.use_color, &self.theme);
-                self.write_line(&row);
+                let rail = settled.call_row();
+                let row = rail.styled_line(self.use_color, &self.theme);
+                let head = LaneLine::new(LaneKind::Reasoning)
+                    .head(Some(settled.status.indicator_char(0)), false)
+                    .with_glyph_hint(settled.status.hint());
+                let head = rail.styled_head(&head, self.use_color, &self.theme);
+                self.write_line(&format!("{head}{row}"));
             }
             RenderInput::Narration(NarrationEvent::InferenceOutputReset) => {
                 // The call's streamed output was provisional and the retry
@@ -336,7 +354,7 @@ impl<W: Write> UiRenderer for StderrUiRenderer<W> {
                         "  {total_tokens} tokens ({} in + {} out){thinking}",
                         usage.input_tokens, usage.output_tokens
                     );
-                    let styled = style_text(&line, &StyleHint::Muted, &self.theme, self.use_color);
+                    let styled = StyleHint::Muted.style(&line, &self.theme, self.use_color, None);
                     self.write_line(&styled);
                 }
             }

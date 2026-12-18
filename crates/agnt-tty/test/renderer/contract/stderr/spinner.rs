@@ -113,9 +113,9 @@ fn spinner_pauses_for_persistent_lines_and_stops_on_completion()
         renderer.flush();
     }
 
-    let out = String::from_utf8(stderr_bytes)?;
+    let out = strip_ansi(&String::from_utf8(stderr_bytes)?);
     assert!(
-        out.contains("[tool] ") && out.contains("→ {}"),
+        out.contains("  ⚙ ") && out.contains("→ {}"),
         "the tool's own call row renders under the family decoration: {out:?}"
     );
     assert!(out.contains("✓ completed"), "completed line should render");
@@ -157,9 +157,9 @@ fn spinner_omits_arrow_when_call_line_summary_is_empty()
         renderer.flush();
     }
 
-    let out = String::from_utf8(stderr_bytes)?;
+    let out = strip_ansi(&String::from_utf8(stderr_bytes)?);
     assert!(
-        out.contains("[tool] ") && out.contains("nu"),
+        out.contains("  ⚙ ") && out.contains("nu"),
         "the tool's own call row renders under the family decoration, got: {out}"
     );
     // The arrow the shared projection appends for a nameless summary is that

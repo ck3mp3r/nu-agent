@@ -327,13 +327,13 @@ async fn hydrated_interactive_loop_started_carries_the_runtime_session_id() -> T
     let ui = FakeInteractiveUi::with_prompts(&[]).with_bus(bus.clone());
     let mut session_rx = bus.lifecycle().subscribe();
     let spawner = ui.make_event_spawner();
-    let messages = vec![UiMessageSnapshot::new("user", "from history")];
+    let messages = hydration_log("from history", "");
 
     // -- Exec
     let (_runtime, result) = drive_loop(
         runtime,
         LoopConfig::default()
-            .with_hydration(messages, None)
+            .with_hydration(messages)
             .with_bus(bus)
             .with_event_sink(spawner),
         Span::test_data(),

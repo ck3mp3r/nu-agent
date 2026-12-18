@@ -56,7 +56,8 @@ fn test_input_matrix_queue_drains_once_after_release() -> Result<()> {
     assert_eq!(state.pending_prompt_count(), 2);
 
     // -- Check: one user row per queued prompt, in queue order.
-    let stacked: Vec<String> = queued_prompt_entries(&state)
+    let stacked: Vec<String> = state
+        .queued_prompt_entries()
         .iter()
         .map(entry_text)
         .collect();

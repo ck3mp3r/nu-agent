@@ -6,8 +6,7 @@ use ratatui::{
 };
 
 use crate::runtime::panels::{
-    MCP_TABLE_COLUMN_SPACING, MCP_TABLE_COLUMNS, details_height_for_inner_height,
-    mcp_painted_details_rows, mcp_panel_title, mcp_table_model,
+    MCP_TABLE_COLUMN_SPACING, MCP_TABLE_COLUMNS, details_height_for_inner_height, mcp_panel_title,
 };
 use crate::runtime::render::frame::popup_body_rows;
 use crate::runtime::render::picker_table::{PickerTableLayout, render_picker_table};
@@ -28,7 +27,11 @@ impl RuntimeCoordinator {
         // the ladder is the cap and the marker stands in for a cut
         // reason. The pane's last row is the popup's bottom inner row
         // and the table takes every row above it.
-        let details = mcp_painted_details_rows(&self.state, details_height, inner.width);
+        let details = self
+            .state
+            .status
+            .mcp
+            .painted_details_rows(details_height, inner.width);
         let details_rows = details.len() as u16;
         // One blank row above the details keeps the table's last row off
         // the details' first line, the same gap the picker footer
@@ -38,7 +41,11 @@ impl RuntimeCoordinator {
 
         let rows = popup_body_rows(inner, details_rows_with_gap);
 
-        let model = mcp_table_model(&self.state, rows[1].width, rows[1].height);
+        let model = self
+            .state
+            .status
+            .mcp
+            .mcp_table_model(rows[1].width, rows[1].height);
         let title = mcp_panel_title(model.overflow_cue.as_deref(), popup.width);
         render_modal_frame(frame, popup, title, &self.theme);
 

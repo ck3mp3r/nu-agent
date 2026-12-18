@@ -52,17 +52,15 @@ fn allow_always_grant_is_session_only_and_resets_with_new_cache() {
     let mut first_session_cache = SessionGrantCache::default();
     let first_args = args_map!({"command": "echo one"});
     let first = parsed.evaluate("shell", &first_args);
-    let _ = apply_ask_choice(
-        first.clone(),
+    let _ = first.clone().apply_ask_choice(
         AskChoice::AllowAlways,
         &mut first_session_cache,
         "shell",
         ToolSource::Closure,
         &first_args,
     );
-    let first_overridden = apply_session_grant_override(
+    let first_overridden = first_session_cache.override_decision(
         first.clone(),
-        &first_session_cache,
         "shell",
         ToolSource::Closure,
         &first_args,
@@ -72,13 +70,8 @@ fn allow_always_grant_is_session_only_and_resets_with_new_cache() {
     let fresh_session_cache = SessionGrantCache::default();
     let second_args = args_map!({"command": "echo two"});
     let second = parsed.evaluate("shell", &second_args);
-    let second_overridden = apply_session_grant_override(
-        second,
-        &fresh_session_cache,
-        "shell",
-        ToolSource::Closure,
-        &second_args,
-    );
+    let second_overridden =
+        fresh_session_cache.override_decision(second, "shell", ToolSource::Closure, &second_args);
     assert_eq!(second_overridden.action, PermissionAction::Ask);
 }
 

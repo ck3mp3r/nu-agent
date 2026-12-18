@@ -1,11 +1,12 @@
-use crate::catalog::{
-    CallLineRow, CatalogComponent, CodeSurface, DiffView, LaneKind, LaneLine, SurfaceRow,
-};
+use crate::Theme;
+use crate::catalog::{LaneKind, LaneLine};
 use crate::transcript::entry::{
     BannerEntry, MessageEntry, NoticeEntry, TaskEntry, ToolEntry, TranscriptEntry,
 };
-use crate::transcript::ir::DisplayStats;
-use crate::transcript::ir::{ContentLine, DiffTint, MessageRole, NoticeKind, StyleHint};
+use crate::transcript::ir::{
+    ContentKind, Display, DisplaySection, DisplayStats, MessageRole, NoticeKind, RowSurface,
+    StyleHint,
+};
 use crate::transcript::renderer::ItemStatus;
 
 // ---------------------------------------------------------------------------
@@ -66,12 +67,12 @@ fn test_catalog_lane_line_prefix_widths_and_glyphs() -> Result<()> {
         let line = LaneLine::new(kind);
         assert_eq!(line.prefix_width(), width, "{kind:?} prefix width");
         assert_eq!(
-            line.prefix(false),
+            line.head(None, false).gutter(),
             format!("{slot}{}", kind.marker()),
             "{kind:?} row-0 prefix"
         );
         assert_eq!(
-            line.prefix(true),
+            line.head(None, true).gutter(),
             format!("{slot}{}", kind.continuation_marker()),
             "{kind:?} continuation prefix"
         );
@@ -88,10 +89,10 @@ fn test_catalog_lane_line_user_rail_survives_continuation() -> Result<()> {
     let tool = LaneLine::new(LaneKind::Tool);
 
     // -- Exec & Check
-    assert_eq!(user.prefix(false), "╎ ");
-    assert_eq!(user.prefix(true), "╎ ");
-    assert_eq!(tool.prefix(false), "  ⚙ ");
-    assert_eq!(tool.prefix(true), "    ");
+    assert_eq!(user.head(None, false).text(), "╎ ");
+    assert_eq!(user.head(None, true).text(), "╎ ");
+    assert_eq!(tool.head(None, false).text(), "  ⚙ ");
+    assert_eq!(tool.head(None, true).text(), "    ");
     Ok(())
 }
 
@@ -102,51 +103,190 @@ fn test_catalog_lane_line_cursor_slot_marks_row_zero_only() -> Result<()> {
     let line = LaneLine::new(LaneKind::Tool).with_cursor();
 
     // -- Exec & Check
-    assert_eq!(line.prefix(false), "> ⚙ ");
-    assert_eq!(line.prefix(true), "    ", "continuations blank the cursor");
+    assert_eq!(line.head(None, false).text(), "> ⚙ ");
+    assert_eq!(
+        line.head(None, true).text(),
+        "    ",
+        "continuations blank the cursor"
+    );
     assert_eq!(line.prefix_width(), 4, "the cursor never widens the lane");
     Ok(())
 }
 
 // ---------------------------------------------------------------------------
-// CallLineRow
+// RowHead
 // ---------------------------------------------------------------------------
 
-/// The call line is the tool name in emphasis plus the summary in muted, with
-/// the omission rules the call-line projection uses.
+/// WHEN a lane's row carries a status, THE head SHALL draw the glyph after the
+/// gutter on row 0 and blank it on every continuation row.
 #[test]
-fn test_catalog_call_line_row_spans_compose_name_and_summary() -> Result<()> {
+fn test_catalog_row_head_draws_the_status_after_the_gutter() -> Result<()> {
     // -- Setup & Fixtures
-    let full = CallLineRow::new("read", "→ a.rs", None);
-    let no_summary = CallLineRow::new("read", "", None);
-    let no_name = CallLineRow::new("", "→ a.rs", None);
+    let tool = LaneLine::new(LaneKind::Tool);
+    let notice = LaneLine::new(LaneKind::System);
 
     // -- Exec & Check
-    assert_eq!(
-        hints(&full.spans()),
-        [("read", StyleHint::Emphasis), (" → a.rs", StyleHint::Muted)]
-    );
-    assert_eq!(hints(&no_summary.spans()), [("read", StyleHint::Emphasis)]);
-    assert_eq!(hints(&no_name.spans()), [("→ a.rs", StyleHint::Muted)]);
+    let done = tool.head(Some("✓"), false);
+    assert_eq!(done.gutter(), "  ⚙ ");
+    assert_eq!(done.leading(), "✓ ");
+    assert_eq!(done.text(), "  ⚙ ✓ ");
+    assert_eq!(tool.head(Some("✓"), true).text(), "    ");
+    assert_eq!(notice.head(None, false).text(), "  · ");
+    assert_eq!(notice.head(None, false).leading(), "");
     Ok(())
 }
 
-/// The status indicator is the status type's own glyph; an unstatted call has
-/// no indicator.
+// ---------------------------------------------------------------------------
+// Marker inks
+// ---------------------------------------------------------------------------
+
+/// WHEN a lane's row-0 head is read, EACH lane's marker SHALL name its own accent
+/// and the rail's one dim: this is the inventory both surfaces translate, so a lane
+/// cannot be dim on one surface and bright on the other.
 #[test]
-fn test_catalog_call_line_row_indicator_follows_status() -> Result<()> {
+fn test_catalog_marker_ink_inventory_names_every_lane_answer() -> Result<()> {
     // -- Setup & Fixtures
-    let done = CallLineRow::new("read", "→ a.rs", Some(ItemStatus::Done));
-    let running = CallLineRow::new("read", "→ a.rs", Some(ItemStatus::InProgress));
-    let statless = CallLineRow::new("read", "→ a.rs", None);
+    let theme = Theme::default();
+    let cases = [
+        (LaneKind::User, StyleHint::MarkerUser, theme.user_accent),
+        (LaneKind::Tool, StyleHint::MarkerTool, theme.accent),
+        (LaneKind::Compaction, StyleHint::MarkerMuted, theme.muted),
+        (LaneKind::Assistant, StyleHint::MarkerMuted, theme.muted),
+        (LaneKind::Reasoning, StyleHint::MarkerMuted, theme.muted),
+        (LaneKind::System, StyleHint::MarkerNotice, theme.notice),
+        (LaneKind::Banner, StyleHint::MarkerBanner, theme.banner),
+    ];
 
     // -- Exec & Check
-    assert_eq!(done.indicator(0), Some("✓"));
-    assert_eq!(running.indicator(0), Some("⠋"));
-    assert_eq!(running.indicator(100), Some("⠙"));
-    assert_eq!(statless.indicator(0), None);
-    assert_eq!(done.plain_text(0), "✓ read → a.rs");
-    assert_eq!(statless.plain_text(0), "read → a.rs");
+    for (lane, role, slot) in cases {
+        let head = LaneLine::new(lane).head(None, false);
+        assert_eq!(head.marker_hint, role, "{lane:?} names its marker accent");
+        let ink = head.marker_hint.ink(&theme, theme.text);
+        assert_eq!(
+            ink.fg, slot,
+            "{lane:?} paints its marker in the lane accent"
+        );
+        assert!(ink.dim, "{lane:?} wears the rail's dim");
+        assert!(
+            !ink.bold && !ink.italic && !ink.underline,
+            "{lane:?} wears no modifier but the dim: {ink:?}"
+        );
+    }
+    Ok(())
+}
+
+/// WHEN a row continues a lane, THEN only the glyph the row still draws SHALL wear
+/// the rail's dim: the user rail keeps its marker on every row, and every other
+/// lane's blank slot has no glyph on it to dim.
+#[test]
+fn test_catalog_continuation_marker_ink_follows_the_glyph() -> Result<()> {
+    // -- Setup & Fixtures
+    let theme = Theme::default();
+
+    // -- Exec & Check
+    for lane in [
+        LaneKind::User,
+        LaneKind::Tool,
+        LaneKind::Compaction,
+        LaneKind::Assistant,
+        LaneKind::Reasoning,
+        LaneKind::System,
+        LaneKind::Banner,
+    ] {
+        let head = LaneLine::new(lane).head(None, true);
+        let ink = head.marker_hint.ink(&theme, theme.text);
+        if head.marker.trim().is_empty() {
+            assert!(!ink.dim, "{lane:?} blanks its marker, so it dims nothing");
+            continue;
+        }
+        assert_eq!(
+            head.marker.trim(),
+            "╎",
+            "the user rail is the one lane that keeps its glyph: {lane:?}"
+        );
+        assert!(ink.dim, "the user rail wears its dim on every row");
+        assert_eq!(ink.fg, theme.user_accent, "the rail keeps the lane accent");
+    }
+    Ok(())
+}
+
+/// WHEN a text role is resolved, THEN no span of it SHALL carry a dim: the rail's
+/// dim belongs to the marker, and a dimmed `Meta` or `Muted` would dim the entry's
+/// own words instead.
+#[test]
+fn test_catalog_text_roles_stay_dim_free() -> Result<()> {
+    // -- Setup & Fixtures
+    let theme = Theme::default();
+    let roles = [
+        StyleHint::Normal,
+        StyleHint::Emphasis,
+        StyleHint::Meta,
+        StyleHint::Muted,
+        StyleHint::RoleUser,
+        StyleHint::RoleTool,
+        StyleHint::RoleNotice,
+        StyleHint::Banner,
+    ];
+
+    // -- Exec & Check
+    for role in roles {
+        let ink = role.ink(&theme, theme.text);
+        assert!(!ink.dim, "{role:?} is a word, not a rail: {ink:?}");
+    }
+    Ok(())
+}
+
+/// WHEN a head paints itself, THEN its whole gutter SHALL be one span in the
+/// marker's ink: the indent, the cursor slot and the glyph are one rail, so a
+/// surface that paints the gutter paints every column of it in the marker's ink.
+#[test]
+fn test_catalog_head_gutter_is_one_marker_span() -> Result<()> {
+    // -- Setup & Fixtures
+    let tool = LaneLine::new(LaneKind::Tool).with_cursor();
+
+    // -- Exec
+    let head = tool.head(Some("✓"), false);
+    let spans = head.spans();
+
+    // -- Check
+    let gutter = spans.first().ok_or("the head opens on its gutter")?;
+    assert_eq!(gutter.text, head.gutter(), "the gutter is one span");
+    assert_eq!(
+        gutter.hint, head.marker_hint,
+        "the gutter wears the marker ink"
+    );
+    let glyph = spans.get(1).ok_or("the head carries its status glyph")?;
+    assert_eq!(glyph.text, "✓", "the status cell follows the gutter");
+    Ok(())
+}
+
+/// WHEN a row is centered, THE head SHALL shift right so the head and the
+/// content together center in the width.
+#[test]
+fn test_catalog_row_head_centers_with_its_content() -> Result<()> {
+    // -- Setup & Fixtures
+    let banner = LaneLine::new(LaneKind::Banner);
+
+    // -- Exec & Check
+    let head = banner.centered_head(None, false, 4, 20);
+    assert_eq!(head.indent, 6, "(20 - (4 + 4)) / 2");
+    assert_eq!(head.text(), "          ");
+    assert_eq!(banner.centered_head(None, false, 20, 20).indent, 0);
+    Ok(())
+}
+
+/// WHEN the pane is narrower than the lane's own columns, THE budget SHALL keep
+/// one column of content rather than underflow.
+#[test]
+fn test_catalog_lane_content_budget_keeps_one_column() -> Result<()> {
+    // -- Setup & Fixtures
+    let tool = LaneKind::Tool;
+    let user = LaneKind::User;
+
+    // -- Exec & Check
+    assert_eq!(tool.content_budget(80), 72, "80 - 4 - 2 - 2");
+    assert_eq!(user.content_budget(80), 76, "80 - 2 - 2");
+    assert_eq!(tool.content_budget(1), 1, "never zero columns");
     Ok(())
 }
 
@@ -167,104 +307,50 @@ fn test_catalog_stat_row_renders_formatted_stats() -> Result<()> {
     };
 
     // -- Exec
-    let line = crate::transcript::ir::format_stats_line(&stats);
-    let empty = crate::transcript::ir::format_stats_line(&DisplayStats::default());
+    let line = stats.stats_row();
+    let empty = DisplayStats::default().stats_row();
 
     // -- Check
     assert_eq!(line.as_deref(), Some("files=1 +2 -0"));
     assert_eq!(empty, None, "stats with no value draw no row");
-    assert_eq!(
-        CatalogComponent::StatRow(stats).name(),
-        "stat-row",
-        "the component keeps its name"
-    );
     Ok(())
 }
 
 // ---------------------------------------------------------------------------
-// DiffView
+// The projection's surfaces
 // ---------------------------------------------------------------------------
 
-/// A diff view paints each row's own tint; the line-number gutter travels in
-/// the row's spans.
+/// WHEN a display bands, THEN every row of its projection SHALL name the code
+/// surface, and a display of plain sections SHALL name none: the band rule
+/// decides the surface, and the drawer only paints it.
 #[test]
-fn test_catalog_diff_view_reports_row_tints() -> Result<()> {
+fn test_catalog_project_lines_names_the_band_surface() -> Result<()> {
     // -- Setup & Fixtures
-    let view = DiffView::new(vec![
-        ContentLine::single("@@ -1 +1 @@".to_string(), StyleHint::DiffHunk),
-        ContentLine::single_with_tint(
-            "-   1      │old".to_string(),
-            StyleHint::Normal,
-            DiffTint::Remove,
-        ),
-        ContentLine::single_with_tint(
-            "+        1 │new".to_string(),
-            StyleHint::Normal,
-            DiffTint::Add,
-        ),
-    ]);
+    let banded = display(vec![DisplaySection {
+        label: Some("a.rs".to_string()),
+        kind: ContentKind::Diff {
+            language: "diff".to_string(),
+            path: "a.rs".to_string(),
+        },
+        content: "@@ -1 +1 @@\n-old\n+new".to_string(),
+        stats: None,
+    }]);
+    let prose = display(vec![DisplaySection {
+        label: None,
+        kind: ContentKind::Plain,
+        content: "a plain sentence".to_string(),
+        stats: None,
+    }]);
 
     // -- Exec & Check
-    assert_eq!(view.len(), 3);
-    assert_eq!(view.tint(0), None, "a hunk header carries no tint");
-    assert_eq!(view.tint(1), Some(&DiffTint::Remove));
-    assert_eq!(view.tint(2), Some(&DiffTint::Add));
-    assert_eq!(view.tint(3), None, "past the end carries no tint");
-    Ok(())
-}
-
-// ---------------------------------------------------------------------------
-// CodeSurface
-// ---------------------------------------------------------------------------
-
-/// A code surface reserves one margin row above and below its rows.
-#[test]
-fn test_catalog_code_surface_reserves_margin_rows() -> Result<()> {
-    // -- Setup & Fixtures
-    let surface = CodeSurface::new(vec![
-        SurfaceRow::Text(ContentLine::single(
-            "fn a() {}".to_string(),
-            StyleHint::Normal,
-        )),
-        SurfaceRow::Diff(DiffView::new(vec![ContentLine::single(
-            "+        1 │new".to_string(),
-            StyleHint::Normal,
-        )])),
-    ]);
-    let empty = CodeSurface::new(Vec::new());
-
-    // -- Exec & Check
-    assert_eq!(CodeSurface::MARGIN_ROWS, 2);
-    assert_eq!(surface.len(), 2, "two source rows");
-    assert!(!surface.is_empty());
-    assert!(empty.is_empty());
-    Ok(())
-}
-
-/// The catalog bundle carries all five component kinds.
-#[test]
-fn test_catalog_component_bundles_every_kind() -> Result<()> {
-    // -- Setup & Fixtures
-    let components = [
-        CatalogComponent::LaneLine(LaneLine::new(LaneKind::Tool)),
-        CatalogComponent::CallLineRow(CallLineRow::new("read", "→ a.rs", None)),
-        CatalogComponent::StatRow(DisplayStats::default()),
-        CatalogComponent::DiffView(DiffView::new(Vec::new())),
-        CatalogComponent::CodeSurface(CodeSurface::new(Vec::new())),
-    ];
-
-    // -- Exec & Check
-    let names: Vec<&str> = components.iter().map(CatalogComponent::name).collect();
-    assert_eq!(
-        names,
-        [
-            "lane-line",
-            "call-line-row",
-            "stat-row",
-            "diff-view",
-            "code-surface"
-        ]
-    );
+    let rows = banded.project_lines();
+    assert!(!rows.is_empty(), "the band projects rows");
+    for row in &rows {
+        assert_eq!(row.surface, Some(RowSurface::Code), "{row:?}");
+    }
+    for row in prose.project_lines() {
+        assert_eq!(row.surface, None, "{row:?}");
+    }
     Ok(())
 }
 
@@ -273,13 +359,6 @@ fn test_catalog_component_bundles_every_kind() -> Result<()> {
 // ---------------------------------------------------------------------------
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
-
-fn hints(spans: &[crate::transcript::ir::Span]) -> Vec<(&str, StyleHint)> {
-    spans
-        .iter()
-        .map(|span| (span.text.as_str(), span.hint.clone()))
-        .collect()
-}
 
 fn message_entry(role: MessageRole) -> TranscriptEntry {
     TranscriptEntry::Message(MessageEntry {
@@ -324,4 +403,12 @@ fn banner_entry() -> TranscriptEntry {
     TranscriptEntry::Banner(BannerEntry {
         text: "banner".to_string(),
     })
+}
+
+/// One display over `sections`, with no title of its own.
+fn display(sections: Vec<DisplaySection>) -> Display {
+    Display {
+        title: None,
+        sections,
+    }
 }

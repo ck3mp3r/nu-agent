@@ -1,8 +1,8 @@
 //! `TurnError` — sum-type error for a single conversation turn.
 //!
-//! Replaces the old struct that used a `cancelled: bool` flag and an
-//! `Option<Vec<Message>>` to distinguish error categories.  Consumers now
-//! pattern-match on variants instead of interrogating boolean fields.
+//! The type is a sum over error categories: consumers pattern-match on variants
+//! instead of interrogating a boolean flag or an optional message list, so a
+//! category is stated once and carried in the variant that names it.
 //!
 //! # `CompletionErrorKind` derivation
 //!

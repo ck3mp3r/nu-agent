@@ -1,31 +1,35 @@
-use crate::RenderBackend;
 use crate::backend::RowRect;
 use crate::gallery::Gallery;
 use crate::plain::PlainBackend;
+use crate::planner::{EntryFamily, PlannedItem};
 use crate::theme::Theme;
 use crate::transcript::entry::{MessageEntry, ToolEntry, TranscriptEntry};
 use crate::transcript::ir::{ContentKind, Display, DisplaySection, MessageRole, ToolName};
+use crate::transcript::render::{FamilyRender, RowContext};
 use crate::transcript::renderer::ItemStatus;
 use agnt_kernel::ToolCall;
+
+use crate::backend::TranscriptBackend;
 
 // ---------------------------------------------------------------------------
 // Flat output
 // ---------------------------------------------------------------------------
 
 /// The plain backend writes the content text alone: no lane marker, no rail,
-/// no leading pad.
+/// no leading pad. A user block's own margin rows paint as blank rows, the one
+/// row shape the flat output has for them.
 #[test]
 fn test_plain_backend_renders_flat_text() -> Result<()> {
     // -- Setup & Fixtures
     let entry = user_entry("Hello there");
-    let rows = PlainBackend::default().measure(&entry, 40);
+    let planned = planned(&entry, EntryFamily::User, 40);
     let mut backend = PlainBackend::default();
 
     // -- Exec
-    backend.render(&entry, RowRect::new(0, 40, rows), &Theme::default());
+    backend.paint_item(&planned, &Theme::default());
 
     // -- Check
-    assert_eq!(backend.output(), ["Hello there"]);
+    assert_eq!(backend.output(), ["", "Hello there", ""]);
     for line in backend.output() {
         assert!(
             !line.starts_with('⚙') && !line.starts_with('╎') && !line.starts_with('·'),
@@ -36,20 +40,20 @@ fn test_plain_backend_renders_flat_text() -> Result<()> {
     Ok(())
 }
 
-/// A tool entry is its call line plus the attached preview content — no
-/// background margin rows above or below the code surface.
+/// A tool entry is its call line, the band's two margin rows and the preview
+/// content between them — the band's margins are the entry's own rows.
 #[test]
 fn test_plain_backend_tool_renders_call_line_and_preview() -> Result<()> {
     // -- Setup & Fixtures
     let entry = tool_entry("a.rs", code_display());
-    let rows = PlainBackend::default().measure(&entry, 40);
+    let planned = planned(&entry, EntryFamily::ToolCard, 40);
     let mut backend = PlainBackend::default();
 
     // -- Exec
-    backend.render(&entry, RowRect::new(0, 40, rows), &Theme::default());
+    backend.paint_item(&planned, &Theme::default());
 
     // -- Check
-    assert_eq!(backend.output(), ["read → a.rs", "fn a() {}"]);
+    assert_eq!(backend.output(), ["read → a.rs", "", "fn a() {}", ""]);
     Ok(())
 }
 
@@ -60,14 +64,15 @@ fn test_plain_backend_tool_renders_call_line_and_preview() -> Result<()> {
 fn test_plain_backend_identity_rail_replaces_the_summary() -> Result<()> {
     // -- Setup & Fixtures
     let entry = plugin_entry(Some(code_display()));
-    let rows = PlainBackend::default().measure(&entry, 40);
+    let planned = planned(&entry, EntryFamily::ToolCard, 40);
     let mut backend = PlainBackend::default();
 
     // -- Exec
-    backend.render(&entry, RowRect::new(0, 40, rows), &Theme::default());
+    backend.paint_item(&planned, &Theme::default());
 
-    // -- Check: no arrow, no arguments text — the name, then the card's rows.
-    assert_eq!(backend.output(), ["write_diagram", "fn a() {}"]);
+    // -- Check: no arrow, no arguments text — the name, the band's two margin
+    // rows, and the card's rows between them.
+    assert_eq!(backend.output(), ["write_diagram", "", "fn a() {}", ""]);
     Ok(())
 }
 
@@ -77,77 +82,61 @@ fn test_plain_backend_identity_rail_replaces_the_summary() -> Result<()> {
 fn test_plain_backend_previewless_plugin_keeps_the_summary() -> Result<()> {
     // -- Setup & Fixtures
     let entry = plugin_entry(None);
-    let rows = PlainBackend::default().measure(&entry, 40);
+    let planned = planned(&entry, EntryFamily::Tool, 40);
     let mut backend = PlainBackend::default();
 
     // -- Exec
-    backend.render(&entry, RowRect::new(0, 40, rows), &Theme::default());
+    backend.paint_item(&planned, &Theme::default());
 
-    // -- Check
+    // -- Check: the row wraps at the tool lane's own budget, so the summary keeps
+    // its start and continues on the row below.
     assert_eq!(
         backend.output(),
-        [r#"write_diagram → {"content":"graph TD"}"#]
+        ["write_diagram →", r#"{"content":"graph TD"}"#]
     );
     Ok(())
 }
 
-/// `measure` reports exactly the rows `render` writes, for every family.
+/// The rows a planned item carries are exactly the rows the backend paints, for
+/// every family.
 #[test]
-fn test_plain_backend_measure_matches_rendered_rows() -> Result<()> {
-    // -- Setup & Fixtures
-    let backend = PlainBackend::default();
-
+fn test_plain_backend_paints_the_rows_it_is_handed() -> Result<()> {
     // -- Exec & Check
     for sample in Gallery::samples() {
         let width = Gallery::WIDTH;
-        let measured = backend.measure(&sample.entry, width);
+        let planned = planned(&sample.entry, sample.family, width);
+        let rows = planned.rows.len();
         let mut painting = PlainBackend::default();
-        painting.render(
-            &sample.entry,
-            RowRect::new(0, width, measured),
-            &Theme::default(),
-        );
+        painting.paint_item(&planned, &Theme::default());
         assert_eq!(
             painting.line_count(),
-            measured,
-            "measure and render must agree for {}",
+            rows,
+            "the painted rows are the item's rows for {}",
             sample.name
         );
-        assert!(measured > 0, "{} renders at least one row", sample.name);
+        assert!(rows > 0, "{} renders at least one row", sample.name);
     }
     Ok(())
 }
 
-/// A non-zero rect row pads the output so the entry lands on its planned row.
-#[test]
-fn test_plain_backend_render_positions_at_rect_row() -> Result<()> {
-    // -- Setup & Fixtures
-    let entry = user_entry("row three");
-    let mut backend = PlainBackend::default();
-
-    // -- Exec
-    backend.render(&entry, RowRect::new(2, 40, 1), &Theme::default());
-
-    // -- Check
-    assert_eq!(backend.line_count(), 3);
-    assert_eq!(backend.output(), ["", "", "row three"]);
-    Ok(())
-}
-
-/// Long text wraps at the rect width; every row fits.
+/// Long text wraps at the row's own lane budget — the width less the lane's
+/// head and the right margin — and every row fits.
 #[test]
 fn test_plain_backend_wraps_to_width() -> Result<()> {
     // -- Setup & Fixtures
     let entry = user_entry("alpha beta gamma delta");
     let width = 12;
-    let rows = PlainBackend::default().measure(&entry, width);
+    let planned = planned(&entry, EntryFamily::User, width);
     let mut backend = PlainBackend::default();
 
     // -- Exec
-    backend.render(&entry, RowRect::new(0, width, rows), &Theme::default());
+    backend.paint_item(&planned, &Theme::default());
 
     // -- Check
-    assert_eq!(backend.output(), ["alpha beta", "gamma delta"]);
+    assert_eq!(
+        backend.output(),
+        ["", "alpha", "beta", "gamma", "delta", ""]
+    );
     for line in backend.output() {
         assert!(line.chars().count() <= width, "{line:?} fits {width}");
     }
@@ -159,6 +148,17 @@ fn test_plain_backend_wraps_to_width() -> Result<()> {
 // ---------------------------------------------------------------------------
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
+
+/// One planned block carrying `entry`'s rows at `width`.
+fn planned(entry: &TranscriptEntry, family: EntryFamily, width: usize) -> PlannedItem {
+    let rows = entry.rows(&RowContext::new(width, false, 0));
+    PlannedItem {
+        index: 0,
+        entry: Some(family),
+        rect: RowRect::new(0, width, rows.len()),
+        rows,
+    }
+}
 
 fn user_entry(markdown: &str) -> TranscriptEntry {
     TranscriptEntry::Message(MessageEntry {

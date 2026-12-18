@@ -12,8 +12,8 @@ use crate::discovery::{
 
 /// Concrete mDNS-based peer discovery.
 ///
-/// Owns the shared [`ServiceDaemon`] root, the [`DiscoveryService`] for
-/// advertising this agent, and the [`DiscoveryBrowser`] for discovering
+/// Owns the shared [`ServiceDaemon`] root, the `DiscoveryService` for
+/// advertising this agent, and the `DiscoveryBrowser` for discovering
 /// peers.  All three share the same daemon so that registration and browsing
 /// go through a single mDNS responder.
 pub struct MdnsPeerDiscovery {
@@ -222,7 +222,7 @@ impl MdnsPeerDiscovery {
     /// queue keeps a sender clone for the same listener, so the old channel
     /// would stay connected and its thread would park forever. `stop_browse`
     /// drops those senders, so the previous channel closes, the previous
-    /// browse thread exits, and dropping the previous [`DiscoveryBrowser`]
+    /// browse thread exits, and dropping the previous `DiscoveryBrowser`
     /// joins it.
     ///
     /// Returns the receiver of the new browse, or `None` when mDNS is not
@@ -256,7 +256,7 @@ impl MdnsPeerDiscovery {
         // and purges every pending retransmission, which otherwise keeps a
         // sender clone alive forever. It must run BEFORE the fresh browse —
         // both share the same service-type key, which is this mesh's derived
-        // type and no longer a shared constant.
+        // type.
         let service_type = mesh_service_type(&mesh_key);
         if let Err(e) = daemon.stop_browse(&service_type) {
             log::warn!("mDNS rediscover: stop_browse failed for '{service_type}': {e}");

@@ -130,7 +130,7 @@ async fn test_integration_agent_run_agent_default_max_tool_turns_is_twenty() -> 
     assert_eq!(
         bodies.len(),
         20 * (1 + usize::from(agnt_runtime::config::defaults::MAX_TURNS_FEEDBACK_RETRIES)),
-        "stderr mode must apply the pipeline-mode default budget of 20 tool-call rounds"
+        "TTY mode applies the pipeline-mode default budget of 20 tool-call rounds"
     );
     Ok(())
 }

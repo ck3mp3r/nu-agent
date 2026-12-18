@@ -7,7 +7,7 @@ use ratatui::{
 
 use crate::runtime::panels::{
     PLUGINS_TABLE_COLUMN_SPACING, PLUGINS_TABLE_COLUMNS, details_height_for_inner_height,
-    plugins_painted_details_rows, plugins_panel_title, plugins_table_model,
+    plugins_panel_title,
 };
 use crate::runtime::render::frame::popup_body_rows;
 use crate::runtime::render::picker_table::{PickerTableLayout, render_picker_table};
@@ -27,7 +27,11 @@ impl RuntimeCoordinator {
         // the ladder is the cap, and the stack is wrapped to the pane's
         // width so what the table gives up is exactly what is drawn.
         let details_height = details_height_for_inner_height(inner.height);
-        let details = plugins_painted_details_rows(&self.state, details_height, inner.width);
+        let details = self
+            .state
+            .status
+            .plugin
+            .painted_details_rows(details_height, inner.width);
         let details_rows = details.len() as u16;
         // One blank row above the details keeps the table's last row off
         // the details' first line. An empty pane claims no rows at all.
@@ -36,7 +40,11 @@ impl RuntimeCoordinator {
 
         let rows = popup_body_rows(inner, details_rows_with_gap);
 
-        let model = plugins_table_model(&self.state, rows[1].width, rows[1].height);
+        let model = self
+            .state
+            .status
+            .plugin
+            .plugins_table_model(rows[1].width, rows[1].height);
         let title = plugins_panel_title(model.overflow_cue.as_deref(), popup.width);
         render_modal_frame(frame, popup, title, &self.theme);
 

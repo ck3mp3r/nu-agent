@@ -18,12 +18,12 @@ fn failed_settle_keeps_its_card_and_draws_no_body() -> Result<()> {
     let arguments = r#"{"kind":"stateDiagram-v2","source":"stateDiagram-v2\n  [*] --> Idle"}"#;
     let sentence = "cannot render: stateDiagram-v2";
     reduce_ui(&mut state, started("render_mermaid", arguments));
-    apply_permission_request_display(
+    fold_record(
         &mut state,
-        &permission_requested(
+        SessionRecord::Permission(permission_requested(
             tool_call("render_mermaid", arguments),
             Some("stateDiagram-v2\n  [*] --> Idle"),
-        ),
+        )),
     );
 
     // -- Exec
@@ -69,9 +69,9 @@ fn cancelled_settle_keeps_its_card_and_draws_no_body() -> Result<()> {
     let arguments = r#"{"command":"ls"}"#;
     let message = agnt_runtime::hook::chain::CANCELLED_DISPATCH_MESSAGE;
     reduce_ui(&mut state, started("nu", arguments));
-    apply_permission_request_display(
+    fold_record(
         &mut state,
-        &permission_requested(tool_call("nu", arguments), Some("ls")),
+        SessionRecord::Permission(permission_requested(tool_call("nu", arguments), Some("ls"))),
     );
 
     // -- Exec

@@ -41,17 +41,13 @@ fn test_interaction_session_records_started_unhydrated_clears_and_banners() -> R
         "a fresh session start is a fold the surface handles"
     );
     let entries = state.transcript.entries();
-    assert_eq!(
-        entries.len(),
-        1,
-        "the transcript holds exactly the startup banner"
-    );
-    let Some(entry) = entries.first() else {
-        return Err("expected the startup banner".into());
-    };
     assert!(
-        matches!(entry, TranscriptEntry::Banner(_)),
-        "the one remaining entry must be the banner, not a session row"
+        entries.is_empty(),
+        "the fresh transcript holds none of the departed session's rows"
+    );
+    assert!(
+        shows_boot_banner(&state),
+        "the fresh session opens on the startup banner"
     );
     assert_eq!(state.scroll.scroll_offset, 0, "the scroll offset resets");
     assert!(
@@ -85,10 +81,8 @@ fn test_interaction_session_records_started_hydrated_keeps_transcript() -> Resul
     let entries = state.transcript.entries();
     assert_eq!(entries.len(), 1, "the loaded history stays as it arrived");
     assert!(
-        entries
-            .iter()
-            .all(|entry| !matches!(entry, TranscriptEntry::Banner(_))),
-        "a hydrated start pushes no banner of its own"
+        !shows_boot_banner(&state),
+        "a hydrated start shows no banner of its own"
     );
     assert_eq!(
         state.status.tokens.latest_total_tokens,

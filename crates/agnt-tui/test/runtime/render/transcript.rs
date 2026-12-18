@@ -8,8 +8,20 @@
 #[path = "transcript/layout.rs"]
 mod layout;
 
+#[path = "transcript/oracle.rs"]
+mod oracle;
+
+#[path = "transcript/colour.rs"]
+mod colour;
+
+#[path = "transcript/boot.rs"]
+mod boot;
+
 #[path = "transcript/cursor.rs"]
 mod cursor;
+
+#[path = "transcript/chrome_rows.rs"]
+mod chrome_rows;
 
 #[path = "transcript/display.rs"]
 mod display;

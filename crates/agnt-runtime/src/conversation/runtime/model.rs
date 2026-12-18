@@ -11,6 +11,7 @@ use crate::catalog::PickerCatalogSource;
 use crate::conversation::managers::SessionManager;
 use crate::conversation::state::memory::MemoryOf;
 use crate::protocol::model_switching::ModelSwitching;
+use crate::session::rig_state::SessionStateStore;
 
 impl<Prov, Tools, Sess, Persona, Multi> AgentRuntime<Prov, Tools, Sess, Persona, Multi>
 where
@@ -118,13 +119,7 @@ where
         if let Some(session_id) = self.final_session_id.clone() {
             match self.session.rig_store(&session_id).await {
                 Ok(store) => {
-                    if let Err(error) = crate::session::rig_state::write_state_records(
-                        store,
-                        identity.clone(),
-                        None,
-                    )
-                    .await
-                    {
+                    if let Err(error) = store.write_state_records(identity.clone(), None).await {
                         log::warn!(
                             "failed to write the model state record of '{session_id}': {error}"
                         );

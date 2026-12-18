@@ -49,11 +49,7 @@ impl RuntimeCoordinator {
 
     /// Consume one surface input: a key, a wheel notch, or a resize.
     pub fn reduce_input(&mut self, input: UiInput) -> bool {
-        let folded = crate::interaction::reducer::reduce(
-            &mut self.state,
-            input,
-            Some(&self.cancel_controller),
-        );
+        let folded = self.state.reduce(input, Some(&self.cancel_controller));
         // A fold that queued a shared UI action cannot apply it inline: the key
         // lens is still borrowing the state it dispatched from.
         folded | self.state.drain_launch_requests()
@@ -63,11 +59,7 @@ impl RuntimeCoordinator {
     /// point for the bus: every record, narration event, lifecycle step, and
     /// control command converges here.
     pub(crate) fn reduce_render_input(&mut self, input: RenderInput<'_>) -> bool {
-        let folded = crate::interaction::reducer::reduce(
-            &mut self.state,
-            input,
-            Some(&self.cancel_controller),
-        );
+        let folded = self.state.reduce(input, Some(&self.cancel_controller));
         folded | self.state.drain_launch_requests()
     }
 

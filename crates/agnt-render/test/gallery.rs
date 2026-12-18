@@ -19,7 +19,7 @@ fn test_gallery_snapshots_cover_every_family() -> Result<()> {
         ("task", EntryFamily::Task),
         ("notice", EntryFamily::Notice),
         ("banner", EntryFamily::Banner),
-        ("tool-diff", EntryFamily::Tool),
+        ("tool-diff", EntryFamily::ToolCard),
         ("message-blank-lines", EntryFamily::User),
         ("reasoning-rail", EntryFamily::Reasoning),
     ];
@@ -76,49 +76,55 @@ fn test_gallery_snapshots_are_flat_text() -> Result<()> {
 fn test_gallery_snapshots_golden() -> Result<()> {
     // -- Setup & Fixtures
     let expected = [
-        ("message", "What changed in the render loop?"),
+        ("message", "\nWhat changed in the render loop?\n"),
         ("tool", "read → src/render.rs\nseam 2 now plans the gaps"),
         ("tool-result", "edit → src/render.rs (diff)\nresult body"),
         ("task", "Compaction · auto"),
-        ("notice", "Compaction skipped: transcript is short"),
+        ("notice", "Compaction skipped: transcript is\nshort"),
         ("banner", "nu-agent"),
         (
             "tool-diff",
             "\
-edit → crates/agnt-render/src/plain.rs
-(diff)
+edit → crates/agnt-render/src/
+plain.rs (diff)
+
 files=1 +2 -1
---- a/crates/agnt-render/src/plain.rs
-+++ b/crates/agnt-render/src/plain.rs
+--- a/crates/agnt-render/src/
+plain.rs
++++ b/crates/agnt-render/src/
+plain.rs
 @@ -118,7 +118,8 @@
   118  118 │fn content_rows(entry:
 &TranscriptEntry, width: usize) ->
 Vec<String> {
   119  119 │    let width =
 width.max(1);
-- 120      │    content_lines(entry,
-width)
+- 120      │
+content_lines(entry, width)
 +      120 │    let wrapping =
 WrapMode::first_fit(width);
-+      121 │    content_lines(entry,
-wrapping)
++      121 │
+content_lines(entry, wrapping)
   121  122 │        .iter()
-  122  123 │        .flat_map(|line|
-wrap_line(&rendered_line_to_plain_text(l
-ine), width))
+  122  123 │        .flat_map(|
+line|
+wrap_line(&rendered_line_to_plain_
+text(line), width))
   123  124 │        .collect()
-}",
+}
+",
         ),
         (
             "message-blank-lines",
             "\
 Two seams moved in this wave.
 
-The planner now plans the gap rows, so a
-wrapped preview keeps its spacing.
+The planner now plans the gap rows,
+so a wrapped preview keeps its
+spacing.
 
-The TTY strips the escapes back to the
-plain rows.",
+The TTY strips the escapes back to
+the plain rows.",
         ),
         ("reasoning-rail", "Thinking · 1.2s"),
     ];
@@ -127,75 +133,17 @@ plain rows.",
     let snapshots = Gallery::snapshots();
 
     // -- Check
-    for (snapshot, (name, text)) in snapshots.iter().zip(expected) {
-        assert_eq!(snapshot.name, name);
-        assert_eq!(snapshot.text, text, "{name} snapshot");
-    }
+    let actual: Vec<(&str, &str)> = snapshots
+        .iter()
+        .map(|snapshot| (snapshot.name, snapshot.text.as_str()))
+        .collect();
+    let wanted: Vec<(&str, &str)> = expected.to_vec();
+    assert_eq!(actual, wanted, "gallery snapshots");
     assert_snapshot_kinds_are_distinct(&snapshots)?;
     Ok(())
 }
 
 // ---------------------------------------------------------------------------
-// Catalog components
-// ---------------------------------------------------------------------------
-
-/// The catalog components join the family snapshots: one sample per
-/// component, in catalog order.
-#[test]
-fn test_gallery_component_snapshots_cover_the_catalog() -> Result<()> {
-    // -- Setup & Fixtures
-    let expected = [
-        "lane-line",
-        "call-line-row",
-        "stat-row",
-        "diff-view",
-        "code-surface",
-    ];
-
-    // -- Exec
-    let samples = Gallery::component_samples();
-    let snapshots = Gallery::component_snapshots();
-
-    // -- Check
-    assert_eq!(samples.len(), expected.len(), "one sample per component");
-    assert_eq!(snapshots.len(), expected.len(), "one snapshot per sample");
-    for ((sample, snapshot), name) in samples.iter().zip(&snapshots).zip(expected) {
-        assert_eq!(sample.component.name(), name);
-        assert_eq!(snapshot.name, name);
-        assert!(!snapshot.text.is_empty(), "{name} snapshot has text");
-    }
-    assert_eq!(
-        Gallery::snapshots().len(),
-        Gallery::samples().len(),
-        "the family snapshots stay alongside the components"
-    );
-    Ok(())
-}
-
-/// The component snapshots are the golden fixtures: exact plain text per
-/// component.
-#[test]
-fn test_gallery_component_snapshots_golden() -> Result<()> {
-    // -- Setup & Fixtures
-    let expected = [
-        ("lane-line", "  ⚙ "),
-        ("call-line-row", "✓ read → src/render.rs"),
-        ("stat-row", "files=1 +2 -0"),
-        ("diff-view", "@@ -1 +1 @@\n-   1      │old\n+        1 │new"),
-        ("code-surface", "\nlet a = 1;\n"),
-    ];
-
-    // -- Exec
-    let snapshots = Gallery::component_snapshots();
-
-    // -- Check
-    for (snapshot, (name, text)) in snapshots.iter().zip(expected) {
-        assert_eq!(snapshot.name, name);
-        assert_eq!(snapshot.text, text, "{name} snapshot");
-    }
-    Ok(())
-}
-
 // ---------------------------------------------------------------------------
 // Test Support
 // ---------------------------------------------------------------------------

@@ -1,6 +1,4 @@
 use super::{ToolCallLine, ToolCallStatus};
-use agnt_render::transcript::entry::TranscriptEntry;
-use agnt_render::transcript::renderer::ItemStatus;
 use agnt_runtime::protocol::events::ToolCallId;
 use std::collections::{HashMap, VecDeque};
 
@@ -44,16 +42,9 @@ impl<'a> ToolCallBookkeeping<'a> {
         id
     }
 
-    /// Pop the active call for `key`, stamp its terminal status, and stamp
-    /// the tool entry it owns. Returns the entry index when the call was
-    /// tracked, so the caller can record the completion display in place.
-    pub(super) fn finish_tool_call(
-        &mut self,
-        key: &ToolCallId,
-        success: Option<bool>,
-        entries: &mut [TranscriptEntry],
-        status: ItemStatus,
-    ) -> Option<usize> {
+    /// Pop the active call for `key` and stamp its terminal status. Returns the
+    /// entry index when the call was tracked.
+    pub(super) fn finish_tool_call(&mut self, key: &ToolCallId, success: bool) -> Option<usize> {
         let key = key.as_str().to_string();
         let maybe_id = self
             .active_ids_by_key
@@ -70,16 +61,9 @@ impl<'a> ToolCallBookkeeping<'a> {
         let id = maybe_id?;
         let tool = self.calls.iter_mut().find(|tool| tool.id == id)?;
         tool.status = match success {
-            Some(true) => ToolCallStatus::Done,
-            Some(false) => ToolCallStatus::Failed,
-            None => ToolCallStatus::Unknown,
+            true => ToolCallStatus::Done,
+            false => ToolCallStatus::Failed,
         };
-        let block_index = tool.block_index;
-        if let Some(block_index) = block_index
-            && let Some(TranscriptEntry::Tool(entry)) = entries.get_mut(block_index)
-        {
-            entry.status = status;
-        }
-        block_index
+        tool.block_index
     }
 }

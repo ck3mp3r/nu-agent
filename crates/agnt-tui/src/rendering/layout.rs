@@ -5,14 +5,13 @@ use ratatui::widgets::Widget;
 pub const INPUT_PROMPT_WIDTH: u16 = 2;
 pub const INPUT_MIN_HEIGHT: u16 = 1;
 pub const INPUT_MAX_HEIGHT: u16 = 6;
-pub const MAIN_SIDE_MARGIN: u16 = 1;
 
 /// The number of visual rows the input textarea renders at `content_width`,
 /// counting soft-wrapped rows.
 ///
 /// The count is read from the textarea's own wrap state, never recomputed here.
 /// Rendering the widget into a scratch buffer at the content width installs the
-/// crate's screen map, and [`TextArea::screen_to_data`] then reports the text
+/// crate's screen map, and [`ratatui_textarea::TextArea::screen_to_data`] then reports the text
 /// position each visual row starts at. That position strictly increases while a
 /// row exists and stops advancing past the last one, so the row index at which it
 /// repeats is the visual row count.

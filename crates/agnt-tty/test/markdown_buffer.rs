@@ -58,3 +58,46 @@ fn inline_code_is_buffered() {
     assert_eq!(buf.push("use `code"), "use ");
     assert_eq!(buf.push("` here"), "`code` here");
 }
+
+#[test]
+fn open_table_is_buffered_until_a_blank_line_closes_it() {
+    let mut buf = StreamingMarkdownBuffer::default();
+    // Every row of a table re-measures the columns above it, so no row is
+    // released while the table is still growing.
+    assert_eq!(buf.push("| a | b |\n| --- | --- |\n| 1 | 2 |\n"), "");
+    assert_eq!(buf.push("\n"), "| a | b |\n| --- | --- |\n| 1 | 2 |\n\n");
+}
+
+#[test]
+fn a_table_is_released_whole_when_prose_ends_it() {
+    let mut buf = StreamingMarkdownBuffer::default();
+    assert_eq!(buf.push("| a |\n| --- |\n"), "");
+    assert_eq!(buf.push("text\n"), "| a |\n| --- |\ntext\n");
+}
+
+#[test]
+fn an_aligned_table_is_buffered_too() {
+    let mut buf = StreamingMarkdownBuffer::default();
+    assert_eq!(buf.push("| a | b |\n| :-- | --: |\n"), "");
+}
+
+#[test]
+fn a_line_that_could_open_a_table_is_held_back() {
+    let mut buf = StreamingMarkdownBuffer::default();
+    // The line carrying cells has no successor yet: the next line decides
+    // whether the block is a table.
+    assert_eq!(buf.push("| a | b |\n"), "");
+    assert_eq!(buf.push("prose\n"), "| a | b |\nprose\n");
+}
+
+#[test]
+fn a_setext_underline_opens_no_table() {
+    let mut buf = StreamingMarkdownBuffer::default();
+    assert_eq!(buf.push("title\n---\ntext\n"), "title\n---\ntext\n");
+}
+
+#[test]
+fn a_blockquoted_table_is_buffered() {
+    let mut buf = StreamingMarkdownBuffer::default();
+    assert_eq!(buf.push("> | a | b |\n> | --- | --- |\n"), "");
+}

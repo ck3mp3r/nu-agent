@@ -5,6 +5,7 @@ use crate::state::AppState;
 use agnt_runtime::orchestrator::events::{
     PickerReply, RefreshAgentPickerResult, RefreshSessionPickerResult,
 };
+use agnt_runtime::protocol::picker::AgentPickerOption;
 
 use super::rows::sort_picker_options;
 use super::types::{ActivePicker, PickerOption};
@@ -83,11 +84,9 @@ impl AppState {
             Ok(summaries) => {
                 self.status.identity.agent_cycle_names =
                     summaries.iter().map(|s| s.name.clone()).collect();
-                let catalog =
-                    agnt_runtime::protocol::picker::build_agent_picker_catalog(&summaries);
-                let options: Vec<PickerOption> =
-                    catalog.into_iter().map(PickerOption::from).collect();
-                self.set_picker_options(ActivePicker::Agent, options);
+                let catalog: Vec<AgentPickerOption> =
+                    summaries.iter().map(AgentPickerOption::from).collect();
+                self.set_picker_options(ActivePicker::Agent, catalog);
             }
             Err(message) => self.status.message.set_warning(message),
         }

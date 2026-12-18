@@ -1,14 +1,11 @@
-//! The transcript record's two directions in the resolver: the fold that writes
-//! a session's blocks as the store's rows, and the read that builds the entries
-//! the hydration consumes from those rows.
+//! The transcript record's read in the resolver: the store's rehydration read of
+//! the log a live turn wrote.
 
 // region:    --- Modules
 
-mod fold;
 mod read;
 mod store;
 
-pub(super) use fold::result_text;
-pub(crate) use read::read_entries;
+pub(crate) use read::read_records;
 
 // endregion: --- Modules

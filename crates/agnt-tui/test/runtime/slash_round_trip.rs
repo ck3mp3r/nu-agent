@@ -9,7 +9,7 @@
 use crate::interaction::input::{TerminalEvent, TerminalKey};
 use crate::runtime::test_driver::{DriveEvent, RenderLoopDriver};
 use crate::state::UiPhase;
-use crate::test_support::{entry_text, session_started_resumed, system_message};
+use crate::test_support::{entry_text, session_started_resumed, shows_boot_banner, system_message};
 use agnt_render::transcript::entry::TranscriptEntry;
 use agnt_runtime::bus::FactRecord;
 use agnt_runtime::orchestrator::events::OrchestratorEvent;
@@ -385,13 +385,8 @@ async fn test_runtime_slash_round_trip_resumed_start_keeps_the_surface() -> Resu
         "a resumed start must not clear the rows it resumed"
     );
     assert!(
-        !driver
-            .state()
-            .transcript
-            .entries()
-            .iter()
-            .any(|entry| matches!(entry, TranscriptEntry::Banner(_))),
-        "a resumed start pushes no banner"
+        !shows_boot_banner(driver.state()),
+        "a resumed start shows no banner"
     );
     Ok(())
 }

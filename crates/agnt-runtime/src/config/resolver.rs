@@ -308,16 +308,16 @@ impl PluginConfig {
             .as_ref()
             .and_then(|cache| cache.get_spec(self.cache_section(provider), model))
         {
-            if is_off && !lists_level(row, LEVEL_OFF) {
+            if is_off && !row.lists_level(LEVEL_OFF) {
                 return Err(cannot_disable_message(model));
             }
             if let Reasoning::Effort(effort) = &reasoning
-                && !lists_level(row, effort.as_str())
+                && !row.lists_level(effort.as_str())
             {
                 return Err(format!(
                     "Model '{model}' does not offer reasoning level '{word}': its catalog row \
                      lists {}",
-                    listed_levels(row)
+                    row.listed_levels()
                 ));
             }
             return Ok(reasoning);
@@ -344,6 +344,26 @@ impl PluginConfig {
         ))
     }
 }
+
+// region:    --- ModelSpec
+
+impl ModelSpec {
+    /// Whether the row lists `word` among its reasoning levels.
+    fn lists_level(&self, word: &str) -> bool {
+        self.reasoning_options.iter().any(|level| level == word)
+    }
+
+    /// The levels the row lists, as the refusal names them.
+    fn listed_levels(&self) -> String {
+        if self.reasoning_options.is_empty() {
+            "no reasoning levels".to_string()
+        } else {
+            self.reasoning_options.join(", ")
+        }
+    }
+}
+
+// endregion: --- ModelSpec
 
 // region:    --- Support
 
@@ -405,20 +425,6 @@ fn rig_row_takes(support: &ReasoningSupport) -> String {
             "takes a reasoning budget, not an effort level".to_string()
         }
         _ => "takes no effort level".to_string(),
-    }
-}
-
-/// Whether the catalog row lists `word` among its reasoning levels.
-fn lists_level(row: &ModelSpec, word: &str) -> bool {
-    row.reasoning_options.iter().any(|level| level == word)
-}
-
-/// The levels `row` lists, as an error message names them.
-fn listed_levels(row: &ModelSpec) -> String {
-    if row.reasoning_options.is_empty() {
-        "no reasoning levels".to_string()
-    } else {
-        row.reasoning_options.join(", ")
     }
 }
 

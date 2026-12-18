@@ -34,10 +34,11 @@ fn armed(driver: &RenderLoopDriver) -> bool {
 
 // region:    --- Tests
 
-/// A permission prompt keeps ownership of its own keys: Ctrl-C arms the quit
-/// confirmation, leaves the prompt open, and submits no decision.
+/// A permission card answers Ctrl-C itself: the ask settles as a refusal, the
+/// card collapses, and the session keeps running — the same disposition the TTY
+/// loop's gate records for the key, and no Esc-first detour.
 #[tokio::test]
-async fn test_ctrl_c_guard_permission_prompt_arms_without_decision() -> Result<()> {
+async fn test_ctrl_c_guard_permission_prompt_settles_deny_without_quitting() -> Result<()> {
     // -- Setup & Fixtures
     let mut driver = RenderLoopDriver::new(120, 30);
     open_permission_prompt(&mut driver.coordinator_mut().state);
@@ -46,26 +47,31 @@ async fn test_ctrl_c_guard_permission_prompt_arms_without_decision() -> Result<(
     // -- Exec
     driver.advance_with_frame(&[ctrl_c()]).await?;
 
-    // -- Check
-    assert!(driver.state().permission.has_prompt());
+    // -- Check: the card answers and collapses.
     assert!(
-        driver
-            .coordinator_mut()
-            .state
-            .permission
-            .take_next_submission()
-            .is_none(),
-        "Ctrl-C must not submit a permission decision"
+        !driver.state().permission.has_prompt(),
+        "Ctrl-C must collapse the card"
     );
-    assert!(armed(&driver));
-    assert_eq!(status_message(&driver), CTRL_C_QUIT_CONFIRM_STATUS);
+    // -- Check: the decision leaves for the gate as a refusal.
+    let submitted = driver
+        .take_orchestrator_events()
+        .into_iter()
+        .find_map(|event| match event {
+            OrchestratorEvent::PermissionDecision { decision } => Some(decision.decision),
+            _ => None,
+        })
+        .ok_or("the refusal should leave for the gate")?;
+    assert_eq!(
+        submitted,
+        PermissionDecision::Deny,
+        "a cancel's disposition is the timeout's"
+    );
+
+    // -- Check: the session keeps running and the draft is untouched.
+    assert!(!armed(&driver), "the card owns the key, so nothing arms");
+    assert!(status_message(&driver).is_empty());
     assert!(!driver.coordinator().quit_requested());
     assert_eq!(draft(&driver), "draft");
-    assert!(
-        driver.buffer_text().contains(CTRL_C_QUIT_CONFIRM_STATUS),
-        "the confirmation message must be rendered, got:\n{}",
-        driver.buffer_text()
-    );
     Ok(())
 }
 

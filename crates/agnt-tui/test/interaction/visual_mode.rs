@@ -24,7 +24,7 @@ fn push_assistant_blocks(state: &mut AppState, count: usize) {
 /// index the yank path reads.
 fn sync_transcript_geometry(state: &mut AppState) {
     state.scroll.transcript_area = Rect::new(0, 0, 80, 20);
-    state.transcript.rebuild_height_index(78);
+    state.transcript.rebuild_memo(78);
     state.scroll.total_visual_rows = state.transcript.total_visual_rows();
 }
 
@@ -40,11 +40,7 @@ fn normal_v_key_enters_visual_mode_and_j_yank_works() -> Result<()> {
     state.scroll.cursor_visual_row = 0;
 
     // -- Exec: 'v' enters Visual mode and anchors the selection at the cursor.
-    dispatch_terminal_event(
-        &mut state,
-        &TerminalEvent::Key(TerminalKey::Char('v')),
-        None,
-    );
+    state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Char('v')), None);
     assert_eq!(state.input.mode, InputMode::Visual);
     let sel = state
         .scroll
@@ -54,11 +50,7 @@ fn normal_v_key_enters_visual_mode_and_j_yank_works() -> Result<()> {
     assert_eq!(sel.cursor(), 0);
 
     // -- Exec: 'j' extends the selection down one visual row.
-    dispatch_terminal_event(
-        &mut state,
-        &TerminalEvent::Key(TerminalKey::Char('j')),
-        None,
-    );
+    state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Char('j')), None);
 
     // -- Check
     let sel = state
@@ -68,11 +60,7 @@ fn normal_v_key_enters_visual_mode_and_j_yank_works() -> Result<()> {
     assert_eq!(sel.cursor(), 1);
 
     // -- Exec: 'y' yanks the selected rows.
-    dispatch_terminal_event(
-        &mut state,
-        &TerminalEvent::Key(TerminalKey::Char('y')),
-        None,
-    );
+    state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Char('y')), None);
 
     // -- Check: rows 0 and 1 are the first block's content row and the first
     // separator row above the second block.
@@ -103,11 +91,7 @@ fn visual_yank_beyond_viewport_copies_every_selected_row() -> Result<()> {
     state.scroll.selection = Some(sel);
 
     // -- Exec
-    dispatch_terminal_event(
-        &mut state,
-        &TerminalEvent::Key(TerminalKey::Char('y')),
-        None,
-    );
+    state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Char('y')), None);
 
     // -- Check: every selected row is copied, not only the viewport rows.
     let clipboard = state

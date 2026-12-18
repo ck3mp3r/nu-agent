@@ -1,9 +1,7 @@
 use super::*;
 
-use agnt_render::transcript::entry::TranscriptEntry;
-
 use crate::state::InfoPanel;
-use crate::test_support::{system_message, tool_started};
+use crate::test_support::{shows_boot_banner, system_message, tool_started};
 use agnt_runtime::bus::{ControlCommand, FactRecord, McpServerUsability, SharedUiAction};
 use agnt_runtime::protocol::events::{
     AutoResolution, NoticeKind, PermissionRecord, RequestId, SessionRecord,
@@ -124,16 +122,10 @@ fn reduce_fact_record_routing() -> Result<()> {
     assert!(fallback.state.transcript.entries().is_empty());
 
     // -- Exec
-    fallback.state.push_startup_logo();
+    fallback.state.show_startup_logo();
 
     // -- Check: non-status variants fall through to AppState.
-    let has_logo = fallback
-        .state
-        .transcript
-        .entries()
-        .iter()
-        .any(|entry| matches!(entry, TranscriptEntry::Banner(_)));
-    assert!(has_logo);
+    assert!(shows_boot_banner(&fallback.state));
     Ok(())
 }
 

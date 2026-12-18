@@ -2,8 +2,8 @@ mod cost;
 mod format;
 mod types;
 
-pub use cost::SessionCost;
 pub use cost::{PricedOutcome, PricingSkip, computed_cost};
+pub use cost::{SessionCost, SessionCostTotal};
 pub use format::format_response;
 pub use types::{LlmResponse, LlmUsage, ToolCallMetadata};
 

@@ -58,8 +58,10 @@ use crate::runtime::status::test::{init_repo_with_branch, run_git};
 use crate::runtime::test_driver::{DriveEvent, RenderLoopDriver};
 use crate::test_support::{
     compaction_completed, compaction_started, entry_text, inference_chunk, inference_started,
-    markdown_fixture, open_command_palette_for_test, spine_turn_completed, system_message,
-    tool_completed, tool_started,
+    markdown_fixture, open_command_palette_for_test, reload_log, reloaded_assistant,
+    reloaded_assistant_totals, reloaded_compaction, reloaded_notice, reloaded_prompt,
+    reloaded_tool, reloaded_turn_end, spine_turn_completed, system_message, tool_completed,
+    tool_started,
 };
 use crate::{
     interaction::{
@@ -72,10 +74,9 @@ use crate::{
     },
     runtime::{
         RuntimeCoordinator, RuntimeRunError, command_palette_table_model_for_test,
-        cursor_style_for_test, help_panel_lines, help_panel_max_scroll_for_test,
-        help_panel_overflow_cue_for_test, help_panel_visible_window_for_test,
-        inline_slash_lines_for_test, input_rows_with_prompt_for_test, mcp_table_model_for_test,
-        run_with_terminal_restore_sync, status_panel_lines,
+        cursor_style_for_test, help_panel_max_scroll_for_test, help_panel_overflow_cue_for_test,
+        help_panel_visible_window_for_test, inline_slash_lines_for_test,
+        input_rows_with_prompt_for_test, mcp_table_model_for_test, run_with_terminal_restore_sync,
     },
     state::{
         ActivePicker, AppState, InputMode, InputState, McpServerUsabilityState, PickerOption,
@@ -86,10 +87,9 @@ use agnt_render::transcript::ir::MessageRole;
 use agnt_render::transcript::ir::ToolName;
 use agnt_render::transcript::renderer::ItemStatus;
 use agnt_runtime::orchestrator::events::OrchestratorEvent;
-use agnt_runtime::protocol::contracts::{UiMessageSnapshot, UiMessageUsageSnapshot};
 use agnt_runtime::protocol::event::PermissionDecision;
 use agnt_runtime::protocol::events::{
-    CompactionRecord, CompactionSource, SessionRecord, ToolCall, ToolOutcome,
+    CompactionRecord, CompactionSource, SessionRecord, ToolCall, ToolOutcome, ToolRecord,
 };
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 

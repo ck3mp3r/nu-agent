@@ -92,18 +92,18 @@ pub(super) fn rebuild_mcp_lifecycle_projection(
     tool_definitions: &[ToolDefinition],
     failures: &std::collections::BTreeMap<String, String>,
 ) -> Vec<McpServerLifecycle> {
-    let visible_count_by_server = tool_definitions
+    let visible_names_by_server = tool_definitions
         .iter()
         .filter(|tool| mcp_registry.contains(tool.name.as_str()))
         .filter_map(|tool| {
             mcp_registry
                 .server_name_for(tool.name.as_str())
-                .map(str::to_string)
+                .map(|server| (server.to_string(), tool.name.to_string()))
         })
         .fold(
-            std::collections::HashMap::<String, usize>::new(),
-            |mut acc, server| {
-                *acc.entry(server).or_insert(0) += 1;
+            std::collections::HashMap::<String, Vec<String>>::new(),
+            |mut acc, (server, tool)| {
+                acc.entry(server).or_default().push(tool);
                 acc
             },
         );
@@ -121,10 +121,8 @@ pub(super) fn rebuild_mcp_lifecycle_projection(
             .lifecycle_projection(&projected_runtime_config)
             .into_iter()
             .map(|mut lifecycle| {
-                lifecycle.visible_tool_count = visible_count_by_server
-                    .get(lifecycle.name.as_str())
-                    .copied()
-                    .unwrap_or(0);
+                lifecycle.visible_tool_names =
+                    visible_tool_names(&visible_names_by_server, lifecycle.name.as_str());
                 lifecycle.failure_reason = lifecycle.failure_reason(failures);
                 lifecycle
             })
@@ -138,10 +136,10 @@ pub(super) fn rebuild_mcp_lifecycle_projection(
                     configured: true,
                     enabled: server.enabled,
                     connected: false,
-                    visible_tool_count: visible_count_by_server
-                        .get(server.name.as_str())
-                        .copied()
-                        .unwrap_or(0),
+                    visible_tool_names: visible_tool_names(
+                        &visible_names_by_server,
+                        server.name.as_str(),
+                    ),
                     failure_reason: None,
                 };
                 lifecycle.failure_reason = lifecycle.failure_reason(failures);
@@ -151,6 +149,22 @@ pub(super) fn rebuild_mcp_lifecycle_projection(
         projection.sort_by(|a, b| a.name.cmp(&b.name));
         projection
     }
+}
+
+/// The tools one server makes visible: sorted and deduplicated, because the
+/// registry can hand the same callable name back twice and a row that listed it
+/// twice would count it twice.
+fn visible_tool_names(
+    visible_names_by_server: &std::collections::HashMap<String, Vec<String>>,
+    server_name: &str,
+) -> Vec<String> {
+    let mut names = visible_names_by_server
+        .get(server_name)
+        .cloned()
+        .unwrap_or_default();
+    names.sort();
+    names.dedup();
+    names
 }
 
 #[cfg(test)]

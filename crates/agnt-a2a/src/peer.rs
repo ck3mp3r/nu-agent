@@ -28,6 +28,29 @@ impl Default for Peer {
     }
 }
 
+impl Peer {
+    /// This peer carrying `card`, freshly discovered at the instant it lands.
+    pub(crate) fn with_card(mut self, card: AgentCard) -> Self {
+        self.card = Some(card);
+        self.discovered_at = Instant::now();
+        self
+    }
+
+    /// Whether this peer brings `cache` something it does not hold.
+    ///
+    /// The cache is keyed by the mDNS instance name, so the same name is the
+    /// same entry: a discovery changes it only when its URL or its card's name
+    /// moved.
+    pub(crate) fn is_new_in(&self, cache: &PeerCache) -> bool {
+        let Some(cached) = cache.get(&self.name) else {
+            return true;
+        };
+        cached.url != self.url
+            || cached.card.as_ref().map(|card| &card.name)
+                != self.card.as_ref().map(|card| &card.name)
+    }
+}
+
 impl std::fmt::Debug for Peer {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Peer")

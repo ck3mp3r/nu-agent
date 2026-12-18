@@ -95,14 +95,32 @@ pub(crate) fn stopped(cause: StopCause, reason: &str) -> SessionRecord {
     })
 }
 
-/// An `edit` call: the tailored line, and the tool whose result is a diff.
+/// An `edit` call on `path`: the tailored line, and the tool whose result is a diff.
+pub(crate) fn edit_call_at(path: &str) -> ToolCall {
+    ToolCall::new(
+        "edit",
+        ToolSource::Builtin,
+        format!(r#"{{"path":"{path}"}}"#),
+    )
+}
+
+/// An `edit` call on the render module.
 pub(crate) fn edit_call() -> ToolCall {
-    ToolCall::new("edit", ToolSource::Builtin, r#"{"path":"src/render.rs"}"#)
+    edit_call_at("src/render.rs")
 }
 
 /// A `read` call: a tailored line with no result body.
 pub(crate) fn read_call() -> ToolCall {
     ToolCall::new("read", ToolSource::Builtin, r#"{"path":"src/plan.rs"}"#)
+}
+
+/// A `nu` call: the card the gate draws for it is the command it names.
+pub(crate) fn nu_call(command: &str) -> ToolCall {
+    ToolCall::new(
+        "nu",
+        ToolSource::Builtin,
+        format!(r#"{{"command":"{command}"}}"#),
+    )
 }
 
 /// A plugin tool: an open-set call, so its rail is the name alone when the
@@ -231,9 +249,47 @@ pub(crate) fn uncompacted(source: CompactionSource) -> SessionRecord {
     SessionRecord::Compaction(CompactionRecord::Uncompacted { source })
 }
 
+// region:    --- Turn fixture
+
+/// One turn's records: a prompt, a rail, a settled read, an edit with its diff,
+/// a compaction that replaced a streamed block, and a system notice.
+pub(crate) fn turn_records() -> Vec<SessionRecord> {
+    let call_of_rail = inference();
+    let read = read_call();
+    let edit = edit_call();
+    let diff = "--- a/src/render.rs\n+++ b/src/render.rs\n@@ -1 +1 @@\n-old\n+new\n";
+    vec![
+        session_started(),
+        prompt("what changed in the render loop?"),
+        reasoning_chunk(call_of_rail, "weighing the seams"),
+        reasoning_settled(call_of_rail, Some("the seams settled"), false, Some(1_200)),
+        tool_started(&read),
+        tool_completed(&read, succeeded("file contents"), Some(12)),
+        tool_started(&edit),
+        tool_completed(&edit, succeeded(diff), Some(40)),
+        compaction_started(CompactionSource::Auto),
+        summary_chunk(CompactionSource::Auto, SummaryStage::History, "a sweep"),
+        compaction_completed(Some(CompactionSource::Auto), "the swept context"),
+        notice(NoticeKind::System, "the session is recorded"),
+        turn_completed(),
+    ]
+}
+
+// endregion: --- Turn fixture
+
 /// Fold `records` in arrival order.
 pub(crate) fn fold_records(records: &[SessionRecord]) -> TranscriptFold {
     let mut fold = TranscriptFold::default();
+    for record in records {
+        fold.fold(record);
+    }
+    fold
+}
+
+/// Fold `records` in arrival order, with the working directory the mode hands the
+/// surface: the base a call's own card resolves against.
+pub(crate) fn fold_records_in(cwd: &std::path::Path, records: &[SessionRecord]) -> TranscriptFold {
+    let mut fold = TranscriptFold::default().with_cwd(cwd);
     for record in records {
         fold.fold(record);
     }

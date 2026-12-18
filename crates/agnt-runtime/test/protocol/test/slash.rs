@@ -251,6 +251,38 @@ fn test_protocol_slash_resolve_plugin_command_matches_its_token() -> Result<()> 
     Ok(())
 }
 
+/// WHEN a plugin command is confirmed, THE resolve_plugin_prompt function SHALL
+/// answer the prompt that command runs: its instruction alone when nothing
+/// followed, and its instruction then the arguments on their own lines otherwise.
+#[test]
+fn test_protocol_slash_resolve_plugin_prompt_composes_the_turn() -> Result<()> {
+    // -- Setup & Fixtures
+    let registry = command_registry(&["team"]);
+    let instruction = registry
+        .get("team")
+        .map(|command| command.instruction.clone())
+        .ok_or("the registry holds the command")?;
+
+    // -- Exec & Check
+    assert_eq!(
+        resolve_plugin_prompt("/team", &registry).as_deref(),
+        Some(instruction.as_str()),
+        "a bare invocation runs the instruction alone"
+    );
+    assert_eq!(
+        resolve_plugin_prompt("/team refactor the parser", &registry)
+            .as_deref()
+            .map(str::to_string),
+        Some(format!("{instruction}\n\nrefactor the parser")),
+        "the arguments follow the instruction, never replace it"
+    );
+    assert!(
+        resolve_plugin_prompt("/nope", &registry).is_none(),
+        "an unregistered line composes no prompt"
+    );
+    Ok(())
+}
+
 /// WHEN a submission reaches past the command token, THE resolve_plugin_command
 /// function SHALL answer nothing. A longer word is not the command, and an input
 /// with no `/` names no command at all.

@@ -1,6 +1,6 @@
 //! Rehydrating a session re-emits its thinking rails: the store keeps the
 //! reasoning block as a row, the read re-materializes the block, and the
-//! resolver hands the surface a snapshot that carries it.
+//! resolver hands the surface the record that carries it.
 
 use super::*;
 
@@ -23,9 +23,8 @@ fn assistant_with_thinking(text: &str, redacted: bool) -> Message {
 }
 
 /// Seed `session_id`'s log with one prompt and one thought-through answer, and
-/// open the fact tables the resolver writes its transcript rows into.
+/// settle it: the store's transcript rows are the settle's write.
 async fn seed(rig: &RigStoreConfig, session_id: &str, text: &str, redacted: bool) -> Result<()> {
-    FactStore::open(rig).await?;
     let store = rig.open(session_id).await?;
     let mut conversation = rig_memory::load(&*store, session_id)?;
     conversation.extend(vec![
@@ -33,6 +32,19 @@ async fn seed(rig: &RigStoreConfig, session_id: &str, text: &str, redacted: bool
         assistant_with_thinking(text, redacted),
     ]);
     rig_memory::save(&*store, session_id, &mut conversation)?;
+    let saved = rig_memory::load(&*store, session_id)?;
+    FactStore::open(rig)
+        .await?
+        .settle(crate::session::settle::SettleInput {
+            session_id,
+            model: "anthropic/claude-sonnet-4-5",
+            agent: "tester",
+            submitted_millis: 1_790_974_800_000,
+            keys: Some(crate::session::settle::entry_keys(saved.entries())),
+            records: &[],
+            a2a_task: None,
+        })
+        .await?;
     Ok(())
 }
 
@@ -40,11 +52,9 @@ async fn seed(rig: &RigStoreConfig, session_id: &str, text: &str, redacted: bool
 fn carried_reasoning(
     resolved: &crate::session::resolver::SessionResolution,
 ) -> Option<(String, bool)> {
-    resolved.initial_messages.iter().find_map(|snapshot| {
-        snapshot
-            .reasoning()
-            .map(|(text, redacted)| (text.to_string(), redacted))
-    })
+    reasoning_blocks(&resolved.initial_records)
+        .first()
+        .map(|(text, redacted)| (text.unwrap_or_default().to_string(), *redacted))
 }
 
 /// WHEN a resumed session stored a thinking block, THE hydration SHALL carry it

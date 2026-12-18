@@ -3,22 +3,38 @@
 //!
 //! The recorded policy: a row is painted once the projection has a row after it,
 //! so nothing on screen is ever rewritten. Repainting the row that is still
-//! growing needs `\r\x1b[2K` followed by the row again, and a line printer cannot
-//! clear a row the terminal soft-wrapped without knowing its column width — a
-//! width this mode does not have. The cost is latency, never correctness: a
-//! paragraph appears when the next row starts, and everything left lands when
-//! the call settles.
+//! growing needs `\r\x1b[2K` followed by the row again, and the row may have scrolled
+//! past the pane's top by then — a line printer holds no frame to address. The cost
+//! is latency, never correctness: a paragraph appears when the next row starts, and
+//! everything left lands when the call settles.
+//!
+//! The projection runs at the paint width the renderer was handed, and an open
+//! table is withheld by the boundary scan, so a table is painted whole and its
+//! columns never move between chunks.
 
 use super::*;
 
+use agnt_render::catalog::{LaneKind, content_wrap_width};
 use agnt_render::transcript::markdown::render_markdown_lines;
 
-use crate::ansi::styled_line;
-use crate::renderer::backend::ASSISTANT_PREFIX;
+use crate::renderer::backend::assistant_head;
+use crate::view::TtyView;
 
 /// A markdown message with a heading, an emphasised paragraph, an inline code
 /// span and a fenced `nu` block.
 const MESSAGE: &str = "# Title\n\nsome **bold** and `code` text\n\n```nu\nlet a = 1\n```\n";
+
+/// The content width the fixture's renderer projects at: the columns it paints at
+/// less the assistant lane's head and the right margin — the budget a settled
+/// entry wraps at.
+fn stream_budget() -> u16 {
+    let width = content_wrap_width(
+        crate::transcript_view::DEFAULT_WIDTH,
+        false,
+        LaneKind::Assistant.prefix_width(),
+    );
+    u16::try_from(width).unwrap_or(u16::MAX)
+}
 
 // ---------------------------------------------------------------------------
 // The recorded policy: rows are painted closed, never repainted
@@ -44,7 +60,7 @@ fn open_row_waits_for_the_settled_block() -> Result<()> {
     renderer.flush();
 
     // -- Check
-    assert_eq!(strip(&sink.snapshot()), "[assistant] hello world\n");
+    assert_eq!(strip(&sink.snapshot()), "  hello world\n");
     Ok(())
 }
 
@@ -72,7 +88,7 @@ fn closed_rows_are_painted_once_in_projection_order() -> Result<()> {
     // paragraph is still the projection's open row.
     assert_eq!(
         strip(&sink.snapshot()),
-        "[assistant] Title\n\n",
+        "  Title\n\n",
         "the heading is closed"
     );
 
@@ -89,7 +105,7 @@ fn closed_rows_are_painted_once_in_projection_order() -> Result<()> {
     // repeated.
     assert_eq!(
         strip(&sink.snapshot()),
-        "[assistant] Title\n\nfirst paragraph\n\n",
+        "  Title\n\nfirst paragraph\n\n",
         "the first paragraph is closed by the second"
     );
 
@@ -126,7 +142,7 @@ fn settled_markdown_carries_the_theme_styles() -> Result<()> {
     let heading = theme.markdown.heading[1];
     assert!(
         out.contains(&format!(
-            "\x1b[1;38;2;{};{};{}m",
+            "\x1b[1;38;2;{};{};{}",
             heading.r, heading.g, heading.b
         )),
         "the heading keeps its weight and its slot: {out:?}"
@@ -200,7 +216,7 @@ fn a_construct_prints_only_once_it_closes() -> Result<()> {
     // -- Check
     let out = sink.snapshot();
     assert!(!out.contains('*'), "the markers never print: {out:?}");
-    assert_eq!(out, "[assistant] half\n");
+    assert_eq!(out, "  half\n");
     Ok(())
 }
 
@@ -288,8 +304,90 @@ fn an_empty_projection_paints_nothing() -> Result<()> {
     renderer.flush();
 
     // -- Check
-    assert_eq!(sink.snapshot(), "[assistant] text\n");
+    assert_eq!(sink.snapshot(), "  text\n");
     Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// The paint width: the projection runs at the surface's columns
+// ---------------------------------------------------------------------------
+
+/// A table whose natural width is wider than either surface the test paints at,
+/// so the shared projector's fit step decides its columns.
+const WIDE_TABLE: &str =
+    "| a | b |\n| --- | --- |\n| one two three | four five six |\n| seven | eight |\n";
+
+/// WHEN the answer carries a table, THEN it is painted at the renderer's paint
+/// width: every row fits the budget the settled entry wraps at, and a wider
+/// surface paints a wider table.
+#[test]
+fn a_table_is_painted_at_the_paint_width() -> Result<()> {
+    // -- Exec
+    let narrow = settled_table(30)?;
+    let wide = settled_table(60)?;
+
+    // -- Check: the rows fit the budget (the paint width less the lane head and
+    // the right margin), and the two widths are two layouts.
+    let narrow_width = table_width(&narrow)?;
+    let wide_width = table_width(&wide)?;
+    assert!(
+        narrow_width <= 30 - 4,
+        "a 30-column surface fits its table in 26 columns, got {narrow_width}: {narrow:?}"
+    );
+    assert!(
+        wide_width <= 60 - 4,
+        "a 60-column surface fits its table in 56 columns, got {wide_width}: {wide:?}"
+    );
+    assert!(
+        narrow_width < wide_width,
+        "a wider surface paints a wider table: {narrow_width} vs {wide_width}"
+    );
+
+    // -- Check: one table, closed once.
+    assert_eq!(
+        wide.iter().filter(|row| row.starts_with('╰')).count(),
+        1,
+        "one bottom border: {wide:?}"
+    );
+    Ok(())
+}
+
+/// The table rows a renderer at `columns` paints for [`WIDE_TABLE`], the streamed
+/// block and the settled one alike.
+fn settled_table(columns: usize) -> Result<Vec<String>> {
+    let sink = SharedSink::new();
+    let mut renderer = plain(&sink).with_columns(columns);
+    draw(&mut renderer, inference_started());
+    narrate(&mut renderer, chunk(WIDE_TABLE, WIDE_TABLE));
+    draw(&mut renderer, inference_completed());
+    renderer.flush();
+    Ok(table_rows(&strip(&sink.snapshot())))
+}
+
+/// The table's rows in `out`, in paint order, each without the block's lane head.
+fn table_rows(out: &str) -> Vec<String> {
+    out.lines()
+        .map(|line| line.strip_prefix(assistant_head().as_str()).unwrap_or(line))
+        .filter(|line| line.starts_with(['╭', '│', '├', '╰']))
+        .map(str::to_string)
+        .collect()
+}
+
+/// The table's width in `rows`: every row of one table is the same width, so the
+/// first one's measure is the table's, and a row that disagrees fails here.
+fn table_width(rows: &[String]) -> Result<usize> {
+    let first = rows
+        .first()
+        .ok_or_else(|| format!("the block paints a table: {rows:?}"))?;
+    let width = unicode_width::UnicodeWidthStr::width(first.as_str());
+    for row in rows {
+        assert_eq!(
+            unicode_width::UnicodeWidthStr::width(row.as_str()),
+            width,
+            "every row of one table is one width: {rows:?}"
+        );
+    }
+    Ok(width)
 }
 
 // ---------------------------------------------------------------------------
@@ -346,42 +444,20 @@ fn chunk(delta: &str, aggregated: &str) -> NarrationEvent {
     }
 }
 
-/// What the plain projection makes of `markdown`: its rows, newline-joined and
-/// closed by a newline, at the width this mode prints at (none).
+/// What the plain projection makes of `markdown` at the width the fixture's
+/// renderer paints at: its rows, newline-joined and closed by a newline.
 fn projection_text(markdown: &str) -> String {
     let theme = mocha_theme();
     let mut out = String::new();
-    for line in render_markdown_lines(markdown, None) {
-        out.push_str(&styled_line(&line, false, &theme));
+    for line in render_markdown_lines(markdown, Some(stream_budget())) {
+        out.push_str(&line.styled_line(false, &theme));
         out.push('\n');
     }
     out
 }
 
-/// The block a reader sees: the projection's rows under the drawer's family
-/// attribution, which rides the block's first row alone.
+/// The block a reader sees: the projection's rows under the lane's own head,
+/// which rides the block's first row alone.
 fn block_text(markdown: &str) -> String {
-    format!("{ASSISTANT_PREFIX}{}", projection_text(markdown))
-}
-
-/// The bytes with every escape sequence and the carriage return the spinner
-/// clear leaves dropped: the text a reader sees.
-fn strip(text: &str) -> String {
-    let mut out = String::new();
-    let mut chars = text.chars();
-    while let Some(ch) = chars.next() {
-        match ch {
-            '\x1b' => {
-                // A CSI sequence ends at the first byte in the final-byte range.
-                for next in chars.by_ref() {
-                    if ('@'..='~').contains(&next) && next != '[' {
-                        break;
-                    }
-                }
-            }
-            '\r' => {}
-            other => out.push(other),
-        }
-    }
-    out
+    format!("{}{}", assistant_head(), projection_text(markdown))
 }

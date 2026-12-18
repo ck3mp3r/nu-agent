@@ -12,7 +12,7 @@
 //! cancel flag reaches every child a plugin starts. `exit`, the job family,
 //! `start`, `watch`, the clipboard, input and index families own processes and
 //! terminals a plugin has no business owning: none of them is named in
-//! [`register_surface`](self::surface::register_surface), so none of them exists
+//! `register_surface`, so none of them exists
 //! in a session's state. The one process family registered is `run-external`,
 //! which `^binary` compiles to.
 //!

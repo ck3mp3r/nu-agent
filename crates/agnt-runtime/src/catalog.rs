@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use crate::config::AgentsConfig;
 use crate::protocol::persona::{FsPersonaResolver, PersonaLister, PersonaSummary};
+use crate::session::prefix::SessionsInCwd as _;
 use crate::session::{CachedMemory, RigStoreConfig, SessionInfo};
 
 // region:    --- Types
@@ -192,9 +193,7 @@ impl PickerCatalog {
                 agent,
             });
         }
-        Ok(crate::session::prefix::filter_sessions_by_cwd(
-            sessions, &self.cwd,
-        ))
+        Ok(sessions.in_cwd(&self.cwd))
     }
 }
 

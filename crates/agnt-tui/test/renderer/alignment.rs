@@ -68,8 +68,9 @@ fn test_renderer_alignment_marker_lanes_keep_marker_at_two_and_text_at_four() ->
     Ok(())
 }
 
-/// WHEN a user message wraps, THE dotted rail SHALL sit at column 0 on the row
-/// and on every continuation row, with text at 2.
+/// WHEN a user message wraps, THE dotted rail SHALL sit at column 0 on every row —
+/// the block's own margin rows, the prose, and every continuation row — with text
+/// at 2.
 #[test]
 fn test_renderer_alignment_user_rows_carry_rail_at_zero_and_text_at_two() -> Result<()> {
     // -- Setup & Fixtures
@@ -87,6 +88,19 @@ fn test_renderer_alignment_user_rows_carry_rail_at_zero_and_text_at_two() -> Res
             row.starts_with("\u{254e} "),
             "user row {y} must carry the rail at column 0; got {row:?}"
         );
+    }
+    // The block opens and closes on its own bled margin; its prose sits between.
+    let edges = [0u16, u16::try_from(rows)? - 1];
+    for y in edges {
+        assert_eq!(
+            row_text(&backend, y).trim_end(),
+            "\u{254e}",
+            "user margin row {y} carries the rail alone; got {:?}",
+            row_text(&backend, y)
+        );
+    }
+    for y in 1..u16::try_from(rows)? - 1 {
+        let row = row_text(&backend, y);
         assert_ne!(
             row.chars().nth(2),
             Some(' '),

@@ -43,6 +43,7 @@ fn test_transcript_id_is_pinned() -> Result<()> {
             result: Some("the file's text".to_owned()),
             success: Some(true),
             status: Some(ToolCallStatus::Success),
+            error_kind: None,
         },
     );
 
@@ -50,7 +51,7 @@ fn test_transcript_id_is_pinned() -> Result<()> {
     let id = record.id();
 
     // -- Check
-    assert_eq!(id.as_str(), "transcript-0bfae7cf18c7334e");
+    assert_eq!(id.as_str(), "transcript-228b32e71a7c2d8a");
     Ok(())
 }
 
@@ -149,6 +150,7 @@ fn test_transcript_id_separates_an_executed_name_from_none() -> Result<()> {
             result: None,
             success: None,
             status: None,
+            error_kind: None,
         },
     );
 
@@ -157,30 +159,34 @@ fn test_transcript_id_separates_an_executed_name_from_none() -> Result<()> {
     Ok(())
 }
 
-/// A media block's bytes are part of the row: two images of one kind with
-/// different bytes are two rows.
+/// The failure's classification is a carrier of its own: a row that names a kind
+/// is not the row that names none.
 #[test]
-fn test_transcript_id_carries_the_media_source() -> Result<()> {
+fn test_transcript_id_separates_a_classified_failure_from_an_unclassified_one() -> Result<()> {
     // -- Setup & Fixtures
-    let row = |bytes: Vec<u8>| {
-        TranscriptRecord::new(
-            "session-a",
-            4,
-            TranscriptRow::Media {
-                owner: MediaOwner::Assistant,
-                kind: MediaKind::Image,
-                source: MediaSource::Raw(bytes),
-                text: None,
-                media_type: Some("png".to_owned()),
-                detail: None,
-            },
-        )
-    };
-    let left = row(vec![1, 2, 3]);
-    let right = row(vec![1, 2, 3, 4]);
+    let unclassified = tool_row(
+        None,
+        Some("it broke".to_owned()),
+        Some(false),
+        Some(ToolCallStatus::Failed),
+    );
+    let classified = TranscriptRecord::new(
+        "session-a",
+        3,
+        TranscriptRow::Tool {
+            call_id: "call-a".to_owned(),
+            name: "read".to_owned(),
+            executed_name: None,
+            arguments: None,
+            result: Some("it broke".to_owned()),
+            success: Some(false),
+            status: Some(ToolCallStatus::Failed),
+            error_kind: Some("timeout".to_owned()),
+        },
+    );
 
     // -- Exec & Check
-    assert_ne!(left.id(), right.id());
+    assert_ne!(unclassified.id(), classified.id());
     Ok(())
 }
 
@@ -225,6 +231,7 @@ fn tool_row(
             result,
             success,
             status,
+            error_kind: None,
         },
     )
 }
@@ -254,33 +261,14 @@ fn every_row() -> Vec<TranscriptRow> {
             result: None,
             success: Some(false),
             status: Some(ToolCallStatus::Cancelled),
+            error_kind: Some("cancelled".to_owned()),
         },
         TranscriptRow::Compaction {
             content: "the summary".to_owned(),
         },
-        TranscriptRow::Media {
-            owner: MediaOwner::User,
-            kind: MediaKind::Document,
-            source: MediaSource::Url("file:///tmp/a.pdf".to_owned()),
-            text: Some("the document's own text".to_owned()),
-            media_type: Some("pdf".to_owned()),
-            detail: None,
-        },
-        TranscriptRow::Media {
-            owner: MediaOwner::ToolResult,
-            kind: MediaKind::Image,
-            source: MediaSource::Raw(vec![0x89, b'P', b'N', b'G']),
-            text: None,
-            media_type: Some("png".to_owned()),
-            detail: Some("high".to_owned()),
-        },
         TranscriptRow::Reasoning {
             text: "the model's reasoning".to_owned(),
             redacted: false,
-        },
-        TranscriptRow::Opaque {
-            item: "{\"type\":\"server_tool_use\"}".to_owned(),
-            replay: true,
         },
     ]
 }

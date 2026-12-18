@@ -2,7 +2,7 @@
 //! arm, the history fallback, and the inline-slash hand-off.
 
 use super::RuntimeCoordinator;
-use crate::interaction::dispatch::{KeyLens, dispatch_terminal_event, rewrite_action};
+use crate::interaction::dispatch::KeyLens;
 use crate::interaction::input::{Key, TerminalEvent, TerminalKey, UiInput};
 use crate::rendering::layout::input_content_row_count;
 use crate::state::PickerRenderKind;
@@ -44,8 +44,7 @@ impl RuntimeCoordinator {
                 }
                 self.replace_textarea(Vec::new());
                 self.state.input.pending_submit_text = Some(text);
-                let changed = dispatch_terminal_event(
-                    &mut self.state,
+                let changed = self.state.reduce_terminal_event(
                     &TerminalEvent::Key(TerminalKey::Enter),
                     Some(&self.cancel_controller),
                 );
@@ -184,7 +183,7 @@ impl RuntimeCoordinator {
             TerminalKey::Char(ch) => {
                 let chord_pending =
                     matches!(ch, 'j' | 'k') && self.state.input.insert_exit_pending_j();
-                match rewrite_action(&mut self.state, Key::Char(ch)) {
+                match self.state.rewrite_action(Key::Char(ch)) {
                     KeyLens::Pass => {
                         let _ = self.reduce_input(UiInput::KeyPressed { key: Key::Char(ch) });
                         if chord_pending {

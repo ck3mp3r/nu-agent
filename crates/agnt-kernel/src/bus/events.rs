@@ -186,7 +186,7 @@ pub enum NarrationEvent {
         aggregated: String,
     },
     /// One streamed reasoning delta of the same call: the live half of the pair
-    /// whose record twin is [`InferenceRecord::ReasoningChunk`].
+    /// whose record twin is [`InferenceRecord::ReasoningChunk`](crate::records::InferenceRecord::ReasoningChunk).
     ReasoningChunk {
         /// The call this delta belongs to; the record twin carries the same id.
         inference: InferenceId,

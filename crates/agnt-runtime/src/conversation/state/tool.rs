@@ -3,7 +3,7 @@ use std::sync::Arc;
 use super::super::managers::ToolManager;
 use crate::tools::authz::PermissionsConfig;
 use crate::tools::closure::ClosureRegistry;
-use crate::tools::handler::{self, McpToolRegistry};
+use crate::tools::handler::{LlmVisibleTools, McpToolRegistry};
 use crate::types::ToolDefinition;
 
 pub struct ToolState {
@@ -69,7 +69,7 @@ impl ToolState {
         mcp_registry: &McpToolRegistry,
         permissions: &PermissionsConfig,
     ) -> Vec<ToolDefinition> {
-        handler::llm_visible_tool_definitions(&self.tool_definitions, mcp_registry, permissions)
+        self.tool_definitions.llm_visible(mcp_registry, permissions)
     }
 }
 

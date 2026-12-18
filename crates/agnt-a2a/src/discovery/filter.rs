@@ -49,40 +49,39 @@ pub(crate) enum FilterDecision {
     Reject(FilterRejection),
 }
 
-/// Reject if the resolved service has 127.0.0.1 in its addresses AND its
-/// port matches our own port.
-///
-/// `peer_has_localhost` is true when `resolved.get_addresses()` contains
-/// `127.0.0.1`. This is only true for services on the same machine —
-/// remote machines never include 127.0.0.1 in their mDNS responses.
-pub(crate) fn check_self_port_filter(
-    own_port: u16,
-    peer_port: u16,
-    peer_has_localhost: bool,
-) -> FilterDecision {
-    if peer_has_localhost && peer_port == own_port {
-        FilterDecision::Reject(FilterRejection::SelfPortMatch { port: own_port })
-    } else {
-        FilterDecision::Accept
-    }
-}
-
-/// Check whether a resolved peer's mesh_key matches our own.
-///
-/// Returns `Accept` if the peer's mesh_key matches ours.
-/// Returns `MeshKeyMismatch` if the peer has a different key.
-/// Returns `MissingMeshKey` if the peer has no mesh_key property.
-pub(crate) fn check_mesh_key_filter(mesh_key: &str, props: &TxtProperties) -> FilterDecision {
-    let peer_key = props.get_property_val_str("mesh_key");
-    match peer_key {
-        Some(k) if k != mesh_key => FilterDecision::Reject(FilterRejection::MeshKeyMismatch {
-            peer_key: k.to_string(),
-            our_key: mesh_key.to_string(),
-        }),
-        Some(_) => FilterDecision::Accept,
-        None => FilterDecision::Reject(FilterRejection::MissingMeshKey {
-            fullname: "unknown".to_string(),
-        }),
+impl Filter {
+    /// This filter's decision for one resolved peer.
+    ///
+    /// `peer_has_localhost` is true when the peer's resolved addresses contain
+    /// `127.0.0.1`. That is only true for services on the same machine — remote
+    /// machines never include 127.0.0.1 in their mDNS responses.
+    pub(crate) fn check(
+        &self,
+        props: &TxtProperties,
+        peer_port: u16,
+        peer_has_localhost: bool,
+    ) -> FilterDecision {
+        match self {
+            Self::SelfPort(own_port) => {
+                if peer_has_localhost && peer_port == *own_port {
+                    FilterDecision::Reject(FilterRejection::SelfPortMatch { port: *own_port })
+                } else {
+                    FilterDecision::Accept
+                }
+            }
+            Self::MeshKey(mesh_key) => match props.get_property_val_str("mesh_key") {
+                Some(peer_key) if peer_key != mesh_key => {
+                    FilterDecision::Reject(FilterRejection::MeshKeyMismatch {
+                        peer_key: peer_key.to_string(),
+                        our_key: mesh_key.to_string(),
+                    })
+                }
+                Some(_) => FilterDecision::Accept,
+                None => FilterDecision::Reject(FilterRejection::MissingMeshKey {
+                    fullname: "unknown".to_string(),
+                }),
+            },
+        }
     }
 }
 
@@ -96,15 +95,8 @@ pub fn check_all(
     peer_has_localhost: bool,
 ) -> Result<(), FilterRejection> {
     for filter in filters {
-        let decision = match filter {
-            Filter::SelfPort(own_port) => {
-                check_self_port_filter(*own_port, peer_port, peer_has_localhost)
-            }
-            Filter::MeshKey(key) => check_mesh_key_filter(key, props),
-        };
-        match decision {
-            FilterDecision::Accept => continue,
-            FilterDecision::Reject(reason) => return Err(reason),
+        if let FilterDecision::Reject(reason) = filter.check(props, peer_port, peer_has_localhost) {
+            return Err(reason);
         }
     }
     Ok(())

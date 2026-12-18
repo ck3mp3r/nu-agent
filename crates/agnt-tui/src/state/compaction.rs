@@ -1,14 +1,11 @@
-//! Compaction domain: the compaction block rows and their streamed summary.
+//! Compaction domain: the sweep's own bookkeeping.
+//!
+//! The block's rows are the record fold's — the call line and the summary it
+//! streams. What stays here is the surface's list of sweeps in flight, so a
+//! session boundary can tell whether one still owns a row it must settle.
 
-use agnt_render::transcript::entry::{MessageEntry, NoticeEntry, TaskEntry, TranscriptEntry};
-
-use super::transcript_store::TranscriptStore;
-use super::{CompactionLine, CompactionStatus, ScrollState, StatusState};
-use agnt_render::transcript::ir::NoticeKind;
-use agnt_render::transcript::renderer::ItemStatus;
-
-/// The name the compaction task's call line carries.
-const COMPACTION_TASK: &str = "Compaction";
+use super::StatusState;
+use super::{CompactionLine, CompactionStatus};
 
 /// The source label a compaction row carries when the record names no source.
 ///
@@ -26,122 +23,50 @@ pub struct CompactionState {
 }
 
 impl CompactionState {
-    /// Fold a `CompactionStarted` event. Returns whether the TUI changed.
-    pub fn started(&mut self, store: &mut TranscriptStore, source: &str) -> bool {
-        self.start_block(store, source);
+    /// Fold a `CompactionStarted` record. Returns whether the TUI changed.
+    pub fn started(&mut self, source: &str) -> bool {
+        self.start_block(source);
         true
     }
 
-    /// Fold a `CompactionSummaryChunk` event: re-render the streamed summary.
-    pub fn summary_chunk(
-        &mut self,
-        store: &mut TranscriptStore,
-        scroll: &mut ScrollState,
-        source: &str,
-        aggregated: &str,
-    ) -> bool {
-        let trimmed = aggregated.trim();
-        if trimmed.is_empty() {
-            return false;
-        }
-
-        // Ensure compaction block is started (idempotent)
-        self.start_block(store, source);
-
-        // Track streaming start position
-        if store.summary_stream_start.is_none() {
-            store.summary_stream_start = Some(store.len());
-        }
-        let Some(start) = store.summary_stream_start else {
-            return false;
-        };
-
-        // Store raw markdown — projected at render time with canvas width — in
-        // place: the entry keeps its identity and its measure is deferred to the
-        // frame, so the summary streams without a rebuild per chunk.
-        scroll.scroll_transcript_to_bottom();
-        store.fold_stream_markdown_at(start, crate::markdown::unwrap_single_fenced_block(trimmed));
+    /// Fold a `CompactionSummaryChunk` record: the block the fold streams into
+    /// is already open, so this only keeps the surface's own list current.
+    pub fn summary_chunk(&mut self, source: &str) -> bool {
+        self.start_block(source);
         true
     }
 
-    /// Fold a `CompactionCompleted` event: finalize the summary block.
-    pub fn completed(
-        &mut self,
-        store: &mut TranscriptStore,
-        status: &mut StatusState,
-        source: &str,
-        summary_body: &str,
-    ) -> bool {
+    /// Fold a `CompactionCompleted` record: settle the sweep's bookkeeping and
+    /// the display it leaves behind.
+    ///
+    /// The context was freed, so the displayed token share is retired until the
+    /// next usage record reports the new total.
+    pub fn completed(&mut self, status: &mut StatusState, source: &str) -> bool {
         self.ensure_block(source);
-        self.ensure_task(store, source, ItemStatus::Done);
-        self.finish_block(store, source, CompactionStatus::Done);
-        let body = if summary_body.trim().is_empty() {
-            "(empty summary)".to_string()
-        } else {
-            summary_body.to_string()
-        };
-
-        // Clear streaming state before final render pass
-        if let Some(start) = store.summary_stream_start {
-            store.truncate(start);
-        }
-
-        if !body.trim().is_empty() {
-            store.push_entry(TranscriptEntry::Message(MessageEntry {
-                role: agnt_render::transcript::ir::MessageRole::Assistant,
-                markdown: crate::markdown::unwrap_single_fenced_block(&body),
-                timestamp_millis: None,
-                model: None,
-                agent: None,
-            }));
-        }
-        store.summary_stream_start = None;
+        self.finish_block(source, CompactionStatus::Done);
         status.message.clear();
-        // Reset displayed token % — context was freed; wait for next LlmCompleted to update.
         status.tokens.latest_total_tokens = None;
         true
     }
 
-    /// Fold a `CompactionFailed` event: close the block and report the failure.
-    pub fn failed(
-        &mut self,
-        store: &mut TranscriptStore,
-        status: &mut StatusState,
-        source: &str,
-        message: &str,
-    ) -> bool {
-        self.start_block(store, source);
-        self.finish_block(store, source, CompactionStatus::Failed);
-        store.push_entry(TranscriptEntry::Notice(NoticeEntry {
-            kind: NoticeKind::System,
-            text: format!("Compaction failed deterministically: {message}"),
-        }));
+    /// Fold a `CompactionFailed` record: close the block's bookkeeping.
+    pub fn failed(&mut self, status: &mut StatusState, source: &str) -> bool {
+        self.start_block(source);
+        self.finish_block(source, CompactionStatus::Failed);
         status.message.clear();
         true
     }
 
-    /// Fold an `Uncompacted` record: close the block and say the newest
-    /// compaction was undone, so the row the summary left is not read as the
-    /// context the next turn runs on.
-    pub fn uncompacted(
-        &mut self,
-        store: &mut TranscriptStore,
-        status: &mut StatusState,
-        source: &str,
-    ) -> bool {
-        self.finish_block(store, source, CompactionStatus::Done);
-        store.push_entry(TranscriptEntry::Notice(NoticeEntry {
-            kind: NoticeKind::System,
-            text: "Compaction undone: the restored messages are the context the next turn runs on"
-                .to_string(),
-        }));
+    /// Fold an `Uncompacted` record: the newest compaction was undone, so the
+    /// sweep's own bookkeeping closes.
+    pub fn uncompacted(&mut self, status: &mut StatusState, source: &str) -> bool {
+        self.finish_block(source, CompactionStatus::Done);
         status.message.clear();
         true
     }
 
-    pub(crate) fn start_block(&mut self, store: &mut TranscriptStore, source: &str) {
+    pub(crate) fn start_block(&mut self, source: &str) {
         self.ensure_block(source);
-        self.ensure_task(store, source, ItemStatus::InProgress);
     }
 
     /// Record the source's in-progress block once.
@@ -159,56 +84,11 @@ impl CompactionState {
         });
     }
 
-    /// Push the compaction task's call line when the transcript holds none for
-    /// `source`, opening at `status`.
+    /// Move the compaction block's bookkeeping to `status`.
     ///
-    /// A replayed completion (`source` `history`) opens the line already `Done`:
-    /// the event that started the compaction is not replayed, so opening it
-    /// `InProgress` would flash a spinner the session never showed.
-    fn ensure_task(&mut self, store: &mut TranscriptStore, source: &str, status: ItemStatus) {
-        let present = store.entries().iter().any(|entry| match entry {
-            TranscriptEntry::Task(task) => {
-                task.summary == source && task.status == ItemStatus::InProgress
-            }
-            _ => false,
-        });
-        if present {
-            return;
-        }
-        store.push_entry(TranscriptEntry::Task(TaskEntry {
-            name: COMPACTION_TASK.to_string(),
-            summary: source.to_string(),
-            status,
-        }));
-    }
-
-    /// Move the compaction task's call line to `status` in place.
-    ///
-    /// The line is found by scanning the store, never by index: a cap eviction
-    /// between start and finish shifts every index, and the scan still holds
-    /// the row. The entry keeps its identity, so the line is never re-pushed
-    /// and its text is never rewritten.
-    pub(crate) fn finish_block(
-        &mut self,
-        store: &mut TranscriptStore,
-        source: &str,
-        status: CompactionStatus,
-    ) {
-        let mut mutated_row: Option<usize> = None;
-        for (index, entry) in store.entries_mut().iter_mut().enumerate().rev() {
-            let TranscriptEntry::Task(task) = entry else {
-                continue;
-            };
-            if task.summary != source || task.status != ItemStatus::InProgress {
-                continue;
-            }
-            task.status = item_status(status);
-            mutated_row = Some(index);
-            break;
-        }
-        if let Some(index) = mutated_row {
-            store.remeasure_entry_at(index);
-        }
+    /// The block is found by source, never by index: a cap eviction between
+    /// start and finish shifts every index, and the scan still holds the row.
+    pub(crate) fn finish_block(&mut self, source: &str, status: CompactionStatus) {
         if let Some(item) = self
             .blocks
             .iter_mut()
@@ -232,16 +112,3 @@ impl CompactionState {
         self.blocks.clear();
     }
 }
-
-// region:    --- Support
-
-/// The call line's status for the block's bookkeeping status.
-fn item_status(status: CompactionStatus) -> ItemStatus {
-    match status {
-        CompactionStatus::InProgress => ItemStatus::InProgress,
-        CompactionStatus::Done => ItemStatus::Done,
-        CompactionStatus::Failed => ItemStatus::Failed,
-    }
-}
-
-// endregion:    --- Support

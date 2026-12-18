@@ -22,7 +22,7 @@ impl PluginHost {
     /// `config` is the session's resolved configuration: the engines the host
     /// builds for its plugins answer the host bridges from it.
     ///
-    /// The engine is built by [`PluginHost::load`], the one call that needs it: a
+    /// The engine is built by `PluginHost::load`, the one call that needs it: a
     /// session whose plugin directory holds no plugin pays for no Nushell state
     /// at all.
     pub fn new(

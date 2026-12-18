@@ -61,7 +61,7 @@ pub fn is_model_correctable(kind: &CompletionErrorKind) -> bool {
 /// The message starts with [`FEEDBACK_PREFIX`], carries a model-actionable
 /// remedy for the kind (worded for the model, unlike the user-facing
 /// `kind_to_user_msg`), and embeds the raw provider message cut to
-/// [`FEEDBACK_RAW_MSG_MAX_BYTES`] at a valid UTF-8 char boundary.
+/// `FEEDBACK_RAW_MSG_MAX_BYTES` at a valid UTF-8 char boundary.
 ///
 /// For `OutputBudget`, the remedy is configurable: `output_budget_remedy_mode`
 /// selects between "empty_output" (default) and "shorter_response". In

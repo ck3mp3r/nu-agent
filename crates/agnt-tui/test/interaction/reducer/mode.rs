@@ -10,8 +10,7 @@ fn mode_transition_table() {
     };
     assert_eq!(state.input.mode, InputMode::Normal);
 
-    let changed = reduce(
-        &mut state,
+    let changed = state.reduce(
         UiInput::KeyPressed {
             key: Key::Char('i'),
         },
@@ -24,8 +23,7 @@ fn mode_transition_table() {
     let mut state = AppState::default();
     assert_eq!(state.input.mode, InputMode::Insert);
 
-    reduce(
-        &mut state,
+    state.reduce(
         UiInput::KeyPressed {
             key: Key::Char('j'),
         },
@@ -37,8 +35,7 @@ fn mode_transition_table() {
         "the chord is only armed"
     );
 
-    reduce(
-        &mut state,
+    state.reduce(
         UiInput::KeyPressed {
             key: Key::Char('j'),
         },
@@ -68,8 +65,7 @@ fn test_wheel_in_insert_mode_keeps_insert_mode() -> Result<()> {
     assert_eq!(state.scroll.pane_focus, PaneFocus::Input);
 
     // -- Exec
-    reduce(
-        &mut state,
+    state.reduce(
         UiInput::WheelScrolled {
             up: false,
             column: 5,
@@ -94,8 +90,7 @@ fn test_wheel_in_insert_mode_keeps_insert_mode() -> Result<()> {
     assert_eq!(busy.phase, UiPhase::Busy);
 
     // -- Exec
-    reduce(
-        &mut busy,
+    busy.reduce(
         UiInput::WheelScrolled {
             up: true,
             column: 5,

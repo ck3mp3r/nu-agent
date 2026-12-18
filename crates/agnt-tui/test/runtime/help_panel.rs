@@ -1,11 +1,13 @@
 use super::*;
 
+use crate::view::TuiView;
+
 /// The help panel renders the required sections in contract order, with plain
 /// language copy and markdown projection preserving supported formatting.
 #[test]
 fn help_panel_content_contract() -> Result<()> {
     // -- Exec
-    let (title, lines) = help_panel_lines(&crate::rendering::theme::TuiTheme::default(), 200);
+    let (title, lines) = crate::rendering::theme::TuiTheme::default().help_panel_lines(200);
 
     // -- Check: the title and required sections in order.
     assert_eq!(title, "Help");
@@ -160,7 +162,7 @@ async fn status_and_skills_titles_report_the_position_cue() -> Result<()> {
         vertical: 1,
         horizontal: 1,
     });
-    let (_title, lines) = super::status_panel_lines(status.state(), inner.width);
+    let (_title, lines) = status.state().status_panel_lines(inner.width);
     let cue = help_panel_overflow_cue_for_test(&lines, inner.height, 0);
     assert!(
         cue.contains(" / "),
@@ -201,7 +203,7 @@ async fn status_and_skills_titles_report_the_position_cue() -> Result<()> {
         vertical: 1,
         horizontal: 1,
     });
-    let (_title, lines) = crate::runtime::skills_panel_lines(skills.state(), inner.width);
+    let (_title, lines) = skills.state().status.mcp.skills_panel_lines(inner.width);
     let cue = help_panel_overflow_cue_for_test(&lines, inner.height, 0);
     assert!(
         cue.contains(" / "),
@@ -221,10 +223,8 @@ async fn status_and_skills_titles_report_the_position_cue() -> Result<()> {
 async fn help_panel_scroll_and_escape() -> Result<()> {
     // -- Setup & Fixtures
     let viewport_width = 80u16;
-    let (_title, lines) = help_panel_lines(
-        &crate::rendering::theme::TuiTheme::default(),
-        viewport_width,
-    );
+    let (_title, lines) =
+        crate::rendering::theme::TuiTheme::default().help_panel_lines(viewport_width);
     let viewport_inner_height = 8u16;
 
     // -- Exec & Check: the scroll window reaches the footer content.
@@ -283,7 +283,7 @@ fn skills_panel_content() -> Result<()> {
     let state = AppState::default();
 
     // -- Exec & Check: the empty state.
-    let (title, lines) = crate::runtime::skills_panel_lines(&state, 200);
+    let (title, lines) = state.status.mcp.skills_panel_lines(200);
     assert_eq!(title, "Skills");
     let rendered = lines
         .iter()
@@ -316,7 +316,7 @@ fn skills_panel_content() -> Result<()> {
     ]);
 
     // -- Exec
-    let (_title, lines) = crate::runtime::skills_panel_lines(&ordered, 200);
+    let (_title, lines) = ordered.status.mcp.skills_panel_lines(200);
     let rendered = lines
         .iter()
         .map(|line| line.to_string())
@@ -352,7 +352,7 @@ fn status_and_skills_panel_scroll_offset() -> Result<()> {
     // -- Exec & Check: the status scroll offset is clamped.
     let small_scroll =
         super::status_panel_scroll_offset_for_test(&state, viewport_height, viewport_width, 1);
-    let (_title, lines) = super::status_panel_lines(&state, viewport_width);
+    let (_title, lines) = state.status_panel_lines(viewport_width);
     let max = super::help_panel_max_scroll_for_test(&lines, viewport_height);
     assert!(small_scroll <= max);
     let huge_scroll = super::status_panel_scroll_offset_for_test(
@@ -382,7 +382,7 @@ fn status_and_skills_panel_scroll_offset() -> Result<()> {
     let skills_viewport = 2u16;
 
     // -- Exec & Check: the skills scroll offset is clamped.
-    let (_title, lines) = super::skills_panel_lines(&skills, viewport_width);
+    let (_title, lines) = skills.status.mcp.skills_panel_lines(viewport_width);
     let max = super::help_panel_max_scroll_for_test(&lines, skills_viewport);
     let huge_scroll = super::skills_panel_scroll_offset_for_test(
         &skills,

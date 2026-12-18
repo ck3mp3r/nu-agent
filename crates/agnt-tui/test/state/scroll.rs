@@ -22,10 +22,7 @@ fn test_scroll_state_defaults_and_sync_after_render() -> Result<()> {
     assert!(scroll.selection.is_none());
     // The height index is owned by the transcript domain: a fresh store has
     // no index width yet (the renderer rebuilds it at the first frame).
-    assert_eq!(
-        crate::state::TranscriptStore::default().height_index_width,
-        None
-    );
+    assert_eq!(crate::state::TranscriptStore::default().memo_width, None);
     assert_eq!(scroll.pane_focus, PaneFocus::Input);
 
     // -- Exec & Check: sync pins the cursor while tailing.

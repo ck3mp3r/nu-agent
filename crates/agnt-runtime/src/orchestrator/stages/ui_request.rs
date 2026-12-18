@@ -2,7 +2,6 @@ use std::collections::{BTreeMap, VecDeque};
 
 use crate::orchestrator::events::{UiRequest, UiRequestResponse, WorkerCommand};
 use crate::orchestrator::stages::{OrchestrationContext, UiRequestHandler};
-use crate::protocol::contracts::project_snapshots;
 use agnt_kernel::bus::{FactRecord, LifecycleEvent, McpServerUsability, NarrationEvent};
 use agnt_kernel::{NoticeKind, SessionLifecycle, SessionRecord};
 
@@ -300,7 +299,7 @@ impl UiRequestHandler for UiRequestStage {
             }
             UiRequestResponse::SessionSwitch {
                 id,
-                result: Ok(snapshots),
+                result: Ok(records),
             } => {
                 // The switch marker and the replayed records ride the stream:
                 // the surface folds one record log, so a rehydrated session and
@@ -311,7 +310,6 @@ impl UiRequestHandler for UiRequestStage {
                         from: None,
                         to: agnt_kernel::SessionId::new(id.clone()),
                     }));
-                let (records, last_total_tokens) = project_snapshots(snapshots);
                 for record in records {
                     let _ = ctx.stream.publish(record);
                 }
@@ -321,9 +319,6 @@ impl UiRequestHandler for UiRequestStage {
                 let _ = ctx
                     .lifecycle
                     .publish(LifecycleEvent::SessionSwitched { from: None, to: id });
-                // The stored log carries no displayed total; the surface keeps
-                // the one it had. Nothing is published for it.
-                let _ = last_total_tokens;
             }
             UiRequestResponse::SessionSwitch {
                 result: Err(msg), ..

@@ -119,7 +119,7 @@ impl CommandRouter {
                     return true;
                 }
                 match runtime.attach_session(&key).await {
-                    Ok(snapshots) => {
+                    Ok(records) => {
                         // The switch marker first, then the stored records: the
                         // surface derives the clear from the marker and folds
                         // everything after it as the new transcript.
@@ -129,8 +129,6 @@ impl CommandRouter {
                                 to: SessionId::new(key.clone()),
                             },
                         ));
-                        let (records, _last_total_tokens) =
-                            crate::protocol::contracts::project_snapshots(snapshots);
                         for record in records {
                             let _ = sources.stream.publish(record);
                         }

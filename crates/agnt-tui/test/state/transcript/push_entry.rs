@@ -132,8 +132,8 @@ fn test_transcript_store_push_entry_defers_the_measure_to_the_frame() -> Result<
     let width = 40;
     let mut state = AppState::default();
     push_user(&mut state, "run the edit");
-    state.transcript.rebuild_height_index(width);
-    state.transcript.ensure_height_index(width);
+    state.transcript.rebuild_memo(width);
+    state.transcript.ensure_memo(width);
     let measured_before = state.transcript.remeasured_total();
 
     // -- Exec: a fold pushes a tall entry.
@@ -146,13 +146,13 @@ fn test_transcript_store_push_entry_defers_the_measure_to_the_frame() -> Result<
         "a push must defer the widget measure to the frame"
     );
     assert!(
-        state.transcript.height_index_valid(width),
+        state.transcript.memo_valid(width),
         "a push appends the entry's slot, so the index stays valid"
     );
     let pending_rows = state.transcript.total_visual_rows();
 
     // -- Exec: the frame reads the index.
-    state.transcript.ensure_height_index(width);
+    state.transcript.ensure_memo(width);
 
     // -- Check: one measure, and the geometry is the wholesale one.
     assert_eq!(
@@ -175,8 +175,8 @@ fn test_transcript_store_pending_entry_is_measured_once_per_push() -> Result<()>
     // -- Setup & Fixtures
     let width = 60;
     let mut state = AppState::default();
-    state.transcript.rebuild_height_index(width);
-    state.transcript.ensure_height_index(width);
+    state.transcript.rebuild_memo(width);
+    state.transcript.ensure_memo(width);
     let measured_before = state.transcript.remeasured_total();
 
     // -- Exec: a push, then two frames.
@@ -186,8 +186,8 @@ fn test_transcript_store_pending_entry_is_measured_once_per_push() -> Result<()>
         measured_before,
         "the push defers its measure"
     );
-    state.transcript.ensure_height_index(width);
-    state.transcript.ensure_height_index(width);
+    state.transcript.ensure_memo(width);
+    state.transcript.ensure_memo(width);
 
     // -- Check: exactly one measure across both frames.
     assert_eq!(
@@ -206,8 +206,8 @@ fn test_transcript_store_push_entry_defers_the_earlier_pending_entry() -> Result
     // -- Setup & Fixtures
     let width = 60;
     let mut state = AppState::default();
-    state.transcript.rebuild_height_index(width);
-    state.transcript.ensure_height_index(width);
+    state.transcript.rebuild_memo(width);
+    state.transcript.ensure_memo(width);
     let measured_before = state.transcript.remeasured_total();
 
     // -- Exec: two pushes with no frame between them.
@@ -225,7 +225,7 @@ fn test_transcript_store_push_entry_defers_the_earlier_pending_entry() -> Result
         measured_before,
         "a push beside a pending entry defers too"
     );
-    state.transcript.ensure_height_index(width);
+    state.transcript.ensure_memo(width);
     assert_eq!(
         state.transcript.remeasured_total(),
         measured_before + 2,
@@ -238,26 +238,19 @@ fn test_transcript_store_push_entry_defers_the_earlier_pending_entry() -> Result
 // -- Test Support
 
 /// Assert the store's cached geometry equals a wholesale rebuild of its own
-/// entries at `width`.
+/// entries at `width`: the total, and the whole frame plan — every rect and every
+/// spacer row the frame paints.
 fn assert_geometry_matches_wholesale(state: &AppState, width: usize) -> Result<()> {
     let mut wholesale = state.transcript.clone();
-    wholesale.rebuild_height_index(width);
+    wholesale.rebuild_memo(width);
     assert_eq!(
         state.transcript.total_visual_rows(),
         wholesale.total_visual_rows(),
         "the settled index must match a wholesale rebuild"
     );
-    for index in 0..state.transcript.len() {
-        assert_eq!(
-            state.transcript.start_row_of(index),
-            wholesale.start_row_of(index),
-            "start row of entry {index} must match a wholesale rebuild"
-        );
-    }
-    let len = state.transcript.len();
     assert_eq!(
-        state.transcript.frame_plan(0, len, width),
-        wholesale.frame_plan(0, len, width),
+        state.transcript.frame_plan(),
+        wholesale.frame_plan(),
         "the frame plan must match a wholesale rebuild"
     );
     Ok(())
@@ -274,8 +267,8 @@ fn test_transcript_store_pending_entry_follows_cap_eviction() -> Result<()> {
     for row in 0..MAX_TRANSCRIPT_ENTRIES {
         push_user(&mut state, &format!("row {row}"));
     }
-    state.transcript.rebuild_height_index(width);
-    state.transcript.ensure_height_index(width);
+    state.transcript.rebuild_memo(width);
+    state.transcript.ensure_memo(width);
 
     // -- Exec: one push over the cap evicts the oldest entry, and the pushed
     // entry waits for the frame at its shifted slot.
@@ -286,7 +279,7 @@ fn test_transcript_store_pending_entry_follows_cap_eviction() -> Result<()> {
         "the cap holds"
     );
     let pending_rows = state.transcript.total_visual_rows();
-    state.transcript.ensure_height_index(width);
+    state.transcript.ensure_memo(width);
 
     // -- Check: the frame's content rows arrive, and the whole index — the
     // shifted slot's start rows and every planned rect — is the wholesale one.
@@ -305,14 +298,14 @@ fn test_transcript_store_evicted_pending_entry_leaves_no_measure() -> Result<()>
     // -- Setup & Fixtures: a pending entry over a live index.
     let width = 60;
     let mut state = AppState::default();
-    state.transcript.rebuild_height_index(width);
-    state.transcript.ensure_height_index(width);
+    state.transcript.rebuild_memo(width);
+    state.transcript.ensure_memo(width);
     let measured_before = state.transcript.remeasured_total();
     push_user(&mut state, "pending entry");
 
     // -- Exec: an eviction that covers the pending entry's index.
     state.transcript.shift_indices_after_eviction(1);
-    state.transcript.ensure_height_index(width);
+    state.transcript.ensure_memo(width);
 
     // -- Check: nothing is measured for the dropped entry.
     assert_eq!(
@@ -343,16 +336,16 @@ fn test_transcript_store_push_entry_without_a_live_index_defers_nothing() -> Res
         "a push before the index exists defers nothing"
     );
     assert!(
-        !state.transcript.height_index_valid(width),
+        !state.transcript.memo_valid(width),
         "a push must not report an index it never built"
     );
 
     // -- Exec: the first frame builds the index for every entry.
-    state.transcript.ensure_height_index(width);
+    state.transcript.ensure_memo(width);
 
     // -- Check: the index is live and matches a wholesale rebuild, and a
     // rebuild is not counted as a re-measure.
-    assert!(state.transcript.height_index_valid(width));
+    assert!(state.transcript.memo_valid(width));
     assert_eq!(
         state.transcript.remeasured_total(),
         measured_before,

@@ -1,3 +1,4 @@
+use agnt_render::catalog::SessionDay;
 use ratatui::{
     Frame,
     layout::{Constraint, Rect},
@@ -9,7 +10,7 @@ use crate::runtime::panels::{
 };
 use crate::runtime::render::frame::{ModalPanelKind, modal_rect_for_panel, popup_body_rows};
 use crate::runtime::render::picker_table::{
-    PickerTableLayout, blank_picker_row, render_picker_table, rows_with_sections,
+    PickerTableLayout, SectionedRows, blank_picker_row, render_picker_table,
 };
 use crate::runtime::render::{
     PickerFooter, UnhandledPayload, render_empty_state, render_modal_frame, render_popup_hint_row,
@@ -46,11 +47,10 @@ impl RuntimeCoordinator {
             footer_width,
             reserved_height,
         );
-        let model = crate::runtime::session_picker::session_picker_table_model(
-            &self.state,
-            popup.height.saturating_sub(footer.height()),
-            popup.width,
-        );
+        let model = self
+            .state
+            .picker
+            .session_picker_table_model(popup.height.saturating_sub(footer.height()), popup.width);
         let title = popup_title(
             "Sessions",
             Some(picker_action_keys()),
@@ -70,7 +70,7 @@ impl RuntimeCoordinator {
             );
         } else {
             let unhandled = UnhandledPayload::new("session picker");
-            let sectioned = rows_with_sections(
+            let sectioned = SectionedRows::sectioned(
                 &model.options,
                 model.selected.unwrap_or_default(),
                 &self.theme,
@@ -108,10 +108,7 @@ impl RuntimeCoordinator {
                 },
                 |opt| match &opt.payload {
                     PickerPayload::Session { created_at, .. } => match created_at {
-                        Some(instant) => crate::runtime::session_picker::day_header_label(
-                            crate::state::session_day(*instant),
-                            model.today,
-                        ),
+                        Some(instant) => SessionDay::of(*instant).label(model.today),
                         None => String::new(),
                     },
                     other => {

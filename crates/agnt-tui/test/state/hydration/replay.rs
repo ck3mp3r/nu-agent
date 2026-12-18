@@ -4,19 +4,19 @@ use super::*;
 
 use crate::test_support::deliver_outbound;
 
-/// The determinism invariant: replaying the persisted snapshots equals folding
-/// the same event log live AND reproduces main's hydrated shape — entries,
-/// status tokens, compaction bookkeeping, and every display in the preview slot
-/// (`result` stays empty, exactly as the hand-builder left it).
+/// The determinism invariant: replaying the store's record log equals folding
+/// the same log live — entries, status tokens, compaction bookkeeping, and
+/// every display in the preview slot (`result` stays empty, exactly as the
+/// hand-builder left it).
 #[test]
 fn test_state_hydration_replay_matches_live_reduction() -> Result<()> {
     // -- Setup & Fixtures
-    let messages = persisted_session();
-    let live = live_reduction(&messages);
+    let records = persisted_session();
+    let live = live_reduction(&records);
     let mut replayed = AppState::default();
 
     // -- Exec
-    hydrate_by_replay(&mut replayed, messages, Some(14000));
+    replayed.replay_records(records);
 
     // -- Check: the same entries, in the same order. The compaction row's label
     // reads `history` in both folds: the projected record names no source.
@@ -85,12 +85,15 @@ fn test_state_hydration_replay_matches_live_reduction() -> Result<()> {
     assert_eq!(replayed.compaction.blocks[0].source, "history");
     assert_eq!(live.compaction.blocks[0].source, "history");
 
-    // -- Check: the displayed tokens. Replay applies the persisted total after
-    // the fold, exactly where the live status line leaves it.
-    let (input, output, total) = token_state(&replayed);
-    let live_tokens = token_state(&live);
-    assert_eq!((input, output), (live_tokens.0, live_tokens.1));
-    assert_eq!(total, Some(14000), "the persisted total is displayed");
+    // -- Check: the displayed tokens. Both folds place the totals their log
+    // recorded, and the compaction row clears what came before it: no fold
+    // invents a figure the log does not carry.
+    assert_eq!(token_state(&replayed), token_state(&live));
+    assert_eq!(
+        token_state(&replayed).2,
+        None,
+        "the compaction cleared the placed total"
+    );
 
     // -- Check: the replay ends at rest, not mid-turn.
     assert_eq!(replayed.phase, UiPhase::Idle);
@@ -107,16 +110,16 @@ fn test_state_hydration_replay_lands_one_terminal_tool_entry() -> Result<()> {
     let diff = "--- a\n+++ b\n";
 
     // -- Exec
-    hydrate_by_replay(
-        &mut state,
-        vec![tool(
+    state.replay_records(reload_log([
+        reloaded_tool(
             "edit",
             r#"{"path":"a.rs"}"#,
-            &edit_result("a.rs", diff),
-            Some(true),
-        )],
-        None,
-    );
+            ToolOutcome::Success {
+                text: edit_result("a.rs", diff),
+            },
+        ),
+        reloaded_turn_end(),
+    ]));
 
     // -- Check
     assert_eq!(state.transcript.len(), 1, "one call, one entry");
@@ -153,14 +156,11 @@ fn test_state_hydration_replay_discards_pending_effects() -> Result<()> {
     let mut state = AppState::default();
 
     // -- Exec
-    hydrate_by_replay(
-        &mut state,
-        vec![
-            UiMessageSnapshot::new("user", "restored question"),
-            assistant("restored answer", None),
-        ],
-        None,
-    );
+    state.replay_records(reload_log([
+        reloaded_prompt("restored question"),
+        reloaded_assistant("restored answer"),
+        reloaded_turn_end(),
+    ]));
 
     // -- Check: nothing is left to execute.
     assert_eq!(
@@ -188,14 +188,15 @@ fn test_state_hydration_replay_places_the_row_and_drains_its_submission() -> Res
     // -- Setup & Fixtures: one stamped persisted row.
     let cancel_controller = CancelController::default();
     let mut state = AppState::default();
-    let stamped = UiMessageSnapshot::new("user", "replayed question").with_stamp(
-        Some(1_765_000_000_123),
-        Some("openai/gpt-5".to_string()),
-        Some("coder".to_string()),
+    let stamped = reloaded_prompt_stamped(
+        "replayed question",
+        1_765_000_000_123,
+        "openai/gpt-5",
+        "coder",
     );
 
     // -- Exec
-    hydrate_by_replay(&mut state, vec![stamped], None);
+    state.replay_records(reload_log([stamped, reloaded_turn_end()]));
 
     // -- Check: the row landed, carrying the record's stored facts.
     let rows = user_rows(&state);
@@ -229,15 +230,12 @@ fn test_state_hydration_replay_keeps_the_coalesced_block_shape() -> Result<()> {
     let mut state = AppState::default();
 
     // -- Exec
-    hydrate_by_replay(
-        &mut state,
-        vec![
-            UiMessageSnapshot::new("user", "first message\nsecond message"),
-            assistant("answer", None),
-            UiMessageSnapshot::new("user", "third message"),
-        ],
-        None,
-    );
+    state.replay_records(reload_log([
+        reloaded_prompt("first message\nsecond message"),
+        reloaded_assistant("answer"),
+        reloaded_prompt("third message"),
+        reloaded_turn_end(),
+    ]));
 
     // -- Check: two entries, and the block stays ONE entry carrying the join.
     let rows = user_rows(&state);
@@ -255,16 +253,13 @@ fn test_state_hydration_replay_keeps_the_coalesced_block_shape() -> Result<()> {
 #[test]
 fn test_state_hydration_stamped_replay_carries_the_facts() -> Result<()> {
     // -- Setup & Fixtures: one stamped prompt, one without facts.
-    let stamped = UiMessageSnapshot::new("user", "stamped prompt").with_stamp(
-        Some(1_765_000_000_000),
-        Some("openai/gpt-5".to_string()),
-        Some("coder".to_string()),
-    );
-    let plain = UiMessageSnapshot::new("user", "plain prompt");
+    let stamped =
+        reloaded_prompt_stamped("stamped prompt", 1_765_000_000_000, "openai/gpt-5", "coder");
+    let plain = reloaded_prompt("plain prompt");
     let mut state = AppState::default();
 
     // -- Exec
-    hydrate_by_replay(&mut state, vec![stamped, plain], None);
+    state.replay_records(reload_log([stamped, plain, reloaded_turn_end()]));
 
     // -- Check: the stamped row holds the snapshot's values verbatim.
     let rows: Vec<&MessageEntry> = state
@@ -299,18 +294,22 @@ const MERMAID_RESULT: &str =
 /// The mermaid tool's arguments, as the store keeps them.
 const MERMAID_ARGS: &str = r#"{"content":"graph TD; a-->b","path":"diagram.md"}"#;
 
-/// WHEN a replayed tool snapshot carries a filled gate record, THE row SHALL
-/// carry the card its content draws and settle at the persisted verdict with the
+/// WHEN a replayed call's log carries a filled gate record, THE row SHALL carry
+/// the card its content draws and settle at the persisted verdict with the
 /// stored result body: the record is transport, the fold renders it.
 #[test]
 fn test_state_hydration_replay_plugin_card_rides_the_gate_facts() -> Result<()> {
     // -- Setup & Fixtures: the boundary's filled record for a plugin call.
     let mut state = AppState::default();
-    let mut snapshot = tool("write_diagram", MERMAID_ARGS, MERMAID_RESULT, Some(true));
-    snapshot.gate = Some(gate("write_diagram", MERMAID_ARGS, Some(MERMAID_PREVIEW)));
+    let records = gated_pair(
+        "write_diagram",
+        MERMAID_ARGS,
+        MERMAID_RESULT,
+        gate("write_diagram", MERMAID_ARGS, Some(MERMAID_PREVIEW)),
+    );
 
     // -- Exec
-    hydrate_by_replay(&mut state, vec![snapshot], None);
+    state.replay_records(records);
 
     // -- Check
     assert_eq!(state.transcript.len(), 1, "one call, one entry");
@@ -343,11 +342,15 @@ fn test_state_hydration_replay_plugin_card_rides_the_gate_facts() -> Result<()> 
 fn test_state_hydration_replay_stripped_plugin_record_draws_no_card() -> Result<()> {
     // -- Setup & Fixtures: the store's stripped facts, no content.
     let mut state = AppState::default();
-    let mut snapshot = tool("write_diagram", MERMAID_ARGS, MERMAID_RESULT, Some(true));
-    snapshot.gate = Some(gate("write_diagram", MERMAID_ARGS, None));
+    let records = gated_pair(
+        "write_diagram",
+        MERMAID_ARGS,
+        MERMAID_RESULT,
+        gate("write_diagram", MERMAID_ARGS, None),
+    );
 
     // -- Exec
-    hydrate_by_replay(&mut state, vec![snapshot], None);
+    state.replay_records(records);
 
     // -- Check
     let entry = state
@@ -380,15 +383,23 @@ fn test_state_hydration_replay_stripped_edit_record_matches_the_gateless_fold() 
     let arguments = r#"{"path":"a.rs"}"#;
     let result = edit_result("a.rs", "--- a\n+++ b\n");
     let mut with_record = AppState::default();
-    let mut recorded = tool("edit", arguments, &result, Some(true));
-    recorded.gate = Some(gate("edit", arguments, None));
-    hydrate_by_replay(&mut with_record, vec![recorded], None);
+    with_record.replay_records(gated_pair(
+        "edit",
+        arguments,
+        &result,
+        gate("edit", arguments, None),
+    ));
     let mut without_record = AppState::default();
-    hydrate_by_replay(
-        &mut without_record,
-        vec![tool("edit", arguments, &result, Some(true))],
-        None,
-    );
+    without_record.replay_records(reload_log([
+        reloaded_tool(
+            "edit",
+            arguments,
+            ToolOutcome::Success {
+                text: result.clone(),
+            },
+        ),
+        reloaded_turn_end(),
+    ]));
 
     // -- Check: no card either way, and the rows are byte-identical.
     let row = |state: &AppState| -> Result<(ItemStatus, Option<String>, String)> {

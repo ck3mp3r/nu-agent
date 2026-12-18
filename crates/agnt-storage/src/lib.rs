@@ -26,7 +26,7 @@ pub use services::{
 };
 pub use storage::Storage;
 pub use transcript::{
-    MediaKind, MediaOwner, MediaSource, TranscriptId, TranscriptRecord, TranscriptRow,
+    TranscriptFold, TranscriptId, TranscriptRecord, TranscriptRehydrate, TranscriptRow,
     TranscriptStamp,
 };
 

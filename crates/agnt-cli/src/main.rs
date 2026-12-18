@@ -223,31 +223,187 @@ pub struct A2aArgs {
 
 // endregion: --- Types
 
+// region:    --- Cli: Impls
+
+impl Cli {
+    /// Install the process logger. Its target is this invocation's own.
+    ///
+    /// `mode` is the execution mode the instance-log policy reads, resolved by
+    /// [`Self::instance_log_mode`] before the dispatch resolves its own.
+    fn init_logging(&self, mode: Option<AgentMode>) {
+        // The level `--log-level` or `RUST_LOG` selects, floored at warn: the file
+        // and the ring always receive warn and above. Per-module `RUST_LOG`
+        // directives stay in effect.
+        let level = match self.args.log_level.as_deref() {
+            Some(level) => level.parse().unwrap_or(log::LevelFilter::Info),
+            None => environment_level(),
+        };
+
+        // `off` is a sink mode: the logger stays at warn so the ring still gathers
+        // warn and above, and the file target is silenced instead.
+        let (logger_level, silenced) = agnt_runtime::logging::resolved_level(level);
+
+        // The target is mode-aware. A headless run that opted out gets the sink, so
+        // the file, the ring and the panic-hook swap never exist for it; every other
+        // route gets the instance file as before.
+        let target = self.log_target(mode);
+
+        let mut builder =
+            env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info"));
+        builder.filter_level(logger_level);
+
+        // Log to a file, never to stderr. The TUI renders on stderr, so stderr log
+        // output corrupts the display and reappears on the terminal once the TUI
+        // leaves the alternate screen.
+        builder.target(env_logger::Target::Pipe(target));
+        builder.format_timestamp_millis();
+        builder.init();
+        agnt_runtime::logging::LogStore::set_process_silenced(silenced);
+    }
+
+    /// The role this invocation records in its log's header lines.
+    ///
+    /// The default route — TUI, TTY, and single-prompt runs — is `Tui`. The ACP and
+    /// A2A servers have their own, and the subcommands that run once and exit are
+    /// `Run`.
+    fn log_role(&self) -> agnt_runtime::logging::LogRole {
+        self.command
+            .as_ref()
+            .map_or(agnt_runtime::logging::LogRole::Tui, Command::log_role)
+    }
+
+    /// Whether this invocation writes an instance log file.
+    ///
+    /// Every route writes one — the file is where a run's own evidence lives —
+    /// except the headless A2A worker: a deployed worker's observability is the JSON
+    /// log stream and the readiness probe, and a file per pod is a file nothing asked
+    /// for. An explicit `--log-level` opts the worker in. The ambient `RUST_LOG` does
+    /// not: a manifest that sets it must never make a container write a file by
+    /// accident.
+    ///
+    /// `mode` is the mode the run resolved; it only bears on the A2A route, the one
+    /// whose policy reads it.
+    fn writes_instance_log(&self, mode: Option<AgentMode>) -> bool {
+        let headless_a2a =
+            matches!(self.command, Some(Command::A2a(_))) && mode == Some(AgentMode::Headless);
+        !headless_a2a || self.args.log_level.is_some()
+    }
+
+    /// The execution mode the instance-log policy reads, for the one route it
+    /// depends on.
+    ///
+    /// The logger's target is fixed before the dispatch resolves the mode it
+    /// dispatches on, so the A2A route — the only route whose file policy reads a
+    /// mode — resolves it here as well. Every other route answers `None` without
+    /// reading anything: its policy never consults a mode.
+    fn instance_log_mode(&self) -> error::Result<Option<AgentMode>> {
+        if !matches!(self.command, Some(Command::A2a(_))) {
+            return Ok(None);
+        }
+        let discovery = agnt_runtime::config::Paths::resolve_for_process(None).map_err(|err| {
+            error::Error::Custom(format!("Failed to resolve application paths: {err}"))
+        })?;
+        let mode = self
+            .args
+            .resolve_mode(&agnt_runtime::utils::process_env(), &discovery.config_path)?;
+        Ok(Some(mode))
+    }
+
+    /// The logger's one target: the instance file when this invocation writes one,
+    /// and a sink when it does not.
+    ///
+    /// The sink keeps the logger's level filtering exactly as configured and drops
+    /// every record that passes it. A run that opts out opens no file, collects no
+    /// old files, keeps no ring, and leaves the default panic hook in place — that
+    /// hook prints the panic to stderr, which the container's log stream keeps.
+    ///
+    /// The box is `env_logger::Target::Pipe`'s own parameter type, so the one
+    /// dynamic write target in this entry point is the logger's API, not a seam
+    /// this crate opened.
+    fn log_target(&self, mode: Option<AgentMode>) -> Box<dyn Write + Send> {
+        if self.writes_instance_log(mode) {
+            return Box::new(self.start_instance_log());
+        }
+        Box::new(std::io::sink())
+    }
+
+    /// Start the process's one instance log and return the writer that feeds it.
+    fn start_instance_log(&self) -> impl Write + use<> {
+        // The state tree is readable from the environment at process start, so the
+        // instance's log directory resolves here once. The grammar cache is
+        // installed after config load instead: its ladder has a `[paths]` level the
+        // environment cannot see.
+        let store = match agnt_runtime::config::Paths::resolve_for_process(None) {
+            Ok(paths) => agnt_runtime::logging::LogStore::open(paths.log_dir),
+            Err(_) => agnt_runtime::logging::LogStore::fallback(),
+        };
+        // The instance's own file: `agent-{name}-{pid}.log` when the run has a name,
+        // and `agent-{pid}.log` otherwise. The role travels in the file's header
+        // lines, never in its name.
+        let identity = agnt_runtime::logging::LogIdentity::new(self.log_role())
+            .with_name(self.args.name.clone());
+        store.start(&identity)
+    }
+}
+
+// endregion: --- Cli: Impls
+
+// region:    --- Command: Impls
+
+impl Command {
+    /// The log role this subcommand's run records.
+    fn log_role(&self) -> agnt_runtime::logging::LogRole {
+        use agnt_runtime::logging::LogRole;
+        match self {
+            Self::Acp(_) => LogRole::Acp,
+            Self::A2a(_) => LogRole::A2a,
+            Self::Config(_)
+            | Self::Models(_)
+            | Self::Provider(_)
+            | Self::Mcp(_)
+            | Self::Session(_) => LogRole::Run,
+        }
+    }
+}
+
+// endregion: --- Command: Impls
+
 fn main() {
     // install_default returns Err(Arc<CryptoProvider>) only when a provider is
     // already installed (e.g. by an embedded runtime) — that is not fatal.
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+
+    let cli = Cli::parse();
+    // The logger's target is fixed before the dispatch resolves the mode it
+    // dispatches on, so the one route whose file policy reads a mode resolves it
+    // here. A value no mode answers to is a hard error naming its source.
+    let mode = match cli.instance_log_mode() {
+        Ok(mode) => mode,
+        Err(err) => {
+            eprintln!("agent: {err}");
+            std::process::exit(1);
+        }
+    };
+    cli.init_logging(mode);
 
     let Cli {
         command,
         prompt,
         ui,
         args,
-    } = Cli::parse();
-
-    init_logging(&args, &command);
+    } = cli;
 
     let result = match command {
         // Utility subcommands stay on the main thread. Their sync I/O builds a
         // temporary runtime (reqwest's blocking client), and tokio panics when
         // a runtime is dropped inside an async context.
-        Some(Command::Config(cmd)) => dispatch::run_config_command(&cmd),
-        Some(Command::Models(cmd)) => dispatch::run_models_command(&cmd),
+        Some(Command::Config(cmd)) => cmd.run(),
+        Some(Command::Models(cmd)) => cmd.run(),
         Some(Command::Acp(acp)) => block_on(dispatch::run_acp(acp.agent)),
         Some(Command::A2a(a2a)) => block_on(dispatch::run_a2a(&args, &a2a)),
-        Some(Command::Provider(cmd)) => block_on(dispatch::run_provider_command(&cmd)),
-        Some(Command::Mcp(cmd)) => block_on(dispatch::run_mcp_command(&cmd)),
-        Some(Command::Session(cmd)) => block_on(dispatch::run_session_command(&args, &cmd)),
+        Some(Command::Provider(cmd)) => block_on(cmd.run()),
+        Some(Command::Mcp(cmd)) => block_on(cmd.run()),
+        Some(Command::Session(cmd)) => block_on(cmd.run(&args)),
         None => block_on(async {
             // Only the default mode consumes stdin as a prompt; ACP owns
             // stdin as its protocol channel.
@@ -307,103 +463,6 @@ fn resolve_prompt(positional: Option<String>) -> Option<String> {
     } else {
         Some(trimmed.to_string())
     }
-}
-
-/// The role this invocation records in its log's header lines.
-///
-/// The default route — TUI, TTY, and single-prompt runs — is `Tui`. The ACP and
-/// A2A servers have their own, and the subcommands that run once and exit are
-/// `Run`.
-fn log_role_for(command: &Option<Command>) -> agnt_runtime::logging::LogRole {
-    use agnt_runtime::logging::LogRole;
-    match command {
-        Some(Command::Acp(_)) => LogRole::Acp,
-        Some(Command::A2a(_)) => LogRole::A2a,
-        Some(
-            Command::Config(_)
-            | Command::Models(_)
-            | Command::Provider(_)
-            | Command::Mcp(_)
-            | Command::Session(_),
-        ) => LogRole::Run,
-        None => LogRole::Tui,
-    }
-}
-
-/// Whether this invocation writes an instance log file.
-///
-/// Every route writes one — the file is where a run's own evidence lives —
-/// except the headless A2A worker: a deployed worker's observability is the JSON
-/// log stream and the readiness probe, and a file per pod is a file nothing asked
-/// for. An explicit `--log-level` opts the worker in. The ambient `RUST_LOG` does
-/// not: a manifest that sets it must never make a container write a file by
-/// accident.
-fn log_file_enabled(args: &AgentArgs, command: &Option<Command>) -> bool {
-    let headless_a2a = matches!(command, Some(Command::A2a(_))) && args.mode == AgentMode::Headless;
-    !headless_a2a || args.log_level.is_some()
-}
-
-/// The logger's one target: the instance file when this invocation writes one,
-/// and a sink when it does not.
-///
-/// The sink keeps the logger's level filtering exactly as configured and drops
-/// every record that passes it. A run that opts out opens no file, collects no
-/// old files, keeps no ring, and leaves the default panic hook in place — that
-/// hook prints the panic to stderr, which the container's log stream keeps.
-fn log_target(args: &AgentArgs, command: &Option<Command>) -> Box<dyn Write + Send> {
-    if log_file_enabled(args, command) {
-        return Box::new(start_instance_log(args, command));
-    }
-    Box::new(std::io::sink())
-}
-
-/// Start the process's one instance log and return the writer that feeds it.
-fn start_instance_log(args: &AgentArgs, command: &Option<Command>) -> impl Write + use<> {
-    // The state tree is readable from the environment at process start, so the
-    // instance's log directory resolves here once. The grammar cache is
-    // installed after config load instead: its ladder has a `[paths]` level the
-    // environment cannot see.
-    let store = match agnt_runtime::config::Paths::resolve_for_process(None) {
-        Ok(paths) => agnt_runtime::logging::LogStore::open(paths.log_dir),
-        Err(_) => agnt_runtime::logging::LogStore::fallback(),
-    };
-    // The instance's own file: `agent-{name}-{pid}.log` when the run has a name,
-    // and `agent-{pid}.log` otherwise. The role travels in the file's header
-    // lines, never in its name.
-    let identity =
-        agnt_runtime::logging::LogIdentity::new(log_role_for(command)).with_name(args.name.clone());
-    store.start(&identity)
-}
-
-fn init_logging(args: &AgentArgs, command: &Option<Command>) {
-    // The level `--log-level` or `RUST_LOG` selects, floored at warn: the file
-    // and the ring always receive warn and above. Per-module `RUST_LOG`
-    // directives stay in effect.
-    let level = match args.log_level.as_deref() {
-        Some(level) => level.parse().unwrap_or(log::LevelFilter::Info),
-        None => environment_level(),
-    };
-
-    // `off` is a sink mode: the logger stays at warn so the ring still gathers
-    // warn and above, and the file target is silenced instead.
-    let (logger_level, silenced) = agnt_runtime::logging::resolved_level(level);
-
-    // The target is mode-aware. A headless run that opted out gets the sink, so
-    // the file, the ring and the panic-hook swap never exist for it; every other
-    // route gets the instance file as before.
-    let target = log_target(args, command);
-
-    let mut builder =
-        env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info"));
-    builder.filter_level(logger_level);
-
-    // Log to a file, never to stderr. The TUI renders on stderr, so stderr log
-    // output corrupts the display and reappears on the terminal once the TUI
-    // leaves the alternate screen.
-    builder.target(env_logger::Target::Pipe(target));
-    builder.format_timestamp_millis();
-    builder.init();
-    agnt_runtime::logging::LogStore::set_process_silenced(silenced);
 }
 
 /// The global level `RUST_LOG` selects, defaulting to `info`.

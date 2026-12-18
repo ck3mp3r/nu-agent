@@ -37,8 +37,8 @@ fn tool_display_renders_diff_with_stats() -> core::result::Result<(), Box<dyn st
     );
     renderer.flush();
     let stderr_out = String::from_utf8(stderr_bytes)?;
-    // The row is the shared `format_stats_line` output, the one the TUI's card
-    // prints too: the record's own counters, in the shared shape.
+    // The row is the shared stats-row output, the one the TUI's card prints too:
+    // the record's own counters, in the shared shape.
     assert!(stderr_out.contains("files=2 +3 -1"), "got {stderr_out:?}");
     Ok(())
 }
@@ -229,6 +229,6 @@ fn reasoning_records_render_one_settled_row_without_a_tty()
     );
     renderer.flush();
     let stderr_out = String::from_utf8(stderr_bytes)?;
-    assert_eq!(stderr_out, "Thinking · 1.2s\n");
+    assert_eq!(stderr_out, "  ✻ ✓ Thinking · 1.2s\n");
     Ok(())
 }

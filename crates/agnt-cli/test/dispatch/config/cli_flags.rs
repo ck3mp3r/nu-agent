@@ -26,7 +26,7 @@ fn test_dispatch_config_apply_cli_flags_overrides_all_fields() -> Result<()> {
     let mut config = Config::default();
 
     // -- Exec
-    apply_cli_flags_from_clap(&mut config, &args);
+    args.apply_overrides(&mut config);
 
     // -- Check
     assert_eq!(config.api_key.as_deref(), Some("sk-test"));
@@ -51,7 +51,7 @@ fn test_dispatch_config_apply_cli_flags_absent_leaves_config_untouched() -> Resu
     };
 
     // -- Exec
-    apply_cli_flags_from_clap(&mut config, &args);
+    args.apply_overrides(&mut config);
 
     // -- Check
     assert_eq!(config.api_key.as_deref(), Some("existing"));
@@ -73,7 +73,7 @@ fn test_dispatch_config_repetition_guard_values() -> Result<()> {
             repetition_guard: Some(true),
             ..Config::default()
         };
-        apply_cli_flags_from_clap(&mut config, &args);
+        args.apply_overrides(&mut config);
         assert_eq!(config.repetition_guard, expected, "value={value}");
     }
     Ok(())
@@ -86,7 +86,7 @@ fn test_dispatch_config_plugin_path_flag_reaches_the_config() -> Result<()> {
 
     // -- Exec
     let args = parse_args(&["--plugin-path", "/opt/nu-agent/plugins"])?;
-    apply_cli_flags_from_clap(&mut config, &args);
+    args.apply_overrides(&mut config);
 
     // -- Check
     assert_eq!(args.plugin_path.as_deref(), Some("/opt/nu-agent/plugins"));
@@ -107,7 +107,7 @@ fn test_dispatch_config_plugin_path_flag_wins_over_the_env_level() -> Result<()>
     let args = parse_args(&["--plugin-path", "/from/flag"])?;
 
     // -- Exec
-    apply_cli_flags_from_clap(&mut config, &args);
+    args.apply_overrides(&mut config);
 
     // -- Check
     assert_eq!(
@@ -128,7 +128,7 @@ fn test_dispatch_config_plugin_path_absent_leaves_the_config_untouched() -> Resu
     };
 
     // -- Exec
-    apply_cli_flags_from_clap(&mut config, &args);
+    args.apply_overrides(&mut config);
 
     // -- Check
     assert_eq!(config.plugin_path.as_deref(), Some("/from/env"));
@@ -142,7 +142,7 @@ fn test_dispatch_config_max_context_tokens_overflow_is_ignored() -> Result<()> {
     let mut config = Config::default();
 
     // -- Exec
-    apply_cli_flags_from_clap(&mut config, &args);
+    args.apply_overrides(&mut config);
 
     // -- Check
     assert_eq!(config.max_context_tokens, None);

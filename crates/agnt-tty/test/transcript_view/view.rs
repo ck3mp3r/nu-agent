@@ -1,43 +1,18 @@
 //! The transcript view: what one turn's records paint, and that the paint is
 //! the plain backend's content for the same entries.
 
-use crate::TtyBackend;
 use crate::renderer::{RenderInput, UiRenderer};
-use crate::transcript_view::{DEFAULT_WIDTH, TranscriptView};
-use agnt_kernel::{CompactionSource, SummaryStage};
+use crate::transcript_view::{DEFAULT_WIDTH, TranscriptFold, TranscriptView};
+use agnt_render::catalog::{LaneKind, LaneLine};
 use agnt_render::transcript::entry::TranscriptEntry;
-use agnt_render::transcript::ir::MessageRole;
-use agnt_render::{LayoutPlanner, PlainBackend, RenderBackend, Theme};
+use agnt_render::transcript::render::{FamilyRender, RowContext};
+use agnt_render::{LayoutPlanner, PlainBackend, PlannedItem, RowRect, Theme, TranscriptBackend};
 
 use super::support::*;
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
 // region:    --- Fixtures
-
-/// One turn's records: a prompt, a rail, a settled read, an edit with its diff,
-/// a compaction that replaced a streamed block, and a system notice.
-fn turn_records() -> Vec<agnt_kernel::SessionRecord> {
-    let call_of_rail = inference();
-    let read = read_call();
-    let edit = edit_call();
-    let diff = "--- a/src/render.rs\n+++ b/src/render.rs\n@@ -1 +1 @@\n-old\n+new\n";
-    vec![
-        session_started(),
-        prompt("what changed in the render loop?"),
-        reasoning_chunk(call_of_rail, "weighing the seams"),
-        reasoning_settled(call_of_rail, Some("the seams settled"), false, Some(1_200)),
-        tool_started(&read),
-        tool_completed(&read, succeeded("file contents"), Some(12)),
-        tool_started(&edit),
-        tool_completed(&edit, succeeded(diff), Some(40)),
-        compaction_started(CompactionSource::Auto),
-        summary_chunk(CompactionSource::Auto, SummaryStage::History, "a sweep"),
-        compaction_completed(Some(CompactionSource::Auto), "the swept context"),
-        notice(agnt_kernel::NoticeKind::System, "the session is recorded"),
-        turn_completed(),
-    ]
-}
 
 /// The frame one turn's records paint at `width`.
 fn paint(
@@ -73,14 +48,14 @@ fn test_transcript_view_paint_carries_the_transcript() -> Result<()> {
 
     // -- Check
     for expected in [
-        "[user] what changed in the render loop?",
-        "Thinking · 1.2s",
-        "[tool] ✓ read → src/plan.rs",
-        "[tool] ✓ edit → src/render.rs",
+        "╎ what changed in the render loop?",
+        "  ✻ ✓ Thinking · 1.2s",
+        "  ⚙ ✓ read → src/plan.rs",
+        "  ⚙ ✓ edit → src/render.rs",
         "files=1 +1 -1",
-        "[compaction] ✓ Compaction · auto",
+        "  ≡ ✓ Compaction · auto",
         "the swept context",
-        "[system] the session is recorded",
+        "  · the session is recorded",
     ] {
         assert!(
             frame.contains(expected),
@@ -147,23 +122,27 @@ fn test_transcript_view_rows_match_the_plain_baseline() -> Result<()> {
     let width = DEFAULT_WIDTH;
 
     // -- Exec
-    let (rows, entries) = view_rows(&records, width)?;
-    let plan = LayoutPlanner::plan(&entries, width, &TtyBackend::new(false));
-    let mut stripped = rows.clone();
-    for planned in &plan.entries {
-        let entry = entries.get(planned.index).ok_or("planned index in range")?;
-        let row = stripped
-            .get_mut(planned.rect.row)
-            .ok_or("the entry's first row")?;
-        *row = strip_decoration(entry, row.clone())?;
-    }
-    let baseline = plain_rows(&entries, &plan);
+    let (rows, fold) = view_rows(&records, width)?;
+    let plan = LayoutPlanner::plan(fold.manager(), &RowContext::new(width, false, 0));
 
-    // -- Check
-    assert_eq!(
-        stripped, baseline,
-        "the view's content is the plain backend's rows"
-    );
+    // -- Check: every entry's own rows carry the plain backend's content, row for
+    // row — the block's top rail is the pane's spacing row above the entry, never
+    // a row the entry draws for itself.
+    for planned in plan.items.iter().filter(|item| item.entry.is_some()) {
+        let entry = fold.entry(planned.index).ok_or("planned index in range")?;
+        let start = planned.rect.row;
+        let end = start.saturating_add(planned.rect.rows);
+        let painted = rows.get(start..end).ok_or("the entry's rows")?;
+        let mut stripped = Vec::with_capacity(painted.len());
+        for (index, row) in painted.iter().enumerate() {
+            stripped.push(strip_decoration(entry, index, row)?);
+        }
+        assert_eq!(
+            stripped,
+            plain_rows(entry, width),
+            "the view's content is the plain backend's rows"
+        );
+    }
     Ok(())
 }
 
@@ -171,58 +150,59 @@ fn test_transcript_view_rows_match_the_plain_baseline() -> Result<()> {
 
 // region:    --- Test Support
 
-/// The view's painted rows and the entries they were painted from.
+/// The view's painted rows and the fold they were painted from.
 fn view_rows(
     records: &[agnt_kernel::SessionRecord],
     width: usize,
-) -> Result<(Vec<String>, Vec<TranscriptEntry>)> {
+) -> Result<(Vec<String>, TranscriptFold)> {
     let mut view = TranscriptView::new(Vec::new(), width, false, policy(), Theme::default());
-    let mut fold = crate::transcript_view::TranscriptFold::default();
+    let mut fold = TranscriptFold::default();
     for record in records {
         view.draw(RenderInput::Record(record));
         fold.fold(record);
     }
-    Ok((view.rows(), fold.entries().to_vec()))
+    Ok((view.rows(), fold))
 }
 
-/// The entries' rows through the plain backend, over the plan the view used.
-fn plain_rows(entries: &[TranscriptEntry], plan: &agnt_render::FramePlan) -> Vec<String> {
+/// The entry's rows through the plain backend, at the same width: the baseline
+/// carries the content and no decoration.
+fn plain_rows(entry: &TranscriptEntry, width: usize) -> Vec<String> {
+    let rows = entry.rows(&RowContext::new(width, false, 0));
+    let planned = PlannedItem {
+        index: 0,
+        entry: None,
+        rect: RowRect::new(0, width, rows.len()),
+        rows,
+    };
     let mut backend = PlainBackend::default();
-    for planned in &plan.entries {
-        let Some(entry) = entries.get(planned.index) else {
-            continue;
-        };
-        backend.render(entry, planned.rect, &Theme::default());
-    }
+    backend.paint_item(&planned, &Theme::default());
     backend.output().to_vec()
 }
 
-/// Drop the entry's own decoration from its first content row: the family prefix
-/// and the status indicator. What remains is content.
-fn strip_decoration(entry: &TranscriptEntry, row: String) -> Result<String> {
-    let content = match entry {
-        TranscriptEntry::Message(message) => match message.role {
-            MessageRole::User => strip_prefix(&row, "[user] ")?,
-            MessageRole::Assistant => row.clone(),
-        },
-        TranscriptEntry::Tool(tool) => {
-            let line = strip_prefix(&row, "[tool] ")?;
-            strip_prefix(&line, &format!("{} ", tool.status.indicator_char(0)))?
-        }
-        TranscriptEntry::Task(task) => {
-            let line = strip_prefix(&row, "[compaction] ")?;
-            strip_prefix(&line, &format!("{} ", task.status.indicator_char(0)))?
-        }
-        TranscriptEntry::Notice(_) => strip_prefix(&row, "[system] ")?,
-        TranscriptEntry::Reasoning(_) | TranscriptEntry::Banner(_) => row.clone(),
-    };
-    Ok(content)
+/// Drop the row's own head: the lane's row-0 head on the first row, its
+/// continuation head below it, and nothing from a blank padding row.
+fn strip_decoration(entry: &TranscriptEntry, index: usize, row: &str) -> Result<String> {
+    if row.is_empty() {
+        return Ok(String::new());
+    }
+    let lane = LaneLine::new(LaneKind::of_entry(entry));
+    let glyph = status_glyph(entry);
+    let head = lane.head(glyph, index > 0).text();
+    row.strip_prefix(head.as_str())
+        .map(str::to_string)
+        .ok_or_else(|| format!("row {row:?} must start with {head:?}").into())
 }
 
-fn strip_prefix(row: &str, prefix: &str) -> Result<String> {
-    row.strip_prefix(prefix)
-        .map(str::to_string)
-        .ok_or_else(|| format!("row {row:?} must start with {prefix:?}").into())
+/// The status glyph the entry's lane draws on its first row at the pinned clock.
+fn status_glyph(entry: &TranscriptEntry) -> Option<&'static str> {
+    match entry {
+        TranscriptEntry::Tool(tool) => Some(tool.status.indicator_char(0)),
+        TranscriptEntry::Task(task) => Some(task.status.indicator_char(0)),
+        TranscriptEntry::Reasoning(reasoning) => Some(reasoning.status.indicator_char(0)),
+        TranscriptEntry::Message(_) | TranscriptEntry::Notice(_) | TranscriptEntry::Banner(_) => {
+            None
+        }
+    }
 }
 
 // endregion: --- Test Support

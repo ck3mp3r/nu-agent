@@ -32,7 +32,7 @@ const DOTENV_FILE: &str = ".env";
 /// project-level value, and the process environment wins over both. Missing files are
 /// ignored. Malformed lines are logged and skipped — this function never fails.
 ///
-/// The user-level path is [`Paths::dotenv_path`], resolved before config.toml is
+/// The user-level path is [`crate::config::Paths::dotenv_path`], resolved before config.toml is
 /// read; an unresolvable path (no `HOME`, no XDG base) simply skips that file.
 pub fn load_env_files() {
     let mut env = process_env();

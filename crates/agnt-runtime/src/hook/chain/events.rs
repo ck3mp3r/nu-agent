@@ -79,7 +79,7 @@ impl<P: AsyncPermissionResolver> HookChain<P> {
         let conversation_id = self.conversation_id.clone();
         let compaction = self.compaction.clone();
         let meter = self.meter.clone();
-        let store_latch = Arc::clone(&self.store_latch);
+        let store_latch = self.store_latch.clone();
         let stop = self.stop.clone();
         let prompt = event.prompt.clone();
         // The active model's spec, read off the wire serving this turn: the trigger

@@ -11,7 +11,7 @@ use crate::tools::authz::{
 };
 use crate::tools::closure::ClosureRegistry;
 use crate::tools::handler::{
-    AuthorizationFlowContext, McpToolRegistry, ToolSource, enforce_authorization_for_tool_call,
+    AuthorizationFlowContext, AuthorizationGate, McpToolRegistry, ToolSource,
 };
 use crate::types::{CallId, ToolCall, ToolFunction, ToolName};
 use agnt_kernel::ToolCallId as KernelCallId;
@@ -51,7 +51,7 @@ impl AskApprovalHook for NoOpAskHook {
 /// Policy-only permission resolver for non-interactive (TTY) mode.
 ///
 /// Evaluates static permission rules and returns immediately.
-/// If the policy says "Ask", the [`NoOpAskHook`] converts it to `Deny`.
+/// If the policy says "Ask", the `NoOpAskHook` converts it to `Deny`.
 #[derive(Clone)]
 pub struct PolicyPermissionResolver {
     pub permissions: Arc<PermissionsConfig>,
@@ -109,15 +109,9 @@ impl AsyncPermissionResolver for PolicyPermissionResolver {
                 ask_context: AskContext::default(),
             };
 
-            let outcome = enforce_authorization_for_tool_call(
-                &tool_call,
-                source,
-                &permissions,
-                session_grants,
-                &flow_context,
-                &mut NoOpAskHook,
-            )
-            .await;
+            let outcome = AuthorizationGate::new(&permissions, session_grants, &flow_context)
+                .enforce(&tool_call, source, &mut NoOpAskHook)
+                .await;
 
             // The policy resolved without a card: no surface draws one, so the
             // record carries no preview and names the call it resolved.

@@ -5,7 +5,7 @@ type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 // region:    --- Fixtures
 
 /// The drawer's notice source: the module that declares `NoticeKind`.
-const NOTICE_SOURCE: &str = "src/transcript/ir.rs";
+const NOTICE_SOURCE: &str = "src/transcript/ir/mod.rs";
 
 /// The enum whose vocabulary is pinned.
 const NOTICE_ENUM: &str = "NoticeKind";

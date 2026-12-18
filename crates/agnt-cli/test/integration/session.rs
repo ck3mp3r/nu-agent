@@ -1,4 +1,4 @@
-//! Integration tests for `dispatch::utility::run_session_command`.
+//! Integration tests for `SessionCommand::run`.
 //!
 //! Every test seeds a real SQLite store inside the tempdir XDG cache and then
 //! drives the `session` subcommand against the process working directory.
@@ -6,6 +6,7 @@
 use super::*;
 
 use agnt_runtime::session::prefix::dir_prefix;
+use agnt_runtime::session::rig_state::SessionStateStore;
 use agnt_runtime::session::{RigStoreConfig, StoreType};
 use agnt_runtime::types::{Message, Text, UserContent};
 use agnt_runtime::utils::paths::APP_DIR_NAME;
@@ -24,12 +25,9 @@ async fn seed_session(prefix: &str, bare_id: &str) -> Result<()> {
         content: vec![UserContent::Text(Text::new("seeded prompt"))],
     }]);
     agnt_runtime::rig_memory::save(&*store, &id, &mut conversation)?;
-    agnt_runtime::session::rig_state::write_state_records(
-        std::sync::Arc::clone(&store),
-        "test/model".to_string(),
-        Some("seeded prompt".to_string()),
-    )
-    .await?;
+    std::sync::Arc::clone(&store)
+        .write_state_records("test/model".to_string(), Some("seeded prompt".to_string()))
+        .await?;
     Ok(())
 }
 
@@ -50,7 +48,7 @@ async fn test_integration_session_list_without_sessions_reports_none() -> Result
     let (args, command) = support::parse_session_command(&["session", "list"])?;
 
     // -- Exec
-    dispatch::run_session_command(&args, &command).await?;
+    command.run(&args).await?;
 
     // -- Check
     // The command reports "No sessions found" and returns Ok.
@@ -66,7 +64,7 @@ async fn test_integration_session_list_renders_seeded_session() -> Result<()> {
     let (args, command) = support::parse_session_command(&["session", "list"])?;
 
     // -- Exec
-    dispatch::run_session_command(&args, &command).await?;
+    command.run(&args).await?;
 
     // -- Check
     assert!(
@@ -86,7 +84,7 @@ async fn test_integration_session_inspect_renders_seeded_session() -> Result<()>
     let (args, command) = support::parse_session_command(&["session", "inspect", "inspectcase"])?;
 
     // -- Exec
-    dispatch::run_session_command(&args, &command).await?;
+    command.run(&args).await?;
 
     // -- Check
     // The command prints the session metadata and the seeded message.
@@ -101,7 +99,8 @@ async fn test_integration_session_inspect_missing_session_errors() -> Result<()>
     let (args, command) = support::parse_session_command(&["session", "inspect", "absent"])?;
 
     // -- Exec
-    let err = dispatch::run_session_command(&args, &command)
+    let err = command
+        .run(&args)
         .await
         .err()
         .ok_or("an unknown session id must fail")?;
@@ -124,7 +123,7 @@ async fn test_integration_session_clear_deletes_seeded_session() -> Result<()> {
     let (args, command) = support::parse_session_command(&["session", "clear", "clearcase"])?;
 
     // -- Exec
-    dispatch::run_session_command(&args, &command).await?;
+    command.run(&args).await?;
 
     // -- Check
     let rig = RigStoreConfig::new(StoreType::Sqlite);
@@ -145,7 +144,7 @@ async fn test_integration_session_clear_ignores_another_cwd() -> Result<()> {
     let (args, command) = support::parse_session_command(&["session", "clear", "foreigncase"])?;
 
     // -- Exec
-    let result = dispatch::run_session_command(&args, &command).await;
+    let result = command.run(&args).await;
 
     // -- Check
     assert!(
@@ -168,7 +167,8 @@ async fn test_integration_session_clear_missing_session_errors() -> Result<()> {
     let (args, command) = support::parse_session_command(&["session", "clear", "absent"])?;
 
     // -- Exec
-    let err = dispatch::run_session_command(&args, &command)
+    let err = command
+        .run(&args)
         .await
         .err()
         .ok_or("an unknown session id must fail")?;

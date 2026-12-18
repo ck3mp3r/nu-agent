@@ -136,11 +136,26 @@ pub trait RuntimeAccess {
     ///
     /// The member exists so a mode that drives a turn through these seams never
     /// names the aggregate to reach the tokio handle it owns. Its production
-    /// callers are `spawn_drain`, the headless standing log's drain, and
-    /// `spawn_transcript_drain`, the TTY transcript's; the aggregate's impl is
+    /// callers are `DrainLanes::spawn`, the headless standing log's drain, and
+    /// `TranscriptLanes::spawn`, the TTY transcript's; the aggregate's impl is
     /// one delegate to the inherent twin.
     fn spawn<F>(&self, future: F) -> tokio::task::JoinHandle<F::Output>
     where
         F: std::future::Future + Send + 'static,
         F::Output: Send + 'static;
+}
+
+/// The gate channels a surface hands its runtime.
+///
+/// A surface that answers its own cards owns both ends of the gate: it draws the
+/// ask the runtime publishes and settles the decision the user chose. Handing
+/// them over is a composition-time choice — made before the surface's first turn
+/// and never changed during a run — and it lives on a trait so a mode's functions
+/// configure the runtime without naming the aggregate it was composed into.
+pub trait GateChannelSource {
+    /// Take the gate's channel ends, or hand them back with `None`.
+    ///
+    /// `None` restores the pre-determined policy, where an `ask` resolves to
+    /// deny: a run with no one to answer a card opens none.
+    fn set_gate_channels(&mut self, channels: Option<crate::hook::GateChannels>);
 }

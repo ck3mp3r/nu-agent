@@ -134,9 +134,9 @@ fn tool_preview_dispatch_sets_preview_in_place_and_ignores_unmatched_key() -> Re
     reduce_ui(&mut state, tool_started(tool_call("nu", arguments)));
 
     // -- Exec
-    apply_permission_request_display(
+    fold_beat(
         &mut state,
-        &permission_requested(tool_call("nu", arguments), Some("ls")),
+        permission_requested(tool_call("nu", arguments), Some("ls")),
     );
 
     // -- Check
@@ -148,9 +148,9 @@ fn tool_preview_dispatch_sets_preview_in_place_and_ignores_unmatched_key() -> Re
     // -- Exec & Check: a request naming another call leaves the entry unchanged.
     let mut other = AppState::default();
     reduce_ui(&mut other, tool_started(tool_call("nu", arguments)));
-    apply_permission_request_display(
+    fold_beat(
         &mut other,
-        &permission_requested(tool_call("nu", r#"{"command":"other"}"#), Some("other")),
+        permission_requested(tool_call("nu", r#"{"command":"other"}"#), Some("other")),
     );
     assert!(tool_entry_at(&other, 0)?.preview.is_none());
     Ok(())
@@ -167,9 +167,9 @@ fn tool_preview_between_started_and_cancelled_completed_keeps_one_entry() -> Res
     reduce_ui(&mut state, tool_started(tool_call("nu", arguments)));
 
     // -- Exec
-    apply_permission_request_display(
+    fold_beat(
         &mut state,
-        &permission_requested(tool_call("nu", arguments), Some("ls")),
+        permission_requested(tool_call("nu", arguments), Some("ls")),
     );
     reduce_ui(
         &mut state,

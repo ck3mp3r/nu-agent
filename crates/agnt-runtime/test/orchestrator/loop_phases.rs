@@ -8,16 +8,13 @@ async fn loop_hydrate_replays_the_prior_session_without_the_select_loop() -> TRe
         bus: bus.clone(),
         ..Default::default()
     };
-    let messages = vec![
-        UiMessageSnapshot::new("user", "from history"),
-        UiMessageSnapshot::new("assistant", "from reply"),
-    ];
+    let messages = hydration_log("from history", "from reply");
     let mut stream_rx = bus.stream().subscribe();
     let mut lifecycle_rx = bus.lifecycle().subscribe();
     let mut loop_ = Loop::compose(
         runtime,
         LoopConfig::default()
-            .with_hydration(messages.clone(), Some(321))
+            .with_hydration(messages.clone())
             .with_bus(bus),
     );
 

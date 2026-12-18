@@ -327,14 +327,11 @@ fn test_replayed_turn_boundary_leaves_replayed_rails_done() -> Result<()> {
     let call = InferenceId::mint();
 
     // -- Exec
-    crate::state::replay_records(
-        &mut state,
-        [
-            reasoning_chunk(call, "a replayed thought"),
-            reasoning_settled(call, "a replayed thought", 0),
-            turn_completed(0),
-        ],
-    );
+    state.replay_records([
+        reasoning_chunk(call, "a replayed thought"),
+        reasoning_settled(call, "a replayed thought", 0),
+        turn_completed(0),
+    ]);
 
     // -- Check
     let rails = rails(&state);

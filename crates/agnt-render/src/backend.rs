@@ -1,6 +1,6 @@
-//! The backend seam: one trait, one rect.
+//! The backend seams: the item seam, and one rect.
 
-use crate::transcript::entry::TranscriptEntry;
+use crate::planner::PlannedItem;
 
 use crate::theme::Theme;
 
@@ -31,12 +31,6 @@ impl RowRect {
         }
     }
 
-    /// Keep `content_offset` blank padding rows above the entry's content.
-    pub const fn with_content_offset(mut self, content_offset: usize) -> Self {
-        self.content_offset = content_offset;
-        self
-    }
-
     /// The first row past this rect.
     pub const fn end(&self) -> usize {
         self.row + self.rows
@@ -47,24 +41,22 @@ impl RowRect {
     }
 }
 
-/// One rendering backend. The entry type carries the family, so the backend's
-/// own match on it owns the whole rendering for that family: a new family is a
-/// new match arm, never a new trait method.
+/// One surface's encoder for a planned frame. One method, one planned item: the
+/// plan carries the rows, so the backend receives rows rather than an item kind
+/// and a new item kind adds no method and no arm here.
 ///
-/// [`RenderBackend::measure`] must return the number of content rows
-/// [`RenderBackend::render`] projects for the same entry and width. The
-/// planner adds the entry's own padding rows to that count and hands the
-/// result back as the rect, so `render` writes exactly `rect.rows` rows: the
-/// padding blanks around the content, which starts at `rect.content_offset`.
-/// [`crate::LayoutPlanner`] plans with `measure`, so a drift between the two
-/// puts the frame plan and the painted output out of step.
-pub trait RenderBackend {
-    /// Render one entry into the backend's own output at `rect`.
-    fn render(&mut self, entry: &TranscriptEntry, rect: RowRect, theme: &Theme);
-
-    /// Number of content rows `entry` renders to at `width`, excluding the
-    /// entry's padding rows.
-    fn measure(&self, entry: &TranscriptEntry, width: usize) -> usize;
+/// The backend owns presentation — theme, whether it may colour, SGR codes, cell
+/// styles — while `agnt-render` owns the surfaces a row names, so the two can
+/// never disagree about shape. Every consumer is generic over this trait
+/// ([`crate::FramePlan::paint`]); no trait object is stored anywhere.
+///
+/// The trait is public because its first impls live outside this crate
+/// ([`crate::PlainBackend`] here, the pane's and the drawer's encoders in their
+/// own crates).
+pub trait TranscriptBackend {
+    /// Encode one planned item's rows, at its rect, into this backend's own
+    /// output.
+    fn paint_item(&mut self, planned: &PlannedItem, theme: &Theme);
 }
 
 // endregion: --- Types

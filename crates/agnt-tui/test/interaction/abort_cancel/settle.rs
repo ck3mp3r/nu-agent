@@ -12,8 +12,7 @@ fn test_interaction_abort_cancel_settle_race_shows_finished_notice() -> Result<(
     // -- Setup & Fixtures: a running turn, armed by one Esc.
     let (mut state, cancel_controller) = busy_state_with_controller();
     let _ = state.activate_next_prompt();
-    dispatch_terminal_event(
-        &mut state,
+    state.reduce_terminal_event(
         &TerminalEvent::Key(TerminalKey::Esc),
         Some(&cancel_controller),
     );
@@ -29,8 +28,7 @@ fn test_interaction_abort_cancel_settle_race_shows_finished_notice() -> Result<(
     assert!(!state.abort.pending);
 
     // -- Exec: the Esc that would have confirmed lands on an idle surface.
-    let changed = dispatch_terminal_event(
-        &mut state,
+    let changed = state.reduce_terminal_event(
         &TerminalEvent::Key(TerminalKey::Esc),
         Some(&cancel_controller),
     );
@@ -44,22 +42,19 @@ fn test_interaction_abort_cancel_settle_race_shows_finished_notice() -> Result<(
     // -- Setup & Fixtures: the same race, with the user back in insert mode.
     let (mut state, cancel_controller) = busy_state_with_controller();
     let _ = state.activate_next_prompt();
-    dispatch_terminal_event(
-        &mut state,
+    state.reduce_terminal_event(
         &TerminalEvent::Key(TerminalKey::Esc),
         Some(&cancel_controller),
     );
     fold_turn_completed(&mut state);
-    dispatch_terminal_event(
-        &mut state,
+    state.reduce_terminal_event(
         &TerminalEvent::Key(TerminalKey::Char('i')),
         Some(&cancel_controller),
     );
     assert_eq!(state.input.mode, InputMode::Insert);
 
     // -- Exec: the idle Esc arrives in insert mode.
-    let changed = dispatch_terminal_event(
-        &mut state,
+    let changed = state.reduce_terminal_event(
         &TerminalEvent::Key(TerminalKey::Esc),
         Some(&cancel_controller),
     );
@@ -84,27 +79,23 @@ fn test_interaction_abort_cancel_settle_notice_is_consumed_once() -> Result<()> 
     // notice.
     let (mut state, cancel_controller) = busy_state_with_controller();
     let _ = state.activate_next_prompt();
-    dispatch_terminal_event(
-        &mut state,
+    state.reduce_terminal_event(
         &TerminalEvent::Key(TerminalKey::Esc),
         Some(&cancel_controller),
     );
     fold_turn_completed(&mut state);
-    dispatch_terminal_event(
-        &mut state,
+    state.reduce_terminal_event(
         &TerminalEvent::Key(TerminalKey::Char('i')),
         Some(&cancel_controller),
     );
-    dispatch_terminal_event(
-        &mut state,
+    state.reduce_terminal_event(
         &TerminalEvent::Key(TerminalKey::Esc),
         Some(&cancel_controller),
     );
     assert_eq!(state.status.message.status_line(), ESC_SETTLED_STATUS);
 
     // -- Exec: the next Esc.
-    let changed = dispatch_terminal_event(
-        &mut state,
+    let changed = state.reduce_terminal_event(
         &TerminalEvent::Key(TerminalKey::Esc),
         Some(&cancel_controller),
     );
@@ -115,8 +106,7 @@ fn test_interaction_abort_cancel_settle_notice_is_consumed_once() -> Result<()> 
     assert_eq!(state.phase, UiPhase::Idle);
 
     // -- Exec: one more Esc in idle normal mode.
-    let changed = dispatch_terminal_event(
-        &mut state,
+    let changed = state.reduce_terminal_event(
         &TerminalEvent::Key(TerminalKey::Esc),
         Some(&cancel_controller),
     );

@@ -1,7 +1,9 @@
 use agnt_render::backend::RowRect;
+use agnt_render::planner::{EntryFamily, PlannedItem};
 use agnt_render::transcript::entry::{MessageEntry, TranscriptEntry};
 use agnt_render::transcript::ir::MessageRole;
-use agnt_render::{RenderBackend, Theme};
+use agnt_render::transcript::render::{FamilyRender, RowContext};
+use agnt_render::{Theme, TranscriptBackend};
 use ratatui::{
     Frame,
     buffer::Buffer,
@@ -20,11 +22,9 @@ use crate::runtime::panels::{inline_slash_title, render_permission_controls};
 use crate::runtime::render::clock_cells::{ClockCell, ClockGlyph};
 use crate::runtime::render::transcript::blit;
 use crate::runtime::render::{paint_user_rail_row, render_modal_frame};
+use crate::state::{AppState, CaretGlyph, InputMode, PickerRenderKind, PromptStatus, QueuedPrompt};
+use crate::view::TuiView;
 use crate::widgets::RatatuiBackend;
-use crate::{
-    runtime::inline_slash_lines_for_render,
-    state::{AppState, CaretGlyph, InputMode, PickerRenderKind, PromptStatus},
-};
 
 use crate::runtime::RuntimeCoordinator;
 
@@ -60,7 +60,7 @@ impl RuntimeCoordinator {
         // tinted padding row, every queued prompt's rows back to back (the
         // user rail continues down the block, so the gutter never breaks),
         // then one tinted padding row. Both padding rows sit inside the same
-        // background box, so they carry the rail too (task 4d99956c).
+        // background box, so they carry the rail too.
         let stack_gap = u16::from(stack_h > 0);
         let stack_top = bottom_box_rect.y.saturating_add(stack_gap);
         let stack_width = bottom_box_rect.width.saturating_sub(2);
@@ -155,8 +155,9 @@ impl RuntimeCoordinator {
             }
             // Render inline slash suggestions above TextArea
             if self.state.picker.render_kind() == Some(PickerRenderKind::InlineSlash) {
-                let slash_lines =
-                    inline_slash_lines_for_render(&self.state, &self.theme, textarea_rect.width);
+                let slash_lines = self
+                    .state
+                    .inline_slash_lines(&self.theme, textarea_rect.width);
                 if !slash_lines.is_empty() {
                     let content_height = slash_lines.len() as u16;
                     let total_height = content_height + 2;
@@ -205,9 +206,7 @@ impl RuntimeCoordinator {
         }
 
         // ── Status section ───────────────────────────────────────────────
-        let busy_millis = crate::runtime::status::model_activity(&self.state)
-            .is_busy()
-            .then_some(now_millis);
+        let busy_millis = self.state.model_activity().is_busy().then_some(now_millis);
         let right_content = crate::runtime::status::status_right_content(
             self.repo_branch_tracker.as_ref().and_then(|t| t.branch()),
             self.repo_branch_tracker
@@ -249,9 +248,8 @@ impl RuntimeCoordinator {
         };
 
         let left_width_needed = {
-            let probe = crate::runtime::status::status_left_content(
+            let probe = self.state.status_left_content(
                 busy_millis,
-                &self.state,
                 &self.theme,
                 status_inner.width as usize,
             );
@@ -266,29 +264,24 @@ impl RuntimeCoordinator {
             right_width > 0 && left_width_needed + right_width <= status_inner.width;
 
         if let Some(message_rect) = message_rect
-            && let Some(message_line) = crate::runtime::status::status_message_line(
-                &self.state,
-                &self.theme,
-                message_rect.width as usize,
-            )
+            && let Some(message_line) = self
+                .state
+                .status
+                .message
+                .message_line(&self.theme, message_rect.width as usize)
         {
             frame.render_widget(Paragraph::new(message_line), message_rect);
         }
 
         let left_content = if fits_on_one_line {
-            crate::runtime::status::status_left_content(
+            self.state.status_left_content(
                 busy_millis,
-                &self.state,
                 &self.theme,
                 status_inner.width.saturating_sub(right_width) as usize,
             )
         } else {
-            crate::runtime::status::status_left_content(
-                busy_millis,
-                &self.state,
-                &self.theme,
-                status_inner.width as usize,
-            )
+            self.state
+                .status_left_content(busy_millis, &self.theme, status_inner.width as usize)
         };
 
         frame.render_widget(Paragraph::new(left_content), status_inner);
@@ -348,7 +341,7 @@ impl RuntimeCoordinator {
 
 // region:    --- Support
 
-/// Paint one queued prompt's rows through the message widget, one buffer row
+/// Paint one queued prompt's rows through the entry's own row stream, one buffer row
 /// below the stack's top padding. Returns the buffer row after the entry.
 fn paint_stack_entry(
     canvas: &mut Buffer,
@@ -358,24 +351,22 @@ fn paint_stack_entry(
     now_millis: u128,
 ) -> usize {
     let width = usize::from(canvas.area.width);
-    let probe = RatatuiBackend::new(canvas.area.width, 0);
-    let rows = probe.measure(entry, width);
-    if rows == 0 {
-        return row;
-    }
-    let Ok(height) = u16::try_from(rows) else {
+    let rows = entry.rows(&RowContext::new(width, false, now_millis));
+    let Ok(height) = u16::try_from(rows.len()) else {
         return row;
     };
     let Ok(top) = u16::try_from(row) else {
         return row;
     };
+    let block = PlannedItem {
+        index: 0,
+        entry: Some(EntryFamily::User),
+        rect: RowRect::new(0, width, rows.len()),
+        rows,
+    };
     let mut backend = RatatuiBackend::new(canvas.area.width, height);
     backend.set_now_millis(now_millis);
-    backend.render(
-        entry,
-        RowRect::new(0, width, rows),
-        &Theme::from(&theme.palette),
-    );
+    backend.paint_item(&block, &Theme::from(&theme.palette));
     let rect = Rect {
         x: 0,
         y: top,
@@ -383,7 +374,7 @@ fn paint_stack_entry(
         height,
     };
     blit(canvas, backend.buffer(), rect);
-    row.saturating_add(rows)
+    row.saturating_add(block.rect.rows)
 }
 
 /// Paint the stack's padding row: the user rail, so the box's top and bottom
@@ -420,36 +411,50 @@ pub(crate) fn caret_cell_position(
 /// One user-message entry per queued prompt, in queue order. Each entry is the
 /// same shape a completed user turn pushes into the transcript, so the stack
 /// renders through the message widget instead of a private style path.
-pub(crate) fn queued_prompt_entries(state: &AppState) -> Vec<TranscriptEntry> {
-    state
-        .prompt_items()
-        .iter()
-        .filter(|prompt| prompt.status == PromptStatus::Queued)
-        .map(|prompt| {
-            TranscriptEntry::Message(MessageEntry {
-                role: MessageRole::User,
-                markdown: prompt.prompt_text.clone(),
-                timestamp_millis: None,
-                model: None,
-                agent: None,
-            })
-        })
-        .collect()
+impl AppState {
+    pub(crate) fn queued_prompt_entries(&self) -> Vec<TranscriptEntry> {
+        self.prompt_items()
+            .iter()
+            .filter_map(TuiView::transcript_entry)
+            .collect()
+    }
 }
+
+// endregion: --- Support
+
+// region:    --- TuiView
+
+impl TuiView for QueuedPrompt {
+    fn transcript_entry(&self) -> Option<TranscriptEntry> {
+        if self.status != PromptStatus::Queued {
+            return None;
+        }
+        Some(TranscriptEntry::Message(MessageEntry {
+            role: MessageRole::User,
+            markdown: self.prompt_text.clone(),
+            timestamp_millis: None,
+            model: None,
+            agent: None,
+        }))
+    }
+}
+
+// endregion: --- TuiView
+
+// region:    --- Support
 
 /// Rows the stack occupies at `width`: the two tinted padding rows (one above
 /// the text, one below) plus every queued prompt's wrapped rows. `0` when
-/// nothing is queued, so an empty queue adds no stack row and no gap row. The
-/// backend measures, so the reserved height and the painted rows agree by
+/// nothing is queued, so an empty stack adds no row and no gap row. The rows are
+/// the entry's own stream, so the reserved height and the painted rows agree by
 /// construction.
 pub(crate) fn stacked_messages_height(entries: &[TranscriptEntry], width: usize) -> u16 {
     if entries.is_empty() {
         return 0;
     }
-    let probe = RatatuiBackend::new(u16::try_from(width).unwrap_or(u16::MAX), 0);
     let rows = entries
         .iter()
-        .map(|entry| probe.measure(entry, width))
+        .map(|entry| entry.rows(&RowContext::new(width, false, 0)).len())
         .sum::<usize>()
         + 2;
     u16::try_from(rows).unwrap_or(u16::MAX)

@@ -328,6 +328,7 @@ fn assemble(
         cwd,
         paths: crate::test_support::paths_in(root),
         interactive_pending: None,
+        gate_channels: None,
         circuit_breaker: Arc::new(Mutex::new(McpCircuitBreaker::default())),
         doom_state: Arc::new(Mutex::new(DoomLoopState::default())),
         output_repetition: Arc::new(Mutex::new(RepetitionState::default())),

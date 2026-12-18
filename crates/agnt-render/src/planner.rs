@@ -1,14 +1,23 @@
-//! The pure layout planner: entries + width + gap rules → [`FramePlan`].
+//! The pure layout planner: the manager's items + a row context → [`FramePlan`].
 //!
-//! The gap rules moved here from the TUI's separator state machine. They are a
-//! stateless pair table: the predecessor's family and the incoming family
-//! decide the row count between two neighbours. The state machine's seeding and
-//! mutation collapse into the caller tracking the previous family.
+//! One walk over the item list answers the frame's whole geometry. Every entry
+//! contributes the rows its family shapes, and every boundary contributes the
+//! spacer rows the manager's rules owe between two neighbours or after the last
+//! one — so a plan's row count is the length of the vectors it paints, and
+//! nothing measures a block twice.
+//!
+//! The two callers of this walk differ in where an entry block's rows come from and
+//! nowhere else: [`LayoutPlanner::plan`] shapes them from the items, while
+//! [`LayoutPlanner::plan_heights`] takes the count a surface's measure memo already
+//! answered. Both borrow the frame's geometry from this one walk.
 
+use crate::backend::{RowRect, TranscriptBackend};
+use crate::theme::Theme;
 use crate::transcript::entry::TranscriptEntry;
-use crate::transcript::ir::MessageRole;
-
-use crate::backend::{RenderBackend, RowRect};
+use crate::transcript::ir::{Display, MessageRole};
+use crate::transcript::manager::TranscriptManager;
+use crate::transcript::render::{FamilyRender, RowContext, RowIR};
+use crate::transcript::spacer::Spacer;
 
 // region:    --- Types
 
@@ -18,7 +27,11 @@ use crate::backend::{RenderBackend, RowRect};
 pub enum EntryFamily {
     User,
     Assistant,
+    /// A bare tool call: one row and no band of its own.
     Tool,
+    /// A tool card whose display bands: the call row, the band's own open and
+    /// close rows, and the body between them.
+    ToolCard,
     Task,
     Reasoning,
     Notice,
@@ -26,17 +39,27 @@ pub enum EntryFamily {
 }
 
 impl EntryFamily {
-    /// Classify an entry. A tool call is one `Tool` entry for its whole life,
-    /// and a task line one `Task` entry, so this reads the entry variant and,
-    /// for prose, the message role. A thinking rail is its own family: it spaces
+    /// Classify an entry. A tool call is one entry for its whole life, and a
+    /// task line one `Task` entry, so this reads the entry variant and, for
+    /// prose, the message role. A thinking rail is its own family: it spaces
     /// against its neighbours as part of the call's block, not as a turn.
+    ///
+    /// A tool entry splits on the display's own band signal: a display that
+    /// bands paints a card, and the rules owe a gap after it, while a call with
+    /// no banding content is the bare `Tool`.
     pub fn of(entry: &TranscriptEntry) -> Self {
         match entry {
             TranscriptEntry::Message(message) => match message.role {
                 MessageRole::User => Self::User,
                 MessageRole::Assistant => Self::Assistant,
             },
-            TranscriptEntry::Tool(_) => Self::Tool,
+            TranscriptEntry::Tool(tool) => {
+                if tool.display().is_some_and(Display::bands) {
+                    Self::ToolCard
+                } else {
+                    Self::Tool
+                }
+            }
             TranscriptEntry::Task(_) => Self::Task,
             TranscriptEntry::Reasoning(_) => Self::Reasoning,
             TranscriptEntry::Notice(_) => Self::Notice,
@@ -45,28 +68,42 @@ impl EntryFamily {
     }
 }
 
-/// One entry's placement in the frame. `index` addresses the planned entry
-/// slice; `gap_before` is the number of separator rows between the previous
-/// entry and this one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct PlannedEntry {
+/// One block of a planned frame: the rows it was measured with, painted at the
+/// rect those rows occupy.
+///
+/// The rows are the block's own — an entry's family row stream, a boundary's
+/// spacer rows — so a plan's row count is the length of the vector it paints.
+/// Nothing measures a block a second time, and no margin row is added to the
+/// rect.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlannedItem {
+    /// The manager item this block belongs to: an entry's own index, or — for a
+    /// boundary block — the index of the entry the rules owe those spacers
+    /// after.
     pub index: usize,
-    pub family: EntryFamily,
-    pub gap_before: usize,
+    /// The family of the entry this block draws, or `None` for a boundary block.
+    /// A block that names a family is the entry's own; the boundary blocks that
+    /// follow it name the same index and carry none.
+    pub entry: Option<EntryFamily>,
+    /// The block's rows, in paint order.
+    ///
+    /// A plan built from a surface's measure memo carries no rows for an entry
+    /// block: the surface answered that block's count from its own cache, and the
+    /// same cache paints it. A boundary block always carries its spacer row.
+    pub rows: Vec<RowIR>,
+    /// Where those rows land, in absolute frame rows.
     pub rect: RowRect,
 }
 
-/// The frame the planner decides: every entry with its row rect, the gap rows
-/// between them, and the trailing gap after the last entry.
+/// The frame the planner decides: every block of the frame in paint order, and
+/// the frame's total height.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FramePlan {
-    pub entries: Vec<PlannedEntry>,
-    pub trailing_gap: usize,
+    pub items: Vec<PlannedItem>,
     pub total_rows: usize,
 }
 
-/// The pure planner. Same entries, same width, same backend measurement →
-/// the same plan.
+/// The pure planner. Same items, same width, same row context → the same plan.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct LayoutPlanner;
 
@@ -75,114 +112,146 @@ pub struct LayoutPlanner;
 // region:    --- LayoutPlanner
 
 impl LayoutPlanner {
-    /// Separator rows between a known predecessor and the incoming family,
-    /// after the components' own padding rows take over their share of the
-    /// spacing.
+    /// Plan the manager's items under `ctx`: one block per item, and one block
+    /// per spacer the manager's rules owe between two neighbours or after the
+    /// last one.
     ///
-    /// The base table is the pre-padding total — the landed pair spacing:
-    /// 1. two tool blocks → 0;
-    /// 2. tool → assistant → 1;
-    /// 3. assistant → tool → 1;
-    /// 4. any pair with a thinking rail on either side → 1: the rail is part of
-    ///    the call's block, so it closes the block above it and opens the one
-    ///    below it with a single blank row — except user → rail → 2, which keeps
-    ///    the user turn's block margin, the margin user → tool gets;
-    /// 5. every other transition → 2 (a closing row and a starting row).
-    ///
-    /// The planner gap is that total minus the adjacent component paddings
-    /// (`prev_bottom` above, `next_top` below), saturating. The base total is
-    /// therefore invariant: `gap + prev_bottom + next_top == base` whenever
-    /// `base >= prev_bottom + next_top`, which holds for every pair.
-    pub fn gap_between(
-        prev: EntryFamily,
-        incoming: EntryFamily,
-        prev_bottom: usize,
-        next_top: usize,
-    ) -> usize {
-        Self::base_gap(prev, incoming).saturating_sub(prev_bottom.saturating_add(next_top))
+    /// Every block carries the rows it was measured with — an entry its family
+    /// row stream, a boundary its spacers' rows — so the frame's height is the
+    /// sum of the vectors it paints and nothing measures a block twice. The frame
+    /// always walks the whole item list: a slice head would lose the predecessor
+    /// a pair's spacers are read from, and the rules never subtract a component's
+    /// own margin from those rows.
+    pub fn plan(manager: &TranscriptManager, ctx: &RowContext) -> FramePlan {
+        let width = ctx.width.max(1);
+        let ctx = RowContext::new(width, ctx.expanded, ctx.now_millis);
+        walk(manager.entries(), width, |_, entry| {
+            let rows = entry.rows(&ctx);
+            let count = rows.len();
+            (rows, count)
+        })
     }
 
-    /// The landed pair table over every family. It is the total spacing pin: the
-    /// component paddings are subtracted from it, never added to it.
-    fn base_gap(prev: EntryFamily, incoming: EntryFamily) -> usize {
-        if prev == EntryFamily::Tool && incoming == EntryFamily::Tool {
-            return 0;
-        }
-        if prev == EntryFamily::Tool && incoming == EntryFamily::Assistant {
-            return 1;
-        }
-        if prev == EntryFamily::Assistant && incoming == EntryFamily::Tool {
-            return 1;
-        }
-        if prev == EntryFamily::User && incoming == EntryFamily::Reasoning {
-            return 2;
-        }
-        if prev == EntryFamily::Reasoning || incoming == EntryFamily::Reasoning {
-            return 1;
-        }
-        2
-    }
-
-    /// Separator rows after the last entry. A user turn relies on separators
-    /// for its visual margin, so it closes with one blank row; every other
-    /// family already ends flush.
-    pub fn trailing_gap(last: EntryFamily) -> usize {
-        match last {
-            EntryFamily::User => 1,
-            _ => 0,
-        }
-    }
-
-    /// Plan every entry at `width`, measuring through `backend`. Rows are
-    /// absolute: entry `i` starts after the accumulated entry rows and gaps.
+    /// Plan the entries at the row counts the caller already holds.
     ///
-    /// Each entry's own padding rows are part of its rect; the pair gap is the
-    /// base table minus those adjacent paddings. The frame has no outer
-    /// margin, so a padding row with no neighbour to space against is clipped:
-    /// the first entry keeps no top padding and the last keeps no bottom
-    /// padding. Every neighbouring pair therefore totals exactly the landed
-    /// base spacing, and the frame's first and last rows are content rows.
-    pub fn plan<B: RenderBackend>(
+    /// The same one walk, with a surface's measure memo standing in for a
+    /// projection: an entry block carries the count the caller accounted for and
+    /// no rows of its own, while every boundary block carries its spacer row. The
+    /// plan is still the frame's only geometry — its rects, its spacer rows and
+    /// its `total_rows` are its own — so a memo that answered a count the entry
+    /// does not project cannot move a rect without the plan moving with it.
+    ///
+    /// A consumer that paints entries from its own rendered-row cache plans this
+    /// way; one that holds the rows plans through [`Self::plan`].
+    pub fn plan_heights(
         entries: &[TranscriptEntry],
         width: usize,
-        backend: &B,
+        heights: impl Fn(usize) -> usize,
     ) -> FramePlan {
-        let width = width.max(1);
-        let mut planned = Vec::with_capacity(entries.len());
-        let mut row = 0;
-        let last_index = entries.len().saturating_sub(1);
-        let mut prev: Option<(EntryFamily, usize)> = None;
-
-        for (index, entry) in entries.iter().enumerate() {
-            let family = EntryFamily::of(entry);
-            let (top, bottom) = entry.padding();
-            let padding_top = if prev.is_some() { top } else { 0 };
-            let padding_bottom = if index == last_index { 0 } else { bottom };
-            let gap_before = prev.map_or(0, |(prev_family, prev_bottom)| {
-                Self::gap_between(prev_family, family, prev_bottom, padding_top)
-            });
-            row += gap_before;
-            let rows = backend.measure(entry, width) + padding_top + padding_bottom;
-            planned.push(PlannedEntry {
-                index,
-                family,
-                gap_before,
-                rect: RowRect::new(row, width, rows).with_content_offset(padding_top),
-            });
-            row += rows;
-            prev = Some((family, padding_bottom));
-        }
-
-        let trailing_gap = prev.map_or(0, |(family, _)| Self::trailing_gap(family));
-        FramePlan {
-            entries: planned,
-            trailing_gap,
-            total_rows: row + trailing_gap,
-        }
+        walk(entries.iter(), width, |index, _| {
+            (Vec::new(), heights(index))
+        })
     }
 }
 
-// endregion: --- Types
+// endregion: --- LayoutPlanner
+
+// region:    --- FramePlan
+
+impl FramePlan {
+    /// Paint every block through `backend`, in frame order.
+    ///
+    /// One walk over the plan's items: the rows were shaped when the frame was
+    /// planned, so paint only encodes them. Dispatch is static — the backend is a
+    /// generic parameter, never a trait object.
+    pub fn paint<B: TranscriptBackend>(&self, backend: &mut B, theme: &Theme) {
+        for item in &self.items {
+            backend.paint_item(item, theme);
+        }
+    }
+
+    /// The entry's own block: the block that names `index` and draws a family.
+    ///
+    /// A boundary block names the entry the rules owe it after and carries no
+    /// family, and it follows that entry's block, so the entry's own block is the
+    /// only one that matches both.
+    pub fn entry(&self, index: usize) -> Option<&PlannedItem> {
+        self.items
+            .iter()
+            .find(|item| item.entry.is_some() && item.index == index)
+    }
+}
+
+// endregion: --- FramePlan
+
+// region:    --- Support
+
+/// The plan's one walk: every entry contributes its block, and the manager's
+/// rules contribute the spacers owed between each pair and after the last entry.
+///
+/// `block` answers one entry's rows and the row count its block spans — the same
+/// number twice for a plan that carries its rows, and the surface's memo's count
+/// for one that does not. The rows the rules owe are placed by [`push_spacers`],
+/// so a spacer is made in exactly one place.
+fn walk<'a>(
+    entries: impl Iterator<Item = &'a TranscriptEntry>,
+    width: usize,
+    mut block: impl FnMut(usize, &TranscriptEntry) -> (Vec<RowIR>, usize),
+) -> FramePlan {
+    let width = width.max(1);
+    let mut items = Vec::new();
+    let mut row = 0;
+    let mut above: Option<(usize, EntryFamily)> = None;
+
+    for (index, entry) in entries.enumerate() {
+        let family = EntryFamily::of(entry);
+        if let Some((above_index, above_family)) = above {
+            let spacers = TranscriptManager::between(above_family, family);
+            push_spacers(&mut items, &mut row, above_index, width, spacers);
+        }
+        let (rows, count) = block(index, entry);
+        items.push(PlannedItem {
+            index,
+            entry: Some(family),
+            rows,
+            rect: RowRect::new(row, width, count),
+        });
+        row += count;
+        above = Some((index, family));
+    }
+
+    if let Some((last_index, last_family)) = above {
+        let spacers = TranscriptManager::trailing(last_family);
+        push_spacers(&mut items, &mut row, last_index, width, spacers);
+    }
+
+    FramePlan {
+        items,
+        total_rows: row,
+    }
+}
+
+/// One planned block per spacer, at the running frame row, owned by the entry the
+/// rules owe them after.
+fn push_spacers(
+    items: &mut Vec<PlannedItem>,
+    row: &mut usize,
+    index: usize,
+    width: usize,
+    spacers: Vec<Spacer>,
+) {
+    for spacer in spacers {
+        items.push(PlannedItem {
+            index,
+            entry: None,
+            rows: vec![spacer.row()],
+            rect: RowRect::new(*row, width, 1),
+        });
+        *row += 1;
+    }
+}
+
+// endregion: --- Support
 
 // region:    --- Tests
 
@@ -193,5 +262,9 @@ mod planner_test;
 #[cfg(test)]
 #[path = "../test/parity.rs"]
 mod parity_test;
+
+#[cfg(test)]
+#[path = "../test/frame.rs"]
+mod frame_test;
 
 // endregion: --- Tests

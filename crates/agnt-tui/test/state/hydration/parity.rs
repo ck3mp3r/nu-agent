@@ -11,7 +11,7 @@ use super::*;
 
 // region:    --- Fixtures
 
-use crate::interaction::reducer::{RenderInput, reduce};
+use crate::interaction::reducer::RenderInput;
 use agnt_render::tool_view::ToolView;
 use agnt_render::transcript::entry::ToolEntry;
 use agnt_render::transcript::ir::{ContentKind, DisplaySection};
@@ -113,7 +113,7 @@ fn first_live_turn() -> LifecycleEvent {
 /// the live lane's drain, so the two folds differ in nothing but the records.
 fn fold(state: &mut AppState, record: &SessionRecord) {
     let cancel_controller = CancelController::default();
-    reduce(state, RenderInput::Record(record), None);
+    state.reduce(RenderInput::Record(record), None);
     state.discard_pending_events(&cancel_controller);
     while state.take_next_launch_request().is_some() {}
 }
@@ -210,7 +210,7 @@ fn replayed_fold(edit_result_text: &str) -> AppState {
     );
     fold(&mut replayed, &completed("nu", NU_ARGS, "alpha\nbeta"));
     let turn = first_live_turn();
-    reduce(&mut replayed, RenderInput::Lifecycle(&turn), None);
+    replayed.reduce(RenderInput::Lifecycle(&turn), None);
     replayed
 }
 
@@ -248,7 +248,7 @@ fn replayed_plugin_fold() -> AppState {
         &completed(PLUGIN_TOOL, PLUGIN_ARGS, PLUGIN_RESULT),
     );
     let turn = first_live_turn();
-    reduce(&mut replayed, RenderInput::Lifecycle(&turn), None);
+    replayed.reduce(RenderInput::Lifecycle(&turn), None);
     replayed
 }
 

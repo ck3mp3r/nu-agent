@@ -1,32 +1,23 @@
-//! Backend-neutral render layer: the pure planner, the backend seam, and the
-//! plain-text baseline.
-//!
-//! No terminal library lives here. A backend (TUI, ANSI, plain text)
-//! implements [`RenderBackend`]; [`LayoutPlanner`] turns entries plus a width
-//! into a [`FramePlan`] the backend paints.
+//! Backend-neutral render layer: the pure planner and the backend seam.
 
 // region:    --- Modules
 
 pub mod backend;
-pub mod call_line;
 pub mod catalog;
+pub mod footer;
 pub mod gallery;
+pub mod layout;
 pub mod plain;
 pub mod planner;
 pub mod theme;
-pub mod tool_args;
 pub mod tool_view;
 pub mod transcript;
 
-pub use backend::{RenderBackend, RowRect};
-pub use catalog::{
-    CallLineRow, CatalogComponent, CodeSurface, DiffView, LaneKind, LaneLine, SurfaceRow,
-};
-pub use gallery::{
-    Gallery, GalleryComponentSample, GalleryComponentSnapshot, GallerySample, GallerySnapshot,
-};
+pub use backend::{RowRect, TranscriptBackend};
+pub use catalog::{LaneKind, LaneLine, RowHead};
+pub use gallery::{Gallery, GallerySample, GallerySnapshot};
 pub use plain::PlainBackend;
-pub use planner::{EntryFamily, FramePlan, LayoutPlanner, PlannedEntry};
+pub use planner::{EntryFamily, FramePlan, LayoutPlanner, PlannedItem};
 pub use theme::{Color, Markdown, Palette, Theme, ThemeName};
 
 // endregion: --- Modules

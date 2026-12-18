@@ -17,12 +17,8 @@ const SUMMARY: &str = "The conversation before this point was compacted into thi
 <summary>\nrolled up\n</summary>";
 
 /// WHEN a session's log carries every block kind, THE re-hydration read SHALL
-/// produce the transcript the live fold produces from the same log.
-async fn live_transcript(
-    rig: &RigStoreConfig,
-    session_id: &str,
-    cwd: &std::path::Path,
-) -> Result<Vec<UiMessageSnapshot>> {
+/// produce the record log the live fold produces from the same log.
+async fn live_transcript(rig: &RigStoreConfig, session_id: &str) -> Result<Vec<SessionRecord>> {
     let facts = FactStore::open(rig).await?.read(session_id).await?;
     let store = rig.open(session_id).await?;
     let conversation = rig_memory::load(&*store, session_id)?;
@@ -38,9 +34,8 @@ async fn live_transcript(
             }
         })
         .collect();
-    Ok(crate::session::resolver::hydrate_transcript_messages(
+    Ok(crate::session::resolver::hydrate_transcript_records(
         &entries,
-        cwd,
         &facts.status_map(),
         &facts.error_kind_map(),
         &facts.turns,
@@ -57,16 +52,30 @@ async fn attach_hydrates_the_transcript_the_live_fold_produces() -> Result<()> {
     let cwd = std::path::PathBuf::from("/home/user/project");
     let session_id = format!("{}-truth", crate::session::prefix::dir_prefix(&cwd));
     let keys = seed(&rig, &session_id).await?;
-    let records = [TurnToolRecord {
-        call_id: CallId::from_wire("call-2"),
-        name: ToolName::new("nu")?,
-        arguments: "{\"command\":\"ls\"}".to_string(),
-        result: None,
-        success: None,
-        error_kind: None,
-        status: Some(ToolStatus::Cancelled),
-        gate: None,
-    }];
+    let records = [
+        TurnToolRecord {
+            call_id: CallId::from_wire("call-2"),
+            name: ToolName::new("nu")?,
+            arguments: "{\"command\":\"ls\"}".to_string(),
+            result: None,
+            success: None,
+            error_kind: None,
+            status: Some(ToolStatus::Cancelled),
+            gate: None,
+        },
+        // A classified failure: the row the fold writes keeps the kind, so the
+        // reloaded record is the one the live decode carries.
+        TurnToolRecord {
+            call_id: CallId::from_wire("call-3"),
+            name: ToolName::new("nu")?,
+            arguments: "{\"command\":\"ping\"}".to_string(),
+            result: Some("it timed out".to_string()),
+            success: Some(false),
+            error_kind: Some("timeout".to_string()),
+            status: Some(ToolStatus::Failed),
+            gate: None,
+        },
+    ];
     FactStore::open(&rig)
         .await?
         .settle(SettleInput {
@@ -80,35 +89,39 @@ async fn attach_hydrates_the_transcript_the_live_fold_produces() -> Result<()> {
         })
         .await?;
 
-    // -- Exec: the attach path hydrates through the store's rows
-    let resolved = DefaultSessionResolver::new(rig.clone())
-        .resolve(SessionResolutionInput {
-            use_tui: true,
-            session_id: Some("truth".to_string()),
-            cwd: cwd.clone(),
-        })
-        .await?;
-    let expected = live_transcript(&rig, &session_id, &cwd).await?;
+    // -- Exec: the attach reads the rows the settle wrote, and hydrates the
+    // session through them
+    let resolver = DefaultSessionResolver::new(rig.clone());
+    let input = || SessionResolutionInput {
+        use_tui: true,
+        session_id: Some("truth".to_string()),
+        cwd: cwd.clone(),
+    };
+    let seeded = resolver.resolve(input()).await?;
+    let rows = RigAdapter::new(rig.facts_blocking()?, &session_id).transcript()?;
+    let resolved = resolver.resolve(input()).await?;
+    let expected = live_transcript(&rig, &session_id).await?;
 
-    // -- Check: the two transcripts are one, and the record holds every carrier
+    // -- Check: the two logs are one, and the record holds every carrier
     assert!(
-        resolved.should_hydrate_transcript,
+        seeded.should_hydrate_transcript,
         "the attach SHALL hydrate the session it reads"
     );
-    assert_eq!(
-        resolved.initial_messages, expected,
-        "the store's rows SHALL hydrate the transcript the live fold produces"
+    assert!(
+        !rows.is_empty(),
+        "the settle SHALL record the session's rows, so the attaches read them"
     );
-    let rows = RigAdapter::new(rig.facts_blocking()?, &session_id).transcript()?;
-    for kind in [
-        "user",
-        "assistant",
-        "tool",
-        "compaction",
-        "media",
-        "reasoning",
-        "opaque",
-    ] {
+    assert!(
+        resolved.should_hydrate_transcript,
+        "the store's rows SHALL hydrate the session they hold"
+    );
+    let (hydrated, expected) = shared_inference_ids(&resolved.initial_records, &expected);
+    assert_eq!(
+        hydrated, expected,
+        "the store's rows SHALL hydrate the record log the live fold produces"
+    );
+    let kinds = ["user", "assistant", "tool", "compaction", "reasoning"];
+    for kind in kinds {
         assert!(
             rows.iter().any(|record| kind_of(record.row()) == kind),
             "the record SHALL keep every {kind} block: {rows:?}"
@@ -127,9 +140,7 @@ fn kind_of(row: &TranscriptRow) -> &'static str {
         TranscriptRow::System { .. } => "system",
         TranscriptRow::Tool { .. } => "tool",
         TranscriptRow::Compaction { .. } => "compaction",
-        TranscriptRow::Media { .. } => "media",
         TranscriptRow::Reasoning { .. } => "reasoning",
-        TranscriptRow::Opaque { .. } => "opaque",
     }
 }
 
@@ -173,7 +184,19 @@ async fn seed(rig: &RigStoreConfig, session_id: &str) -> Result<Vec<MessageKey>>
                 item: json!({"type": "server_tool_use"}),
                 replay: true,
             }),
+            AssistantContent::ToolCall(ToolCall::new(
+                CallId::from_wire("call-3"),
+                ToolFunction::new(ToolName::new("nu")?, json!({"command": "ping"})),
+            )),
         ])),
+        Message::User {
+            content: vec![UserContent::ToolResult(ToolResult {
+                call: CallId::from_wire("call-3"),
+                name: ToolName::new("nu")?,
+                content: vec![ToolResultContent::Text(Text::new("it timed out"))],
+                is_error: true,
+            })],
+        },
         Message::user("q2"),
         Message::System {
             content: "a system note".to_string(),

@@ -49,7 +49,6 @@ use std::time::Duration;
 use ratatui::layout::Rect;
 
 use crate::interaction::cancel::CancelController;
-use crate::runtime::render::bottom_box::queued_prompt_entries;
 use crate::state::ActivePicker;
 use agnt_runtime::protocol::events::NoticeKind;
 

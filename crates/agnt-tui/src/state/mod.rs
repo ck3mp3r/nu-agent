@@ -1,4 +1,5 @@
 mod app_state;
+pub(crate) mod boot_chrome;
 pub(crate) mod code_block;
 mod compaction;
 mod hydration;
@@ -21,7 +22,6 @@ mod turn;
 
 pub use app_state::*;
 pub use compaction::*;
-pub(crate) use hydration::*;
 pub use input::*;
 #[cfg(test)]
 pub(crate) use lifecycle::CTRL_C_QUIT_CONFIRM_STATUS;

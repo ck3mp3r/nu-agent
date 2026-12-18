@@ -47,14 +47,14 @@ fn cancelled_call() -> (ToolCall, ToolOutcome) {
 /// Fold the sequence an ESC mid-run publishes: the call opens, the stop arrives
 /// as the hook and the executor narrate it, then the spine releases the turn.
 fn fold_esc_sequence(state: &mut AppState) {
-    let _ = reduce(state, RenderInput::Record(&inference_started()), None);
+    let _ = state.reduce(RenderInput::Record(&inference_started()), None);
     let (call, outcome) = cancelled_call();
     let started = tool_started(call.clone());
-    let _ = reduce(state, RenderInput::Record(&started), None);
+    let _ = state.reduce(RenderInput::Record(&started), None);
     let completed = tool_completed(call, outcome);
-    let _ = reduce(state, RenderInput::Record(&completed), None);
+    let _ = state.reduce(RenderInput::Record(&completed), None);
     for record in stop_records() {
-        let _ = reduce(state, RenderInput::Record(&record), None);
+        let _ = state.reduce(RenderInput::Record(&record), None);
     }
     let _ = fold_turn_completed(state);
 }
@@ -80,12 +80,12 @@ fn test_reducer_esc_mid_run_settles_the_running_row_as_cancelled() -> Result<()>
     let (call, outcome) = cancelled_call();
     let started = tool_started(call.clone());
     let completed = tool_completed(call, outcome);
-    let _ = reduce(&mut state, RenderInput::Record(&inference_started()), None);
-    let _ = reduce(&mut state, RenderInput::Record(&started), None);
+    let _ = state.reduce(RenderInput::Record(&inference_started()), None);
+    let _ = state.reduce(RenderInput::Record(&started), None);
 
     // -- Exec
     let row_while_running = tool_row_status(&state);
-    let _ = reduce(&mut state, RenderInput::Record(&completed), None);
+    let _ = state.reduce(RenderInput::Record(&completed), None);
     let row_after_settle = tool_row_status(&state);
 
     // -- Check
@@ -110,20 +110,18 @@ fn test_reducer_esc_mid_run_stops_the_animation_after_the_notice() -> Result<()>
     // -- Setup & Fixtures: the running call opens the turn.
     let mut coord = RuntimeCoordinator::new(80, 24, None);
     let (call, outcome) = cancelled_call();
-    let _ = reduce(
-        &mut coord.state,
-        RenderInput::Record(&inference_started()),
-        None,
-    );
+    let _ = coord
+        .state
+        .reduce(RenderInput::Record(&inference_started()), None);
     let started = tool_started(call.clone());
-    let _ = reduce(&mut coord.state, RenderInput::Record(&started), None);
+    let _ = coord.state.reduce(RenderInput::Record(&started), None);
     let animating_while_running = coord.has_active_animation();
 
     // -- Exec: the stop settles the call, narrates the notice, and releases.
     let completed = tool_completed(call, outcome);
-    let _ = reduce(&mut coord.state, RenderInput::Record(&completed), None);
+    let _ = coord.state.reduce(RenderInput::Record(&completed), None);
     for record in stop_records() {
-        let _ = reduce(&mut coord.state, RenderInput::Record(&record), None);
+        let _ = coord.state.reduce(RenderInput::Record(&record), None);
     }
     let _ = fold_turn_completed(&mut coord.state);
 

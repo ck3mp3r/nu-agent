@@ -134,10 +134,7 @@ async fn store_dead_latch_makes_one_clean_line_and_no_further_attempt() -> Resul
         "a latched store SHALL make no further attempt"
     );
     assert!(
-        store_latch
-            .lock()
-            .map_err(|_| "store latch poisoned")?
-            .is_some(),
+        store_latch.refusal().is_some(),
         "the refusal SHALL latch the store"
     );
     Ok(())

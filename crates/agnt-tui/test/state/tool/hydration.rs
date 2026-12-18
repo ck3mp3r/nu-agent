@@ -14,15 +14,16 @@ fn hydrated_call_does_not_steal_finish_from_later_live_call_with_same_key() -> R
 
     // Hydrated session: one finished `read` call → block 0 (status Done),
     // bookkeeping entry recorded for later key lookups.
-    hydrate_by_replay(
-        &mut state,
-        vec![
-            UiMessageSnapshot::new("tool", "→ \"a.rs\"")
-                .with_tool_name("read".to_string())
-                .with_tool_details(Some(r#"{"path":"a.rs"}"#.to_string()), None, Some(true)),
-        ],
-        None,
-    );
+    state.replay_records(reload_log([
+        reloaded_tool(
+            "read",
+            r#"{"path":"a.rs"}"#,
+            ToolOutcome::Success {
+                text: String::new(),
+            },
+        ),
+        reloaded_turn_end(),
+    ]));
     assert_eq!(
         tool_entry_at(&state, 0)?.status,
         ItemStatus::Done,
@@ -79,20 +80,17 @@ fn hydrated_not_run_row_renders_cancelled_without_a_card() -> Result<()> {
     let mut state = AppState::default();
 
     // -- Exec
-    hydrate_by_replay(
-        &mut state,
-        vec![
-            UiMessageSnapshot::new("tool", "→ ⏱ 120s")
-                .with_tool_name("nu".to_string())
-                .with_tool_details(
-                    Some(r#"{"command":"ls | sort"}"#.to_string()),
-                    None,
-                    Some(false),
-                )
-                .with_tool_status(ToolStatus::Cancelled),
-        ],
-        None,
-    );
+    state.replay_records(reload_log([
+        reloaded_tool(
+            "nu",
+            r#"{"command":"ls | sort"}"#,
+            ToolOutcome::Cancelled {
+                text: String::new(),
+                error: ErrorRecord::new(ToolErrorKind::Cancelled, String::new()),
+            },
+        ),
+        reloaded_turn_end(),
+    ]));
 
     // -- Check
     assert_eq!(
@@ -114,19 +112,14 @@ fn hydrated_not_run_row_renders_cancelled_without_a_card() -> Result<()> {
         entry.result.is_none(),
         "a cancelled call has no completion body"
     );
-    assert_eq!(
-        entry.padding(),
-        (0, 0),
-        "a row with no banded card closes with no padding row"
-    );
+    // -- Check
     Ok(())
 }
 
-/// The cancelled census: every persisted shape the store records the cancelled
-/// variant for (a denied result, an unanswered close, rig's no-result
-/// placeholder) replays as ⊘ with no card and no completion body. A call
-/// with NO persisted result at all carries no verdict: the replay rule makes it
-/// a failed completion, and it invents no preview.
+/// The cancelled census: a cancelled completion replays as ⊘ with no card and no
+/// completion body, whatever sentence its result carries. A call with NO
+/// persisted result at all carries no verdict: the replay rule makes it a failed
+/// completion, and it invents no preview either.
 #[test]
 fn hydrated_cancelled_census_replays_as_cancelled_without_a_card() -> Result<()> {
     // -- Setup & Fixtures: the three persisted cancelled shapes, as the resolver
@@ -140,20 +133,17 @@ fn hydrated_cancelled_census_replays_as_cancelled_without_a_card() -> Result<()>
         let mut state = AppState::default();
 
         // -- Exec
-        hydrate_by_replay(
-            &mut state,
-            vec![
-                UiMessageSnapshot::new("tool", format!("→ {text}"))
-                    .with_tool_name("nu".to_string())
-                    .with_tool_details(
-                        Some(r#"{"command":"ls | sort"}"#.to_string()),
-                        None,
-                        Some(false),
-                    )
-                    .with_tool_status(ToolStatus::Cancelled),
-            ],
-            None,
-        );
+        state.replay_records(reload_log([
+            reloaded_tool(
+                "nu",
+                r#"{"command":"ls | sort"}"#,
+                ToolOutcome::Cancelled {
+                    text: text.to_string(),
+                    error: ErrorRecord::new(ToolErrorKind::Cancelled, String::new()),
+                },
+            ),
+            reloaded_turn_end(),
+        ]));
 
         // -- Check: one entry, ⊘, and no card: the card's content is the
         // producer's, and the store keeps no gate record.
@@ -166,19 +156,22 @@ fn hydrated_cancelled_census_replays_as_cancelled_without_a_card() -> Result<()>
         assert!(entry.result.is_none(), "shape {text}: no completion body");
     }
 
-    // -- Setup & Fixtures: a call nothing answered — no verdict, no display.
+    // -- Setup & Fixtures: a failed completion whose row recorded no verdict
+    // and no display.
     let mut unanswered = AppState::default();
 
     // -- Exec
-    hydrate_by_replay(
-        &mut unanswered,
-        vec![
-            UiMessageSnapshot::new("tool", "→ ⏱ 120s")
-                .with_tool_name("nu".to_string())
-                .with_tool_details(Some(r#"{"command":"ls"}"#.to_string()), None, None),
-        ],
-        None,
-    );
+    unanswered.replay_records(reload_log([
+        reloaded_tool(
+            "nu",
+            r#"{"command":"ls"}"#,
+            ToolOutcome::Failed {
+                text: String::new(),
+                error: ErrorRecord::new(ToolErrorKind::Other, String::new()),
+            },
+        ),
+        reloaded_turn_end(),
+    ]));
 
     // -- Check: the wave's replay rule, not the retired hydration-only Unknown:
     // a completion carries a verdict, no card is invented (the card's content is

@@ -37,8 +37,8 @@ pub enum SessionRecord {
     Notice(NoticeRecord),
     Session(SessionLifecycle),
     Turn(TurnRecord),
-    /// A remote A2A task reached a terminal state. The record is the data;
-    /// [`A2aTaskRecord::display_line`] is the one derivation of its row.
+    /// A remote A2A task reached a terminal state. The record is the data; the
+    /// drawer derives its row.
     A2aTask(A2aTaskRecord),
 }
 

@@ -8,8 +8,7 @@ pub(super) fn busy_state_with_controller() -> (AppState, CancelController) {
     let mut state = AppState::default();
     let cancel_controller = CancelController::default();
     state.input.pending_submit_text = Some("w".to_string());
-    dispatch_terminal_event(
-        &mut state,
+    state.reduce_terminal_event(
         &TerminalEvent::Key(TerminalKey::Enter),
         Some(&cancel_controller),
     );
@@ -21,7 +20,7 @@ pub(super) fn busy_state() -> AppState {
         input: InputState::default().with_pending_submit_text("w".to_string()),
         ..Default::default()
     };
-    dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Enter), None);
+    state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Enter), None);
     state
 }
 

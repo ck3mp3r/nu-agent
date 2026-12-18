@@ -135,7 +135,7 @@ impl A2aServer {
     /// `blocking_timeout` bounds how long a blocking `message:send` request
     /// waits for a terminal task state (spec §3.2.2) before returning the
     /// task in its current state. The server's task store has no transport, so
-    /// push delivery is skipped — use [`start_with_transport`] to enable it.
+    /// push delivery is skipped — use [`A2aServer::start_with_transport`] to enable it.
     pub async fn start_with_blocking_timeout(
         agent_card: AgentCard,
         peer_cache: Arc<PeerCache>,

@@ -16,8 +16,7 @@ fn picker_submit_resolution() -> Result<()> {
         state.set_picker_options(kind, Vec::<PickerOption>::new());
         state.picker.open(kind);
 
-        let changed =
-            dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Enter), None);
+        let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Enter), None);
 
         assert!(changed, "{kind:?} submit should be consumed");
         assert_eq!(state.picker.render_kind(), None, "{kind:?} should close");
@@ -37,8 +36,7 @@ fn picker_submit_resolution() -> Result<()> {
         state.picker.open(kind);
         type_query(&mut state, "zzz")?;
 
-        let changed =
-            dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Enter), None);
+        let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Enter), None);
 
         assert!(changed, "{kind:?} submit should be consumed");
         assert_eq!(state.picker.render_kind(), None, "{kind:?} should close");
@@ -55,8 +53,7 @@ fn picker_submit_resolution() -> Result<()> {
     type_query(&mut palette, "zzz")?;
 
     // -- Exec
-    let changed =
-        dispatch_terminal_event(&mut palette, &TerminalEvent::Key(TerminalKey::Enter), None);
+    let changed = palette.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Enter), None);
 
     // -- Check: the palette closes and no panel or launch request appears.
     assert!(changed, "Enter should be consumed by the palette");
@@ -74,8 +71,7 @@ fn picker_submit_resolution() -> Result<()> {
     selected.picker.open(ActivePicker::Model);
 
     // -- Exec
-    let changed =
-        dispatch_terminal_event(&mut selected, &TerminalEvent::Key(TerminalKey::Enter), None);
+    let changed = selected.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Enter), None);
 
     // -- Check: the selection resolves to its payload identity.
     assert!(changed, "submit should be handled");

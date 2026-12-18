@@ -98,13 +98,15 @@ fn test_renderer_lane_prefix_every_marker_lane_renders_its_marker() -> Result<()
     // -- Exec & Check
     for (entry, expected, lane) in cases {
         let backend = render(&entry)?;
+        // The user block opens on its own bled margin; its prose sits under it.
+        let row = u16::from(lane == LaneKind::User);
         assert_eq!(
-            row_trimmed(&backend, 0),
+            row_trimmed(&backend, row),
             expected,
             "lane {lane:?} must paint its marker"
         );
         assert_eq!(
-            first_glyph_column(&backend, 0).unwrap_or(0),
+            first_glyph_column(&backend, row).unwrap_or(0),
             u16::try_from(if lane == LaneKind::User { 0 } else { 2 })
                 .map_err(|_| "column must fit u16")?,
             "lane {lane:?} must pin its marker column"
@@ -269,17 +271,20 @@ fn test_renderer_lane_prefix_compaction_continuation_rows_blank_the_marker() -> 
 
 // region:    --- Support
 
-/// Assert one user row carries the dotted rail at column 0 and its text at 2.
+/// Assert one user row carries the dotted rail at column 0 and — when the row
+/// carries a word — its text at 2. A margin row is the rail alone.
 fn assert_user_row(backend: &RatatuiBackend, y: u16) -> Result<()> {
     let row = row_text(backend, y);
     assert!(
         row.starts_with("\u{254e} "),
         "row {y} must carry the dotted rail at column 0; got {row:?}"
     );
-    assert!(
-        row.chars().nth(2) != Some(' '),
-        "row {y} must start its text at column 2; got {row:?}"
-    );
+    if row.trim_end() != "\u{254e}" {
+        assert!(
+            row.chars().nth(2) != Some(' '),
+            "row {y} must start its text at column 2; got {row:?}"
+        );
+    }
     assert!(
         !row.contains('\u{258f}'),
         "no user row may carry a left rail; got {row:?}"

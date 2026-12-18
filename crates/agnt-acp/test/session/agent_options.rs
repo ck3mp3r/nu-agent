@@ -272,7 +272,7 @@ async fn test_handle_set_config_option_agent_id_switches_agent() -> Result<()> {
     let request = SetSessionConfigOptionRequest::new(session_id, crate::AGENT_CONFIG_ID, "dev");
 
     // -- Exec
-    let response = crate::handle_set_config_option(&manager, request).await?;
+    let response = manager.set_config_option(request).await?;
 
     // -- Check
     assert_eq!(

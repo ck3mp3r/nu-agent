@@ -5,7 +5,8 @@
 
 use super::*;
 
-use crate::mode::a2a_log::{announce_boot, apply_task_terminal};
+use crate::mode::BootComplete;
+use crate::mode::a2a_log::apply_task_terminal;
 
 use agnt_tty::policy::{ContentTier, UiPolicy, Verbosity};
 use agnt_tty::{LogFormat, LogSurface};
@@ -164,7 +165,7 @@ async fn apply_task_terminal_without_a_store_writes_nothing() -> Result<()> {
 /// WHEN the standing log opens, THEN the surface carries the boot datum as its
 /// first row: the agent identity, the bound URL and the ready marker, once.
 #[test]
-fn announce_boot_draws_the_boot_datum_once() -> Result<()> {
+fn boot_complete_announce_draws_the_boot_datum_once() -> Result<()> {
     // -- Setup & Fixtures
     let mut bytes = Vec::<u8>::new();
     let mut surface = log_surface(&mut bytes, log_policy(false));
@@ -174,7 +175,7 @@ fn announce_boot_draws_the_boot_datum_once() -> Result<()> {
     };
 
     // -- Exec
-    announce_boot(&mut surface, &boot);
+    boot.announce(&mut surface);
 
     // -- Check
     let out = String::from_utf8(bytes)?;
@@ -191,7 +192,7 @@ fn announce_boot_draws_the_boot_datum_once() -> Result<()> {
 /// WHEN the operator passed `-q`, THEN the log surface carries no boot row: the
 /// banner answers to the same override every other row does.
 #[test]
-fn announce_boot_is_silent_under_quiet() -> Result<()> {
+fn boot_complete_announce_is_silent_under_quiet() -> Result<()> {
     // -- Setup & Fixtures
     let mut bytes = Vec::<u8>::new();
     let mut surface = log_surface(&mut bytes, log_policy(true));
@@ -201,7 +202,7 @@ fn announce_boot_is_silent_under_quiet() -> Result<()> {
     };
 
     // -- Exec
-    announce_boot(&mut surface, &boot);
+    boot.announce(&mut surface);
 
     // -- Check
     assert!(

@@ -247,7 +247,7 @@ async fn test_handle_set_config_option_valid_value_returns_updated_options() -> 
         SetSessionConfigOptionRequest::new(session_id, crate::MODEL_CONFIG_ID, "ollama/llama4");
 
     // -- Exec
-    let response = crate::handle_set_config_option(&manager, request).await?;
+    let response = manager.set_config_option(request).await?;
 
     // -- Check
     assert_eq!(
@@ -268,7 +268,7 @@ async fn test_handle_set_config_option_unknown_config_id_returns_error() -> Resu
     let request = SetSessionConfigOptionRequest::new(session_id, "mode", "ollama/llama3");
 
     // -- Exec
-    let result = crate::handle_set_config_option(&manager, request).await;
+    let result = manager.set_config_option(request).await;
 
     // -- Check
     let err = result
@@ -295,7 +295,7 @@ async fn test_handle_set_config_option_non_id_value_returns_error() -> Result<()
     );
 
     // -- Exec
-    let result = crate::handle_set_config_option(&manager, request).await;
+    let result = manager.set_config_option(request).await;
 
     // -- Check
     let err = result.err().ok_or("a non-id value must be rejected")?;

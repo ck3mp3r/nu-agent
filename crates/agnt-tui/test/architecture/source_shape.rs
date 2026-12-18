@@ -24,9 +24,9 @@
 //! Status: a tool call's status is the `ToolStatus` variant the store carries,
 //! never a reading of its result text. The persisted text classifications — the
 //! not-run census, the permission-denial prefix, the closed-call marker, the
-//! error-kind status table, and the snapshot's not-run flag — are gone, and no
-//! production file may bring one back. The placeholder DETECTION the LLM-facing
-//! write needs stays mechanical; it never feeds a status.
+//! error-kind status table, and the retired snapshot's not-run flag — are gone,
+//! and no production file may bring one back. The placeholder DETECTION the
+//! LLM-facing write needs stays mechanical; it never feeds a status.
 //!
 //! Call-key derivation: a key built from a tool name and its arguments is
 //! derived in exactly one place, `ToolCallId::new`
@@ -34,8 +34,6 @@
 //! constructor.
 //!
 //! Scoped out, and deliberately staying:
-//! - `UiMessageSnapshot`'s role strings (`"user"`, `"tool"`, `"tool_display"`):
-//!   the transport's role tags, matched once when a snapshot is projected.
 //! - the handler error kinds (`"cancelled"`, `"denied"`): the LLM-facing and
 //!   error-display vocabulary. The status is a variant; this text is content.
 //!
@@ -92,7 +90,7 @@ const KILLED_STATUS_SNIFFING: [&str; 6] = [
 
 /// The module that reads the status variants: hydration matches the enum, so
 /// the typed read exists where the rows are built.
-const STATUS_READER: &str = "agnt-runtime/src/session/resolver/hydration.rs";
+const STATUS_READER: &str = "agnt-runtime/src/session/resolver/hydrate/records.rs";
 
 /// The typed status read the resolver must perform: hydration takes the
 /// variant the store recorded, never a reading of the row's text.

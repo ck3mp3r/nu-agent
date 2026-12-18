@@ -11,8 +11,10 @@ fn test_dispatch_config_theme_flag_takes_precedence() -> Result<()> {
     };
 
     // -- Exec
-    let name = resolve_theme_from_clap(
-        Some("catppuccin-frappe"),
+    let ui = UiArgs {
+        theme: Some("catppuccin-frappe".to_string()),
+    };
+    let name = ui.theme_name(
         &plugin_config,
         std::path::Path::new("/nonexistent/theme.json"),
     )?;
@@ -28,13 +30,16 @@ fn test_dispatch_config_theme_unknown_flag_errors() -> Result<()> {
     let plugin_config = PluginConfig::default();
 
     // -- Exec
-    let err = resolve_theme_from_clap(
-        Some("solarized"),
-        &plugin_config,
-        std::path::Path::new("/nonexistent/theme.json"),
-    )
-    .err()
-    .ok_or("should reject unknown theme")?;
+    let ui = UiArgs {
+        theme: Some("solarized".to_string()),
+    };
+    let err = ui
+        .theme_name(
+            &plugin_config,
+            std::path::Path::new("/nonexistent/theme.json"),
+        )
+        .err()
+        .ok_or("should reject unknown theme")?;
 
     // -- Check
     let message = err.to_string();
@@ -59,8 +64,7 @@ fn test_dispatch_config_theme_from_config() -> Result<()> {
     };
 
     // -- Exec
-    let name = resolve_theme_from_clap(
-        None,
+    let name = UiArgs { theme: None }.theme_name(
         &plugin_config,
         std::path::Path::new("/nonexistent/theme.json"),
     )?;

@@ -17,8 +17,7 @@ fn golden_key_insert_exit_chord_reaches_normal_mode() -> Result<()> {
     assert_eq!(state.input.mode, InputMode::Insert, "starts in insert mode");
 
     // -- Exec: the first `j` only arms the chord.
-    let first = reduce(
-        &mut state,
+    let first = state.reduce(
         UiInput::KeyPressed {
             key: Key::Char('j'),
         },
@@ -30,8 +29,7 @@ fn golden_key_insert_exit_chord_reaches_normal_mode() -> Result<()> {
     assert_eq!(state.input.mode, InputMode::Insert);
 
     // -- Exec: the second `j` is the chord.
-    let second = reduce(
-        &mut state,
+    let second = state.reduce(
         UiInput::KeyPressed {
             key: Key::Char('j'),
         },
@@ -58,8 +56,7 @@ fn golden_key_normal_pending_g_scrolls_to_top() -> Result<()> {
     state.scroll.total_visual_rows = 30;
 
     // -- Exec: the first `g` only arms the pending key.
-    let first = reduce(
-        &mut state,
+    let first = state.reduce(
         UiInput::KeyPressed {
             key: Key::Char('g'),
         },
@@ -71,8 +68,7 @@ fn golden_key_normal_pending_g_scrolls_to_top() -> Result<()> {
     assert_eq!(state.scroll.cursor_visual_row, 5);
 
     // -- Exec: the second `g` scrolls to the top.
-    let second = reduce(
-        &mut state,
+    let second = state.reduce(
         UiInput::KeyPressed {
             key: Key::Char('g'),
         },
@@ -93,12 +89,12 @@ fn golden_key_busy_escape_arms_abort_confirmation() -> Result<()> {
     let mut state = AppState::default();
     state.enqueue_prompt("say hi".to_string());
     let _ = state.activate_next_prompt();
-    reduce(&mut state, RenderInput::Record(&inference_started()), None);
+    state.reduce(RenderInput::Record(&inference_started()), None);
     assert_eq!(state.phase, UiPhase::Busy);
     assert_eq!(state.input.mode, InputMode::Insert);
 
     // -- Exec
-    let changed = reduce(&mut state, UiInput::KeyPressed { key: Key::Esc }, None);
+    let changed = state.reduce(UiInput::KeyPressed { key: Key::Esc }, None);
 
     // -- Check: mode left insert and the abort confirmation is armed.
     assert!(changed);
@@ -133,8 +129,7 @@ fn golden_key_permission_card_decision() -> Result<()> {
     assert!(state.permission.has_prompt(), "the card is up");
 
     // -- Exec
-    let changed = reduce(
-        &mut state,
+    let changed = state.reduce(
         UiInput::KeyPressed {
             key: Key::Char('a'),
         },

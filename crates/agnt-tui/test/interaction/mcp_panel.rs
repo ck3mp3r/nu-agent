@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn mcps_panel_mutations_mark_render() {
-    use crate::interaction::dispatch::{KeyLens, rewrite_action};
+    use crate::interaction::dispatch::KeyLens;
     use crate::interaction::input::Key;
 
     // Start the selection away from the wrap target so every move changes the
@@ -23,7 +23,7 @@ fn mcps_panel_mutations_mark_render() {
         state.status.mcp.mcp_panel_selection = start;
 
         // -- Exec
-        let lens = rewrite_action(&mut state, key);
+        let lens = state.rewrite_action(key);
 
         // -- Check: the panel owns the key and the frame is marked dirty.
         assert!(
@@ -35,7 +35,7 @@ fn mcps_panel_mutations_mark_render() {
 
 #[test]
 fn mcps_panel_noop_mutations_keep_the_frame_still() {
-    use crate::interaction::dispatch::{KeyLens, rewrite_action};
+    use crate::interaction::dispatch::KeyLens;
     use crate::interaction::input::Key;
 
     // -- Check: one server wraps a move onto the same row, which draws nothing new.
@@ -47,7 +47,7 @@ fn mcps_panel_noop_mutations_keep_the_frame_still() {
         }]);
         state.open_info_panel(InfoPanel::Mcps);
 
-        let lens = rewrite_action(&mut state, key);
+        let lens = state.rewrite_action(key);
         assert!(
             matches!(lens, KeyLens::Consumed(false)),
             "a same-row move must not force a render: {key:?}"
@@ -57,7 +57,7 @@ fn mcps_panel_noop_mutations_keep_the_frame_still() {
     // -- Check: no server means no toggle request and nothing to redraw.
     let mut empty = AppState::default();
     empty.open_info_panel(InfoPanel::Mcps);
-    let lens = rewrite_action(&mut empty, Key::Enter);
+    let lens = empty.rewrite_action(Key::Enter);
     assert!(
         matches!(lens, KeyLens::Consumed(false)),
         "a toggle with no server must not force a render"
@@ -65,7 +65,7 @@ fn mcps_panel_noop_mutations_keep_the_frame_still() {
 
     // -- Check: a printable key filters instead of being swallowed.
     let mut typing = two_server_state();
-    let lens = rewrite_action(&mut typing, Key::Char('j'));
+    let lens = typing.rewrite_action(Key::Char('j'));
     assert!(
         matches!(lens, KeyLens::Consumed(true)),
         "a typed character must re-filter and repaint"
@@ -74,7 +74,7 @@ fn mcps_panel_noop_mutations_keep_the_frame_still() {
 
     // -- Check: Backspace with an empty query changes nothing.
     let mut bare = two_server_state();
-    let lens = rewrite_action(&mut bare, Key::Backspace);
+    let lens = bare.rewrite_action(Key::Backspace);
     assert!(
         matches!(lens, KeyLens::Consumed(false)),
         "an empty query has nothing to erase"
@@ -82,7 +82,7 @@ fn mcps_panel_noop_mutations_keep_the_frame_still() {
 
     // -- Check: Esc still passes through to the reducer that closes the panel.
     let mut esc = two_server_state();
-    let lens = rewrite_action(&mut esc, Key::Esc);
+    let lens = esc.rewrite_action(Key::Esc);
     assert!(
         matches!(lens, KeyLens::Escape),
         "Esc is the reducer's key, not the panel's"
@@ -100,8 +100,7 @@ fn mcps_panel_type_to_filter_through_the_dispatcher() -> Result<()> {
 
     // -- Exec: type "c7".
     for ch in "c7".chars() {
-        let changed =
-            dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Char(ch)), None);
+        let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Char(ch)), None);
         assert!(changed, "typing must repaint: {ch}");
     }
 
@@ -113,11 +112,7 @@ fn mcps_panel_type_to_filter_through_the_dispatcher() -> Result<()> {
     assert_eq!(state.status.mcp.mcp_panel_selection, 0);
 
     // -- Exec: Space toggles the selected row of the filtered view.
-    let changed = dispatch_terminal_event(
-        &mut state,
-        &TerminalEvent::Key(TerminalKey::Char(' ')),
-        None,
-    );
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Char(' ')), None);
 
     // -- Check: Space did not enter the query, and the filtered row was toggled.
     assert!(changed);
@@ -135,15 +130,11 @@ fn mcps_panel_type_to_filter_through_the_dispatcher() -> Result<()> {
     assert!(request.enable);
 
     // -- Exec & Check: Backspace erases the last query character.
-    dispatch_terminal_event(
-        &mut state,
-        &TerminalEvent::Key(TerminalKey::Backspace),
-        None,
-    );
+    state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Backspace), None);
     assert_eq!(state.status.mcp.mcp_panel_query(), "c");
 
     // -- Exec & Check: Esc closes the panel and discards the query.
-    dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Esc), None);
+    state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Esc), None);
     assert_eq!(state.info_panel, None);
     assert_eq!(state.status.mcp.mcp_panel_query(), "");
     Ok(())
@@ -153,7 +144,7 @@ fn mcps_panel_type_to_filter_through_the_dispatcher() -> Result<()> {
 /// filtered list's bounds, while arrow moves stay one row.
 #[test]
 fn mcps_panel_page_moves_clamp() -> Result<()> {
-    use crate::interaction::dispatch::{KeyLens, rewrite_action};
+    use crate::interaction::dispatch::KeyLens;
     use crate::interaction::input::Key;
 
     // -- Setup & Fixtures: twenty servers.
@@ -169,16 +160,16 @@ fn mcps_panel_page_moves_clamp() -> Result<()> {
     state.open_info_panel(InfoPanel::Mcps);
 
     // -- Exec & Check: a page down lands eight rows lower.
-    let lens = rewrite_action(&mut state, Key::PageDown);
+    let lens = state.rewrite_action(Key::PageDown);
     assert!(matches!(lens, KeyLens::Consumed(true)));
     assert_eq!(state.status.mcp.mcp_panel_selection, 8);
 
     // -- Exec & Check: the last page clamps to the last row.
-    rewrite_action(&mut state, Key::PageDown);
+    state.rewrite_action(Key::PageDown);
     assert_eq!(state.status.mcp.mcp_panel_selection, 16);
-    rewrite_action(&mut state, Key::PageDown);
+    state.rewrite_action(Key::PageDown);
     assert_eq!(state.status.mcp.mcp_panel_selection, 19);
-    let lens = rewrite_action(&mut state, Key::PageDown);
+    let lens = state.rewrite_action(Key::PageDown);
     assert_eq!(state.status.mcp.mcp_panel_selection, 19);
     assert!(
         matches!(lens, KeyLens::Consumed(false)),
@@ -186,32 +177,32 @@ fn mcps_panel_page_moves_clamp() -> Result<()> {
     );
 
     // -- Exec & Check: pages walk back up and clamp at the first row.
-    rewrite_action(&mut state, Key::PageUp);
+    state.rewrite_action(Key::PageUp);
     assert_eq!(state.status.mcp.mcp_panel_selection, 11);
-    rewrite_action(&mut state, Key::PageUp);
+    state.rewrite_action(Key::PageUp);
     assert_eq!(state.status.mcp.mcp_panel_selection, 3);
-    rewrite_action(&mut state, Key::PageUp);
+    state.rewrite_action(Key::PageUp);
     assert_eq!(state.status.mcp.mcp_panel_selection, 0);
-    rewrite_action(&mut state, Key::PageUp);
+    state.rewrite_action(Key::PageUp);
     assert_eq!(state.status.mcp.mcp_panel_selection, 0);
 
     // -- Exec & Check: arrow moves still move exactly one row.
-    rewrite_action(&mut state, Key::Down);
+    state.rewrite_action(Key::Down);
     assert_eq!(state.status.mcp.mcp_panel_selection, 1);
 
     // -- Exec & Check: the terminal keys reach the same page move.
-    dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::PageDown), None);
+    state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::PageDown), None);
     assert_eq!(state.status.mcp.mcp_panel_selection, 9);
-    dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlD), None);
+    state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlD), None);
     assert_eq!(state.status.mcp.mcp_panel_selection, 17);
-    dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlU), None);
+    state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlU), None);
     assert_eq!(state.status.mcp.mcp_panel_selection, 9);
-    dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::PageUp), None);
+    state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::PageUp), None);
     assert_eq!(state.status.mcp.mcp_panel_selection, 1);
 
     // -- Exec: a query narrowing the list to ten rows.
     for ch in "srv-0".chars() {
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Char(ch)), None);
+        state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Char(ch)), None);
     }
 
     // -- Check: the filtered view keeps its own bounds. The subsequence keeps
@@ -219,11 +210,11 @@ fn mcps_panel_page_moves_clamp() -> Result<()> {
     let len = state.status.mcp.mcp_servers_filtered().len();
     assert_eq!(len, 11);
     assert_eq!(state.status.mcp.mcp_panel_selection, 0);
-    rewrite_action(&mut state, Key::PageDown);
+    state.rewrite_action(Key::PageDown);
     assert_eq!(state.status.mcp.mcp_panel_selection, 8);
-    rewrite_action(&mut state, Key::PageDown);
+    state.rewrite_action(Key::PageDown);
     assert_eq!(state.status.mcp.mcp_panel_selection, len - 1);
-    rewrite_action(&mut state, Key::PageUp);
+    state.rewrite_action(Key::PageUp);
     assert_eq!(state.status.mcp.mcp_panel_selection, len - 1 - 8);
     Ok(())
 }
@@ -272,7 +263,7 @@ fn esc_closes_mcps_panel_and_preserves_insert_mode() {
     state.open_info_panel(InfoPanel::Mcps);
     assert_eq!(state.input.mode, InputMode::Insert);
 
-    let changed = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Esc), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Esc), None);
     assert!(changed);
     assert_eq!(state.info_panel, None);
     assert_eq!(state.input.mode, InputMode::Insert);
@@ -295,8 +286,7 @@ fn mcp_panel_control_j_and_k_move_without_touching_the_filter() {
     state.open_info_panel(InfoPanel::Mcps);
 
     // -- Exec: Ctrl-J moves the selection down one row.
-    let changed =
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlJ), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlJ), None);
 
     // -- Check: the move repaints and leaves the filter empty.
     assert!(changed);
@@ -304,8 +294,7 @@ fn mcp_panel_control_j_and_k_move_without_touching_the_filter() {
     assert_eq!(state.status.mcp.mcp_panel_query(), "");
 
     // -- Exec: Ctrl-K moves it back up.
-    let changed =
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlK), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlK), None);
 
     // -- Check
     assert!(changed);
@@ -335,7 +324,7 @@ fn mcp_panel_navigation_table() {
         state.open_info_panel(InfoPanel::Mcps);
         state.status.mcp.mcp_panel_selection = start;
 
-        let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(key), None);
+        let _ = state.reduce_terminal_event(&TerminalEvent::Key(key), None);
 
         assert_eq!(state.status.mcp.mcp_panel_selection, expected);
     }
@@ -357,10 +346,10 @@ fn mcps_panel_toggle_table() -> Result<()> {
     ]);
     state.open_info_panel(InfoPanel::Mcps);
 
-    let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Down), None);
+    let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Down), None);
     assert_eq!(state.status.mcp.mcp_panel_selection, 1);
 
-    let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Enter), None);
+    let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Enter), None);
     assert_eq!(
         state.status.mcp.mcp_servers[1].state,
         McpServerUsabilityState::Disabled,
@@ -390,18 +379,14 @@ fn mcps_panel_toggle_table() -> Result<()> {
     state.open_info_panel(InfoPanel::Mcps);
     state.status.mcp.mcp_panel_selection = 1;
 
-    let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Up), None);
+    let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Up), None);
     assert_eq!(state.status.mcp.mcp_panel_selection, 0);
 
     // Ctrl-P moves selection up (wraps: 0 -> len-1 = 1)
-    let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlP), None);
+    let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlP), None);
     assert_eq!(state.status.mcp.mcp_panel_selection, 1);
 
-    let _ = dispatch_terminal_event(
-        &mut state,
-        &TerminalEvent::Key(TerminalKey::Char(' ')),
-        None,
-    );
+    let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Char(' ')), None);
     let request = state
         .status
         .mcp

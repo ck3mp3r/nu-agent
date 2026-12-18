@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use syn::{ImplItem, Item, Type, UseTree, Visibility};
+use syn::{Fields, ImplItem, Item, Type, UseTree, Visibility};
 
 use super::evidence::crate_of;
 use super::support::{SurfaceItem, attrs_of, is_public, is_test_gated};
@@ -13,6 +13,113 @@ use super::support::{SurfaceItem, attrs_of, is_public, is_test_gated};
 use crate::architecture::sources::Workspace;
 
 // endregion: --- Modules
+
+// region:    --- Payloads
+
+/// The one-step reachability a crate's own `pub` declarations give its types:
+/// the payload types its `pub` enums carry, and the `pub` field types its
+/// declarations hold, each keyed by the declaring type's name — the name the
+/// consumer evidence reaches.
+///
+/// The graph is bounded by construction: it holds one edge per variant field and
+/// per struct field, so [`credit`](Payloads::credit) walks one step and never a
+/// chain.
+#[derive(Default)]
+pub(super) struct Payloads {
+    variants: BTreeMap<String, BTreeSet<String>>,
+    fields: BTreeMap<String, BTreeSet<String>>,
+}
+
+impl Payloads {
+    /// Every crate's payload graph, keyed by crate directory as the surface is.
+    pub(super) fn collect(ws: &Workspace) -> BTreeMap<String, Self> {
+        let mut graph: BTreeMap<String, Self> = BTreeMap::new();
+        for (label, _) in ws.sources() {
+            let Some(file) = ws.rust_file(label) else {
+                continue;
+            };
+            let Some((krate, _)) = crate_of(label) else {
+                continue;
+            };
+            graph
+                .entry(krate.to_string())
+                .or_default()
+                .collect_items(&file.items, true);
+        }
+        graph
+    }
+
+    /// `consumed`, plus every type it reaches one step through this crate's own
+    /// `pub` declarations: each payload of a consumed `pub` enum, and each `pub`
+    /// field type of a type consumed by name or as a payload.
+    ///
+    /// One step only: the fields of a type reached by the field step are not
+    /// walked, so a chain of `pub` fields credits its first link and stops.
+    pub(super) fn credit(&self, consumed: BTreeSet<String>) -> BTreeSet<String> {
+        let mut credited = consumed.clone();
+        for name in &consumed {
+            if let Some(payloads) = self.variants.get(name) {
+                credited.extend(payloads.iter().cloned());
+            }
+        }
+        let with_payloads = credited.clone();
+        for name in &with_payloads {
+            if let Some(fields) = self.fields.get(name) {
+                credited.extend(fields.iter().cloned());
+            }
+        }
+        credited
+    }
+
+    /// Collect the payload edges `items` declare, walking inline modules and
+    /// carrying whether the module chain is public.
+    fn collect_items(&mut self, items: &[Item], public: bool) {
+        for item in items {
+            if is_test_gated(attrs_of(item)) {
+                continue;
+            }
+            match item {
+                Item::Mod(item_mod) => {
+                    if let Some((_, nested)) = &item_mod.content {
+                        let nested_public = public && is_public(&item_mod.vis);
+                        self.collect_items(nested, nested_public);
+                    }
+                }
+                Item::Enum(item_enum) => {
+                    if !public || !is_public(&item_enum.vis) {
+                        continue;
+                    }
+                    let payloads = self
+                        .variants
+                        .entry(item_enum.ident.to_string())
+                        .or_default();
+                    for variant in &item_enum.variants {
+                        payloads.extend(type_names(&variant.fields));
+                    }
+                }
+                Item::Struct(item_struct) => {
+                    if !public || !is_public(&item_struct.vis) {
+                        continue;
+                    }
+                    let fields = self
+                        .fields
+                        .entry(item_struct.ident.to_string())
+                        .or_default();
+                    for field in &item_struct.fields {
+                        if is_public(&field.vis)
+                            && let Some(name) = type_name(&field.ty)
+                        {
+                            fields.insert(name);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+// endregion: --- Payloads
 
 // region:    --- Functions
 
@@ -235,7 +342,7 @@ fn collect_members(
                 if !public {
                     continue;
                 }
-                let Some(self_type) = self_type_name(&item_impl.self_ty) else {
+                let Some(self_type) = type_name(&item_impl.self_ty) else {
                     continue;
                 };
                 if !visible.contains(&self_type) {
@@ -277,16 +384,28 @@ fn member_declaration(member: &ImplItem) -> Option<(&Visibility, String, usize)>
     }
 }
 
-/// The type name an `impl` block attaches to: the last segment of a path type.
-fn self_type_name(self_ty: &Type) -> Option<String> {
-    let Type::Path(type_path) = self_ty else {
-        return None;
-    };
-    type_path
-        .path
-        .segments
-        .last()
-        .map(|segment| segment.ident.to_string())
+/// The type names every field of `fields` carries.
+fn type_names(fields: &Fields) -> Vec<String> {
+    fields
+        .iter()
+        .filter_map(|field| type_name(&field.ty))
+        .collect()
+}
+
+/// The type name a type position names: the last segment of a path type, with a
+/// reference, a paren or a group peeled to the type it carries.
+fn type_name(ty: &Type) -> Option<String> {
+    match ty {
+        Type::Path(type_path) => type_path
+            .path
+            .segments
+            .last()
+            .map(|segment| segment.ident.to_string()),
+        Type::Reference(reference) => type_name(&reference.elem),
+        Type::Paren(paren) => type_name(&paren.elem),
+        Type::Group(group) => type_name(&group.elem),
+        _ => None,
+    }
 }
 
 // endregion: --- Functions

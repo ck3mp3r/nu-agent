@@ -4,7 +4,7 @@ use super::*;
 
 use std::collections::HashMap;
 
-use crate::config::models_cache::{ModelLimit, ModelSpec, ProviderSpec};
+use crate::config::models_cache::{ModelLimit, ModelSpec, ModelsCache, ProviderSpec};
 use crate::config::{ModelConfig, ProviderConfig};
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
@@ -68,14 +68,11 @@ fn test_picker_catalog_carries_the_levels_each_row_lists() -> Result<()> {
             ("plain".to_string(), openai_section("plain-model", &[])),
         ]),
     };
-    let config = openai_block(&["gpt-5.4", "plain-model"]);
+    let mut config = openai_block(&["gpt-5.4", "plain-model"]);
+    config.models_cache = Some(cache);
 
     // -- Exec
-    let options = build_model_picker_catalog(
-        Some(&cache),
-        &config,
-        &agnt_kernel::ActiveModel::new("openai/gpt-5.4"),
-    );
+    let options = config.model_picker_catalog(&agnt_kernel::ActiveModel::new("openai/gpt-5.4"));
 
     // -- Check
     let levelled = options
@@ -114,17 +111,14 @@ fn test_picker_catalog_marks_the_active_model_of_a_levelled_identity() -> Result
             openai_section("gpt-5.4", &["none", "high"]),
         )]),
     };
-    let config = openai_block(&["gpt-5.4"]);
+    let mut config = openai_block(&["gpt-5.4"]);
+    config.models_cache = Some(cache);
 
     // -- Exec
-    let options = build_model_picker_catalog(
-        Some(&cache),
-        &config,
-        &agnt_kernel::ActiveModel {
-            model: "openai/gpt-5.4".to_string(),
-            level: Some("high".to_string()),
-        },
-    );
+    let options = config.model_picker_catalog(&agnt_kernel::ActiveModel {
+        model: "openai/gpt-5.4".to_string(),
+        level: Some("high".to_string()),
+    });
 
     // -- Check
     let row = options

@@ -1,11 +1,12 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use agnt_render::footer::UsageFacts;
 use agnt_runtime::bus::{CommandFacts, CompactionAvailability, FactRecord, McpServerUsability};
 use agnt_runtime::llm::SessionCost;
 use agnt_runtime::protocol::slash::SlashCommand;
 
-use crate::runtime::compact_token_count;
+use crate::view::TuiView;
 
 use super::*;
 
@@ -153,28 +154,15 @@ impl TokenUsage {
         self.context_window_max_tokens
     }
 
-    /// The token segment the status footer paints: the latest total, the share of
-    /// the context window it fills when the window is known, the reasoning count
-    /// when the call reported one, and the session cost when one was priced.
-    pub(crate) fn status_string(&self) -> Option<String> {
-        let current = self.latest_total_tokens.unwrap_or(0);
-        let tokens = match self.context_window_max_tokens() {
-            Some(max) if max > 0 => {
-                let pct = ((current as u128).saturating_mul(100) / (max as u128)).min(100) as u64;
-                format!("{} ({pct}%)", compact_token_count(current))
-            }
-            _ => compact_token_count(current),
-        };
-        let mut segments = vec![tokens];
-        // An absent reasoning count joins no segment: the footer shows what the
-        // wire reported and nothing else.
-        if let Some(reasoning) = self.latest_reasoning_tokens {
-            segments.push(format!("{reasoning} thinking"));
+    /// The footer's usage-tail facts: the newest call's counters and what the
+    /// session cost, as the shared footer model reads them.
+    pub(crate) fn footer_usage(&self) -> UsageFacts {
+        UsageFacts {
+            latest_total: self.latest_total_tokens.unwrap_or(0),
+            window_max: self.context_window_max_tokens(),
+            reasoning: self.latest_reasoning_tokens,
+            cost: self.session_cost.cost_total(),
         }
-        if let Some(cost) = self.session_cost.label() {
-            segments.push(cost);
-        }
-        Some(segments.join(" · "))
     }
 }
 

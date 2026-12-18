@@ -26,6 +26,27 @@ fn tier_of(bodies: bool) -> ContentTier {
     }
 }
 
+/// The bytes with every escape sequence dropped: the rows' content, which is what
+/// a content contract asserts. The background every row carries is the style
+/// seam's, pinned by its own goldens.
+fn strip_ansi(text: &str) -> String {
+    let mut stripped = String::new();
+    let mut chars = text.chars();
+    while let Some(ch) = chars.next() {
+        if ch == '\x1b' {
+            // A CSI sequence ends at the first byte in the final-byte range.
+            for next in chars.by_ref() {
+                if ('@'..='~').contains(&next) && next != '[' {
+                    break;
+                }
+            }
+        } else {
+            stripped.push(ch);
+        }
+    }
+    stripped
+}
+
 #[path = "permission_auto_resolved.rs"]
 mod permission_auto_resolved;
 

@@ -1,6 +1,7 @@
 use ratatui::text::Line;
 
 use crate::state::{AppState, PickerPayload};
+use crate::view::TuiView;
 
 pub(crate) fn help_panel_max_scroll_for_test(lines: &[Line<'_>], viewport_height: u16) -> usize {
     crate::runtime::panels::help_panel_max_scroll(lines, viewport_height)
@@ -40,10 +41,8 @@ pub(crate) fn help_panel_scroll_offset_for_test(
     viewport_width: u16,
     requested_scroll: usize,
 ) -> usize {
-    let (_title, lines) = crate::runtime::status::help::help_panel_lines(
-        &crate::rendering::theme::TuiTheme::default(),
-        viewport_width,
-    );
+    let (_title, lines) =
+        crate::rendering::theme::TuiTheme::default().help_panel_lines(viewport_width);
     requested_scroll.min(crate::runtime::panels::help_panel_max_scroll(
         &lines,
         viewport_height,
@@ -56,7 +55,7 @@ pub(crate) fn status_panel_scroll_offset_for_test(
     viewport_width: u16,
     requested_scroll: usize,
 ) -> usize {
-    let (_title, lines) = crate::runtime::status::help::status_panel_lines(state, viewport_width);
+    let (_title, lines) = state.status_panel_lines(viewport_width);
     requested_scroll.min(crate::runtime::panels::help_panel_max_scroll(
         &lines,
         viewport_height,
@@ -69,7 +68,7 @@ pub(crate) fn skills_panel_scroll_offset_for_test(
     viewport_width: u16,
     requested_scroll: usize,
 ) -> usize {
-    let (_title, lines) = crate::runtime::panels::skills_panel_lines(state, viewport_width);
+    let (_title, lines) = state.status.mcp.skills_panel_lines(viewport_width);
     requested_scroll.min(crate::runtime::panels::help_panel_max_scroll(
         &lines,
         viewport_height,
@@ -93,11 +92,15 @@ pub(crate) struct McpSelectedDetailsForTest {
 }
 
 pub(crate) fn mcp_selected_details_for_test(state: &AppState) -> Option<McpSelectedDetailsForTest> {
-    crate::runtime::panels::mcp_selected_details(state).map(|details| McpSelectedDetailsForTest {
-        server_line: details.server_line,
-        error_line: details.error_line,
-        tools_line: details.tools_line,
-    })
+    state
+        .status
+        .mcp
+        .selected_details()
+        .map(|details| McpSelectedDetailsForTest {
+            server_line: details.server_line,
+            error_line: details.error_line,
+            tools_line: details.tools_line,
+        })
 }
 
 pub(crate) fn mcp_selected_details_lines_for_test(
@@ -105,7 +108,10 @@ pub(crate) fn mcp_selected_details_lines_for_test(
     details_height: u16,
     details_width: u16,
 ) -> Vec<String> {
-    crate::runtime::panels::mcp_selected_details_lines(state, details_height, details_width)
+    state
+        .status
+        .mcp
+        .selected_details_lines(details_height, details_width)
         .into_iter()
         .map(|line| line.to_string())
         .collect()
@@ -116,7 +122,10 @@ pub(crate) fn mcp_painted_details_rows_for_test(
     details_height: u16,
     details_width: u16,
 ) -> Vec<String> {
-    crate::runtime::panels::mcp_painted_details_rows(state, details_height, details_width)
+    state
+        .status
+        .mcp
+        .painted_details_rows(details_height, details_width)
         .into_iter()
         .map(|row| row.to_string())
         .collect()
@@ -127,7 +136,7 @@ pub(crate) fn mcp_table_model_for_test(
     table_width: u16,
     table_height: u16,
 ) -> McpTableModelForTest {
-    let model = crate::runtime::panels::mcp_table_model(state, table_width, table_height);
+    let model = state.status.mcp.mcp_table_model(table_width, table_height);
     McpTableModelForTest {
         controls_line: model.controls_line,
         columns: model.columns,
@@ -153,7 +162,10 @@ pub(crate) fn plugins_table_model_for_test(
     table_width: u16,
     table_height: u16,
 ) -> PluginsTableModelForTest {
-    let model = crate::runtime::panels::plugins_table_model(state, table_width, table_height);
+    let model = state
+        .status
+        .plugin
+        .plugins_table_model(table_width, table_height);
     PluginsTableModelForTest {
         controls_line: model.controls_line,
         columns: model.columns,
@@ -168,7 +180,10 @@ pub(crate) fn plugins_table_model_for_test(
 }
 
 pub(crate) fn plugins_selected_details_lines_for_test(state: &AppState) -> Vec<String> {
-    crate::runtime::panels::plugins_selected_details_lines(state)
+    state
+        .status
+        .plugin
+        .selected_details_lines()
         .into_iter()
         .map(|line| line.to_string())
         .collect()
@@ -179,7 +194,10 @@ pub(crate) fn plugins_painted_details_rows_for_test(
     details_height: u16,
     details_width: u16,
 ) -> Vec<String> {
-    crate::runtime::panels::plugins_painted_details_rows(state, details_height, details_width)
+    state
+        .status
+        .plugin
+        .painted_details_rows(details_height, details_width)
         .into_iter()
         .map(|row| row.to_string())
         .collect()
@@ -199,8 +217,9 @@ pub(crate) fn command_palette_table_model_for_test(
     table_width: u16,
     popup_height: u16,
 ) -> CommandPaletteTableModelForTest {
-    let model =
-        crate::runtime::panels::command_palette_table_model(state, table_width, popup_height);
+    let model = state
+        .picker
+        .command_palette_table_model(table_width, popup_height);
     CommandPaletteTableModelForTest {
         query_line: model.query_line,
         columns: model.columns,
@@ -211,14 +230,11 @@ pub(crate) fn command_palette_table_model_for_test(
 }
 
 pub(crate) fn inline_slash_lines_for_test(state: &AppState, popup_width: u16) -> Vec<String> {
-    crate::runtime::status::help::inline_slash_lines_for_render(
-        state,
-        &crate::rendering::theme::TuiTheme::default(),
-        popup_width,
-    )
-    .into_iter()
-    .map(|line| line.to_string())
-    .collect()
+    state
+        .inline_slash_lines(&crate::rendering::theme::TuiTheme::default(), popup_width)
+        .into_iter()
+        .map(|line| line.to_string())
+        .collect()
 }
 
 pub(crate) fn compact_status_line_for_test(
@@ -249,9 +265,8 @@ pub(crate) fn status_left_content_for_test(
     width: usize,
 ) -> Line<'static> {
     state.status.identity.active_model = agnt_kernel::ActiveModel::new(model);
-    crate::runtime::status::status_left_content(
+    state.status_left_content(
         busy_millis,
-        state,
         &crate::rendering::theme::TuiTheme::default(),
         width,
     )
@@ -273,7 +288,7 @@ pub(crate) fn status_lines_for_test(
     active_model_identity: &str,
 ) -> Vec<String> {
     state.status.identity.active_model = agnt_kernel::ActiveModel::new(active_model_identity);
-    crate::runtime::status::build_status_lines(state)
+    state.status_lines()
 }
 
 pub(crate) fn cursor_style_for_test(
@@ -314,7 +329,7 @@ pub(crate) fn model_picker_row_cells_for_test(state: &AppState) -> Vec<Vec<Strin
                     context_window,
                     cost,
                     ..
-                } => (identity.clone(), *configured, *context_window, cost.clone()),
+                } => (identity.clone(), *configured, *context_window, *cost),
                 _ => (String::new(), false, None, None),
             };
             let active = if opt.id == state.status.identity.active_model.model {
@@ -329,7 +344,7 @@ pub(crate) fn model_picker_row_cells_for_test(state: &AppState) -> Vec<Vec<Strin
             vec![
                 identity,
                 context_cell,
-                cost.unwrap_or_default(),
+                cost.map(|price| price.price_cell()).unwrap_or_default(),
                 active.to_string(),
                 configured.to_string(),
             ]

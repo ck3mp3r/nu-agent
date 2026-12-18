@@ -7,9 +7,13 @@ use super::*;
 
 use crate::rendering::theme::TuiTheme;
 use crate::runtime::render::row_cache::RowCache;
-use crate::runtime::render::transcript::{PaintWindow, paint_transcript_rows};
+use crate::runtime::render::transcript::PaintWindow;
 use crate::state::TranscriptStore;
+use crate::view::TuiView;
 use agnt_render::ThemeName;
+use agnt_render::transcript::entry::TranscriptEntry;
+use agnt_render::transcript::fold::{TranscriptFold, TranscriptList};
+use agnt_runtime::protocol::events::InferenceId;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
@@ -34,7 +38,7 @@ fn fixture_store(width: usize) -> TranscriptStore {
     store.push_entry(user_entry("run the thing"));
     store.push_entry(settled_tool(tool_entry("read", "{\"path\":\"src/a.rs\"}")));
     store.push_entry(assistant_entry(LONG_REPLY));
-    store.rebuild_height_index(width);
+    store.rebuild_memo(width);
     store
 }
 
@@ -78,7 +82,7 @@ fn paint_window_at(
         top: 0,
         now_millis,
     };
-    paint_transcript_rows(store, &window, cache, &mut buffer);
+    store.paint_transcript_rows(&window, cache, &mut buffer);
     buffer
 }
 
@@ -140,19 +144,18 @@ fn test_transcript_paint_row_cache_rerenders_only_the_changed_entry() -> Result<
     let tool_index = store.len() - 2;
 
     // -- Exec: the tool call records its completion display in place.
-    let recorded = store.set_tool_result_at(
-        tool_index,
-        Display {
-            title: Some("read".to_string()),
-            sections: vec![DisplaySection {
-                label: Some("read".to_string()),
-                kind: ContentKind::Plain,
-                content: "src/a.rs\nline two".to_string(),
-                stats: None,
-            }],
-        },
-    );
-    assert!(recorded, "the fixture's tool entry must take a result");
+    let Some(TranscriptEntry::Tool(tool)) = store.entry_mut(tool_index) else {
+        return Err("the fixture's tool entry must take a result".into());
+    };
+    tool.result = Some(Display {
+        title: Some("read".to_string()),
+        sections: vec![DisplaySection {
+            label: Some("read".to_string()),
+            kind: ContentKind::Plain,
+            content: "src/a.rs\nline two".to_string(),
+            stats: None,
+        }],
+    });
 
     // -- Exec: a cold cache counts the entries this frame paints.
     let cold_painted = {
@@ -197,11 +200,16 @@ fn test_transcript_paint_row_cache_rerenders_only_the_streamed_entry() -> Result
 
     // -- Exec: a chunk folds into the entry, and the frame settles the index the
     // way the pane does before it paints.
-    store.fold_stream_markdown_at(
-        streamed_index,
-        format!("{LONG_REPLY}\none more streamed line"),
+    let inference = InferenceId::mint();
+    store.assistant_stream_start = Some(streamed_index);
+    store.assistant_stream_inference = Some(inference);
+    let mut fold = TranscriptFold::default();
+    fold.apply_answer_chunk(
+        &mut store,
+        inference,
+        &format!("{LONG_REPLY}\none more streamed line"),
     );
-    store.ensure_height_index(WIDTH);
+    store.ensure_memo(WIDTH);
     let misses_before = cache.misses();
     let hits_before = cache.hits();
     let warm = paint_window(&store, &mut cache, &theme, WIDTH, 0);
@@ -262,7 +270,7 @@ fn test_transcript_paint_row_cache_invalidates_every_entry_on_a_width_change() -
 
     // -- Exec: a resize re-indexes the store and the next frame paints wider.
     let wider = WIDTH + 8;
-    store.rebuild_height_index(wider);
+    store.rebuild_memo(wider);
     let resized = paint_window(&store, &mut cache, &theme, wider, 0);
 
     // -- Check: nothing hit, and the frame is the uncached frame.
@@ -309,7 +317,7 @@ fn test_transcript_paint_row_cache_does_not_park_an_in_progress_entry() -> Resul
     let theme = TuiTheme::default();
     let mut store = TranscriptStore::default();
     store.push_entry(tool_entry("read", "{\"path\":\"src/a.rs\"}"));
-    store.rebuild_height_index(WIDTH);
+    store.rebuild_memo(WIDTH);
     let mut cache = RowCache::default();
 
     // -- Exec: two frames one spinner step apart.

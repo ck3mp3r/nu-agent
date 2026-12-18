@@ -66,10 +66,10 @@ fn test_interaction_session_records_clear_same_key_completion_stamps_fresh_row()
     let entries = state.transcript.entries();
     assert_eq!(
         entries.len(),
-        2,
-        "the banner and the fresh tool row are the whole transcript"
+        1,
+        "the fresh tool row is the whole transcript under the banner"
     );
-    let Some(entry) = entries.get(1) else {
+    let Some(entry) = entries.first() else {
         return Err("expected the fresh tool row".into());
     };
     let TranscriptEntry::Tool(tool) = entry else {
@@ -119,8 +119,12 @@ fn test_interaction_session_records_clear_resets_store_lifetime() -> Result<()> 
     );
     assert_eq!(
         state.transcript.len(),
-        1,
-        "the fresh session starts at exactly one banner"
+        0,
+        "the fresh session starts with no row of its own"
+    );
+    assert!(
+        shows_boot_banner(&state),
+        "the fresh session opens on the banner"
     );
     Ok(())
 }

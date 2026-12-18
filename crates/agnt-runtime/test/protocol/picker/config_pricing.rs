@@ -5,7 +5,7 @@ use super::*;
 // region:    --- config pricing (rung 4)
 
 #[test]
-fn test_picker_build_model_picker_catalog_cost_column_shows_the_config_price() -> Result<()> {
+fn test_picker_model_picker_catalog_cost_column_shows_the_config_price() -> Result<()> {
     // -- Setup & Fixtures: the cache lists llama3.3 with no cost and no vendor
     // prices that id, so only the configured price can price it.
     let cache = models_cache(&[provider_spec_with_cost(
@@ -27,25 +27,23 @@ fn test_picker_build_model_picker_catalog_cost_column_shows_the_config_price() -
         cache_write: None,
     });
 
+    let config = with_cache(config, cache);
+
     // -- Exec
-    let options = build_model_picker_catalog(
-        Some(&cache),
-        &config,
-        &agnt_kernel::ActiveModel::new("ollama/llama3.3"),
-    );
+    let options = config.model_picker_catalog(&agnt_kernel::ActiveModel::new("ollama/llama3.3"));
 
     // -- Check
     let option = options.first().ok_or("catalog must hold llama3.3")?;
     assert_eq!(
-        option.cost.as_deref(),
-        Some("$0.50/$1.50"),
+        option.cost.map(|price| (price.input, price.output)),
+        Some((0.5, 1.5)),
         "the cost column must show the configured price"
     );
     Ok(())
 }
 
 #[test]
-fn test_picker_build_model_picker_catalog_without_cache_shows_the_config_price() -> Result<()> {
+fn test_picker_model_picker_catalog_without_cache_shows_the_config_price() -> Result<()> {
     // -- Setup & Fixtures: no models cache, so only the configured price can
     // price the model.
     let mut config = plugin_config(&[("ollama", &["llama3.3"])]);
@@ -63,17 +61,13 @@ fn test_picker_build_model_picker_catalog_without_cache_shows_the_config_price()
     });
 
     // -- Exec
-    let options = build_model_picker_catalog(
-        None,
-        &config,
-        &agnt_kernel::ActiveModel::new("ollama/llama3.3"),
-    );
+    let options = config.model_picker_catalog(&agnt_kernel::ActiveModel::new("ollama/llama3.3"));
 
     // -- Check
     let option = options.first().ok_or("catalog must hold llama3.3")?;
     assert_eq!(
-        option.cost.as_deref(),
-        Some("$0.50/$1.50"),
+        option.cost.map(|price| (price.input, price.output)),
+        Some((0.5, 1.5)),
         "the cost column must show the configured price without a cache"
     );
     Ok(())

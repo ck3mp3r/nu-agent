@@ -2,7 +2,7 @@
 //! keys and the submitted-prompt history walk.
 
 use super::RuntimeCoordinator;
-use crate::interaction::dispatch::{KeyLens, rewrite_action};
+use crate::interaction::dispatch::KeyLens;
 use crate::interaction::input::{Key, TerminalKey, UiInput};
 
 impl RuntimeCoordinator {
@@ -11,7 +11,7 @@ impl RuntimeCoordinator {
     /// Enter/Esc to accept/close, and Backspace to delete + re-check.
     pub(super) fn handle_inline_slash_key(&mut self, key: TerminalKey) -> bool {
         match key {
-            TerminalKey::Char(ch) => match rewrite_action(&mut self.state, Key::Char(ch)) {
+            TerminalKey::Char(ch) => match self.state.rewrite_action(Key::Char(ch)) {
                 KeyLens::Pass => {
                     let _ = self.reduce_input(UiInput::KeyPressed { key: Key::Char(ch) });
                     self.textarea.input(ratatui_textarea::Input {

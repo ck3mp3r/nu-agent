@@ -73,7 +73,7 @@ pub(super) fn render_empty_state(frame: &mut Frame, rect: Rect, message: &str, t
 /// message widget renders on every row of a user turn. The user background box
 /// is taller than the turn: the gap rows that bleed `row_user_bg` and the
 /// queued stack's padding rows sit inside the box, so they paint this slot to
-/// keep the rail continuous down the whole box (task 4d99956c).
+/// keep the rail continuous down the whole box.
 pub(crate) fn paint_user_rail_row(
     buf: &mut ratatui::buffer::Buffer,
     y: u16,
@@ -105,7 +105,6 @@ mod unhandled_payload;
 
 pub(crate) use frame::current_time_millis;
 pub(crate) use picker_footer::PickerFooter;
-pub(super) use picker_table::section_head_count;
 pub(crate) use unhandled_payload::UnhandledPayload;
 pub(crate) mod transcript;
 pub(crate) use row_cache::RowCache;
@@ -153,6 +152,14 @@ mod picker_table_test;
 #[cfg(test)]
 #[path = "../../../test/runtime/render/popup_hint_row.rs"]
 mod popup_hint_row_test;
+
+#[cfg(test)]
+#[path = "../../../test/runtime/render/chrome_margin.rs"]
+mod chrome_margin_test;
+
+#[cfg(test)]
+#[path = "../../../test/runtime/render/chrome_colour.rs"]
+mod chrome_colour_test;
 
 #[cfg(test)]
 #[path = "../../../test/runtime/render/frame.rs"]

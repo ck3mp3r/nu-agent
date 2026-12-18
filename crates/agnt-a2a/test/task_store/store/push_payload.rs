@@ -12,7 +12,7 @@ fn test_task_event_to_stream_response_status_update() -> Result<()> {
         status,
     };
 
-    let payload = task_event_to_stream_response(&event, &Some("ctx-abc".to_string()));
+    let payload = event.stream_response(Some("ctx-abc"));
 
     let update = payload
         .get("statusUpdate")
@@ -42,7 +42,7 @@ fn test_task_event_to_stream_response_artifact_update() -> Result<()> {
         artifact,
     };
 
-    let payload = task_event_to_stream_response(&event, &None);
+    let payload = event.stream_response(None);
 
     let update = payload
         .get("artifactUpdate")

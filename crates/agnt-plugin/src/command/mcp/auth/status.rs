@@ -2,53 +2,14 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use nu_plugin::{EngineInterface, EvaluatedCall, PluginCommand, SimplePluginCommand};
 use nu_protocol::{Category, Example, LabeledError, Signature, Value};
-use oauth2::TokenResponse;
-use rmcp::transport::auth::StoredCredentials;
 
 use agnt_runtime::config::vault::{Vault, VaultProbes};
-use agnt_runtime::tools::mcp::config::{McpAuthConfig, McpConfig};
+use agnt_runtime::tools::mcp::config::McpConfig;
 use agnt_runtime::utils::process_env;
 
 use crate::command::logging::{environment_level, install_logging};
 use crate::plugin::AgentPlugin;
-
-/// Determine the authentication status string for a single MCP server.
-///
-/// * `auth` — the server's auth configuration
-/// * `creds` — optional stored credentials (for OAuth servers)
-/// * `now` — current unix timestamp in seconds (injected for testability)
-pub(crate) fn determine_status(
-    auth: &McpAuthConfig,
-    creds: Option<&StoredCredentials>,
-    now: u64,
-) -> String {
-    match auth {
-        McpAuthConfig::None => "no auth required".to_string(),
-        McpAuthConfig::Bearer { .. } => "static token (from config)".to_string(),
-        McpAuthConfig::OAuth { .. } => {
-            match creds {
-                Some(creds) if creds.token_response.is_some() => {
-                    let is_expired = if let Some(token_response) = creds.token_response.as_ref()
-                        && let Some(expires_in) = token_response.expires_in()
-                        && let Some(received_at) = creds.token_received_at
-                    {
-                        let expires_at = received_at + expires_in.as_secs();
-                        now >= expires_at
-                    } else {
-                        false // No expiry info — assume valid
-                    };
-
-                    if is_expired {
-                        "authenticated (token expired — will refresh)".to_string()
-                    } else {
-                        "authenticated (token valid)".to_string()
-                    }
-                }
-                _ => "not authenticated (run: agent mcp auth login <name>)".to_string(),
-            }
-        }
-    }
-}
+use crate::view::McpAuthView;
 
 pub struct AgentAuthMcpStatus;
 
@@ -128,14 +89,9 @@ impl SimplePluginCommand for AgentAuthMcpStatus {
                 .unwrap_or(0);
 
             for server in &mcp_config.mcp {
-                let auth_type = match &server.auth {
-                    McpAuthConfig::None => "none".to_string(),
-                    McpAuthConfig::Bearer { .. } => "bearer".to_string(),
-                    McpAuthConfig::OAuth { .. } => "oauth".to_string(),
-                };
-
                 let creds = vault.get_mcp_credentials(&server.name).unwrap_or(None);
-                let status = determine_status(&server.auth, creds.as_ref(), now);
+                let auth_type = server.auth.label();
+                let status = server.auth.status(creds.as_ref(), now);
 
                 let record = nu_protocol::record! {
                     "server" => Value::string(&server.name, call.head),

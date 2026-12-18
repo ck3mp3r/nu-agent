@@ -1,9 +1,10 @@
 use crate::command::logging::{environment_level, install_logging};
 use crate::plugin::AgentPlugin;
+use crate::view::MessageView;
 use agnt_runtime::config::CompactionSettings;
 use agnt_runtime::session::RigStoreConfig;
 use agnt_runtime::session::prefix::dir_prefix;
-use agnt_runtime::types::{AssistantContent, Message, UserContent};
+use agnt_runtime::types::Message;
 use nu_plugin::{EngineInterface, EvaluatedCall, PluginCommand, SimplePluginCommand};
 use nu_protocol::{Category, Example, LabeledError, Record, Signature, SyntaxShape, Value};
 
@@ -57,58 +58,11 @@ impl AgentSessionInspect {
         // Collect the stored messages
         let messages: Vec<&Message> = view.messages.iter().collect();
 
-        // Helper function to extract role and text from rig Message
-        fn extract_message_info(msg: &Message) -> (String, String) {
-            match msg {
-                Message::System { content } => {
-                    // System content is just a string, not an enum
-                    ("system".to_string(), content.clone())
-                }
-                Message::User { content } => {
-                    let text = content
-                        .iter()
-                        .map(|c| match c {
-                            UserContent::Text(t) => t.text.clone(),
-                            UserContent::ToolResult(t) => format!("Tool result: {:?}", t),
-                            UserContent::Image(_)
-                            | UserContent::Audio(_)
-                            | UserContent::Video(_)
-                            | UserContent::Document(_) => "[Media content]".to_string(),
-                        })
-                        .collect::<Vec<_>>()
-                        .join("\n");
-                    ("user".to_string(), text)
-                }
-                Message::Assistant(assistant) => {
-                    let text = assistant
-                        .content
-                        .iter()
-                        .map(|c| match c {
-                            AssistantContent::Text(t) => t.text.clone(),
-                            AssistantContent::ToolCall(tc) => format!(
-                                "Tool call: {} - {}",
-                                tc.function.name,
-                                serde_json::to_string(&tc.function.arguments).unwrap_or_default()
-                            ),
-                            AssistantContent::Reasoning(r) => {
-                                format!("[Reasoning: {r:?}]")
-                            }
-                            AssistantContent::Image(_) => "[Image]".to_string(),
-                            AssistantContent::Opaque(_) => "[Opaque]".to_string(),
-                            _ => "[Unknown]".to_string(),
-                        })
-                        .collect::<Vec<_>>()
-                        .join("\n");
-                    ("assistant".to_string(), text)
-                }
-            }
-        }
-
         // Convert messages to Nushell Value (list of records)
         let message_values: Vec<Value> = messages
             .iter()
             .map(|msg| {
-                let (role, content) = extract_message_info(msg);
+                let (role, content) = msg.role_and_text();
                 let mut record = Record::new();
                 record.push("role", Value::string(role, call.head));
                 record.push("content", Value::string(content, call.head));

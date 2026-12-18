@@ -11,11 +11,9 @@ use std::sync::Arc;
 
 use crate::conversation::managers::SessionManager;
 use crate::hook::PromptAnchor;
-use crate::hook::turn_tools::TurnToolRecord;
+use crate::hook::turn_tools::{RecoveredCalls, TurnToolRecord};
 use crate::session::CachedMemory;
-use crate::types::{
-    AssistantContent, AssistantMessage, CallId, Message, ToolCall, ToolFunction, UserContent,
-};
+use crate::types::{AssistantMessage, CallId, Message, UserContent};
 use agnt_kernel::NoticeKind;
 use agnt_kernel::bus::NarrationEvent;
 
@@ -206,7 +204,7 @@ where
             delta = drop_leading_prompt_text(delta);
         }
 
-        let missing_calls = missing_tool_calls(&delta, recovery.tool_records);
+        let missing_calls = recovery.tool_records.missing_calls(&delta);
         if !missing_calls.is_empty() {
             delta.push(Message::Assistant(AssistantMessage::new(missing_calls)));
         }
@@ -219,7 +217,7 @@ where
             delta = vec![Message::user(prompt), Message::assistant(empty_reply)];
         }
 
-        let settled = settled_results(recovery.tool_records);
+        let settled = recovery.tool_records.settled_results();
         let delta = crate::session::repair::close_unanswered_tool_calls(delta, &settled);
         let mut delta = crate::session::repair::replace_placeholder_results(delta, &settled);
 
@@ -432,57 +430,6 @@ fn answered_call_ids<'a>(
         .filter_map(|item| match item {
             UserContent::ToolResult(result) => Some(result.call.clone()),
             _ => None,
-        })
-        .collect()
-}
-
-/// The assistant tool-call blocks for every record whose call id `delta` does
-/// not carry.
-fn missing_tool_calls(delta: &[Message], tool_records: &[TurnToolRecord]) -> Vec<AssistantContent> {
-    let present = delta_call_ids(delta);
-    tool_records
-        .iter()
-        .filter(|record| !present.contains(&record.call_id))
-        .map(|record| {
-            AssistantContent::ToolCall(ToolCall::new(
-                record.call_id.clone(),
-                ToolFunction::parse(record.name.clone(), &record.arguments),
-            ))
-        })
-        .collect()
-}
-
-/// Every call id `delta` already carries, as a call or as a result.
-fn delta_call_ids(delta: &[Message]) -> std::collections::HashSet<CallId> {
-    let mut present = std::collections::HashSet::new();
-    for message in delta {
-        match message {
-            Message::Assistant(assistant) => {
-                present.extend(assistant.tool_calls().map(|call| call.id.clone()));
-            }
-            Message::User { content } => {
-                present.extend(content.iter().filter_map(|item| match item {
-                    UserContent::ToolResult(result) => Some(result.call.clone()),
-                    _ => None,
-                }));
-            }
-            Message::System { .. } => {}
-        }
-    }
-    present
-}
-
-/// The `(call id, result text, is_error)` of every record that settled.
-fn settled_results(tool_records: &[TurnToolRecord]) -> Vec<(CallId, String, bool)> {
-    tool_records
-        .iter()
-        .filter_map(|record| {
-            let result = record.result.clone()?;
-            Some((
-                record.call_id.clone(),
-                result,
-                record.success == Some(false),
-            ))
         })
         .collect()
 }

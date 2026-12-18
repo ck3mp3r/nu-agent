@@ -7,10 +7,10 @@
 
 use super::*;
 
+use agnt_render::TranscriptBackend;
 use agnt_render::tool_view::ToolView;
 use agnt_render::transcript::entry::{ToolEntry, TranscriptEntry};
 use agnt_render::transcript::renderer::ItemStatus;
-use agnt_render::{RenderBackend, RowRect};
 
 use crate::renderer::backend::TtyBackend;
 
@@ -38,7 +38,7 @@ fn pending_preview_draws_the_projected_rows_after_the_call_line() -> TestResult 
     let rows = written(&bytes);
     let row = rows.first().ok_or("the call line")?;
     assert!(
-        row.starts_with("[tool] ") && row.contains("nu"),
+        row.starts_with("  ⚙ ") && row.contains("nu"),
         "the call line comes first: {row:?}"
     );
     assert!(
@@ -76,14 +76,26 @@ fn pending_preview_rows_match_the_tty_backend() -> TestResult {
     }
 
     // -- Check: the backend's rows after its decorated call row are the block the
-    // record renderer draws after its own call row.
+    // record renderer draws after its own call row. The band's two margin rows come
+    // at its ends: they are the entry's own rows — the record renderer leaves both
+    // to the plan — so the projection it prints starts one row below the opening
+    // margin and ends one row above the closing one.
     let mut backend = TtyBackend::new(false);
-    let rows = backend.measure(&entry, WIDTH);
-    backend.render(&entry, RowRect::new(0, WIDTH, rows), &mocha_theme());
-    let body = backend
-        .output()
-        .get(1..)
-        .ok_or("the call row and the card")?;
+    backend.paint_item(
+        &crate::renderer::backend::support::item(&entry, WIDTH, false, 0),
+        &mocha_theme(),
+    );
+    let painted = backend.output();
+    let margin = painted.get(1).ok_or("the band's opening margin")?;
+    assert!(margin.is_empty(), "the margin is a blank row: {margin:?}");
+    let closing = painted.last().ok_or("the band's closing margin")?;
+    assert!(
+        closing.is_empty(),
+        "the band closes on a blank row: {closing:?}"
+    );
+    let body = painted
+        .get(2..painted.len().saturating_sub(1))
+        .ok_or("the call row, the margins and the card")?;
     let drawn = written(&bytes);
     let block = drawn.get(1..).ok_or("the record draws the card")?;
     assert_eq!(block, body);

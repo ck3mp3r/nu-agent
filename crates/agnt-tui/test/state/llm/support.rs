@@ -3,7 +3,7 @@
 //! Holds the imports and the helpers every topical llm test file needs.
 //! Sub-files pull them in with `use super::*;`.
 
-pub(super) use crate::interaction::reducer::{RenderInput, reduce};
+pub(super) use crate::interaction::reducer::RenderInput;
 pub(super) use crate::state::{AppState, UiPhase};
 pub(super) use crate::test_support::{
     entry_text, inference_completed, inference_started, inference_stopped,
@@ -58,8 +58,8 @@ pub(super) fn is_assistant_entry(entry: &TranscriptEntry) -> bool {
 
 pub(super) fn reduce_llm(state: &mut AppState, datum: impl Into<LlmDatum>) -> bool {
     match datum.into() {
-        LlmDatum::Record(record) => reduce(state, RenderInput::Record(record.as_ref()), None),
-        LlmDatum::Narration(event) => reduce(state, RenderInput::Narration(&event), None),
+        LlmDatum::Record(record) => state.reduce(RenderInput::Record(record.as_ref()), None),
+        LlmDatum::Narration(event) => state.reduce(RenderInput::Narration(&event), None),
     }
 }
 

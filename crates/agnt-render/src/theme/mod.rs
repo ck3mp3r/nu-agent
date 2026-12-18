@@ -145,10 +145,20 @@ pub struct Theme {
     pub muted: Color,
     /// Idle marks: queued and cancelled status, the muted uncrossed glyph.
     pub idle: Color,
-    /// Accent: focus, the tool lane marker.
+    /// Accent: the tool lane marker.
     pub accent: Color,
+    /// Focus: the branch a session works on, a picker's chosen row, and the frame
+    /// of the block that takes the keys.
+    pub focus: Color,
+    /// The unfocused chrome ink: the rules and sides of a frame whose block does
+    /// not take the keys, and the meta text a surface paints beside such a block.
+    pub subtle_meta: Color,
     /// The user lane's marker accent.
     pub user_accent: Color,
+    /// The assistant lane's marker and the agent a session runs as.
+    pub assistant: Color,
+    /// The separator between two named facts.
+    pub separator: Color,
     /// Running status mark.
     pub running: Color,
     /// Success text: the done mark and added diff glyphs.
@@ -299,6 +309,23 @@ impl ThemeName {
         }
     }
 
+    /// The name a picker draws for this theme: the canonical name with every word
+    /// capitalized, so a row reads as the theme's title and a confirm writes back
+    /// [`ThemeName::kebab_name`].
+    pub fn display_name(&self) -> String {
+        self.kebab_name()
+            .split('-')
+            .map(|word| {
+                let mut chars = word.chars();
+                match chars.next() {
+                    Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+                    None => String::new(),
+                }
+            })
+            .collect::<Vec<String>>()
+            .join(" ")
+    }
+
     /// The palette source this name resolves through.
     fn family(&self) -> Family {
         match self {
@@ -401,7 +428,11 @@ impl From<&Palette> for Theme {
             muted: palette.muted,
             idle: palette.faint,
             accent: palette.tool,
+            focus: palette.accent,
+            subtle_meta: palette.muted,
             user_accent: palette.info,
+            assistant: palette.assistant,
+            separator: palette.faint,
             running: palette.accent,
             success: palette.success,
             error: palette.error,

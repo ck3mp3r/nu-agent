@@ -4,11 +4,8 @@
 use std::time::Instant;
 
 use super::RuntimeCoordinator;
-use crate::interaction::dispatch::dispatch_terminal_event;
 use crate::interaction::input::{TerminalEvent, TerminalKey};
-use crate::rendering::layout::{
-    INPUT_MAX_HEIGHT, INPUT_MIN_HEIGHT, MAIN_SIDE_MARGIN, input_content_row_count,
-};
+use crate::rendering::layout::{INPUT_MAX_HEIGHT, INPUT_MIN_HEIGHT, input_content_row_count};
 use crate::state::{InputMode, PickerRenderKind};
 
 impl RuntimeCoordinator {
@@ -36,7 +33,7 @@ impl RuntimeCoordinator {
         }
 
         if let TerminalEvent::Resize(resize) = event {
-            self.state.transcript.invalidate_height_index();
+            self.state.transcript.invalidate_memo();
             // The plugin render reads the terminal this frame paints into, so the
             // width the frame paints tool bodies at is published before anything
             // composes.
@@ -44,11 +41,7 @@ impl RuntimeCoordinator {
             // A drag reports a resize per step. The cards are asked for once the
             // burst settles, so the whole drag costs one re-render.
             self.arm_preview_refresh(Instant::now() + Self::PREVIEW_REFRESH_DEBOUNCE);
-            let side_margin = if resize.columns >= 8 {
-                MAIN_SIDE_MARGIN
-            } else {
-                0
-            };
+            let side_margin = agnt_render::layout::pane_side_margin(resize.columns);
             self.last_input_content_width =
                 resize.columns.saturating_sub(2 * side_margin + 4) as usize;
             self.recompute_layout_for_current_input();
@@ -93,14 +86,12 @@ impl RuntimeCoordinator {
             } else {
                 // Fall through to dispatch for keys not handled by TextArea
                 // (CtrlC, Esc, CtrlP, CtrlN, Tab, etc.)
-                dispatch_terminal_event(
-                    &mut self.state,
-                    &TerminalEvent::Key(key),
-                    Some(&self.cancel_controller),
-                )
+                self.state
+                    .reduce_terminal_event(&TerminalEvent::Key(key), Some(&self.cancel_controller))
             }
         } else {
-            dispatch_terminal_event(&mut self.state, &event, Some(&self.cancel_controller))
+            self.state
+                .reduce_terminal_event(&event, Some(&self.cancel_controller))
         };
 
         if changed {
@@ -124,7 +115,8 @@ impl RuntimeCoordinator {
     /// the guard and must not be routed further.
     ///
     /// Priority chain — each Ctrl-C press does exactly one thing:
-    /// 1. permission prompt open → arm (the prompt keeps its own keys; Esc denies)
+    /// 1. permission card open → answer the ask with a refusal (the card owns the
+    ///    key, and the session keeps running)
     /// 2. any other popup open → close it, no arm
     /// 3. no popup and non-empty draft → clear the draft, no arm
     /// 4. otherwise → arm
@@ -173,7 +165,14 @@ impl RuntimeCoordinator {
         }
 
         if self.state.permission.has_prompt() {
-            self.state.arm_quit_confirmation();
+            // The card owns the key: Ctrl-C answers the ask with the loop's own
+            // disposition — a refusal — and the card collapses. The session keeps
+            // running, so the press never arms the quit confirmation; only a
+            // composer with no card up treats Ctrl-C as the quit gesture.
+            self.state.reduce_terminal_event(
+                &TerminalEvent::Key(TerminalKey::CtrlC),
+                Some(&self.cancel_controller),
+            );
             self.mark_render_needed();
             return;
         }

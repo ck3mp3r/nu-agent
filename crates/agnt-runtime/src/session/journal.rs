@@ -63,7 +63,7 @@ impl CachedMemory {
 
     /// The rig-memory store of `session_id`, made on first use and kept.
     ///
-    /// At most [`OPEN_STORES`] stores stay open; the oldest is dropped when the
+    /// At most `OPEN_STORES` stores stay open; the oldest is dropped when the
     /// bound is reached.
     ///
     /// # Errors
@@ -162,6 +162,20 @@ impl CachedMemory {
         super::settle::FactStore::open(&self.rig)
             .await
             .map_err(MemoryError::from)
+    }
+
+    /// Writes `session_id`'s transcript rows through this type's fact tables.
+    ///
+    /// The rows are the fold of the session's conversation, which is what the
+    /// settle writes for a settled turn: here they are rewritten for the
+    /// conversation a sweep or an undo changed without a turn. A store that will
+    /// not open leaves the rows as they were, and the reload's decode still draws
+    /// the transcript.
+    pub(crate) async fn record_transcript(&self, session_id: &str) {
+        match self.facts().await {
+            Ok(facts) => facts.record_transcript(session_id).await,
+            Err(error) => log::warn!("Skipping the transcript write of '{session_id}': {error}"),
+        }
     }
 
     // --- Cache ---

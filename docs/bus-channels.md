@@ -149,7 +149,7 @@ A payload that fits none of these is a missing channel, not a reason to overload
 
 `turn`, `session`, `external`, `compaction`, `ui_state`, and `ui_event` are **gone**. Their payloads are on the six concerns above:
 
-- `ui_state`/`ui_event` carried runtime-crate vocabularies that could not cross the kernel edge. Their payloads landed on `control`, `facts`, `narration`, and `lifecycle`; the TUI-internal rows (picker options, transcript clear, startup logo, shared UI actions, transcript hydration) are surface-internal and left the bus entirely.
+- `ui_state`/`ui_event` carried runtime-crate vocabularies, which cannot cross the kernel edge. That content is published on `control`, `facts`, `narration`, and `lifecycle`; the TUI-internal rows (picker options, transcript clear, startup logo, shared UI actions, transcript hydration) are surface-internal and never a bus payload.
 - `turn`, `session`, and `external` were kernel-typed already. Their publications are `LifecycleEvent` steps.
 
 The retirement criterion is a guard, not history: no production or test source names `ui_state()`, `ui_event()`, `UiStateEvent`, `SystemEvent`, or `ExternalEvent`, and the grep that checks it returns nothing.

@@ -13,7 +13,7 @@ mod stages;
 pub(crate) use external_queue::{CancelDisposition, ExternalQueue};
 pub use owner::{Loop, run};
 pub(crate) use pending_completions::CompletionBuffer;
-pub(crate) use quit::{QuitArm, QuitStep};
+pub(crate) use quit::{QUIT_SETTLE, QuitArm, QuitStep};
 pub(crate) use sources::SourceChannels;
 pub(crate) use stages::ProductionStages;
 

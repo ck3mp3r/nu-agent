@@ -7,6 +7,8 @@
 //! record stream carries one `Started` and one `Completed`, never a pair plus a
 //! settle.
 
+use crate::bus::PermissionGates as _;
+
 use super::*;
 
 /// The denial reason the resolver returns. It carries the documented
@@ -39,9 +41,7 @@ impl crate::hook::permission_resolver::AsyncPermissionResolver for DenyAllResolv
                 )
             })
             .and_then(|card| card.preview);
-        crate::bus::auto_resolve_permission(
-            dispositions,
-            facts,
+        (dispositions, facts).auto_resolve_permission(
             agnt_kernel::PermissionRecord::AutoResolved {
                 rule_identity: "test rule".to_string(),
                 action: agnt_kernel::AutoResolution::Deny,

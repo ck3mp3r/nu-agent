@@ -23,6 +23,21 @@ pub struct Message {
     pub metadata: Option<HashMap<String, Value>>,
 }
 
+impl Message {
+    /// An agent-authored message carrying `text` as its single part.
+    pub(crate) fn agent_text(text: &str) -> Self {
+        Self {
+            role: Role::Agent,
+            parts: vec![Part::Text {
+                text: text.to_string(),
+            }],
+            message_id: uuid::Uuid::new_v4().to_string(),
+            extensions: None,
+            metadata: None,
+        }
+    }
+}
+
 // region:    --- Support
 
 /// Deserialize the `parts` array, refusing an empty one.

@@ -26,14 +26,14 @@ mod reasoning_hydration;
 #[path = "resolver/resolve_attach.rs"]
 mod resolve_attach;
 
-#[path = "resolver/shadow_write.rs"]
-mod shadow_write;
-
 #[path = "resolver/support.rs"]
 mod support;
 
 #[path = "resolver/tool_result.rs"]
 mod tool_result;
+
+#[path = "resolver/transcript_write.rs"]
+mod transcript_write;
 
 #[path = "resolver/truthfulness.rs"]
 mod truthfulness;

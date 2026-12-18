@@ -19,7 +19,7 @@ async fn attach_a2a_context_failure_fails_the_task_without_enqueueing()
     let mut runtime = AttachContextRuntime {
         attached_session_id: Arc::clone(&attached_session_id),
         cwd,
-        snapshots: Vec::new(),
+        records: Vec::new(),
         current_session_id: None,
         attach_error: Some("session store unavailable".to_string()),
     };

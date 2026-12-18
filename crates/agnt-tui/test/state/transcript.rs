@@ -11,8 +11,11 @@ mod cap;
 #[path = "transcript/eviction.rs"]
 mod eviction;
 
-#[path = "transcript/height_index.rs"]
-mod height_index;
+#[path = "transcript/frame_plan.rs"]
+mod frame_plan;
+
+#[path = "transcript/memo.rs"]
+mod memo;
 
 #[path = "transcript/invalidation.rs"]
 mod invalidation;
@@ -47,7 +50,6 @@ mod version;
 // The monolith resolved `super::<item>` against `crate::state`.
 // Sub-files now resolve `super::` against this module root, so the shared
 // fixtures are re-exported here.
-use crate::state::hydrate_by_replay;
 use support::*;
 
 // endregion: --- Modules

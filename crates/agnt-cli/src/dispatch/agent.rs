@@ -21,20 +21,19 @@ use agnt_runtime::tools::closure::{ClosureEvaluator, ClosureRegistry};
 use agnt_runtime::tools::handler::McpToolRegistry;
 use agnt_runtime::tools::mcp::config::McpConfig;
 use agnt_runtime::types::ToolServer;
+use agnt_runtime::utils::process_env;
 use nu_protocol::{Signals, Span};
 
 use crate::AgentArgs;
 use crate::UiArgs;
 use crate::error::{Error, Result};
 use crate::mode::{
-    A2aContext, TtyModeOptions, TuiHydrationInput, TuiModeOptions, run_tty_mode, run_tui_mode,
+    A2aContext, TerminalLoop, TtyModeOptions, TuiHydrationInput, TuiModeOptions, opens_loop,
+    run_tty_loop_mode, run_tty_mode, run_tui_mode,
 };
 
-use super::config::{
-    apply_cli_flags_from_clap, extract_tool_timeout_from_clap, init_highlight_languages,
-    resolve_config_from_clap, resolve_store_type_from_clap, resolve_theme_from_clap,
-    resolve_ui_policy_from_clap,
-};
+use super::config::init_highlight_languages;
+use super::mode_policy::ModePolicy;
 use super::permissions::resolve_effective_permissions_from_clap;
 use super::persona::resolve_persona_from_clap;
 
@@ -43,33 +42,35 @@ use super::persona::resolve_persona_from_clap;
 /// Build the runtime from clap args and dispatch to the selected mode.
 ///
 /// `prompt` is `Some` for a single turn (positional arg or piped stdin) and
-/// `None` when no prompt was handed in. The mode is the one `--mode` named; no
-/// part of this path infers it from the terminal state.
+/// `None` when no prompt was handed in. The mode is the one the flags, the
+/// environment, or config.toml resolved (`--mode`, then `AGENT_MODE`, then the
+/// `mode` key, then `tui`); no part of this path infers it from the terminal
+/// state.
 ///
-/// A mode this entry point does not serve is refused here, before the build: no
-/// startup runs for a run that cannot use it.
+/// A mode this entry point does not serve is refused here, before any startup:
+/// no run of a mode that cannot use it starts one.
 pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) -> Result<()> {
-    let mode = args.mode;
-    ensure_local_mode_served(mode)?;
-    ensure_log_format_served(args)?;
+    // Discovery comes first: the file the ladder selects carries both the `mode`
+    // key the surface selection reads and the `[paths]` values the full
+    // resolution below applies.
+    let discovery = agnt_runtime::config::Paths::resolve_for_process(None)
+        .map_err(|e| Error::Custom(format!("Failed to resolve application paths: {e}")))?;
+    let mode = args.resolve_mode(&process_env(), &discovery.config_path)?;
+    mode.ensure_local_entry_served()?;
+    args.ensure_log_format_served(mode)?;
     let cwd = std::env::current_dir()
         .map_err(|e| Error::Custom(format!("Failed to resolve working directory: {e}")))?;
-    let ui_policy = resolve_ui_policy_from_clap(args, mode);
+    let ui_policy = args.ui_policy(mode);
 
     let session_id = args.session.clone();
 
-    // Discovery comes first: the file the ladder selects carries the `[paths]`
-    // values the full resolution below applies.
-    let discovery = agnt_runtime::config::Paths::resolve_for_process(None)
-        .map_err(|e| Error::Custom(format!("Failed to resolve application paths: {e}")))?;
-    let (mut config, plugin_config) =
-        resolve_config_from_clap(args, &discovery.config_path, false)?;
+    let (mut config, plugin_config) = args.resolve_config(&discovery.config_path, false)?;
 
     // The renderer resolves every language hint against one syntax set; install
     // the configured one before the first transcript is drawn.
     init_highlight_languages(&plugin_config);
 
-    let store_type = resolve_store_type_from_clap(args, config.session_store_type)?;
+    let store_type = args.store_type(config.session_store_type)?;
     let paths = agnt_runtime::config::Paths::resolve_for_process(plugin_config.paths.as_ref())
         .map_err(|e| Error::Custom(format!("Failed to resolve application paths: {e}")))?;
     // `[paths].state_home` and `[paths].cache_home` only become known now: the
@@ -88,7 +89,7 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
         config.max_tool_turns = Some(20);
     }
 
-    let tool_timeout = extract_tool_timeout_from_clap(args)?;
+    let tool_timeout = args.tool_timeout()?;
 
     // The CLI has no closure tools.
     let closure_registry = ClosureRegistry::default();
@@ -128,7 +129,7 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
         apply_persona_config(&mut config, p, args.max_turns.is_some());
     }
 
-    apply_cli_flags_from_clap(&mut config, args);
+    args.apply_overrides(&mut config);
 
     let (
         base_permissions,
@@ -289,8 +290,7 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
 
     match mode {
         AgentMode::Tui => {
-            let theme_name =
-                resolve_theme_from_clap(ui.theme.as_deref(), &plugin_config, &theme_path)?;
+            let theme_name = ui.theme_name(&plugin_config, &theme_path)?;
             run_tui_mode(
                 runtime,
                 prompt,
@@ -298,8 +298,7 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
                 ui_policy,
                 TuiHydrationInput {
                     should_hydrate: session_resolution.should_hydrate_transcript,
-                    initial_messages: session_resolution.initial_messages,
-                    last_total_tokens: session_resolution.last_total_tokens,
+                    initial_records: session_resolution.initial_records,
                 },
                 TuiModeOptions {
                     a2a: A2aContext::default(),
@@ -316,63 +315,46 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
             // colour and no live row rather than failing: the prompt is the one
             // the caller already handed in.
             let stderr_is_tty = std::io::stderr().is_terminal();
-            let theme_name =
-                resolve_theme_from_clap(ui.theme.as_deref(), &plugin_config, &theme_path)?;
-            run_tty_mode(
-                &mut runtime,
-                prompt,
-                None,
-                TtyModeOptions {
-                    ui_policy,
-                    is_terminal: stderr_is_tty,
-                    theme_name,
-                },
-                A2aContext::default(),
-                std::io::stderr(),
-            )
-            .await
-            .map(|_| ())
+            let theme_name = ui.theme_name(&plugin_config, &theme_path)?;
+            let options = TtyModeOptions {
+                ui_policy,
+                is_terminal: stderr_is_tty,
+                theme_name,
+            };
+            // A run with nothing handed in and a terminal to read keys from is the
+            // interactive session: the loop hosts it and owns the runtime across
+            // every turn the user asks for. A prompt on the command line, one piped
+            // in on stdin, or no terminal keeps the landed single turn.
+            if opens_loop(prompt.as_deref(), std::io::stdin().is_terminal()) {
+                run_tty_loop_mode(
+                    &mut runtime,
+                    options,
+                    A2aContext::default(),
+                    std::io::stderr(),
+                    TerminalLoop,
+                )
+                .await
+                .map(|_| ())
+            } else {
+                run_tty_mode(
+                    &mut runtime,
+                    prompt,
+                    None,
+                    options,
+                    A2aContext::default(),
+                    std::io::stderr(),
+                )
+                .await
+                .map(|_| ())
+            }
         }
         // Refused at entry, before the build; it reports the same error so the
         // two paths cannot disagree.
-        AgentMode::Headless => ensure_local_mode_served(mode),
+        AgentMode::Headless => mode.ensure_local_entry_served(),
     }
 }
 
 // endregion: --- Functions
-
-// region:    --- Support
-
-/// Refuse a mode the local `agent` entry point does not serve.
-///
-/// The headless mode is the A2A standing log: it stands on the A2A lanes this
-/// entry point never opens, so a local run of it can only fail. The refusal
-/// names the entry point that does serve it.
-fn ensure_local_mode_served(mode: AgentMode) -> Result<()> {
-    match mode {
-        AgentMode::Headless => Err(Error::Custom(
-            "headless mode serves the A2A standing log; run `agent a2a --mode headless`"
-                .to_string(),
-        )),
-        AgentMode::Tui | AgentMode::Tty => Ok(()),
-    }
-}
-
-/// Refuse a flag whose surface the selected mode does not have.
-///
-/// `--log-format` selects the headless log's line shape. The TTY transcript is
-/// text by definition, so the flag has no meaning there and a run that passes
-/// both is refused instead of silently ignoring one of them.
-fn ensure_log_format_served(args: &AgentArgs) -> Result<()> {
-    if args.mode == AgentMode::Tty && args.log_format.is_some() {
-        return Err(Error::Custom(
-            "--log-format serves the headless log; it cannot accompany --mode tty".to_string(),
-        ));
-    }
-    Ok(())
-}
-
-// endregion: --- Support
 
 // region:    --- Tests
 

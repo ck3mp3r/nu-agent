@@ -2,19 +2,18 @@
 //! every A2A task it is handed through the same renderer the interactive mode
 //! paints with.
 //!
-//! Drive mode (decided in task `42fa6503`): record-driven. The log feeds the
+//! Drive mode is record-driven: the log feeds the
 //! shared renderer the same records and narration the interactive mode feeds it;
 //! it does not fold records into entries and does not lay out frames. These
 //! surfaces are append-only line printers, so the entry model's framing buys
 //! nothing here and its redraw is exactly what a printer cannot do.
 
-use std::io::Write;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use agnt_a2a::InMemoryTaskStore;
 use agnt_runtime::bus::Lifecycle;
-use agnt_runtime::orchestrator::external::{ExternalCompletion, ExternalTask};
+use agnt_runtime::orchestrator::external::{CompletionPrompt, ExternalCompletion, ExternalTask};
 use agnt_runtime::orchestrator::run_single_turn;
 use agnt_runtime::protocol::contracts::CoreRuntime;
 use agnt_runtime::session::management::SessionPersistence;
@@ -24,9 +23,9 @@ use agnt_tty::UiPolicy;
 
 use crate::error::{Error, Result};
 
-use super::drain::{DrainLanes, settle_drain, spawn_drain};
-use super::turn_terminal::{TaskTerminal, apply_turn_terminal};
-use super::{A2aContext, BootComplete, LogRenderer, attach_a2a_context_session};
+use super::drain::{DrainLanes, settle_drain};
+use super::turn_terminal::TaskTerminal;
+use super::{A2aContext, BootComplete, attach_a2a_context_session};
 
 // region:    --- Types
 
@@ -40,14 +39,6 @@ enum LogDatum {
 // endregion: --- Types
 
 // region:    --- Functions
-
-/// Announce the boot-complete datum on the standing log's own surface.
-///
-/// One row, before the drain takes the surface, so it precedes every turn row.
-/// The wording and the `-q` gate are the drawer's; this hands it the datum.
-pub(crate) fn announce_boot<W: Write>(surface: &mut LogRenderer<W>, boot: &BootComplete) {
-    surface.draw_ready(&boot.agent, &boot.local_url);
-}
 
 /// Run the A2A live log until both A2A lanes close.
 ///
@@ -68,7 +59,7 @@ where
 {
     let mut surface =
         super::build_renderer(std::io::stderr(), ui_policy, surface, theme, runtime.cwd());
-    announce_boot(&mut surface, &boot);
+    boot.announce(&mut surface);
     let renderer = Arc::new(std::sync::Mutex::new(surface));
     let stop = Arc::new(AtomicBool::new(false));
     let bus = runtime.bus_handle();
@@ -78,7 +69,7 @@ where
         bus.narration().clone(),
         bus.lifecycle().clone(),
     );
-    spawn_drain(runtime, lanes, Arc::clone(&renderer), Arc::clone(&stop));
+    let drain = lanes.spawn(runtime, Arc::clone(&renderer), Arc::clone(&stop));
 
     let store = a2a.task_store.clone();
     let lifecycle = bus.lifecycle();
@@ -90,7 +81,7 @@ where
         served += 1;
     }
 
-    settle_drain(&renderer, &stop).await;
+    settle_drain(&renderer, &stop, drain).await;
     Ok(served)
 }
 
@@ -184,14 +175,14 @@ async fn serve_datum<R>(
         LogDatum::Completion(completion) => {
             // A completion carries the task the peer finished. A record that does
             // not bind to the task it names is refused here — the same refusal the
-            // bridge makes — and the turn the record derives is the one this log
+            // bridge makes — and the turn the record prompts is the one this log
             // runs, exactly as the single-turn mode runs it.
             match completion.record() {
                 Ok(record) => {
                     let result = run_single_turn(
                         runtime,
                         None,
-                        record.display_line(),
+                        record.prompt_text(),
                         completion.payload_json(),
                         Span::unknown(),
                     )
@@ -226,7 +217,7 @@ pub(crate) fn apply_task_terminal(
     result: &Result<Value>,
 ) {
     if let Some(store) = store {
-        apply_turn_terminal(store, lifecycle, task_id, TaskTerminal::from_result(result));
+        TaskTerminal::from_result(result).write_terminal(store, lifecycle, task_id);
     }
 }
 

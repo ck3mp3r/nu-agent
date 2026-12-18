@@ -1,31 +1,35 @@
 use std::sync::Arc;
 
 use agnt_runtime::config::vault::{Vault, VaultProbes};
-use agnt_runtime::tools::mcp::config::{McpAuthConfig, McpConfig, McpServerConfig};
+use agnt_runtime::tools::mcp::config::{McpConfig, McpServerConfig};
 use agnt_runtime::tools::mcp::oauth_callback::{CallbackServer, DEFAULT_TIMEOUT_SECS};
 use agnt_runtime::utils::process_env;
 use nu_plugin::{EngineInterface, EvaluatedCall, PluginCommand, SimplePluginCommand};
-use nu_protocol::{Category, Example, LabeledError, SignalAction, Signature, SyntaxShape, Value};
+use nu_protocol::{
+    Category, Example, Handler, HandlerGuard, LabeledError, SignalAction, Signature, SyntaxShape,
+    Value,
+};
 
 use crate::command::logging::{environment_level, install_logging};
 use crate::plugin::AgentPlugin;
+use crate::view::{McpAuthView, OAuthFields};
 
 /// Validate that a server config is suitable for login (OAuth with a URL).
 ///
-/// Returns `(server_url, &McpAuthConfig)` on success, or an error message on failure.
-/// The caller should destructure the `McpAuthConfig::OAuth` variant to get the fields.
+/// Returns `(server_url, oauth)` on success, or an error message on failure. The
+/// returned fields are the auth config's own data, read out of the variant once,
+/// so no caller matches the auth enum: the kind word in the refusal comes from
+/// the same impl.
 pub(crate) fn validate_login_config(
     server: &McpServerConfig,
-) -> Result<(&str, &McpAuthConfig), String> {
-    match &server.auth {
-        McpAuthConfig::OAuth { .. } => {}
-        _ => {
-            return Err(format!(
-                "MCP server '{}' does not use OAuth authentication (auth type: {:?})",
-                server.name, server.auth
-            ));
-        }
-    }
+) -> Result<(&str, OAuthFields<'_>), String> {
+    let oauth = server.auth.oauth_fields().ok_or_else(|| {
+        format!(
+            "MCP server '{}' does not use OAuth authentication (auth type: {})",
+            server.name,
+            server.auth.label()
+        )
+    })?;
 
     let server_url = server.url.as_deref().ok_or_else(|| {
         format!(
@@ -34,7 +38,7 @@ pub(crate) fn validate_login_config(
         )
     })?;
 
-    Ok((server_url, &server.auth))
+    Ok((server_url, oauth))
 }
 
 pub struct AgentAuthMcpLogin;
@@ -104,6 +108,41 @@ impl SimplePluginCommand for AgentAuthMcpLogin {
     }
 }
 
+/// The login's cancellation hand.
+///
+/// nu delivers an interrupt to the handler the engine holds, so the handler is
+/// nu's own boxed closure ([`Handler`]) and this type owns the watch end the
+/// callback wait selects on. The registration is held here too: dropping it is
+/// what unregisters the handler, so a finished or failed flow leaves none behind.
+struct Cancellation {
+    interrupted: tokio::sync::watch::Receiver<bool>,
+    _registration: HandlerGuard,
+}
+
+impl Cancellation {
+    /// Register the interrupt handler with `engine`, and keep it for the flow.
+    fn register(engine: &EngineInterface) -> Result<Self, LabeledError> {
+        let (interrupted_tx, interrupted) = tokio::sync::watch::channel(false);
+        let handler: Handler = Box::new(move |action| {
+            if matches!(action, SignalAction::Interrupt) {
+                let _ = interrupted_tx.send(true);
+            }
+        });
+        let registration = engine
+            .register_signal_handler(handler)
+            .map_err(|e| LabeledError::new(format!("Failed to register signal handler: {e}")))?;
+        Ok(Self {
+            interrupted,
+            _registration: registration,
+        })
+    }
+
+    /// Wait until the user interrupts the flow.
+    async fn interrupted(&mut self) {
+        let _ = self.interrupted.changed().await;
+    }
+}
+
 async fn run_inner(
     engine: &EngineInterface,
     call: &EvaluatedCall,
@@ -128,28 +167,14 @@ async fn run_inner(
         })?;
 
     // 3. Validate the server config for login (OAuth + URL)
-    let (server_url, oauth_config) = validate_login_config(server).map_err(LabeledError::new)?;
+    let (server_url, oauth) = validate_login_config(server).map_err(LabeledError::new)?;
 
-    let (client_id, client_secret, scope, redirect_uri) = match oauth_config {
-        McpAuthConfig::OAuth {
-            client_id,
-            client_secret,
-            scope,
-            redirect_uri,
-        } => (client_id, client_secret, scope, redirect_uri),
-        _ => {
-            return Err(
-                LabeledError::new("MCP server is not configured for OAuth authentication")
-                    .with_label(
-                        format!(
-                            "Server '{}' has auth type {:?}; expected OAuth",
-                            server_name, server.auth
-                        ),
-                        call.head,
-                    ),
-            );
-        }
-    };
+    let OAuthFields {
+        client_id,
+        client_secret,
+        scope,
+        redirect_uri,
+    } = oauth;
 
     // Validate the server URL for SSRF protection
     agnt_runtime::tools::mcp::safe_http_client::validate_url(server_url).map_err(|e| {
@@ -263,25 +288,15 @@ async fn run_inner(
         .map(|(_, value)| value.to_string())
         .ok_or_else(|| LabeledError::new("Authorization URL does not contain a state parameter"))?;
 
-    // Register a signal handler for ctrl-c cancellation
-    let (cancel_tx, mut cancel_rx) = tokio::sync::watch::channel(false);
-    // Third-party-forced erasure: EngineInterface::register_signal_handler takes a
-    // nu_protocol::Handler, a type alias for a boxed closure, so the box is required.
-    let cancel_handler: Box<dyn Fn(SignalAction) + Send + Sync> = Box::new(move |action| {
-        if matches!(action, SignalAction::Interrupt) {
-            let _ = cancel_tx.send(true);
-        }
-    });
-    let _guard = engine
-        .register_signal_handler(cancel_handler)
-        .map_err(|e| LabeledError::new(format!("Failed to register signal handler: {e}")))?;
+    // Register the interrupt handler for ctrl-c cancellation
+    let mut cancellation = Cancellation::register(engine)?;
 
     // Wait for the callback, with ctrl-c cancellation
     let auth_code = tokio::select! {
         result = callback_server.wait_for_callback(&csrf_token, DEFAULT_TIMEOUT_SECS) => {
             result.map_err(|e| LabeledError::new(format!("OAuth callback failed for '{server_name}': {e}")))?
         }
-        _ = cancel_rx.changed() => {
+        _ = cancellation.interrupted() => {
             let mut callback_server = callback_server;
             callback_server.stop_if_idle();
             return Err(LabeledError::new("Authentication cancelled by user"));

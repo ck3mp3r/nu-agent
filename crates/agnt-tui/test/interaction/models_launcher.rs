@@ -6,9 +6,9 @@ type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 fn models_palette_and_slash_share_action_handler() -> Result<()> {
     // The command palette Models action opens the inline model picker.
     let mut state = AppState::default();
-    let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlP), None);
+    let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlP), None);
     for _ in 0..5 {
-        let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Down), None);
+        let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Down), None);
     }
     let selected = state
         .picker
@@ -17,7 +17,7 @@ fn models_palette_and_slash_share_action_handler() -> Result<()> {
         .selected()
         .ok_or("should have a selection")?;
     assert_eq!(selected.id, "Models");
-    let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Enter), None);
+    let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Enter), None);
     assert_eq!(state.picker.render_kind(), Some(PickerRenderKind::Model));
     assert_eq!(state.take_next_prompt_for_execution(), None);
     assert_ne!(
@@ -30,11 +30,7 @@ fn models_palette_and_slash_share_action_handler() -> Result<()> {
         input: InputState::default().with_pending_submit_text("/models".to_string()),
         ..Default::default()
     };
-    let _ = dispatch_terminal_event(
-        &mut slash_state,
-        &TerminalEvent::Key(TerminalKey::Enter),
-        None,
-    );
+    let _ = slash_state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Enter), None);
     assert_eq!(
         slash_state.picker.render_kind(),
         Some(PickerRenderKind::Model)
@@ -42,23 +38,11 @@ fn models_palette_and_slash_share_action_handler() -> Result<()> {
     assert_eq!(slash_state.take_next_prompt_for_execution(), None);
 
     let mut palette_state = AppState::default();
-    let _ = dispatch_terminal_event(
-        &mut palette_state,
-        &TerminalEvent::Key(TerminalKey::CtrlP),
-        None,
-    );
+    let _ = palette_state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlP), None);
     for _ in 0..5 {
-        let _ = dispatch_terminal_event(
-            &mut palette_state,
-            &TerminalEvent::Key(TerminalKey::Down),
-            None,
-        );
+        let _ = palette_state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Down), None);
     }
-    let _ = dispatch_terminal_event(
-        &mut palette_state,
-        &TerminalEvent::Key(TerminalKey::Enter),
-        None,
-    );
+    let _ = palette_state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Enter), None);
     assert_eq!(
         palette_state.picker.render_kind(),
         Some(PickerRenderKind::Model)
@@ -67,12 +51,11 @@ fn models_palette_and_slash_share_action_handler() -> Result<()> {
 
     // The palette Models action does not bypass the shared models action path.
     let mut state = AppState::default();
-    let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlP), None);
+    let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlP), None);
     for _ in 0..5 {
-        let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Down), None);
+        let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Down), None);
     }
-    let changed =
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Enter), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Enter), None);
     assert!(changed);
     // The palette Models action opens the shared model picker, never the
     // command palette it was chosen from.
@@ -95,12 +78,11 @@ fn models_launcher_opens_picker_while_worker_active() -> Result<()> {
         Some("first".to_string())
     );
 
-    let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::CtrlP), None);
+    let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlP), None);
     for _ in 0..5 {
-        let _ = dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Down), None);
+        let _ = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Down), None);
     }
-    let changed =
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Enter), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Enter), None);
     assert!(changed);
     assert_eq!(state.picker.render_kind(), Some(PickerRenderKind::Model));
     assert_eq!(state.take_next_prompt_for_execution(), None);
@@ -116,8 +98,7 @@ fn models_launcher_opens_picker_while_worker_active() -> Result<()> {
     );
     state.input.pending_submit_text = Some("/models".to_string());
 
-    let changed =
-        dispatch_terminal_event(&mut state, &TerminalEvent::Key(TerminalKey::Enter), None);
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Enter), None);
     assert!(changed);
     assert_eq!(state.picker.render_kind(), Some(PickerRenderKind::Model));
     assert_eq!(state.take_next_prompt_for_execution(), None);

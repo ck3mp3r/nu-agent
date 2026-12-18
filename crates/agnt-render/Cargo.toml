@@ -9,10 +9,11 @@ integration = []
 [dependencies]
 agnt-kernel = { workspace = true }
 catppuccin = "2"
+chrono = { workspace = true }
 log = { workspace = true }
 pulldown-cmark = { workspace = true }
 serde_json = { workspace = true }
 syntect = { workspace = true }
-textwrap = { workspace = true }
+textwrap = { workspace = true, features = ["unicode-linebreak"] }
 unicode-width = { workspace = true }
 unicodeit = { workspace = true }

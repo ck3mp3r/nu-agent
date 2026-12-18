@@ -3,7 +3,7 @@
 //! Holds the imports and the helpers every topical lifecycle test file needs.
 //! Sub-files pull them in with `use super::*;`.
 
-pub(super) use crate::interaction::reducer::{RenderInput, reduce};
+pub(super) use crate::interaction::reducer::RenderInput;
 pub(super) use crate::state::*;
 pub(super) use agnt_render::transcript::entry::{MessageEntry, TranscriptEntry};
 pub(super) use agnt_render::transcript::ir::MessageRole;
@@ -13,7 +13,7 @@ pub(super) type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
 /// Fold one stream record through the reducer, as the render loop does.
 pub(super) fn fold_record(state: &mut AppState, record: &SessionRecord) -> bool {
-    reduce(state, RenderInput::Record(record), None)
+    state.reduce(RenderInput::Record(record), None)
 }
 
 /// Fold a peer's arrival: the prompt record the loop publishes on intake.

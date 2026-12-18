@@ -1,4 +1,4 @@
-//! Integration tests for `dispatch::utility::run_models_command`.
+//! Integration tests for `ModelsCommand::run`.
 //!
 //! The models cache is read from `$XDG_DATA_HOME/{APP_DIR_NAME}/models.json`, so
 //! the tests write a fixture into the tempdir data home. `models sync` reaches
@@ -19,7 +19,7 @@ async fn test_integration_models_list_renders_cached_models() -> Result<()> {
     let command = support::parse_models_command(&["models", "list"])?;
 
     // -- Exec
-    dispatch::run_models_command(&command)?;
+    command.run()?;
 
     // -- Check
     // The command prints one table row per cached model.
@@ -36,8 +36,8 @@ async fn test_integration_models_list_filters_by_provider() -> Result<()> {
     let absent = support::parse_models_command(&["models", "list", "--provider", "absent"])?;
 
     // -- Exec
-    dispatch::run_models_command(&matching)?;
-    dispatch::run_models_command(&absent)?;
+    matching.run()?;
+    absent.run()?;
 
     // -- Check
     // The matching filter prints rows; the absent filter reports "No models found.".
@@ -52,7 +52,8 @@ async fn test_integration_models_list_without_cache_errors() -> Result<()> {
     let command = support::parse_models_command(&["models", "list"])?;
 
     // -- Exec
-    let err = dispatch::run_models_command(&command)
+    let err = command
+        .run()
         .err()
         .ok_or("a missing models cache must fail")?;
 

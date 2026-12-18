@@ -4,21 +4,27 @@ use crate::ConfigCommand;
 use crate::ConfigInitArgs;
 use crate::error::{Error, Result};
 
-// region:    --- Functions
+// region:    --- ConfigCommand: Impls
 
-/// Dispatch an `agent config` subcommand.
-///
-/// The config file path is resolved once here, from the [`Paths`] the
-/// environment ladder selects, and handed to the subcommand.
-///
-/// [`Paths`]: agnt_runtime::config::Paths
-pub fn run_config_command(command: &ConfigCommand) -> Result<()> {
-    let paths = agnt_runtime::config::Paths::resolve_for_process(None)
-        .map_err(|e| Error::Custom(format!("Cannot determine config path: {e}")))?;
-    match command {
-        ConfigCommand::Init(args) => run_config_init(args, &paths.config_path),
+impl ConfigCommand {
+    /// Dispatch an `agent config` subcommand.
+    ///
+    /// The config file path is resolved once here, from the [`Paths`] the
+    /// environment ladder selects, and handed to the subcommand.
+    ///
+    /// [`Paths`]: agnt_runtime::config::Paths
+    pub(crate) fn run(&self) -> Result<()> {
+        let paths = agnt_runtime::config::Paths::resolve_for_process(None)
+            .map_err(|e| Error::Custom(format!("Cannot determine config path: {e}")))?;
+        match self {
+            Self::Init(args) => run_config_init(args, &paths.config_path),
+        }
     }
 }
+
+// endregion: --- ConfigCommand: Impls
+
+// region:    --- Functions
 
 /// Generate a starter config.toml from the current environment variables.
 ///

@@ -3,10 +3,10 @@
 
 use super::*;
 
-use crate::ansi::styled_line;
-use crate::renderer::backend::reasoning_row;
 use agnt_render::transcript::entry::ReasoningEntry;
 use agnt_render::transcript::renderer::ItemStatus;
+
+use crate::view::TtyView;
 
 fn renderer(sink: &SharedSink, stderr_is_tty: bool) -> StderrUiRenderer<SharedSink> {
     StderrUiRenderer::new(
@@ -88,9 +88,9 @@ fn a_reasoning_chunk_draws_the_live_rail_row() -> Result<()> {
     draw(&mut renderer, reasoning_chunk("weighing the options"));
 
     // -- Check
-    let out = sink.snapshot();
+    let out = strip(&sink.snapshot());
     assert!(
-        out.contains(&format!("[{}] Thinking", first_frame())),
+        out.contains(&format!("  ✻ {} Thinking", first_frame())),
         "the rail row carries the shared glyph: {out:?}"
     );
     Ok(())
@@ -149,16 +149,14 @@ fn a_settled_rail_prints_the_elapsed_one_liner() -> Result<()> {
         out.contains("· 1.2s"),
         "the elapsed measure prints: {out:?}"
     );
-    let expected = styled_line(
-        &reasoning_row(&ReasoningEntry {
-            status: ItemStatus::Done,
-            thinking: Some("weighing the options".to_string()),
-            redacted: false,
-            elapsed_millis: Some(1_200),
-        }),
-        true,
-        &mocha_theme(),
-    );
+    let expected = ReasoningEntry {
+        status: ItemStatus::Done,
+        thinking: Some("weighing the options".to_string()),
+        redacted: false,
+        elapsed_millis: Some(1_200),
+    }
+    .call_row()
+    .styled_line(true, &mocha_theme());
     assert!(
         out.contains(&expected),
         "the shared row is painted: {out:?}"
@@ -179,7 +177,7 @@ fn a_redacted_rail_prints_the_withheld_placeholder() -> Result<()> {
     draw(&mut renderer, reasoning_settled(None, true, None));
 
     // -- Check
-    assert_eq!(sink.snapshot(), "Thinking · thinking withheld\n");
+    assert_eq!(sink.snapshot(), "  ✻ ✓ Thinking · thinking withheld\n");
     Ok(())
 }
 
@@ -199,7 +197,7 @@ fn a_rail_with_no_measure_shows_the_name_alone() -> Result<()> {
     );
 
     // -- Check
-    assert_eq!(sink.snapshot(), "Thinking\n");
+    assert_eq!(sink.snapshot(), "  ✻ ✓ Thinking\n");
     Ok(())
 }
 
@@ -242,7 +240,7 @@ fn a_tool_start_row_carries_the_family_decoration_and_glyph() -> Result<()> {
     // -- Check
     assert_eq!(
         sink.snapshot(),
-        format!("[tool] {} read → a.rs\n", first_frame())
+        format!("  ⚙ {} read → a.rs\n", first_frame())
     );
     Ok(())
 }
@@ -263,7 +261,7 @@ fn a_tool_completion_row_carries_the_done_glyph() -> Result<()> {
     let out = sink.snapshot();
     assert!(
         out.starts_with(&format!(
-            "[tool] {} read → a.rs",
+            "  ⚙ {} read → a.rs",
             ItemStatus::Done.indicator_char(0)
         )),
         "got {out:?}"

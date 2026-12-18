@@ -1,6 +1,9 @@
 use agnt_render::catalog::LaneKind;
 
-use super::code_block::{RIGHT_MARGIN, content_wrap_width};
+use super::code_block::content_wrap_width;
+
+/// The right margin every lane keeps clear at the row's edge.
+const RIGHT_MARGIN: usize = 2;
 
 #[test]
 fn content_wrap_width_shrinks_by_lane_prefix_margin_and_indicator() {

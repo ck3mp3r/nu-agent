@@ -13,7 +13,7 @@ fn failed_lifecycle(name: &str, reason: Option<&str>) -> McpServerLifecycle {
         configured: true,
         enabled: true,
         connected: false,
-        visible_tool_count: 0,
+        visible_tool_names: Vec::new(),
         failure_reason: reason.map(str::to_string),
     }
 }

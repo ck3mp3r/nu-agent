@@ -6,7 +6,7 @@ use agnt_kernel::{CompactionSource, NoticeKind};
 use crate::orchestrator::events::WorkerCommand;
 use crate::orchestrator::stages::{OrchestrationContext, SlashHandler};
 use crate::protocol::slash::{
-    SlashCommand, SlashParseResult, parse_slash_command, resolve_plugin_command,
+    SlashCommand, SlashParseResult, parse_slash_command, resolve_plugin_prompt,
 };
 
 /// Processes slash commands and regular prompt submissions from the UI.
@@ -90,10 +90,9 @@ impl SlashHandler for SlashStage {
         // registry is the session's own. A submission carrying a task id belongs
         // to an external task, so it runs on that task's turn and never resolves.
         if task_id.is_none()
-            && let Some(resolved) = resolve_plugin_command(&prompt, ctx.plugin_commands)
+            && let Some(prompt) = resolve_plugin_prompt(&prompt, ctx.plugin_commands)
         {
-            self.accept_turn(resolved.compose_prompt(), None, payload, ctx)
-                .await;
+            self.accept_turn(prompt, None, payload, ctx).await;
             return;
         }
 

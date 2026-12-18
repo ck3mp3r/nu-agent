@@ -19,11 +19,7 @@ fn status_string_shows_reported_reasoning_tokens() -> Result<()> {
         .record_token_usage(10, 20, Some(30), Some(7));
 
     // -- Exec
-    let reported = state
-        .status
-        .tokens
-        .status_string()
-        .ok_or("the footer must render a token segment")?;
+    let reported = state.status.tokens.footer_usage().text();
 
     // -- Check
     assert!(
@@ -38,11 +34,7 @@ fn status_string_shows_reported_reasoning_tokens() -> Result<()> {
         .record_token_usage(11, 21, Some(32), None);
 
     // -- Exec
-    let absent = state
-        .status
-        .tokens
-        .status_string()
-        .ok_or("the footer must render a token segment")?;
+    let absent = state.status.tokens.footer_usage().text();
 
     // -- Check
     assert!(

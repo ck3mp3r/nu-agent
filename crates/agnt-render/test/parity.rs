@@ -1,85 +1,84 @@
-use crate::RenderBackend;
+//! The parity property (design §4.2): the plan's row accounting equals what the
+//! backend paints over the gallery corpus, and every boundary block the rules
+//! place is a blank row.
+
 use crate::gallery::Gallery;
 use crate::plain::PlainBackend;
 use crate::planner::LayoutPlanner;
 use crate::theme::Theme;
-use crate::transcript::entry::TranscriptEntry;
+use crate::transcript::manager::TranscriptManager;
+use crate::transcript::render::RowContext;
 
-/// The parity property (design §4.2): the plan's row accounting equals the
-/// backend's rendered row count over the gallery corpus, and every planned
-/// rect is exactly what the backend measured.
+/// WHEN the gallery's entries are planned and painted, THEN the painted row count
+/// SHALL equal the plan's total, and every entry block SHALL carry exactly the rows
+/// its rect spans.
 #[test]
-fn test_parity_plan_rows_equal_rendered_rows() -> Result<()> {
+fn test_parity_plan_rows_equal_painted_rows() -> Result<()> {
     // -- Setup & Fixtures
     let width = Gallery::WIDTH;
-    let backend = PlainBackend::default();
-    let entries: Vec<TranscriptEntry> = Gallery::samples()
-        .into_iter()
-        .map(|sample| sample.entry)
-        .collect();
-
-    // -- Exec
-    let plan = LayoutPlanner::plan(&entries, width, &backend);
-    let mut painting = PlainBackend::default();
-    for planned in &plan.entries {
-        let entry = entries.get(planned.index).ok_or("planned index in range")?;
-        painting.render(entry, planned.rect, &Theme::default());
+    let mut manager = TranscriptManager::default();
+    for sample in Gallery::samples() {
+        manager.append(sample.entry);
     }
 
-    // -- Check
+    // -- Exec
+    let plan = LayoutPlanner::plan(&manager, &RowContext::new(width, false, 0));
+    let mut painting = PlainBackend::default();
+    plan.paint(&mut painting, &Theme::default());
+
+    // -- Check: the rows the plan carries are the rows it painted.
     assert_eq!(
         painting.line_count(),
         plan.total_rows,
         "painted rows must equal the planned total"
     );
-
-    let mut accounted = plan.trailing_gap;
-    for planned in &plan.entries {
-        let entry = entries.get(planned.index).ok_or("planned index in range")?;
-        assert_eq!(
-            planned.rect.rows,
-            backend.measure(entry, width) + owned_padding(entry, planned.index, entries.len()),
-            "rect rows must equal the backend's measurement plus the entry's own padding"
-        );
-        accounted += planned.gap_before + planned.rect.rows;
-    }
     assert_eq!(
-        accounted, plan.total_rows,
-        "gaps, content, and trailing gap add up"
+        plan.items.iter().map(|item| item.rect.rows).sum::<usize>(),
+        plan.total_rows,
+        "the frame totals the rects it places"
     );
+    for item in plan.items.iter().filter(|item| item.entry.is_some()) {
+        assert_eq!(
+            item.rect.rows,
+            item.rows.len(),
+            "an entry's rect is the row stream it carries"
+        );
+        assert!(item.rect.rows > 0, "an entry renders at least one row");
+    }
     Ok(())
 }
 
-/// Rendering the corpus through the plan leaves exactly the planned gap rows
-/// blank: no row is silently dropped and no gap row carries content.
+/// WHEN the plan places a boundary block, THEN its row SHALL stay blank: no row is
+/// silently dropped and no spacer carries content.
 #[test]
-fn test_parity_gap_rows_render_blank() -> Result<()> {
+fn test_parity_boundary_rows_paint_blank() -> Result<()> {
     // -- Setup & Fixtures
     let width = Gallery::WIDTH;
-    let backend = PlainBackend::default();
-    let entries: Vec<TranscriptEntry> = Gallery::samples()
-        .into_iter()
-        .map(|sample| sample.entry)
-        .collect();
+    let mut manager = TranscriptManager::default();
+    for sample in Gallery::samples() {
+        manager.append(sample.entry);
+    }
 
     // -- Exec
-    let plan = LayoutPlanner::plan(&entries, width, &backend);
+    let plan = LayoutPlanner::plan(&manager, &RowContext::new(width, false, 0));
     let mut painting = PlainBackend::default();
-    for planned in &plan.entries {
-        let entry = entries.get(planned.index).ok_or("planned index in range")?;
-        painting.render(entry, planned.rect, &Theme::default());
-    }
+    plan.paint(&mut painting, &Theme::default());
 
     // -- Check
-    for planned in &plan.entries {
-        for row in planned.rect.row - planned.gap_before..planned.rect.row {
-            let line = painting.output().get(row).ok_or("gap row is written")?;
-            assert!(
-                line.is_empty(),
-                "gap row {row} must stay blank, got {line:?}"
-            );
-        }
+    let mut boundaries = 0;
+    for item in plan.items.iter().filter(|item| item.entry.is_none()) {
+        boundaries += 1;
+        let line = painting
+            .output()
+            .get(item.rect.row)
+            .ok_or("a spacer row is written")?;
+        assert!(
+            line.is_empty(),
+            "spacer row {} must stay blank, got {line:?}",
+            item.rect.row
+        );
     }
+    assert!(boundaries > 0, "the corpus owes at least one spacer");
     Ok(())
 }
 
@@ -88,13 +87,3 @@ fn test_parity_gap_rows_render_blank() -> Result<()> {
 // ---------------------------------------------------------------------------
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
-
-/// The blank rows the planner adds to an entry's rect: the entry's own padding,
-/// clipped at the frame edges — the first entry keeps no top padding and the
-/// last no bottom padding, so the frame's first and last rows are content rows.
-fn owned_padding(entry: &TranscriptEntry, index: usize, len: usize) -> usize {
-    let (top, bottom) = entry.padding();
-    let top = if index == 0 { 0 } else { top };
-    let bottom = if index + 1 == len { 0 } else { bottom };
-    top + bottom
-}

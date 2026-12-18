@@ -1,4 +1,4 @@
-use super::prefix::{dir_prefix, filter_sessions_by_cwd};
+use super::prefix::{SessionsInCwd, dir_prefix};
 use crate::session::SessionInfo;
 use chrono::Utc;
 use std::path::Path;
@@ -42,33 +42,32 @@ fn session(id: &str) -> SessionInfo {
     }
 }
 
-/// `filter_sessions_by_cwd` keeps only sessions whose id carries the cwd
-/// prefix.
+/// `in_cwd` keeps only sessions whose id carries the cwd prefix.
 #[test]
 fn filter_sessions_by_cwd_keeps_matching_prefixes() {
     // -- Case 1: only matching prefixes are kept
     let cwd = Path::new("/home/user/project");
     let matching = dir_prefix(cwd);
     let unrelated = dir_prefix(Path::new("/other/dir"));
-    let sessions = vec![
+    let sessions = [
         session(&format!("{matching}-abc")),
         session(&format!("{unrelated}-ghi")),
     ];
-    let result = filter_sessions_by_cwd(sessions, cwd);
+    let result = sessions.in_cwd(cwd);
     assert_eq!(result.len(), 1);
     assert!(result.iter().any(|s| s.id == format!("{matching}-abc")));
 
     // -- Case 2: all matching sessions are returned
-    let sessions = vec![
+    let sessions = [
         session(&format!("{matching}-abc")),
         session(&format!("{matching}-def")),
     ];
-    assert_eq!(filter_sessions_by_cwd(sessions, cwd).len(), 2);
+    assert_eq!(sessions.in_cwd(cwd).len(), 2);
 
     // -- Case 3: no match returns empty
-    let sessions = vec![session(&format!("{unrelated}-abc"))];
-    assert!(filter_sessions_by_cwd(sessions, cwd).is_empty());
+    let sessions = [session(&format!("{unrelated}-abc"))];
+    assert!(sessions.in_cwd(cwd).is_empty());
 
     // -- Case 4: empty input returns empty
-    assert!(filter_sessions_by_cwd(Vec::new(), cwd).is_empty());
+    assert!([].in_cwd(cwd).is_empty());
 }

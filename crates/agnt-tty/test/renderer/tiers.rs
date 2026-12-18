@@ -48,7 +48,7 @@ fn text_tier_signals_shows_the_answer_and_no_calls() -> Result<()> {
     // -- Check
     let out = String::from_utf8(bytes)?;
     assert!(out.contains("the whole answer"), "the answer: {out:?}");
-    assert!(!out.contains("[tool]"), "no call row: {out:?}");
+    assert!(!out.contains("⚙"), "no call row: {out:?}");
     assert!(!out.contains("tokens"), "no token row: {out:?}");
     assert!(!out.contains("the-result-body"), "no body: {out:?}");
     assert!(out.contains("completed"), "the turn-end row: {out:?}");
@@ -88,7 +88,7 @@ fn text_tier_calls_adds_the_calls_and_the_turn_total() -> Result<()> {
 
     // -- Check
     let out = String::from_utf8(bytes)?;
-    assert!(out.contains("[tool]"), "the call rows: {out:?}");
+    assert!(out.contains("  ⚙ "), "the call rows: {out:?}");
     assert!(
         !out.contains("the-result-body"),
         "no body below the bodies rung: {out:?}"

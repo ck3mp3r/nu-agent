@@ -12,6 +12,9 @@ use agnt_kernel::{ToolCall, ToolSource, ToolStatus};
 
 // region:    --- Modules
 
+#[path = "tool_view/call_line.rs"]
+mod call_line;
+
 #[path = "tool_view/edit.rs"]
 mod edit;
 

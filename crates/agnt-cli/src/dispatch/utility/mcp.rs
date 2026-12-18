@@ -18,22 +18,31 @@ use crate::error::{Error, Result};
 
 use super::table::print_table;
 
+// region:    --- McpCommand: Impls
+
+impl McpCommand {
+    /// Dispatch an `agent mcp` subcommand.
+    pub(crate) async fn run(&self) -> Result<()> {
+        match self {
+            Self::Auth(auth) => auth.run().await,
+        }
+    }
+}
+
+impl McpAuthCommand {
+    /// Dispatch an `agent mcp auth` subcommand.
+    async fn run(&self) -> Result<()> {
+        match self {
+            Self::Login(args) => run_mcp_login(args).await,
+            Self::Logout(args) => run_mcp_logout(args),
+            Self::Status => run_mcp_status(),
+        }
+    }
+}
+
+// endregion: --- McpCommand: Impls
+
 // region:    --- Functions
-
-/// Dispatch an `agent mcp` subcommand.
-pub async fn run_mcp_command(command: &McpCommand) -> Result<()> {
-    match command {
-        McpCommand::Auth(auth) => run_mcp_auth_command(auth).await,
-    }
-}
-
-async fn run_mcp_auth_command(command: &McpAuthCommand) -> Result<()> {
-    match command {
-        McpAuthCommand::Login(args) => run_mcp_login(args).await,
-        McpAuthCommand::Logout(args) => run_mcp_logout(args),
-        McpAuthCommand::Status => run_mcp_status(),
-    }
-}
 
 /// Authenticate with an MCP server via OAuth.
 async fn run_mcp_login(args: &McpLoginArgs) -> Result<()> {

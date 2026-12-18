@@ -170,8 +170,8 @@ pub struct ExternalTaskRecord {
 /// A task that reached a terminal state, as its transcript row carries it.
 ///
 /// The record is the whole data: the task the peer reported and the local label
-/// of the peer it was sent to. How the row reads is derived from these fields by
-/// [`A2aTaskRecord::display_line`], never stored beside them.
+/// of the peer it was sent to. How the row reads is the drawer's, derived from
+/// these fields on use and never stored beside them.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct A2aTaskRecord {
     /// The terminal task, as the peer reported it.
@@ -182,47 +182,7 @@ pub struct A2aTaskRecord {
 
 // endregion: --- Types
 
-// region:    --- Implementations
-
-impl A2aTaskRecord {
-    /// The one-line rendering of this row.
-    ///
-    /// Derived from typed fields only: the short task id, the peer label, and the
-    /// state read through its enum. No consumer of the record ever parses text to
-    /// decide what a row says, and nothing here inspects a rendered string.
-    pub fn display_line(&self) -> String {
-        format!(
-            "[A2A] Task {} by {}: {}.",
-            short_id(&self.task.id),
-            self.agent_label,
-            state_label(self.task.status.state)
-        )
-    }
-}
-
-// endregion: --- Implementations
-
 // region:    --- Support
-
-/// The first 8 bytes of an id, like a git SHA prefix; shorter ids pass through.
-fn short_id(id: &str) -> &str {
-    id.get(..8).unwrap_or(id)
-}
-
-/// The uppercase short state label, without the `TASK_STATE_` prefix.
-fn state_label(state: ExternalTaskState) -> &'static str {
-    match state {
-        ExternalTaskState::Unspecified => "UNSPECIFIED",
-        ExternalTaskState::Submitted => "SUBMITTED",
-        ExternalTaskState::Working => "WORKING",
-        ExternalTaskState::InputRequired => "INPUT_REQUIRED",
-        ExternalTaskState::Completed => "COMPLETED",
-        ExternalTaskState::Failed => "FAILED",
-        ExternalTaskState::Canceled => "CANCELED",
-        ExternalTaskState::Rejected => "REJECTED",
-        ExternalTaskState::AuthRequired => "AUTH_REQUIRED",
-    }
-}
 
 /// Serialize an instant as the transport does: RFC 3339, millisecond precision,
 /// a fixed `Z` offset (`2023-11-14T22:13:20.000Z`).

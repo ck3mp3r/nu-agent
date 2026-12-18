@@ -17,7 +17,6 @@ pub use types::{
 };
 
 pub(crate) use fuzzy::fuzzy_matches;
-pub(crate) use rows::session_day;
 pub(crate) use types::{PANEL_PAGE_LINES, PICKER_REPLY_CAPACITY};
 
 // endregion: --- Modules

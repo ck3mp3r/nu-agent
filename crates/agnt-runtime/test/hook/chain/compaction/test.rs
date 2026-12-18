@@ -27,6 +27,9 @@ mod stream;
 #[path = "support.rs"]
 mod support;
 
+#[path = "transcript.rs"]
+mod transcript;
+
 #[path = "worker.rs"]
 mod worker;
 

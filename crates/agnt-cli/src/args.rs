@@ -1,7 +1,13 @@
 //! The clap flag structs shared by every runtime mode, and their value parsers.
 
+use std::path::Path;
+
+use agnt_runtime::config::{PluginConfig, TomlConfigError};
 use agnt_runtime::conversation::mode_logic::AgentMode;
+use agnt_runtime::utils::env_map::EnvMap;
 use clap::{ArgAction, Args};
+
+use crate::error::{Error, Result};
 
 // region:    --- Types
 
@@ -19,8 +25,11 @@ pub struct UiArgs {
 pub struct AgentArgs {
     /// Execution mode: `tui` (full-screen), `tty` (plain-text prompt), or
     /// `headless` (the standing A2A log, `agent a2a` only).
-    #[arg(long, global = true, default_value = "tui", value_parser = parse_agent_mode)]
-    pub mode: AgentMode,
+    ///
+    /// Omit it to resolve the mode from `AGENT_MODE`, then the `mode` key of
+    /// config.toml, then the built-in `tui`.
+    #[arg(long, global = true, value_parser = parse_agent_mode)]
+    pub mode: Option<AgentMode>,
 
     /// Model in provider/model format (e.g. 'openai/gpt-4o').
     #[arg(short = 'm', long, global = true)]
@@ -103,22 +112,73 @@ pub struct AgentArgs {
 
 // endregion: --- Types
 
+// region:    --- AgentArgs: Impls
+
+impl AgentArgs {
+    /// The execution mode this run dispatches on.
+    ///
+    /// Resolution order, highest first: `--mode`, `AGENT_MODE`, the `mode` key
+    /// of `config_path`, and the built-in `tui`. The key is read on its own,
+    /// without the run's full config load: the mode selects the surface before
+    /// any startup runs.
+    pub(crate) fn resolve_mode(&self, env: &EnvMap, config_path: &Path) -> Result<AgentMode> {
+        if let Some(mode) = self.mode {
+            return Ok(mode);
+        }
+        if let Some(mode) = mode_from_env(env)? {
+            return Ok(mode);
+        }
+        let configured = PluginConfig::load_mode(config_path).map_err(config_read_error)?;
+        Ok(configured.unwrap_or(AgentMode::Tui))
+    }
+}
+
+// endregion: --- AgentArgs: Impls
+
+// region:    --- Support
+
+/// The environment variable that names the execution mode.
+const ENV_MODE: &str = "AGENT_MODE";
+
+/// Map a config-file read failure onto the run's error.
+///
+/// The message is the one the run's own config load reports: this read runs
+/// first, and a file that cannot be parsed must fail the same way whichever
+/// read reaches it first.
+fn config_read_error(err: TomlConfigError) -> Error {
+    let message = match err {
+        TomlConfigError::Parse(err) => format!("Failed to load config.toml: {err}"),
+        other => other.to_string(),
+    };
+    Error::Custom(message)
+}
+
+/// The mode `AGENT_MODE` names, or `None` when the variable is unset or empty.
+///
+/// A value no mode answers to is a hard error naming the variable and the legal
+/// values: a run that asked for a surface the build does not carry never starts
+/// under another one.
+fn mode_from_env(env: &EnvMap) -> Result<Option<AgentMode>> {
+    let Some(raw) = env.get(ENV_MODE).filter(|raw| !raw.is_empty()) else {
+        return Ok(None);
+    };
+    parse_agent_mode(raw)
+        .map(Some)
+        .map_err(|err| Error::Custom(format!("{ENV_MODE}: {err}")))
+}
+
+// endregion: --- Support
+
 // region:    --- Value parsers
 
 /// Parse the `--mode` value into the runtime's mode.
 ///
-/// The flag's text is read here once and nowhere else: every consumer holds the
-/// parsed mode, so no mode decision parses a string. `tui` is the default, so a
-/// run without the flag selects the TUI whatever the terminal state.
+/// The flag's text, the environment's text and the config key's text are read
+/// through [`AgentMode::from_name`], so no two of them can name different
+/// values. Every consumer holds the parsed mode: no mode decision parses a
+/// string.
 fn parse_agent_mode(value: &str) -> core::result::Result<AgentMode, String> {
-    match value {
-        "tui" => Ok(AgentMode::Tui),
-        "tty" => Ok(AgentMode::Tty),
-        "headless" => Ok(AgentMode::Headless),
-        other => Err(format!(
-            "unknown mode '{other}'; expected one of: tui, tty, headless"
-        )),
-    }
+    AgentMode::from_name(value).ok_or_else(|| AgentMode::unknown_name(value))
 }
 
 /// Parse the `--log-format` value into the surface's line shape.

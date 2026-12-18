@@ -126,7 +126,7 @@ fn normal_mode_prints_each_chunk_new_suffix() -> Result<()> {
     // attribution, and closed by the completion newline; the turn footer follows
     // it.
     let out = sink.snapshot();
-    assert!(out.starts_with("[assistant] hello world\n"), "got {out:?}");
+    assert!(out.starts_with("  hello world\n"), "got {out:?}");
     assert_eq!(out.matches("hello world").count(), 1, "got {out:?}");
     Ok(())
 }
@@ -194,10 +194,7 @@ fn streaming_completed_resets_state() -> Result<()> {
 
     // -- Check: the close painted the first block's row under its attribution,
     // then the turn's own row.
-    assert_eq!(
-        sink.snapshot(),
-        "[assistant] first\n✓ completed (tools=0)\n"
-    );
+    assert_eq!(sink.snapshot(), "  first\n✓ completed (tools=0)\n");
 
     // -- Exec
     draw(
@@ -221,7 +218,7 @@ fn streaming_completed_resets_state() -> Result<()> {
     assert_eq!(renderer.streaming_printed_len, "second".len());
     assert_eq!(
         sink.snapshot(),
-        "[assistant] first\n✓ completed (tools=0)\n",
+        "  first\n✓ completed (tools=0)\n",
         "the second block is not final yet"
     );
 
@@ -286,7 +283,7 @@ fn normal_mode_incremental_streaming() -> Result<()> {
     // -- Check: the accumulated text printed once — no repetition, no lost
     // suffix, no garbage.
     let out = sink.snapshot();
-    assert_eq!(out, "[assistant] abc\n");
+    assert_eq!(out, "  abc\n");
     assert_eq!(out.matches("abc").count(), 1);
     assert!(
         !out.contains("aababc"),

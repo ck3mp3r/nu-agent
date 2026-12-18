@@ -1,13 +1,14 @@
 //! `ToolErrorKind` → rig `ToolExecutionError` mapping tests.
 
 use super::*;
+use rig::tool::ToolExecutionError;
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
 /// Every handler error kind maps to the matching rig error kind and the
 /// message passes through unchanged.
 #[test]
-fn test_tools_handler_types_execution_error_for_kind_maps_every_kind() -> Result<()> {
+fn test_tools_handler_types_for_kind_maps_every_kind() -> Result<()> {
     // -- Setup & Fixtures
     let cases: Vec<(ToolErrorKind, rig::tool::ToolErrorKind)> = vec![
         (
@@ -40,7 +41,7 @@ fn test_tools_handler_types_execution_error_for_kind_maps_every_kind() -> Result
 
     // -- Exec & Check
     for (kind, expected) in cases {
-        let mapped = execution_error_for_kind(kind, "boom".to_string());
+        let mapped = ToolExecutionError::for_kind(kind, "boom".to_string());
         assert_eq!(
             mapped.kind(),
             expected,
@@ -58,12 +59,12 @@ fn test_tools_handler_types_execution_error_for_kind_maps_every_kind() -> Result
 /// The mapping keeps the message byte-identical, including punctuation and
 /// non-ASCII text.
 #[test]
-fn test_tools_handler_types_execution_error_for_kind_keeps_message_verbatim() -> Result<()> {
+fn test_tools_handler_types_for_kind_keeps_message_verbatim() -> Result<()> {
     // -- Setup & Fixtures
     let message = "Tool 'grep' timed out after 30s — ünïcode".to_string();
 
     // -- Exec
-    let mapped = execution_error_for_kind(ToolErrorKind::Timeout, message.clone());
+    let mapped = ToolExecutionError::for_kind(ToolErrorKind::Timeout, message.clone());
 
     // -- Check
     assert_eq!(mapped.kind(), rig::tool::ToolErrorKind::Timeout);

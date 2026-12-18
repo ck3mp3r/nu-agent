@@ -12,8 +12,8 @@ use agnt_kernel::{A2aTaskRecord, SessionRecord};
 
 use crate::orchestrator::SourceChannels;
 use crate::orchestrator::external::{
-    ExternalArtifact, ExternalCompletion, ExternalPart, ExternalTaskRecord, ExternalTaskState,
-    ExternalTaskStatus, NoExternalTaskStore,
+    CompletionPrompt, ExternalArtifact, ExternalCompletion, ExternalPart, ExternalTaskRecord,
+    ExternalTaskState, ExternalTaskStatus, NoExternalTaskStore,
 };
 
 /// The remote task the rich fixture reports.
@@ -85,12 +85,12 @@ async fn test_orchestrator_loop_completions_row_a_dispatched_completion_publishe
                 payload,
                 ..
             } => {
-                // The turn input is the record's own derivation, never a stored
-                // rendering and never the record's text.
+                // The turn input is the completion's own prompt derivation, never a
+                // stored rendering and never the record's text.
                 assert_eq!(
                     prompt,
-                    dispatched_as.display_line(),
-                    "the turn input is the record's derivation"
+                    dispatched_as.prompt_text(),
+                    "the turn input is the completion's prompt derivation"
                 );
                 let payload = payload.ok_or("a completion turn carries the serialized record")?;
                 assert_eq!(
