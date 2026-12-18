@@ -139,7 +139,7 @@ async fn side_call_summary_lands_as_the_stored_summary() -> Result<()> {
 
     // -- Check: the summary leads, the prompt and the turn's own answer are kept.
     assert!(
-        matches!(&landed, Landed::Summary(text) if text == SUMMARY),
+        matches!(&landed, Landed::Summary { text, .. } if text == SUMMARY),
         "the side-call's summary must land as the summary, got {landed:?}"
     );
     let conversation = rig_memory::load(&*store, CONV)?;

@@ -54,7 +54,7 @@ async fn settle_records_the_fold_as_the_session_transcript() -> Result<()> {
     // session through them.
     let resolved = DefaultSessionResolver::new(rig.clone())
         .resolve(SessionResolutionInput {
-            use_tui: true,
+            resolves_session: true,
             session_id: Some("shadow-write".to_string()),
             cwd,
         })
@@ -129,7 +129,7 @@ async fn reload_without_store_rows_still_draws_the_transcript() -> Result<()> {
     // -- Exec: the attach reads the session while the store holds no row
     let resolved = DefaultSessionResolver::new(rig.clone())
         .resolve(SessionResolutionInput {
-            use_tui: true,
+            resolves_session: true,
             session_id: Some("no-rows".to_string()),
             cwd,
         })

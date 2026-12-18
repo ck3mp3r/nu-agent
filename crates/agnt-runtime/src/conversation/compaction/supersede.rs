@@ -19,8 +19,9 @@ use crate::hook::chain::Supersede;
 /// What the splice did with the summary.
 #[derive(Debug)]
 pub(crate) enum Landed {
-    /// The summary is in the conversation and the store holds it.
-    Summary(String),
+    /// The summary is in the conversation and the store holds it. `messages` is
+    /// the log's length after the write: the length the next pass starts from.
+    Summary { text: String, messages: usize },
     /// The summary could not be landed; nothing was inserted.
     Rejected(String),
 }
@@ -53,7 +54,7 @@ pub(crate) async fn land(
         Err(e) => Landed::Rejected(format!("Compaction splice error: {e}")),
     };
     match &landed {
-        Landed::Summary(summary) => {
+        Landed::Summary { text: summary, .. } => {
             let _ = stream.publish(SessionRecord::Compaction(CompactionRecord::Completed {
                 source: Some(source),
                 summary: summary.clone(),
@@ -111,7 +112,12 @@ fn splice(
         .ok_or_else(|| "Compaction summary could not be spliced in".to_string())?;
     rig_memory::save(store, log, &mut conversation)
         .map_err(|e| format!("Compaction save error: {e}"))?;
-    Ok(Landed::Summary(text))
+    // The save leaves nothing unsaved, so this is the length the store now holds
+    // and the length the next pass starts from.
+    Ok(Landed::Summary {
+        text,
+        messages: conversation.messages().len(),
+    })
 }
 
 // endregion: --- Support

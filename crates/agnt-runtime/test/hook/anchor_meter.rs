@@ -37,19 +37,13 @@ fn test_hook_anchor_meter_records_the_request_and_anchors_the_usage() -> Result<
         Some(1_010),
         "the anchor carries the reported usage"
     );
-    assert_eq!(
-        meter.context_tokens(),
-        Some(1_010),
-        "the switch gate reads the last reported count"
-    );
     Ok(())
 }
 
 /// WHEN a completion settles for a request the decision never recorded, THE
-/// meter SHALL count the usage for the switch gate and SHALL NOT anchor it:
-/// there is no entry the usage counts through.
+/// meter SHALL NOT anchor it: there is no entry the usage counts through.
 #[test]
-fn test_hook_anchor_meter_usage_without_a_request_counts_but_does_not_anchor() -> Result<()> {
+fn test_hook_anchor_meter_usage_without_a_request_does_not_anchor() -> Result<()> {
     // -- Setup & Fixtures
     let meter = AnchorMeter::default();
 
@@ -61,18 +55,13 @@ fn test_hook_anchor_meter_usage_without_a_request_counts_but_does_not_anchor() -
         meter.anchor().is_none(),
         "an unrecorded request has no entry to anchor on"
     );
-    assert_eq!(
-        meter.context_tokens(),
-        Some(720),
-        "the reported count is kept for the model-switch gate"
-    );
     Ok(())
 }
 
 /// WHEN the context is rewritten by a compaction, THE meter SHALL forget the
-/// anchor and the count: they describe what was sent before it.
+/// anchor: it describes what was sent before it.
 #[test]
-fn test_hook_anchor_meter_reset_forgets_everything() -> Result<()> {
+fn test_hook_anchor_meter_reset_forgets_the_anchor() -> Result<()> {
     // -- Setup & Fixtures
     let meter = AnchorMeter::default();
     meter.record_request(MessageId::default());
@@ -83,7 +72,6 @@ fn test_hook_anchor_meter_reset_forgets_everything() -> Result<()> {
 
     // -- Check
     assert!(meter.anchor().is_none(), "the anchor is forgotten");
-    assert_eq!(meter.context_tokens(), None, "the count is forgotten");
     Ok(())
 }
 
@@ -100,8 +88,11 @@ fn test_hook_anchor_meter_clones_share_one_cell() -> Result<()> {
     holder.record_usage(usage(300, 30));
 
     // -- Check
+    let anchor = meter
+        .anchor()
+        .ok_or("a clone writes the cell the original reads")?;
     assert_eq!(
-        meter.context_tokens(),
+        anchor.usage.context_tokens(),
         Some(330),
         "a clone writes the cell the original reads"
     );

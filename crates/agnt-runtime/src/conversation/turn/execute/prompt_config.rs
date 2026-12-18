@@ -8,6 +8,7 @@ use rig::completion::{GenerationOptions, Reasoning};
 use rig::tool::DynamicTool;
 
 use crate::bus::Bus;
+use crate::conversation::compaction::supersede::Landed;
 use crate::conversation::turn::TurnError;
 use crate::conversation::turn::proxy::FilteredToolProxy;
 use crate::conversation::turn::reasoning::ReasoningDelivery;
@@ -17,6 +18,7 @@ use crate::session::rig_state::SessionStateStore;
 use crate::types::{Message, ToolDefinition};
 
 use super::DEFAULT_MAX_TURNS;
+use super::attempt::AttemptStart;
 use super::drain::{StreamingTurnResult, drive_stream};
 
 /// Configuration for building and prompting an agent.
@@ -59,8 +61,10 @@ pub(super) struct AgentPromptConfig<P: AsyncPermissionResolver> {
     /// when that read failed: the settle then has no "before" to subtract and
     /// records nothing rather than claim the session's history.
     pub(super) pre_turn_keys: Option<Vec<agnt_storage::MessageKey>>,
-    /// Number of messages the session's rig log held when the turn started.
-    pub(super) pre_turn_message_count: usize,
+    /// The length the turn's current writing attempt started from. The
+    /// between-runs splice restarts it, so recovery compares the store with the
+    /// length the turn's own last write left.
+    pub(super) attempt_start: AttemptStart,
     /// The A2A completion record the turn's dispatch carried, when it carried
     /// one. The settle writes it as the turn's `a2a_tasks` fact.
     pub(super) a2a_task: Option<agnt_kernel::A2aTaskRecord>,
@@ -99,7 +103,7 @@ where
         submitted_millis,
         facts,
         pre_turn_keys,
-        pre_turn_message_count,
+        attempt_start,
         a2a_task,
         cancel_grace,
     } = config;
@@ -191,14 +195,7 @@ where
         }
         let stream = runner.stream();
 
-        let result = drive_stream(
-            stream,
-            bus.clone(),
-            cancel_grace,
-            pre_turn_message_count,
-            stop_ledger.clone(),
-        )
-        .await?;
+        let result = drive_stream(stream, bus.clone(), cancel_grace, stop_ledger.clone()).await?;
 
         // The splice slot: pass one's run ended, so the store holds its exchange,
         // and this write is what the next run loads. A cancelled turn gets no
@@ -207,7 +204,7 @@ where
             let mut spliced = false;
             if let Some(supersede) = pending.take_settled() {
                 if let (Some(store), Some(log)) = (&state_store, &state_session) {
-                    crate::conversation::compaction::supersede::land(
+                    let landed = crate::conversation::compaction::supersede::land(
                         supersede,
                         Arc::clone(store),
                         log.clone(),
@@ -219,6 +216,12 @@ where
                     // described, so the anchor no longer describes the next
                     // request.
                     meter.reset();
+                    // The splice rewrote the log too: the next pass starts from
+                    // the length the turn's own write left, so recovery does not
+                    // read it as another writer's move.
+                    if let Landed::Summary { messages, .. } = landed {
+                        attempt_start.restart_at(messages);
+                    }
                 }
                 spliced = true;
             }

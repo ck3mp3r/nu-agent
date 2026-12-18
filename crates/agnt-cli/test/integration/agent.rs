@@ -11,6 +11,8 @@
 
 #[path = "agent/plugins.rs"]
 mod plugins;
+#[path = "agent/session.rs"]
+mod session;
 #[path = "agent/turn_budget.rs"]
 mod turn_budget;
 

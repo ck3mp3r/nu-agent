@@ -8,11 +8,19 @@
 
 use std::collections::HashMap;
 
+use nu_protocol::LabeledError;
+use rig::DynModel;
+use rig::operation::Completion;
+use rig::test_utils::MockCompletionModel;
+
 use super::harness::*;
 use super::*;
-use crate::config::PluginConfig;
 use crate::config::models_cache::{ModelLimit, ModelSpec, ProviderSpec};
+use crate::config::{Config, PluginConfig};
+use crate::conversation::managers::ProviderManager;
+use crate::conversation::providers::CachedProviderClient;
 use crate::conversation::state::provider::ProviderState;
+use crate::types::Message;
 
 /// One cache row for `model` with `context` as its context limit and, when the
 /// row lists one, `input` as its input limit.
@@ -78,13 +86,121 @@ pub(super) fn fixture_with_two_limits() -> Result<RuntimeFixture> {
 
 /// Record `consumed` tokens as the meter's last reported context count.
 ///
-/// The model-switch gate reads that count. A `None` count records nothing, so
-/// the gate reads no reported count — the unknown-count case.
+/// The switch gate counts the session's next request from its store, never this
+/// count: a test that records a count records the input the gate SHALL ignore.
+/// A `None` count records nothing.
 pub(super) fn set_consumed(fixture: &RuntimeFixture, consumed: Option<u64>) {
     if let Some(consumed) = consumed {
         fixture
             .runtime
             .meter
             .record_usage(rig::completion::Usage::new().input_tokens(consumed));
+    }
+}
+
+/// Seed `session_id`'s conversation with one user message of `chars`
+/// characters, and answer the messages the store now holds.
+///
+/// A session's real next-request size is its stored conversation: the switch
+/// gate counts exactly what the compaction decision counts. The estimator
+/// counts about two tokens for every seven characters, so `chars` is what a
+/// test scales the count with.
+pub(super) async fn seed_session(
+    memory: &crate::session::CachedMemory,
+    session_id: &str,
+    chars: usize,
+) -> Result<Vec<Message>> {
+    let store = memory
+        .rig_store(session_id)
+        .await
+        .map_err(|e| format!("rig store should open: {e:?}"))?;
+    let mut conversation = rig_memory::load(&*store, session_id)?;
+    conversation.extend([Message::user("q".repeat(chars))]);
+    rig_memory::save(&*store, session_id, &mut conversation)?;
+    stored_messages(memory, session_id).await
+}
+
+/// The messages `session_id`'s store holds now.
+pub(super) async fn stored_messages(
+    memory: &crate::session::CachedMemory,
+    session_id: &str,
+) -> Result<Vec<Message>> {
+    let store = memory
+        .rig_store(session_id)
+        .await
+        .map_err(|e| format!("rig store should open: {e:?}"))?;
+    let conversation = rig_memory::load(&*store, session_id)?;
+    Ok(conversation
+        .messages()
+        .iter()
+        .map(|message| (**message).clone())
+        .collect())
+}
+
+/// The tokens the compaction decision counts for `messages` with no meter
+/// anchor: the estimator over the whole conversation.
+pub(super) fn request_tokens_of(messages: &[Message]) -> u64 {
+    rig_memory::request_tokens((None, None), messages, None)
+}
+
+/// A provider that answers every model build with a mock, and caches nothing.
+///
+/// A switch marks the shared model stale, so the first post-switch turn pays the
+/// build. The real provider would construct a transport client there; this one
+/// answers the mock the test already drives, so a post-switch turn runs with no
+/// HTTP client, no keychain and no TLS provider.
+pub(super) struct MockBuildProvider {
+    inner: ProviderState,
+    model: MockCompletionModel,
+}
+
+impl MockBuildProvider {
+    /// A provider whose build answers `model`, over the two-limit cache so a
+    /// switch resolves a smaller window.
+    pub(super) fn new(model: MockCompletionModel) -> Self {
+        Self {
+            inner: ProviderState::new(runtime_config(), Some(two_limit_plugin_config())),
+            model,
+        }
+    }
+}
+
+impl ProviderManager for MockBuildProvider {
+    fn provider_config(&self) -> &Config {
+        self.inner.provider_config()
+    }
+
+    fn provider_config_mut(&mut self) -> &mut Config {
+        self.inner.provider_config_mut()
+    }
+
+    async fn ensure_client_cached(&mut self) -> core::result::Result<(), LabeledError> {
+        Ok(())
+    }
+
+    fn cached_client(&self) -> Option<&CachedProviderClient> {
+        self.inner.cached_client()
+    }
+
+    fn invalidate_cache(&mut self) {
+        self.inner.invalidate_cache()
+    }
+
+    fn switch_model(&mut self, model_spec: &str) -> core::result::Result<String, String> {
+        self.inner.switch_model(model_spec)
+    }
+
+    async fn build_dyn_model(
+        &mut self,
+    ) -> core::result::Result<DynModel<Completion>, LabeledError> {
+        Ok(self.model.clone().erase())
+    }
+
+    fn startup_plugin_config(&self) -> Option<&PluginConfig> {
+        self.inner.startup_plugin_config()
+    }
+
+    fn wire_vendor(&self) -> Option<&str> {
+        self.inner.wire_vendor()
     }
 }

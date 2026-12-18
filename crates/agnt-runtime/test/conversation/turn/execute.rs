@@ -8,6 +8,7 @@
 
 use super::*;
 
+use super::attempt::AttemptStart;
 use super::drain::drive_stream;
 use crate::bus::{Bus, CancelEvent};
 use crate::conversation::turn::TurnInput;
@@ -91,7 +92,6 @@ async fn test_execute_drive_stream_expires_the_grace_without_history() -> Result
         stream,
         bus,
         grace,
-        7,
         crate::hook::agent_hook::StopLedger::default(),
     )
     .await
@@ -109,10 +109,6 @@ async fn test_execute_drive_stream_expires_the_grace_without_history() -> Result
         result.cancel_reason.is_none(),
         "a bus cancel carries no reason; got {:?}",
         result.cancel_reason
-    );
-    assert_eq!(
-        result.pre_turn_message_count, 7,
-        "the pre-turn count threads through unchanged"
     );
     assert!(
         elapsed >= grace,
@@ -148,7 +144,6 @@ async fn test_execute_drive_stream_completes_normally_during_the_grace() -> Resu
         stream,
         bus,
         Duration::from_millis(50),
-        0,
         crate::hook::agent_hook::StopLedger::default(),
     )
     .await
@@ -191,7 +186,6 @@ async fn test_execute_drive_stream_captures_the_cancelled_history() -> Result<()
         stream,
         bus,
         Duration::from_millis(50),
-        0,
         crate::hook::agent_hook::StopLedger::default(),
     )
     .await
@@ -242,7 +236,6 @@ async fn test_execute_drive_stream_tracks_the_committed_tool_calls() -> Result<(
         stream,
         bus,
         Duration::from_millis(50),
-        0,
         crate::hook::agent_hook::StopLedger::default(),
     )
     .await
@@ -278,7 +271,6 @@ async fn test_execute_drive_stream_tracks_no_calls_without_the_projection() -> R
         stream,
         bus,
         Duration::from_millis(50),
-        0,
         crate::hook::agent_hook::StopLedger::default(),
     )
     .await
@@ -289,6 +281,27 @@ async fn test_execute_drive_stream_tracks_no_calls_without_the_projection() -> R
         result.streamed_tool_calls.is_empty(),
         "a turn with no ToolCall item tracks no call; got {:?}",
         result.streamed_tool_calls
+    );
+    Ok(())
+}
+
+/// WHEN the turn's own splice rewrote the log, THE attempt-start cell SHALL
+/// answer the spliced length to every holder: the report is built after the
+/// future that spliced has ended, so recovery reads the count from the cell.
+#[test]
+fn attempt_start_answers_the_length_the_turn_restarted_from() -> Result<()> {
+    // -- Setup & Fixtures
+    let start = AttemptStart::new(5);
+    let held_by_recovery = start.clone();
+
+    // -- Exec
+    start.restart_at(3);
+
+    // -- Check
+    assert_eq!(
+        held_by_recovery.count(),
+        3,
+        "a holder reads the length the turn restarted from"
     );
     Ok(())
 }

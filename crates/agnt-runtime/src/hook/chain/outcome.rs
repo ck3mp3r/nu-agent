@@ -158,8 +158,8 @@ impl<P: AsyncPermissionResolver> HookChain<P> {
                     }
                     // The wire's total when it reports one, else input + output
                     // — the same quantity. A wire may omit `total_tokens`
-                    // (ollama-cloud's OpenAI-compatible endpoint does), and the
-                    // switch gate needs a real count.
+                    // (ollama-cloud's OpenAI-compatible endpoint does), so the
+                    // count a surface draws comes from the counters it reports.
                     let total_tokens =
                         match (usage.total_tokens, usage.input_tokens, usage.output_tokens) {
                             (Some(total), _, _) => Some(total),

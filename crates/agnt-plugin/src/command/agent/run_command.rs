@@ -276,7 +276,10 @@ impl super::Agent {
         let resolver = DefaultSessionResolver::new(rig.clone());
         let mut session_resolution = resolver
             .resolve(SessionResolutionInput {
-                use_tui: false,
+                // The plugin command is a single piped turn inside Nushell: it has
+                // no terminal mode, so it keeps the session-less default and
+                // persists only the session `--session` names.
+                resolves_session: false,
                 session_id,
                 cwd: cwd.clone(),
             })

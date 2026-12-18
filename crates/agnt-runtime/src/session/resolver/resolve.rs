@@ -24,7 +24,12 @@ pub enum SessionRequest {
 
 #[derive(Debug, Clone)]
 pub struct SessionResolutionInput {
-    pub use_tui: bool,
+    /// Whether the run resolves a session of its own when no id is named.
+    ///
+    /// A session-resolving run attaches the id it was handed and creates one
+    /// when it was handed none. A session-less run serves the caller's own
+    /// context and holds no log of its own.
+    pub resolves_session: bool,
     pub session_id: Option<String>,
     pub cwd: PathBuf,
 }
@@ -69,7 +74,7 @@ impl SessionResolver for DefaultSessionResolver {
         input: SessionResolutionInput,
     ) -> Result<SessionResolution, LabeledError> {
         let prefix = crate::session::prefix::dir_prefix(&input.cwd);
-        let request = resolve_session_request(input.use_tui, input.session_id);
+        let request = resolve_session_request(input.resolves_session, input.session_id);
         let request = match request {
             SessionRequest::Attach(id) => SessionRequest::Attach(format!("{prefix}-{id}")),
             SessionRequest::Create(id) => SessionRequest::Create(format!("{prefix}-{id}")),
@@ -132,9 +137,12 @@ pub fn generate_session_id() -> String {
     )
 }
 
-pub fn resolve_session_request(use_tui: bool, session_id: Option<String>) -> SessionRequest {
-    match (use_tui, session_id) {
-        // TUI explicit session policy is centralized here:
+pub fn resolve_session_request(
+    resolves_session: bool,
+    session_id: Option<String>,
+) -> SessionRequest {
+    match (resolves_session, session_id) {
+        // A session-resolving run's explicit session policy is centralized here:
         // always attempt to attach first (resolver handles load-then-create fallback).
         (true, Some(id)) => SessionRequest::Attach(id),
         (_, Some(id)) => SessionRequest::Create(id),

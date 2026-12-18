@@ -72,7 +72,7 @@ async fn rehydration_restores_the_stored_thinking_block() -> Result<()> {
     // -- Exec
     let resolved = DefaultSessionResolver::new(rig.clone())
         .resolve(SessionResolutionInput {
-            use_tui: true,
+            resolves_session: true,
             session_id: Some("thinking-hydration".to_string()),
             cwd,
         })
@@ -113,7 +113,7 @@ async fn rehydration_restores_a_withheld_block() -> Result<()> {
     // -- Exec
     let resolved = DefaultSessionResolver::new(rig)
         .resolve(SessionResolutionInput {
-            use_tui: true,
+            resolves_session: true,
             session_id: Some("withheld-hydration".to_string()),
             cwd,
         })

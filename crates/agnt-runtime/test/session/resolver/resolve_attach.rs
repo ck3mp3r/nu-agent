@@ -17,7 +17,7 @@ async fn resolve_session_request_prefixes_ids() -> Result<()> {
     // -- Exec & Check: a user-provided id is prefixed
     let result = resolver
         .resolve(SessionResolutionInput {
-            use_tui: false,
+            resolves_session: false,
             session_id: Some("foo".to_string()),
             cwd: cwd.clone(),
         })
@@ -34,7 +34,7 @@ async fn resolve_session_request_prefixes_ids() -> Result<()> {
     // -- Exec & Check: an auto-generated id is prefixed
     let result = resolver
         .resolve(SessionResolutionInput {
-            use_tui: true,
+            resolves_session: true,
             session_id: None,
             cwd: cwd.clone(),
         })
@@ -75,7 +75,7 @@ async fn attach_existing_session_returns_initial_records() -> Result<()> {
     let resolver = DefaultSessionResolver::new(rig);
     let result = resolver
         .resolve(SessionResolutionInput {
-            use_tui: true,
+            resolves_session: true,
             session_id: Some(raw_id.to_string()),
             cwd: cwd.clone(),
         })

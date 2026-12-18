@@ -264,7 +264,7 @@ pub async fn run_a2a(args: &AgentArgs, a2a: &A2aArgs) -> Result<()> {
     let resolver = DefaultSessionResolver::new(rig.clone());
     let mut session_resolution = resolver
         .resolve(SessionResolutionInput {
-            use_tui: mode.is_tui(),
+            resolves_session: mode.resolves_session(),
             session_id,
             cwd: cwd.clone(),
         })

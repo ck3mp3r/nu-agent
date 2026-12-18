@@ -2,6 +2,7 @@
 //! and the two switches that swap the model and the agent.
 
 use nu_protocol::LabeledError;
+use rig_memory::request_tokens;
 
 use agnt_kernel::bus::LifecycleEvent;
 
@@ -12,6 +13,19 @@ use crate::conversation::managers::SessionManager;
 use crate::conversation::state::memory::MemoryOf;
 use crate::protocol::model_switching::ModelSwitching;
 use crate::session::rig_state::SessionStateStore;
+
+// region:    --- Types
+
+/// What a switch decides the session's fit from.
+enum SessionFit {
+    /// The tokens the session's next request would send.
+    Request(u64),
+    /// No count could be made: the runtime holds no session, or its store could
+    /// not be read.
+    Unknown,
+}
+
+// endregion: --- Types
 
 impl<Prov, Tools, Sess, Persona, Multi> AgentRuntime<Prov, Tools, Sess, Persona, Multi>
 where
@@ -56,11 +70,80 @@ where
         )
     }
 
-    /// The last completion's context count, `None` until a provider reports one.
-    /// The model-switch gate reads it: a session that already consumed a model's
-    /// whole window cannot fit it.
-    pub(crate) fn last_context_tokens(&self) -> Option<u64> {
-        self.meter.context_tokens()
+    /// The tokens the session's next request would send.
+    ///
+    /// The count is the compaction decision's own: the conversation the session's
+    /// rig-memory store holds, at the estimator's 3.5 characters a token, on the
+    /// usage the last reply reported when the meter still holds one. The prompt
+    /// this switch cannot see is left out, so the count is the floor the next
+    /// turn adds to.
+    ///
+    /// [`SessionFit::Unknown`] when the runtime holds no session, or the store
+    /// cannot be read.
+    ///
+    /// `&mut self` for the caller's future's sake: the borrow keeps it `Send`
+    /// without demanding `Sync` from every manager a runtime is generic over,
+    /// as `publish_compaction_availability` does. Nothing is written.
+    async fn session_fit(&mut self) -> SessionFit {
+        let Some(session_id) = self.final_session_id.clone() else {
+            return SessionFit::Unknown;
+        };
+        let store = match self.session.rig_store(&session_id).await {
+            Ok(store) => store,
+            Err(error) => {
+                log::warn!("the switch cannot count session '{session_id}': {error}");
+                return SessionFit::Unknown;
+            }
+        };
+        let log = session_id.clone();
+        let loaded =
+            crate::session::blocking::on_pool(move || rig_memory::load(&*store, &log)).await;
+        let conversation = match loaded {
+            Ok(Ok(conversation)) => conversation,
+            Ok(Err(error)) => {
+                log::warn!("the switch cannot count session '{session_id}': {error}");
+                return SessionFit::Unknown;
+            }
+            Err(error) => {
+                log::warn!("the switch cannot count session '{session_id}': {error}");
+                return SessionFit::Unknown;
+            }
+        };
+        let anchor = self.meter.anchor().and_then(|anchor| {
+            let tokens = anchor.usage.input_tokens?;
+            Some((tokens, conversation.index_of(anchor.through)?))
+        });
+        SessionFit::Request(request_tokens(
+            (None, None),
+            conversation.messages(),
+            anchor,
+        ))
+    }
+
+    /// Why the session does not fit the active model's window, `None` when it
+    /// does.
+    ///
+    /// The window is the one the switch landed on. A request that could not be
+    /// counted is refused: an unknown size never reads as a fit. An unknown
+    /// window leaves nothing to refuse against, and the compaction decision
+    /// skips its check the same way.
+    fn window_refusal(&self, fit: SessionFit) -> Option<String> {
+        let window = self
+            .provider
+            .provider_config()
+            .max_context_tokens
+            .map(u64::from)?;
+        match fit {
+            SessionFit::Request(tokens) if tokens >= window => Some(format!(
+                "the session's next request is about {tokens} tokens and the model's context \
+                 window is {window} tokens; compact the session first (/compact)"
+            )),
+            SessionFit::Request(_) => None,
+            SessionFit::Unknown => Some(format!(
+                "the session's next request size is unknown, so the model's {window}-token \
+                 context window cannot be checked"
+            )),
+        }
     }
 }
 
@@ -84,18 +167,16 @@ where
         let previous_config = self.provider.provider_config().clone();
         let identity = self.provider.switch_model(model_spec)?;
         let max_tokens = self.max_context_tokens();
-        // A session that already consumed the target's whole window cannot fit
-        // the next turn, so the switch is refused rather than breaking it. An
-        // unknown consumed count or window means nothing to protect.
-        let consumed = self.last_context_tokens();
-        if let Some(consumed) = consumed
-            && let Some(window) = self.max_context_tokens()
-            && consumed >= window
-        {
+        // The fit is what the session's next request would send, counted the way
+        // the compaction decision counts it — never the last completion's usage,
+        // which describes a request that already went out, counts neither the
+        // next prompt nor the tool schemas, and is forgotten by every compaction,
+        // attach and splice. A size that cannot be counted is refused: unknown is
+        // not a fit.
+        let fit = self.session_fit().await;
+        if let Some(reason) = self.window_refusal(fit) {
             *self.provider.provider_config_mut() = previous_config;
-            return Err(format!(
-                "cannot switch to '{identity}': the session has consumed about {consumed} tokens and the model's context window is {window} tokens; compact the session first (/compact)"
-            ));
+            return Err(format!("cannot switch to '{identity}': {reason}"));
         }
         // The config is now the new model's, so the shared model no longer
         // matches it. Mark it stale instead of building: the provider client and
@@ -160,33 +241,32 @@ where
             let previous_config = self.provider.provider_config().clone();
             let pre_override_model = self.active_model_identity();
             let switched = self.provider.switch_model(&model).is_ok();
-            let consumed = self.last_context_tokens();
-            let blocked = match (switched, consumed, self.max_context_tokens()) {
-                (true, Some(consumed), Some(window)) if consumed >= window => {
-                    Some((consumed, window))
-                }
-                _ => None,
+            // The fit is counted exactly as `switch_model` counts it: from the
+            // session's store, and refused when the count cannot be made.
+            let refusal = if switched {
+                let fit = self.session_fit().await;
+                self.window_refusal(fit)
+            } else {
+                None
             };
-            if let Some((consumed, window)) = blocked {
-                *self.provider.provider_config_mut() = previous_config;
-                log::warn!(
-                    "skipping the persona model '{model}': the session has consumed about \
-                     {consumed} tokens and the model's context window is {window} tokens; \
-                     compact the session first (/compact)"
-                );
-            } else if switched {
-                // The persona's model now owns the config, so the shared model
-                // is stale. Mark it, exactly as a model switch does: the next
+            match refusal {
+                Some(reason) => {
+                    *self.provider.provider_config_mut() = previous_config;
+                    log::warn!("skipping the persona model '{model}': {reason}");
+                }
+                // The override took effect: the provider accepted it and the fit
+                // gate did not roll it back, so the persona's model is what the
+                // session now runs and it is its own switch event. The shared
+                // model is stale, exactly as a model switch leaves it: the next
                 // turn or compaction builds it, and this call constructs no
                 // client for a persona the surface may leave straight away.
-                self.dyn_model.mark_pending();
-            }
-            // The override took effect when the provider accepted it and the
-            // window gate did not roll it back: the persona's model is what the
-            // session now runs, so it is its own switch event. A dyn-model
-            // rebuild failure does not undo that: the config already committed.
-            if switched && blocked.is_none() {
-                model_from = Some(pre_override_model);
+                None if switched => {
+                    self.dyn_model.mark_pending();
+                    model_from = Some(pre_override_model);
+                }
+                // The provider rejected the model: nothing changed, so there is
+                // no model switch to report.
+                None => {}
             }
         }
 

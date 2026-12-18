@@ -182,10 +182,16 @@ async fn switch_agent_with_a_rejected_model_override_publishes_agent_only() -> R
 /// switch only.
 #[tokio::test]
 async fn switch_agent_with_a_rolled_back_model_override_publishes_agent_only() -> Result<()> {
-    // -- Setup & Fixtures: 5_000 consumed against the persona's 1_000 window.
+    // -- Setup & Fixtures: ~1_143 tokens of stored conversation against the
+    // persona's 1_000-token window, with the meter holding no count.
     let mut fixture = fixture_with_two_limits()?;
     fixture.write_persona("small-agent", SMALL_PERSONA)?;
-    set_consumed(&fixture, Some(5_000));
+    seed_session(
+        fixture.runtime.session.inner_memory(),
+        "test-session",
+        4_000,
+    )
+    .await?;
     let mut rx = fixture.runtime.bus_handle().lifecycle().subscribe();
 
     // -- Exec

@@ -790,6 +790,11 @@ retry with the fresh token.
 "continue" | agent --session "session-id"
 ```
 
+Every terminal run owns a session. A TUI or TTY run that names no `--session`
+creates one at startup, so each turn is written to the store and the session is
+listed by the switcher on the next launch. Only a headless A2A run stays
+session-less until a caller's context or `--session` names one.
+
 ### Session storage
 
 A session's conversation lives in the session store. The `--store` flag picks

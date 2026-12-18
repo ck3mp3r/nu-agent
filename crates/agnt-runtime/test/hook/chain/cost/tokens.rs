@@ -27,7 +27,7 @@ async fn total_less_usage_emits_no_total_tokens() -> Result<()> {
 }
 
 /// A usage that reports input and output but no total still stores the real
-/// count: the switch gate and the threshold read `input + output`.
+/// count: the threshold reads `input + output`.
 #[tokio::test]
 async fn total_tokens_stored_from_the_counters_when_the_usage_reports_no_total() -> Result<()> {
     // -- Setup & Fixtures: the ollama-cloud shape — counters present, total
@@ -39,14 +39,18 @@ async fn total_tokens_stored_from_the_counters_when_the_usage_reports_no_total()
     let TurnHook {
         hook, bus, meter, ..
     } = turn_hook(&model, pricing_less_summarizer())?;
+    // A request the trigger metered: what the completion's usage anchors on.
+    meter.record_request(rig::conversation::MessageId::default());
 
     // -- Exec
     drive_turn(hook, &bus, model).await?;
 
     // -- Check
-    let stored = meter.context_tokens();
+    let stored = meter
+        .anchor()
+        .ok_or("the reported usage must anchor on the metered request")?;
     assert_eq!(
-        stored,
+        stored.usage.context_tokens(),
         Some(1_500),
         "a total-less usage must record input + output"
     );

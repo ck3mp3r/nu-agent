@@ -3,7 +3,7 @@
 //! records nothing, and never repoints the session's history.
 
 use crate::hook::TurnToolRecord;
-use crate::session::settle::{FactStore, SettleInput, a2a_task_from_payload, new_keys};
+use crate::session::settle::{FactStore, SettleInput, a2a_task_from_payload, entry_keys, new_keys};
 use crate::session::tool_status::ToolStatus;
 use crate::session::{RigStoreConfig, StoreType};
 use crate::types::{CallId, ToolName};
@@ -371,4 +371,63 @@ fn new_keys_names_the_delta_only_when_the_before_is_known() {
         Some(vec![keys[1]]),
         "only the keys beyond the known before"
     );
+}
+
+/// WHEN the turn's own compaction spliced the log mid-turn, THE settle's key
+/// subtraction SHALL still name only the turn's own entries: a splice removes
+/// keys and adds one, so the pre-turn keys stay the right "before" and the
+/// summary it wrote is the turn's own entry.
+#[test]
+fn new_keys_after_a_turn_splice_names_the_summary_not_the_replaced_entries() -> Result<()> {
+    // -- Setup & Fixtures: a pre-turn log of three entries.
+    let store = rig_memory::MemoryStore::default();
+    let mut conversation = rig_memory::load(&store, SESSION)?;
+    conversation.extend([
+        crate::types::Message::user("q1"),
+        crate::types::Message::assistant("a1"),
+        crate::types::Message::user("q2"),
+    ]);
+    rig_memory::save(&store, SESSION, &mut conversation)?;
+    let before = entry_keys(rig_memory::load(&store, SESSION)?.entries());
+
+    // -- Exec: the turn's own splice replaces the first two entries, and its
+    // recovery write adds one row after the summary.
+    let mut conversation = rig_memory::load(&store, SESSION)?;
+    let replaces = conversation
+        .messages()
+        .get(..2)
+        .unwrap_or_default()
+        .to_vec();
+    let state = rig_memory::SummaryState {
+        summary: "the older turns, summarized".to_string(),
+        ..Default::default()
+    };
+    rig_memory::apply_summary(&mut conversation, &replaces, &state)
+        .ok_or("the splice reads the entries it replaces")?;
+    conversation.extend([crate::types::Message::assistant("the turn's own answer")]);
+    rig_memory::save(&store, SESSION, &mut conversation)?;
+    let stored = rig_memory::load(&store, SESSION)?;
+    let saved = entry_keys(stored.entries());
+    let named = new_keys(&saved, Some(&before)).ok_or("the pre-turn keys are known")?;
+
+    // -- Check: the summary the splice wrote and the turn's own row are named.
+    let first = stored
+        .entries()
+        .next()
+        .ok_or("the spliced log is non-empty")?;
+    assert_eq!(
+        named.first().map(|key| key.id),
+        Some(first.id.get() as i64),
+        "the summary the turn's splice wrote is the turn's first entry: {named:?}"
+    );
+    assert_eq!(
+        named.len(),
+        2,
+        "the summary and the turn's own row are the whole delta: {named:?}"
+    );
+    assert!(
+        !named.iter().any(|key| before.contains(key)),
+        "a kept pre-turn entry is never claimed by the turn: {named:?}"
+    );
+    Ok(())
 }

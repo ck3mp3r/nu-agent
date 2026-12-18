@@ -20,18 +20,13 @@ pub struct AnchorMeter {
     cell: Arc<Mutex<MeterCell>>,
 }
 
-/// The values the decision, the settled completion and the model-switch gate
-/// hand each other.
+/// The values the decision and the settled completion hand each other.
 #[derive(Clone, Copy, Default)]
 struct MeterCell {
     /// The usage a provider reported for the reply through `through`.
     anchor: Option<Anchor>,
     /// The last entry of the conversation that request sent.
     through: Option<MessageId>,
-    /// The tokens the last reported usage counted: the wire's total, else input
-    /// plus output. Recorded for every completion, anchored or not, because the
-    /// model-switch gate reads it without metering a request.
-    context_tokens: Option<u64>,
 }
 
 // endregion: --- Types
@@ -56,17 +51,9 @@ impl AnchorMeter {
     /// entry to anchor on, so nothing is anchored there.
     pub fn record_usage(&self, usage: Usage) {
         let mut cell = self.lock_cell();
-        cell.context_tokens = usage.context_tokens();
         if let Some(through) = cell.through {
             cell.anchor = Some(Anchor { usage, through });
         }
-    }
-
-    /// The tokens the last reported usage counted, `None` until a provider
-    /// reports one and after a compaction. The model-switch gate reads it: a
-    /// session that already consumed a model's whole window cannot fit it.
-    pub fn context_tokens(&self) -> Option<u64> {
-        self.lock_cell().context_tokens
     }
 
     /// Forget the anchor: a compaction rewrote the context, so the reported

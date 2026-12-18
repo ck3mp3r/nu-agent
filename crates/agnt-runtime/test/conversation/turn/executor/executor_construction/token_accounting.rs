@@ -3,9 +3,9 @@ use super::*;
 /// `on_outcome` stores the real API token count so the hook's compaction
 /// threshold uses real usage, not the chars/4 estimate.
 ///
-/// After a completed turn whose model reports `total_tokens > 0`, the count
+/// After a completed turn whose model reports `total_tokens > 0`, the usage
 /// lands in the turn's meter: the hook's next decision reads the wire's own
-/// total from `meter.context_tokens()` (verified through the public executor
+/// total from the anchor's reported usage (verified through the public executor
 /// boundary).
 #[tokio::test]
 async fn on_outcome_stores_total_tokens() -> Result<()> {
@@ -24,6 +24,8 @@ async fn on_outcome_stores_total_tokens() -> Result<()> {
     let mcp_registry = crate::tools::handler::McpToolRegistry::empty();
     let tool_server_handle = rig::tool::server::ToolServer::new().run();
     let meter = default_meter();
+    // A request the trigger metered: what the completion's usage anchors on.
+    meter.record_request(rig::conversation::MessageId::default());
 
     let mut executor = TurnExecutor::new(
         &config,
@@ -71,8 +73,11 @@ async fn on_outcome_stores_total_tokens() -> Result<()> {
     );
     let outcome = result.map_err(|e| format!("turn must be Ok: {e:?}"))?;
     assert!(matches!(outcome, ExecuteOutcome::Completed));
+    let anchor = meter
+        .anchor()
+        .ok_or("the reported usage must anchor on the metered request")?;
     assert_eq!(
-        meter.context_tokens(),
+        anchor.usage.total_tokens,
         Some(1234),
         "hook must store the real total_tokens from on_outcome"
     );

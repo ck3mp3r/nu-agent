@@ -32,6 +32,16 @@ impl AgentMode {
         matches!(self, Self::Tui)
     }
 
+    /// Whether a run in this mode resolves a session of its own.
+    ///
+    /// Both terminal modes do: the TUI paints one session and the TTY writes its
+    /// transcript to one, so a run that names no `--session` still creates an id
+    /// and every turn persists. Headless serves A2A callers, each of whom brings
+    /// its own context, so it stays session-less until one is named.
+    pub fn resolves_session(self) -> bool {
+        !matches!(self, Self::Headless)
+    }
+
     /// The mode a `--mode`, `AGENT_MODE`, or config.toml `mode` value names.
     ///
     /// The one place that text is read: the flag parser, the environment read,

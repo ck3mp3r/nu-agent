@@ -34,8 +34,6 @@ pub(super) struct StreamingTurnResult {
     pub(super) deltas_emitted: bool,
     /// Total tokens from the most recent CompletionCall event
     pub(super) last_total_tokens: u64,
-    /// Number of messages the session's rig log held when the turn started.
-    pub(super) pre_turn_message_count: usize,
 }
 
 /// Drive the agent's stream to its terminal state.
@@ -49,7 +47,6 @@ pub(super) async fn drive_stream<S>(
     stream: S,
     bus: Bus,
     cancel_grace: Duration,
-    pre_turn_message_count: usize,
     stop_ledger: StopLedger,
 ) -> Result<StreamingTurnResult, TurnError>
 where
@@ -250,6 +247,5 @@ where
         streamed_tool_calls,
         deltas_emitted,
         last_total_tokens,
-        pre_turn_message_count,
     })
 }

@@ -170,6 +170,11 @@ async fn session_usage_survives_a_compaction() -> Result<()> {
         .final_session_id
         .clone()
         .ok_or("fixture must carry a session id")?;
+    // A request the trigger metered: what the turn's usage anchors on.
+    fixture
+        .runtime
+        .meter
+        .record_request(rig::conversation::MessageId::default());
     expect_completed(
         fixture
             .runtime
@@ -178,9 +183,15 @@ async fn session_usage_survives_a_compaction() -> Result<()> {
     )?;
     let before = fixture.runtime.session_usage();
     assert_eq!(before.input_tokens, 10, "the fixture must hold usage");
-    assert!(
-        fixture.runtime.meter.context_tokens().is_some(),
-        "the fixture must hold a real token count for the compaction reset to clear"
+    let anchored = fixture
+        .runtime
+        .meter
+        .anchor()
+        .ok_or("the fixture must hold a metered usage for the compaction reset to clear")?;
+    assert_eq!(
+        anchored.usage.input_tokens,
+        Some(10),
+        "the anchor carries the turn's reported usage"
     );
 
     // -- Exec
@@ -190,16 +201,15 @@ async fn session_usage_survives_a_compaction() -> Result<()> {
         .await
         .map_err(|e| format!("run_compaction should succeed: {e}"))?;
 
-    // -- Check: compaction clears the context count but never the billing sum.
+    // -- Check: compaction clears the meter but never the billing sum.
     assert_eq!(
         fixture.runtime.session_usage(),
         before,
         "compaction must not touch the session-cumulative cells"
     );
-    assert_eq!(
-        fixture.runtime.meter.context_tokens(),
-        None,
-        "compaction must still reset the context token count"
+    assert!(
+        fixture.runtime.meter.anchor().is_none(),
+        "compaction must still reset the metered usage"
     );
     let _ = session_id;
     Ok(())

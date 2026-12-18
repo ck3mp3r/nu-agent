@@ -59,11 +59,19 @@ impl RuntimeFixture {
     /// Write a persona file into `<cwd>/.agents/<name>.md` so `switch_agent`
     /// resolves it from the cwd directory.
     pub(super) fn write_persona(&self, name: &str, contents: &str) -> Result<()> {
-        let dir = self.root().join(".agents");
-        std::fs::create_dir_all(&dir)?;
-        std::fs::write(dir.join(format!("{name}.md")), contents)?;
-        Ok(())
+        write_persona_at(self.root(), name, contents)
     }
+}
+
+/// Write a persona file into `<root>/.agents/<name>.md`.
+///
+/// A test that drives the runtime without a [`RuntimeFixture`] writes its
+/// personas through this one implementation.
+pub(super) fn write_persona_at(root: &std::path::Path, name: &str, contents: &str) -> Result<()> {
+    let dir = root.join(".agents");
+    std::fs::create_dir_all(&dir)?;
+    std::fs::write(dir.join(format!("{name}.md")), contents)?;
+    Ok(())
 }
 
 /// A runtime config that never reaches a real provider: the mock client is

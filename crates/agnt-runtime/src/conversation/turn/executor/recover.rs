@@ -117,7 +117,9 @@ where
     /// without duplicating it.
     ///
     /// `attempt_start` is the log length the writing attempt started from: the
-    /// moved-log guard's input.
+    /// moved-log guard's input. A turn that spliced its own log mid-turn restarts
+    /// the count at the length that write left, so the guard compares like with
+    /// like and never reads the turn's own splice as another writer's.
     ///
     /// The store is loaded as the save base, because a save extends a loaded
     /// conversation. A log whose length moved since the attempt started is left

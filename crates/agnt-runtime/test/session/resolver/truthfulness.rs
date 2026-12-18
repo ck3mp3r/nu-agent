@@ -93,7 +93,7 @@ async fn attach_hydrates_the_transcript_the_live_fold_produces() -> Result<()> {
     // session through them
     let resolver = DefaultSessionResolver::new(rig.clone());
     let input = || SessionResolutionInput {
-        use_tui: true,
+        resolves_session: true,
         session_id: Some("truth".to_string()),
         cwd: cwd.clone(),
     };

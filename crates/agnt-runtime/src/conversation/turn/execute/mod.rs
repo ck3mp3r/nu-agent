@@ -30,9 +30,11 @@ use crate::conversation::turn::token_estimate;
 
 // region:    --- Modules
 
+mod attempt;
 mod drain;
 mod prompt_config;
 
+use attempt::AttemptStart;
 use prompt_config::{AgentPromptConfig, build_agent_and_stream};
 
 // endregion: --- Modules
@@ -78,9 +80,11 @@ pub struct TurnResult {
     /// Populated from `HookChain::last_known_history()` Arc after the turn completes.
     /// The retry loop reads it to decide whether a retry has partial history.
     pub last_known_history: Vec<Message>,
-    /// Number of messages the session's rig log held when the turn started.
-    /// Its only role is the skip guard: a log whose length moved since the turn
-    /// started is left alone.
+    /// Number of messages the session's rig log held when the turn's writing
+    /// attempt started. Its only role is the skip guard: a log whose length
+    /// moved since the attempt started is left alone. The turn's own compaction
+    /// splice restarts the count at the spliced length, so the guard never
+    /// mistakes the turn's own write for a foreign one.
     pub pre_turn_message_count: usize,
     /// Where the prompt the turn dispatched sits in the history the turn
     /// reports, as the run recorded it when it started. Recovery starts the
@@ -167,10 +171,11 @@ where
     // The conversation the run starts from: the same store the run loads, so
     // the count is exact. Recovery anchors the turn's delta on the prompt, so
     // the count's only role is the skip guard: a log whose length moved since
-    // the turn started is left alone. The keys are what the settle path
-    // subtracts from the saved log to name the entries this turn persisted;
-    // `None` when this read failed, so the settle can skip instead of counting
-    // the session's whole history as this turn's.
+    // the writing attempt started is left alone. A splice the turn makes
+    // restarts the count at the length its own write leaves. The keys are what
+    // the settle path subtracts from the saved log to name the entries this turn
+    // persisted; `None` when this read failed, so the settle can skip instead of
+    // counting the session's whole history as this turn's.
     let (pre_turn_messages, pre_turn_keys): (Vec<Message>, Option<Vec<agnt_storage::MessageKey>>) =
         match &rig_memory {
             Some((store, log)) => {
@@ -202,6 +207,10 @@ where
             None => (vec![], Some(Vec::new())),
         };
     let pre_turn_message_count = pre_turn_messages.len();
+    // The length the writing attempt starts from, shared with the run: the
+    // between-runs splice restarts it, and the report built after a failed run
+    // reads it there.
+    let attempt_start = AttemptStart::new(pre_turn_message_count);
 
     // The fact tables the settle writes: the same database the session's rig
     // log lives in. A session-less turn records no facts, so it opens none.
@@ -317,7 +326,7 @@ where
         submitted_millis,
         facts,
         pre_turn_keys,
-        pre_turn_message_count,
+        attempt_start: attempt_start.clone(),
         a2a_task,
         cancel_grace: ctx.cancel_grace,
     };
@@ -378,7 +387,7 @@ where
         };
         let ctx = Box::new(error::TurnContext {
             last_known_history: lock_last_known_history(&last_known_history_arc).clone(),
-            pre_turn_message_count,
+            pre_turn_message_count: attempt_start.count(),
             prompt_anchor: dispatched_prompt.anchor(),
             tool_records: turn_tools_arc.records(),
         });
@@ -388,7 +397,7 @@ where
     let response = join_result.map_err(|err| {
         let ctx = Box::new(error::TurnContext {
             last_known_history: lock_last_known_history(&last_known_history_arc).clone(),
-            pre_turn_message_count,
+            pre_turn_message_count: attempt_start.count(),
             prompt_anchor: dispatched_prompt.anchor(),
             tool_records: turn_tools_arc.records(),
         });
@@ -413,7 +422,7 @@ where
         last_inference: inference_cell.streaming(),
         last_total_tokens: response.last_total_tokens,
         last_known_history: lock_last_known_history(&last_known_history_arc).clone(),
-        pre_turn_message_count: response.pre_turn_message_count,
+        pre_turn_message_count: attempt_start.count(),
         prompt_anchor: dispatched_prompt.anchor(),
         tool_records: turn_tools_arc.records(),
         streamed_tool_calls: response.streamed_tool_calls,

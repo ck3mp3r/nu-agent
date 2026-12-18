@@ -439,6 +439,11 @@ pub fn now_millis() -> i64 {
 }
 
 /// The keys `saved` holds beyond `before`: the entries the turn persisted.
+///
+/// A turn whose own compaction spliced the log needs no second baseline here: a
+/// splice removes the keys of the entries it replaced and adds one, so a removed
+/// key is simply absent from `saved` and the summary's own key is named as the
+/// turn's entry — which is what wrote it.
 pub fn new_keys(saved: &[MessageKey], before: Option<&[MessageKey]>) -> Option<Vec<MessageKey>> {
     let before = before?;
     Some(

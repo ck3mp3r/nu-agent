@@ -113,14 +113,14 @@ mod session_validation_tests {
 }
 
 #[cfg(test)]
-mod tui_session_resolution_tests {
+mod session_resolution_tests {
     use agnt_runtime::session::resolver::{
         SessionRequest, generate_session_id, resolve_session_request,
     };
     use nu_protocol::{Span, Value};
 
     #[test]
-    fn interactive_tui_without_session_auto_creates() {
+    fn session_resolving_run_without_session_auto_creates() {
         let request = resolve_session_request(true, None);
         match request {
             SessionRequest::Create(id) => {
@@ -131,19 +131,19 @@ mod tui_session_resolution_tests {
     }
 
     #[test]
-    fn interactive_tui_with_session_attaches_existing() {
+    fn session_resolving_run_with_session_attaches_existing() {
         let request = resolve_session_request(true, Some("chat-123".to_string()));
         assert_eq!(request, SessionRequest::Attach("chat-123".to_string()));
     }
 
     #[test]
-    fn non_tui_with_session_creates_the_named_session() {
+    fn sessionless_run_with_session_creates_the_named_session() {
         let request = resolve_session_request(false, Some("chat-42".to_string()));
         assert_eq!(request, SessionRequest::Create("chat-42".to_string()));
     }
 
     #[test]
-    fn non_tui_without_session_returns_none() {
+    fn sessionless_run_without_session_returns_none() {
         let request = resolve_session_request(false, None);
         assert_eq!(request, SessionRequest::None);
     }
