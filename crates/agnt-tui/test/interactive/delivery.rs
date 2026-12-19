@@ -31,7 +31,7 @@ async fn test_render_loop_keeps_a_prompt_pending_while_the_channel_is_full() -> 
             terminal_rx,
             &mut live,
             crate::interactive::RenderLoopChannels {
-                branch_rx,
+                branch_rx: Some(branch_rx),
                 theme_persist_tx: None,
                 stream: bus_for_loop.stream(),
                 narration: bus_for_loop.narration(),
@@ -124,7 +124,7 @@ async fn test_render_loop_stops_when_the_event_channel_closes() -> Result<()> {
             terminal_rx,
             &mut live,
             crate::interactive::RenderLoopChannels {
-                branch_rx,
+                branch_rx: Some(branch_rx),
                 theme_persist_tx: None,
                 stream: bus_for_loop.stream(),
                 narration: bus_for_loop.narration(),
@@ -187,7 +187,7 @@ async fn test_render_loop_retries_a_blocked_quit_until_the_deadline() -> Result<
             terminal_rx,
             &mut live,
             crate::interactive::RenderLoopChannels {
-                branch_rx,
+                branch_rx: Some(branch_rx),
                 theme_persist_tx: None,
                 stream: bus_for_loop.stream(),
                 narration: bus_for_loop.narration(),

@@ -1,5 +1,7 @@
 use super::*;
 
+use agnt_runtime::bus::LifecycleEvent;
+
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
 #[test]
@@ -184,5 +186,94 @@ fn repo_branch_tracker_does_not_leak_between_repositories() -> Result<()> {
 
     assert_eq!(tracker_a.branch(), Some("alpha"));
     assert_eq!(tracker_b.branch(), Some("beta"));
+    Ok(())
+}
+
+/// WHEN a `TurnCompleted` lifecycle event folds with no watcher signal, THE
+/// render loop SHALL refresh the branch label before the next render.
+#[tokio::test]
+async fn render_loop_refreshes_branch_on_turn_completed_without_watcher() -> Result<()> {
+    // -- Setup & Fixtures: a scratch repo on branch-one, tracked by the loop's
+    // coordinator; the branch switches externally before the turn ends.
+    let temp_dir =
+        tempfile::TempDir::new().map_err(|e| format!("failed to create temp dir: {e}"))?;
+    let repo = temp_dir.path().join("repo");
+    fs::create_dir_all(&repo).map_err(|e| format!("failed to create dir: {e}"))?;
+    init_repo_with_branch(&repo, "branch-one")?;
+
+    let mut driver = RenderLoopDriver::new(120, 30);
+    driver
+        .coordinator_mut()
+        .set_repo_branch_caller_cwd(Some(repo.clone()));
+    assert_eq!(driver.coordinator().repo_branch(), Some("branch-one"));
+    run_git(&repo, &["checkout", "-b", "branch-two"])?;
+
+    // -- Exec: publish the turn-end spine step, then let the loop exit.
+    driver
+        .advance(&[DriveEvent::Lifecycle(Box::new(spine_turn_completed()))])
+        .await?;
+
+    // -- Check: the label reads the new branch without any watcher signal.
+    assert_eq!(driver.coordinator().repo_branch(), Some("branch-two"));
+    Ok(())
+}
+
+/// WHEN a lifecycle event other than `TurnCompleted` folds, THE render loop
+/// SHALL run no branch refresh.
+#[tokio::test]
+async fn render_loop_keeps_branch_label_on_non_turn_lifecycle_event() -> Result<()> {
+    // -- Setup & Fixtures: a scratch repo on branch-one, tracked by the loop's
+    // coordinator; the branch switches externally before the event lands.
+    let temp_dir =
+        tempfile::TempDir::new().map_err(|e| format!("failed to create temp dir: {e}"))?;
+    let repo = temp_dir.path().join("repo");
+    fs::create_dir_all(&repo).map_err(|e| format!("failed to create dir: {e}"))?;
+    init_repo_with_branch(&repo, "branch-one")?;
+
+    let mut driver = RenderLoopDriver::new(120, 30);
+    driver
+        .coordinator_mut()
+        .set_repo_branch_caller_cwd(Some(repo.clone()));
+    assert_eq!(driver.coordinator().repo_branch(), Some("branch-one"));
+    run_git(&repo, &["checkout", "-b", "branch-two"])?;
+
+    // -- Exec: publish a non-turn lifecycle step, then let the loop exit.
+    driver
+        .advance(&[DriveEvent::Lifecycle(Box::new(
+            LifecycleEvent::TurnStarted {
+                prompt: "hello".to_string(),
+                task_id: None,
+            },
+        ))])
+        .await?;
+
+    // -- Check: the label still reads the pre-turn branch.
+    assert_eq!(driver.coordinator().repo_branch(), Some("branch-one"));
+    Ok(())
+}
+
+/// WHEN the caller ran outside a git repository, THEN the turn-end refresh is a
+/// no-op and the loop behavior is unchanged.
+#[tokio::test]
+async fn render_loop_turn_completed_outside_git_repo_leaves_branch_absent() -> Result<()> {
+    // -- Setup & Fixtures: a plain directory with no git repository.
+    let temp_dir =
+        tempfile::TempDir::new().map_err(|e| format!("failed to create temp dir: {e}"))?;
+    let plain = temp_dir.path().join("plain");
+    fs::create_dir_all(&plain).map_err(|e| format!("failed to create dir: {e}"))?;
+
+    let mut driver = RenderLoopDriver::new(120, 30);
+    driver
+        .coordinator_mut()
+        .set_repo_branch_caller_cwd(Some(plain));
+    assert_eq!(driver.coordinator().repo_branch(), None);
+
+    // -- Exec: publish the turn-end spine step, then let the loop exit.
+    driver
+        .advance(&[DriveEvent::Lifecycle(Box::new(spine_turn_completed()))])
+        .await?;
+
+    // -- Check: the turn-end refresh leaves the label absent.
+    assert_eq!(driver.coordinator().repo_branch(), None);
     Ok(())
 }

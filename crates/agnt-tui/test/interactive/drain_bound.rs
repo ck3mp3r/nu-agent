@@ -110,7 +110,7 @@ async fn test_render_loop_folds_a_burst_beyond_the_cap_across_wakes() -> Result<
             terminal_rx,
             &mut live,
             crate::interactive::RenderLoopChannels {
-                branch_rx,
+                branch_rx: Some(branch_rx),
                 theme_persist_tx: None,
                 stream: bus_for_loop.stream(),
                 narration: bus_for_loop.narration(),

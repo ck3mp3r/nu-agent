@@ -14,7 +14,7 @@
 
 use std::time::Instant;
 
-use agnt_runtime::bus::ReceiveError;
+use agnt_runtime::bus::{LifecycleEvent, ReceiveError};
 use agnt_runtime::orchestrator::events::OrchestratorEvent;
 use tokio::sync::mpsc;
 
@@ -82,6 +82,10 @@ pub(crate) async fn run_render_loop<
     // interval keeps its own copy: without it a wake cannot tell on-time from
     // far-late, and a stall leaves no evidence.
     let mut tick_deadline = tokio::time::Instant::now();
+    // A branch lane exists only while a watcher owns its sender, so the arm is
+    // guarded: with no lane the select must never poll a receive on a closed
+    // channel, which is ready on every pass and would starve the tick.
+    let branch_lane_live = channels.branch_rx.is_some();
 
     loop {
         tokio::select! {
@@ -328,11 +332,17 @@ pub(crate) async fn run_render_loop<
                 // first live turn that starts after a switch ends the batch, and
                 // the gate becomes the only card source again. A lag skips whole
                 // spine steps; a skipped step is never guessed at.
-                if let Ok(event) = event
-                    && coordinator.reduce_lifecycle(&event)
-                    && flush_pending(coordinator, &event_tx, cancel_controller, &channels)
-                {
-                    return;
+                if let Ok(event) = event {
+                    if coordinator.reduce_lifecycle(&event)
+                        && flush_pending(coordinator, &event_tx, cancel_controller, &channels)
+                    {
+                        return;
+                    }
+                    // A turn end re-reads the branch off the loop task, so a
+                    // dead watcher cannot leave the label as a startup snapshot.
+                    if matches!(event, LifecycleEvent::TurnCompleted { .. }) {
+                        coordinator.refresh_repo_branch().await;
+                    }
                 }
                 let _ = coordinator.render_if_needed(live_terminal);
             }
@@ -347,7 +357,7 @@ pub(crate) async fn run_render_loop<
                     let _ = coordinator.render_if_needed(live_terminal);
                 }
             }
-            _ = channels.branch_rx.recv() => {
+            _ = recv_branch_signal(&mut channels.branch_rx), if branch_lane_live => {
                 coordinator.refresh_repo_branch().await;
                 let _ = coordinator.render_if_needed(live_terminal);
             }
@@ -407,3 +417,19 @@ pub(crate) async fn run_render_loop<
         }
     }
 }
+
+// region:    --- Support
+
+/// Resolves on the next branch-watcher signal. The arm that awaits this is
+/// guarded on a live lane, so the no-lane case never polls; it still awaits
+/// forever rather than completing, so no arm can fire on a lane that is gone.
+async fn recv_branch_signal(branch_rx: &mut Option<mpsc::Receiver<()>>) {
+    match branch_rx {
+        Some(rx) => {
+            rx.recv().await;
+        }
+        None => std::future::pending::<()>().await,
+    }
+}
+
+// endregion: --- Support

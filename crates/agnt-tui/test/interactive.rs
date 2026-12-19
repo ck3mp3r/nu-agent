@@ -244,7 +244,7 @@ async fn turn_completion_drains_stacked_prompts_without_terminal_input() -> Resu
             terminal_rx,
             &mut live,
             crate::interactive::RenderLoopChannels {
-                branch_rx,
+                branch_rx: Some(branch_rx),
                 theme_persist_tx: None,
                 stream: bus_for_loop.stream(),
                 narration: bus_for_loop.narration(),
@@ -358,7 +358,7 @@ async fn stale_key_stamp_records_the_input_wait() -> Result<()> {
             terminal_rx,
             &mut live,
             crate::interactive::RenderLoopChannels {
-                branch_rx,
+                branch_rx: Some(branch_rx),
                 theme_persist_tx: None,
                 stream: bus_for_loop.stream(),
                 narration: bus_for_loop.narration(),

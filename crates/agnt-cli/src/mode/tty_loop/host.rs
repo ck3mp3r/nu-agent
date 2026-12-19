@@ -31,7 +31,7 @@ use super::super::{
     A2aContext, TaskTerminal, attach_a2a_context_session, run_with_agent_lifecycle,
 };
 use super::command::{serve_command, toggle_mcp};
-use super::location::SessionLocation;
+use super::location::refresh_location;
 use super::selection::{apply_theme, picker_catalogs};
 use super::turn::{PeerTurn, next_peer, peer_turn_report, post, serve_under_loop, turn_report};
 use super::{LoopRun, ModeHand, PickerCatalogs, SelectionHand, StartTurn, apply_selection};
@@ -181,11 +181,10 @@ where
     // from the runtime this mode holds — the loop learns every later change from
     // the switch reports this mode sends back — and they are posted first, so the
     // first frame names the session it belongs to. Where the session runs is read
-    // once, here, on the blocking pool: the branch read is a subprocess and ref
-    // files, and no paint may wait on one.
-    let location = read_location(runtime.mcp_caller_cwd().map(std::path::Path::to_path_buf)).await;
+    // here, on the blocking pool, and read again at every turn end: the branch
+    // read is a subprocess and ref files, and no paint may wait on one.
     let (post_tx, postings) = std::sync::mpsc::channel::<LoopPosting>();
-    post(&post_tx, LoopPosting::Status(location.status(runtime)));
+    let mut location = refresh_location(runtime, &post_tx).await;
 
     // The peer lanes the loop serves beside the prompt line. The task-cancel
     // channel has one consumer and the loop is it: a receiver a turn consumed
@@ -287,10 +286,12 @@ where
                     None,
                 )
                 .await;
+                drop(running);
                 if let Some(end) = served.ended {
                     return end;
                 }
                 post(&post_tx, LoopPosting::Turn(served.settled.report));
+                location = refresh_location(runtime, &post_tx).await;
             }
             task = next_peer(&mut peer_tasks), if tasks_open => {
                 let Some(task) = task else {
@@ -338,6 +339,7 @@ where
                     return end;
                 }
                 post(&post_tx, LoopPosting::Turn(served.settled.report));
+                location = refresh_location(runtime, &post_tx).await;
             }
             turn = prompts.recv(), if turns_open => {
                 let Some(request) = turn else {
@@ -361,10 +363,12 @@ where
                     None,
                 )
                 .await;
+                drop(running);
                 if let Some(end) = served.ended {
                     return end;
                 }
                 post(&post_tx, LoopPosting::Turn(served.settled));
+                location = refresh_location(runtime, &post_tx).await;
             }
         }
     }
@@ -423,19 +427,6 @@ fn session_drawer<RU: RuntimeAccess>(
         None => view,
     };
     Arc::new(Mutex::new(view))
-}
-
-/// Read where the session runs, off the loop's task.
-/// The branch read is a subprocess and a few ref files, so it goes to the blocking
-/// pool: the loop's task is the one that paints, and no paint may wait on git.
-async fn read_location(cwd: Option<std::path::PathBuf>) -> SessionLocation {
-    match tokio::task::spawn_blocking(move || SessionLocation::read(cwd)).await {
-        Ok(location) => location,
-        Err(join_error) => {
-            log::warn!("the session's location read failed: {join_error}");
-            SessionLocation::default()
-        }
-    }
 }
 
 /// The mode's result from the loop's own end.

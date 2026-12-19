@@ -1,4 +1,4 @@
-//! Where the session runs, as the mode read it when the loop opened.
+//! Where the session runs, as the mode reads it.
 //!
 //! The working path and the branch are session-environment facts. The repository
 //! read lives here as a copy of the TUI's own contract: lifting it into the
@@ -7,15 +7,20 @@
 //! user's home and nothing else — the view cuts the label to its budget, so what
 //! is handed over here is the fact, not a line.
 //!
-//! The facts are read once, at loop open. A branch that moves under a running
-//! session is not watched by this surface: the TUI's head-file watcher is its own,
-//! and a watcher here is its own task.
+//! The facts are read at loop open and read again at each turn end, and the loop's
+//! status adopts every read: a branch that moved under a running session reaches
+//! the footer without a process restart. Nothing watches the repository between
+//! turn ends — the TUI's head-file watcher is its own.
 
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::Sender;
 use std::{fs, process::Command};
 
+use agnt_runtime::conversation::contracts::RuntimeAccess;
 use agnt_runtime::protocol::model_switching::ModelSwitching;
-use agnt_tty::LoopStatus;
+use agnt_tty::{LoopPosting, LoopStatus};
+
+use super::turn::post;
 
 // region:    --- Types
 
@@ -43,6 +48,42 @@ enum HeadState {
 }
 
 // endregion: --- Types
+
+// region:    --- Functions
+
+/// Re-read where the session runs, and post the fresh status to the loop.
+///
+/// The mode calls this at loop open and at every turn end, so a branch that moved
+/// while a turn ran reaches the footer without a process restart. The fresh facts
+/// come back for the mode to bind: the switch answers a later picker row makes are
+/// built from the location the mode holds, so a switch after a refresh names the
+/// branch the repository has now.
+pub(crate) async fn refresh_location<R>(
+    runtime: &R,
+    post_tx: &Sender<LoopPosting>,
+) -> SessionLocation
+where
+    R: RuntimeAccess + ModelSwitching,
+{
+    let location = read_location(runtime.mcp_caller_cwd().map(Path::to_path_buf)).await;
+    post(post_tx, LoopPosting::Status(location.status(runtime)));
+    location
+}
+
+/// Read where the session runs, off the loop's task.
+/// The branch read is a subprocess and a few ref files, so it goes to the blocking
+/// pool: the loop's task is the one that paints, and no paint may wait on git.
+async fn read_location(cwd: Option<PathBuf>) -> SessionLocation {
+    match tokio::task::spawn_blocking(move || SessionLocation::read(cwd)).await {
+        Ok(location) => location,
+        Err(join_error) => {
+            log::warn!("the session's location read failed: {join_error}");
+            SessionLocation::default()
+        }
+    }
+}
+
+// endregion: --- Functions
 
 // region:    --- Constructors
 

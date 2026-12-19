@@ -28,7 +28,7 @@ pub struct TuiInteractiveUi {
 /// the surface's own state and never ride a channel here — they come back on
 /// the reply hand carried by the `UiRequest`.
 pub(crate) struct RenderLoopChannels<'a> {
-    pub(crate) branch_rx: mpsc::Receiver<()>,
+    pub(crate) branch_rx: Option<mpsc::Receiver<()>>,
     pub(crate) theme_persist_tx: Option<mpsc::Sender<String>>,
     pub(crate) stream: &'a Stream,
     pub(crate) narration: &'a Narration,
@@ -229,15 +229,18 @@ impl TuiInteractiveUi {
         // Subscribe a filesystem watcher to git ref files before the loop starts
         // so branch changes are delivered as events, not polled.
         let watch_targets = coordinator.repo_branch_watch_targets();
-        let (branch_tx, branch_rx) = mpsc::channel(8);
-        let branch_watcher = if watch_targets.is_empty() {
-            None
+        // The receiver exists only when a watcher owns the sender: with no
+        // watcher the lane is closed, and a loop arm on a closed lane would be
+        // ready on every pass.
+        let (branch_watcher, branch_rx) = if watch_targets.is_empty() {
+            (None, None)
         } else {
+            let (branch_tx, branch_rx) = mpsc::channel(8);
             match crate::runtime::branch_watcher::spawn_branch_watcher(watch_targets, branch_tx) {
-                Ok(w) => Some(w),
+                Ok(w) => (Some(w), Some(branch_rx)),
                 Err(e) => {
                     log::warn!("git branch watcher failed: {e}");
-                    None
+                    (None, None)
                 }
             }
         };

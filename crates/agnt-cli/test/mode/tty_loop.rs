@@ -1,18 +1,24 @@
 //! The TTY loop's mode side: what applying a confirmed picker row answers the
-//! loop.
+//! loop, and what the re-read of the session's location posts beside it.
+
+use std::path::Path;
+use std::process::Command;
+use std::{fs, sync::mpsc::Receiver};
 
 use agnt_runtime::orchestrator::events::UiRequest;
 use agnt_runtime::protocol::events::{PromptRecord, PromptStamps, SessionRecord};
 use agnt_runtime::protocol::model_switching::ModelSwitching;
 use agnt_runtime::session::management::SessionPersistence;
 use agnt_tty::policy::{ContentTier, UiPolicy, Verbosity};
-use agnt_tty::{LoopStatus, SwitchReport};
+use agnt_tty::{LoopPosting, LoopStatus, SwitchReport};
 
 use super::*;
 
 use crate::mode::tty::TtyModeOptions;
 use crate::mode::tty_loop::apply_selection;
-use crate::mode::tty_loop::location::SessionLocation;
+use crate::mode::tty_loop::location::{SessionLocation, refresh_location};
+
+use super::support::*;
 
 // region:    --- Fixtures
 
@@ -116,6 +122,45 @@ fn report(rx: &std::sync::mpsc::Receiver<SwitchReport>) -> Result<SwitchReport> 
 /// so the fixture holds no location at all.
 fn location() -> SessionLocation {
     SessionLocation::read(None)
+}
+
+/// The next posting the loop was handed.
+fn posted(rx: &Receiver<LoopPosting>) -> Result<LoopPosting> {
+    rx.try_recv()
+        .map_err(|err| format!("the loop was handed no posting: {err}").into())
+}
+
+/// One git command in `dir`, answering its trimmed stdout.
+fn run_git(dir: &Path, args: &[&str]) -> Result<String> {
+    let output = Command::new("git")
+        .current_dir(dir)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .args(args)
+        .output()
+        .map_err(|err| format!("git did not run: {err}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "git {} failed: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&output.stderr)
+        )
+        .into());
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+}
+
+/// A scratch repository under `path`, checked out on `branch`.
+fn init_repo(path: &Path, branch: &str) -> Result<()> {
+    fs::create_dir_all(path)?;
+    run_git(path, &["init"])?;
+    run_git(path, &["config", "user.email", "nu-agent@test.local"])?;
+    run_git(path, &["config", "user.name", "nu-agent-test"])?;
+    fs::write(path.join("README.md"), "seed\n")?;
+    run_git(path, &["add", "README.md"])?;
+    run_git(path, &["commit", "-m", "seed"])?;
+    run_git(path, &["checkout", "-b", branch])?;
+    Ok(())
 }
 
 // endregion:    --- Fixtures
@@ -251,6 +296,61 @@ async fn test_mode_tty_loop_apply_selection_ignores_a_request_it_does_not_switch
         rx.try_recv().is_err(),
         "a request this mode does not apply leaves no row to paint"
     );
+    Ok(())
+}
+
+/// WHEN a branch moved under a running session, THEN the re-read posts the status
+/// the repository's HEAD names now, so the footer the loop paints after the settle
+/// follows the switch without a process restart.
+#[tokio::test]
+async fn test_mode_tty_loop_refresh_location_posts_the_branch_the_head_names_now() -> Result<()> {
+    // -- Setup & Fixtures: a scratch repository on branch-one, and a runtime whose
+    // session runs in it.
+    let temp = tempfile::TempDir::new()?;
+    let repo = temp.path().join("repo");
+    init_repo(&repo, "branch-one")?;
+    let runtime = TranscriptRuntime::new(Vec::new()).with_caller_cwd(repo.clone());
+    let (tx, rx) = std::sync::mpsc::channel::<LoopPosting>();
+    let label = Some(repo.to_string_lossy().into_owned());
+
+    // -- Exec: one re-read, an external branch switch, then a second re-read.
+    let before = refresh_location(&runtime, &tx).await;
+    run_git(&repo, &["checkout", "-b", "branch-two"])?;
+    let after = refresh_location(&runtime, &tx).await;
+
+    // -- Check: each re-read posted the status of where the session ran, and the
+    // second names the branch the repository has now.
+    let status = |branch: &str| {
+        LoopPosting::Status(
+            LoopStatus::new("test/model", None)
+                .with_location(label.clone(), Some(branch.to_string())),
+        )
+    };
+    assert_eq!(posted(&rx)?, status("branch-one"));
+    assert_eq!(posted(&rx)?, status("branch-two"));
+    assert_eq!(after, SessionLocation::read(Some(repo)));
+    assert_ne!(before, after);
+    Ok(())
+}
+
+/// WHEN the session runs in no working directory, THEN the re-read still posts the
+/// facts as read — no branch — and the mode keeps a location with nothing in it.
+#[tokio::test]
+async fn test_mode_tty_loop_refresh_location_posts_a_session_with_no_working_directory()
+-> Result<()> {
+    // -- Setup & Fixtures
+    let runtime = TranscriptRuntime::new(Vec::new());
+    let (tx, rx) = std::sync::mpsc::channel::<LoopPosting>();
+
+    // -- Exec
+    let location = refresh_location(&runtime, &tx).await;
+
+    // -- Check
+    assert_eq!(
+        posted(&rx)?,
+        LoopPosting::Status(LoopStatus::new("test/model", None))
+    );
+    assert_eq!(location, SessionLocation::default());
     Ok(())
 }
 
