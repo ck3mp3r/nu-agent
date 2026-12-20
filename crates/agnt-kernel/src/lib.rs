@@ -1,8 +1,13 @@
 //! agnt-kernel — the eventing substrate of nu-agent.
 //!
-//! Invariant 0: the kernel contains data and eventing mechanics only. No
-//! surface may appear in this crate — tui, a2a, acp, plugin — vocabulary and
-//! naming included.
+//! Invariant 0: the kernel carries data, eventing mechanics, and canonical
+//! vocabulary only. The vocabulary is part of the data plane: domain event and
+//! wire names, including mechanism-derived event kinds (such as the `Mcp*`
+//! kinds), the A2A protocol record vocabulary in `a2a`, and the one canonical
+//! wire-name table a kernel type owns (`as_str`). What may not appear in this
+//! crate is a surface's rendering or a consumer concern — no display, no
+//! layout, no text shaped for one renderer — and the kernel must not depend on
+//! any surface or transport crate.
 
 // region:    --- Modules
 

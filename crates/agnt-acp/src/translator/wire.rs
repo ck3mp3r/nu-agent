@@ -18,14 +18,7 @@ pub(super) fn tool_kind(kind: KernelToolKind) -> ToolKind {
         KernelToolKind::Builtin(BuiltinKind::Grep | BuiltinKind::Glob) => ToolKind::Search,
         KernelToolKind::Builtin(BuiltinKind::Nu) => ToolKind::Execute,
         KernelToolKind::Builtin(BuiltinKind::Http) => ToolKind::Fetch,
-        KernelToolKind::Builtin(
-            BuiltinKind::Skill
-            | BuiltinKind::SpawnAgent
-            | BuiltinKind::TerminateAgent
-            | BuiltinKind::SendMessage
-            | BuiltinKind::ListAgents,
-        )
-        | KernelToolKind::Other => ToolKind::Other,
+        KernelToolKind::Builtin(BuiltinKind::Skill) | KernelToolKind::Other => ToolKind::Other,
     }
 }
 

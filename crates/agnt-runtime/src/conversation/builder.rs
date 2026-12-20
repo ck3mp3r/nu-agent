@@ -191,97 +191,6 @@ pub fn builtin_tool_definitions() -> Result<Vec<ToolDefinition>, EmptyToolName> 
         },
     ])
 }
-/// Tool definitions available to any agent that can send messages.
-pub fn messaging_tool_definitions() -> Result<Vec<ToolDefinition>, EmptyToolName> {
-    Ok(vec![ToolDefinition {
-        annotations: ToolAnnotations::default(),
-        name: ToolName::new("send_message")?,
-        description: "Send a message to another agent. Messages are delivered as conversation turns to the target agent. \
-                       Use the agent names provided in your task instructions — you know your own name and your \
-                       --parent-name at birth. The response comes back asynchronously as a new conversation turn.".to_string(),
-        parameters: json!({
-            "type": "object",
-            "properties": {
-                "to": { "type": "string", "description": "Target agent name" },
-                "message": { "type": "string", "description": "Message content" },
-                "kind": {
-                    "type": "string",
-                    "description": "Message type: 'message' (generic/informational, default), 'task' (task assignment), 'completion' (task results), 'question' (blocked, needs decision)",
-                    "enum": ["message", "task", "completion", "question"],
-                    "default": "message"
-                }
-            },
-            "required": ["to", "message"]
-        }),
-    }])
-}
-
-/// Tool definitions for orchestrator agents that can spawn sub-agents.
-pub fn orchestrator_tool_definitions(
-    available_agents: &[PersonaSummary],
-) -> Result<Vec<ToolDefinition>, EmptyToolName> {
-    let description = if available_agents.is_empty() {
-        "Spawn a new agent in a tmux pane. No agent personas found. Create .agents/<name>.md files to define agents.".to_string()
-    } else {
-        let mut desc = String::from(
-            "Spawn a new agent in a tmux pane (in a window called \"agents\"). \
-             Communicate with spawned agents via `send_message`. \
-             The user can also interact directly with spawned agent panes.\n\n\
-             Available agents:\n",
-        );
-        for agent in available_agents {
-            desc.push_str(&format!("- {}", agent.name));
-            if let Some(d) = &agent.description {
-                desc.push_str(&format!(": {d}"));
-            }
-            desc.push('\n');
-        }
-        desc
-    };
-
-    Ok(vec![
-        ToolDefinition {
-            annotations: ToolAnnotations::default(),
-            name: ToolName::new("spawn_agent")?,
-            description,
-            parameters: json!({
-                "type": "object",
-                "properties": {
-                    "agent": { "type": "string", "description": "Persona name (loads .agents/<name>.md)" },
-                    "name": { "type": "string", "description": "Instance identity (optional, defaults to agent-N)" }
-                },
-                "required": ["agent"]
-            }),
-        },
-        ToolDefinition {
-            annotations: ToolAnnotations::default(),
-            name: ToolName::new("terminate_agent")?,
-            description:
-                "Terminate a running sub-agent by name. Kills its tmux pane and deregisters it."
-                    .to_string(),
-            parameters: json!({
-                "type": "object",
-                "properties": {
-                    "name": { "type": "string", "description": "Agent name to terminate" }
-                },
-                "required": ["name"]
-            }),
-        },
-    ])
-}
-
-/// Tool definitions available only to orchestrator agents that can list peers.
-pub fn list_agents_tool_definitions() -> Result<Vec<ToolDefinition>, EmptyToolName> {
-    Ok(vec![ToolDefinition {
-        annotations: ToolAnnotations::default(),
-        name: ToolName::new("list_agents")?,
-        description: "List all connected agents and their names".to_string(),
-        parameters: json!({
-            "type": "object",
-            "properties": {},
-        }),
-    }])
-}
 
 /// Result of assembling the full tool definition set.
 pub struct ToolAssembly {
@@ -322,9 +231,6 @@ pub fn assemble_tool_definitions(
         .collect::<Result<Vec<_>, _>>()?;
 
     tool_definitions.extend(builtin_tool_definitions()?);
-    // Old mailbox tools removed in favour of A2A:
-    // tool_definitions.extend(messaging_tool_definitions());    // send_message
-    // tool_definitions.extend(list_agents_tool_definitions());  // list_agents
     tool_definitions.extend(peer_tool_definitions);
 
     let available_agents = {
@@ -336,8 +242,6 @@ pub fn assemble_tool_definitions(
         );
         resolver.list_available()
     };
-    // Old orchestrator tools removed in favour of A2A:
-    // tool_definitions.extend(orchestrator_tool_definitions(&available_agents));  // spawn_agent, terminate_agent
 
     let mcp_definitions = discovered_mcp_tools
         .iter()

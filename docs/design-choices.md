@@ -59,8 +59,8 @@ What it may not contain is a **transformation stage**: a reshape or mapping whos
 
 Corollaries:
 
-- The kernel prints nothing and supplies no text mapping. A layer that needs text declares its own trait and implements it for the kernel type.
-- No `as_str`-style table on a kernel enum. Parsing text **into** a variant at the boundary is correct and belongs there (`impl FromStr for BuiltinKind`); rendering a variant back to text does not.
+- The kernel prints nothing and builds no per-layer text mapping. A canonical spelling — the one wire-and-print name a type owns, such as `PermissionDecision::as_str`, `BuiltinKind::as_str`, or `ToolErrorKind::as_str` — is kernel vocabulary, not a rendering, and belongs there. A layer that needs text beyond that spelling declares its own trait and implements it for the kernel type.
+- One canonical name table per kernel enum. Parsing text **into** a variant at the boundary is correct and belongs there (`impl FromStr for BuiltinKind`); a second, layer-specific or shape-changing spelling on the same enum is the defect.
 - **Identity contract.** An entity derives its identifier however it likes — content hash, counter, uuid — provided it keeps the contract:
   1. **Derived, never supplied.** The id comes from the entity's own content, or from a monotonic source inside the owning layer. A caller never hands one in.
   2. **Deterministic where replay matters.** If the entity crosses a persistence boundary, the same content must yield the same id in any process. A random value there is a defect, not a choice.

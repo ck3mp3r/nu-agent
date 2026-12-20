@@ -34,7 +34,12 @@ pub(crate) fn pre_authorize_fs_tool(
     let preview = match kind {
         BuiltinKind::Edit => EditTool::preview(&args, cwd)?,
         BuiltinKind::Nu => nu_command(arguments)?,
-        _ => return None,
+        BuiltinKind::Read
+        | BuiltinKind::Skill
+        | BuiltinKind::Http
+        | BuiltinKind::Grep
+        | BuiltinKind::Glob
+        | BuiltinKind::Ast => return None,
     };
 
     Some(PreAuthorizeOutput {

@@ -163,7 +163,7 @@ impl AppState {
     /// and leaves `active_prompt_id` at `None`, so it owns the surface without
     /// owning a queued prompt and the queue's own guard cannot see it. The turn
     /// end releases the lock, and the next take drains what stacked.
-    pub fn take_next_prompt_for_execution(&mut self) -> Option<String> {
+    pub(crate) fn take_next_prompt_for_execution(&mut self) -> Option<String> {
         // A running turn holds the queue whatever owns it. Stacking stays
         // allowed: the prompts below wait for the release, and the block they
         // coalesce into is the one the release delivers.

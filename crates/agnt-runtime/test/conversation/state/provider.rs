@@ -4,15 +4,33 @@
 //! reader that cannot be served must yield instead of waiting: a wedged build
 //! then holds only the consumer that started it.
 
+use std::collections::HashMap;
+
 use rig::test_utils::MockCompletionModel;
 
 use super::*;
+use crate::config::{ModelConfig, ProviderConfig, resolve_preamble};
+use crate::conversation::managers::ProviderManager;
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
 /// A slot holding a built mock model.
 fn slot() -> ModelSlot {
     ModelSlot::from_model(MockCompletionModel::default().erase())
+}
+
+/// A startup plugin config whose provider block carries `preamble`, listing
+/// `model` under it.
+fn plugin_config_with_preamble(provider: &str, model: &str, preamble: &str) -> PluginConfig {
+    let provider_config = ProviderConfig {
+        preamble: Some(preamble.to_string()),
+        models: HashMap::from([(model.to_string(), ModelConfig::default())]),
+        ..ProviderConfig::default()
+    };
+    PluginConfig {
+        providers: HashMap::from([(provider.to_string(), provider_config)]),
+        ..PluginConfig::default()
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -154,6 +172,126 @@ async fn ensure_installs_the_built_model() -> Result<()> {
     assert!(
         slot.try_built().is_some(),
         "the slot serves the built model"
+    );
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Preamble across a model switch
+// ---------------------------------------------------------------------------
+
+/// WHEN switch_model resolves a new model, THE config preamble SHALL be the
+/// canonical resolution for the new provider/model, never the silent `None` a
+/// whole-config replacement leaves behind.
+#[test]
+fn test_conversation_state_provider_switch_model_reresolves_preamble() -> Result<()> {
+    // -- Setup & Fixtures
+    let plugin_config = plugin_config_with_preamble("openai", "gpt-5.4", "You speak plainly.");
+    let expected = resolve_preamble(&plugin_config, "openai", "gpt-5.4")
+        .ok_or("the provider preamble should resolve")?;
+    let mut state = ProviderState::new(Config::default(), Some(plugin_config));
+
+    // -- Exec
+    state.switch_model("openai/gpt-5.4")?;
+
+    // -- Check
+    assert_eq!(
+        ProviderManager::provider_config(&state).preamble.as_deref(),
+        Some(expected.as_str()),
+        "the switch re-derives the preamble for the new provider/model"
+    );
+    Ok(())
+}
+
+/// WHEN the resolved provider/model carries the same preamble as the outgoing
+/// config, THEN a model switch SHALL leave the config preamble byte-identical.
+#[test]
+fn test_conversation_state_provider_switch_model_keeps_the_preamble_bytes() -> Result<()> {
+    // -- Setup & Fixtures
+    let plugin_config = plugin_config_with_preamble("openai", "gpt-4o", "You speak plainly.");
+    let outgoing = resolve_preamble(&plugin_config, "openai", "gpt-4o")
+        .ok_or("the provider preamble should resolve")?;
+    let config = Config {
+        provider: "openai".to_string(),
+        model: "gpt-4o".to_string(),
+        preamble: Some(outgoing.clone()),
+        ..Config::default()
+    };
+    let mut state = ProviderState::new(config, Some(plugin_config));
+
+    // -- Exec
+    state.switch_model("openai/gpt-5.4")?;
+
+    // -- Check
+    assert_eq!(
+        ProviderManager::provider_config(&state).preamble.as_deref(),
+        Some(outgoing.as_str()),
+        "a same-provider switch holds the preamble bytes"
+    );
+    Ok(())
+}
+
+/// WHEN a switch lands on a provider with its own preamble, THE config
+/// preamble SHALL be the new provider's, not the outgoing one.
+#[test]
+fn test_conversation_state_provider_switch_model_takes_the_new_provider_preamble() -> Result<()> {
+    // -- Setup & Fixtures
+    let mut plugin_config = plugin_config_with_preamble("openai", "gpt-4o", "OpenAI preamble.");
+    plugin_config.providers.insert(
+        "anthropic".to_string(),
+        ProviderConfig {
+            preamble: Some("Anthropic preamble.".to_string()),
+            models: HashMap::from([("claude-sonnet-4".to_string(), ModelConfig::default())]),
+            ..ProviderConfig::default()
+        },
+    );
+    let outgoing = resolve_preamble(&plugin_config, "openai", "gpt-4o")
+        .ok_or("the outgoing provider preamble should resolve")?;
+    let config = Config {
+        provider: "openai".to_string(),
+        model: "gpt-4o".to_string(),
+        preamble: Some(outgoing),
+        ..Config::default()
+    };
+    let mut state = ProviderState::new(config, Some(plugin_config));
+
+    // -- Exec
+    state.switch_model("anthropic/claude-sonnet-4")?;
+
+    // -- Check
+    assert_eq!(
+        ProviderManager::provider_config(&state).preamble.as_deref(),
+        Some("Anthropic preamble."),
+        "the switch adopts the new provider's preamble"
+    );
+    Ok(())
+}
+
+/// IF resolve_model fails for the new spec, THEN switch_model SHALL return its
+/// error and leave the previous config, preamble included, unchanged.
+#[test]
+fn test_conversation_state_provider_switch_model_failed_resolve_keeps_the_preamble() -> Result<()> {
+    // -- Setup & Fixtures
+    let plugin_config = plugin_config_with_preamble("openai", "gpt-4o", "You speak plainly.");
+    let outgoing = resolve_preamble(&plugin_config, "openai", "gpt-4o")
+        .ok_or("the provider preamble should resolve")?;
+    let config = Config {
+        provider: "openai".to_string(),
+        model: "gpt-4o".to_string(),
+        preamble: Some(outgoing.clone()),
+        ..Config::default()
+    };
+    let mut state = ProviderState::new(config, Some(plugin_config));
+
+    // -- Exec
+    let failed = state.switch_model("not-a-provider-spec");
+
+    // -- Check
+    assert!(failed.is_err(), "a spec without a provider is refused");
+    assert_eq!(
+        ProviderManager::provider_config(&state).preamble.as_deref(),
+        Some(outgoing.as_str()),
+        "a failed switch leaves the previous preamble in place"
     );
     Ok(())
 }

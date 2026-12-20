@@ -164,7 +164,6 @@ pub const MEMBER_ROWS: &[&str] = &[
     "ARCH-6 agnt-tui/src/state/lifecycle.rs:77: `enqueue_immediate_submission_with_facts` has no consumer outside `agnt-tui`",
     "ARCH-6 agnt-tui/src/state/lifecycle.rs:91: `activate_next_prompt` has no consumer outside `agnt-tui`",
     "ARCH-6 agnt-tui/src/state/lifecycle.rs:134: `push_user_row` has no consumer outside `agnt-tui`",
-    "ARCH-6 agnt-tui/src/state/lifecycle.rs:166: `take_next_prompt_for_execution` has no consumer outside `agnt-tui`",
     "ARCH-6 agnt-tui/src/state/lifecycle.rs:205: `complete_active_prompt` has no consumer outside `agnt-tui`",
     "ARCH-6 agnt-tui/src/state/lifecycle.rs:227: `request_abort_confirmation` has no consumer outside `agnt-tui`",
     "ARCH-6 agnt-tui/src/state/lifecycle.rs:250: `sweep_expired_abort` has no consumer outside `agnt-tui`",

@@ -1,8 +1,5 @@
 use super::tool_defs::assemble_tool_definitions;
-use agnt_runtime::conversation::builder::{
-    builtin_tool_definitions, list_agents_tool_definitions, messaging_tool_definitions,
-    orchestrator_tool_definitions,
-};
+use agnt_runtime::conversation::builder::builtin_tool_definitions;
 use agnt_runtime::types::{ToolAnnotations, ToolDefinition, ToolName};
 use serde_json::json;
 
@@ -18,113 +15,6 @@ fn builtin_tool_registration_contains_exact_unprefixed_names() -> Result<()> {
     assert_eq!(
         names,
         vec!["read", "edit", "skill", "http", "grep", "glob", "nu", "ast"]
-    );
-    Ok(())
-}
-
-#[test]
-fn orchestrator_tool_registration_contains_exact_names() -> Result<()> {
-    let names = orchestrator_tool_definitions(&[])?
-        .into_iter()
-        .map(|tool| tool.name)
-        .collect::<Vec<_>>();
-
-    assert_eq!(names, vec!["spawn_agent", "terminate_agent"]);
-    Ok(())
-}
-
-#[test]
-fn orchestrator_tool_description_shows_no_agents_message_when_empty() -> Result<()> {
-    let defs = orchestrator_tool_definitions(&[])?;
-    let desc = &defs[0].description;
-    assert!(
-        desc.contains("No agent personas found"),
-        "Expected no-agents message, got: {desc}"
-    );
-    Ok(())
-}
-
-#[test]
-fn orchestrator_tool_description_lists_available_agents() -> Result<()> {
-    use agnt_runtime::protocol::persona::PersonaSummary;
-    let agents = vec![
-        PersonaSummary {
-            name: "coder".to_string(),
-            description: Some("Writes code".to_string()),
-            builtin: false,
-        },
-        PersonaSummary {
-            name: "reviewer".to_string(),
-            description: None,
-            builtin: false,
-        },
-    ];
-    let defs = orchestrator_tool_definitions(&agents)?;
-    let desc = &defs[0].description;
-    assert!(
-        desc.contains("coder: Writes code"),
-        "Expected coder entry, got: {desc}"
-    );
-    assert!(
-        desc.contains("- reviewer"),
-        "Expected reviewer entry, got: {desc}"
-    );
-    assert!(
-        desc.contains("send_message"),
-        "Expected send_message mention, got: {desc}"
-    );
-    assert!(desc.contains("tmux"), "Expected tmux mention, got: {desc}");
-    Ok(())
-}
-
-#[test]
-fn messaging_tool_registration_contains_only_send_message() -> Result<()> {
-    let names = messaging_tool_definitions()?
-        .into_iter()
-        .map(|tool| tool.name)
-        .collect::<Vec<_>>();
-
-    assert_eq!(names, vec!["send_message"]);
-    Ok(())
-}
-
-#[test]
-fn list_agents_tool_registration_contains_only_list_agents() -> Result<()> {
-    let names = list_agents_tool_definitions()?
-        .into_iter()
-        .map(|tool| tool.name)
-        .collect::<Vec<_>>();
-
-    assert_eq!(names, vec!["list_agents"]);
-    Ok(())
-}
-
-#[test]
-fn send_message_description_explains_delivery_semantics() -> Result<()> {
-    let defs = messaging_tool_definitions()?;
-    let send = defs
-        .iter()
-        .find(|d| d.name == "send_message")
-        .ok_or("should have send_message tool")?;
-    assert!(
-        send.description.contains("conversation turns"),
-        "Expected delivery semantics, got: {}",
-        send.description
-    );
-    assert!(
-        send.description.contains("asynchronously"),
-        "Expected async mention, got: {}",
-        send.description
-    );
-    assert!(
-        send.description.contains("task instructions"),
-        "Expected task instructions mention, got: {}",
-        send.description
-    );
-    assert!(
-        !send.description.contains("list_agents"),
-        "send_message description must not reference list_agents (sub-agents cannot use it), got: {}",
-        send.description
     );
     Ok(())
 }

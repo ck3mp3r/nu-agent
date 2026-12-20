@@ -150,7 +150,6 @@ pub async fn register_builtin(
         BuiltinKind::Ast => {
             make_grammar_tool::<AstTool>(def, cwd, max_bytes, cancel, grammar_stores)
         }
-        _ => return,
     };
     tool_server.add_dynamic_tool(tool);
 }

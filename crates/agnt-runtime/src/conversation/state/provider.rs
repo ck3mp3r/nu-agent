@@ -173,7 +173,13 @@ impl ProviderState {
             model: model_spec.to_string(),
             ..Default::default()
         };
-        let resolved = plugin_config.resolve_model(&role_config)?;
+        let mut resolved = plugin_config.resolve_model(&role_config)?;
+        // The whole config is replaced, and `resolve_model` owns no preamble:
+        // re-derive it for the new provider/model the way startup
+        // (`resolve_role_config`) and the persona override do, so the switch
+        // never strips the preamble part of the system prompt.
+        resolved.preamble =
+            crate::config::resolve_preamble(&plugin_config, &resolved.provider, &resolved.model);
         self.config = resolved;
         self.invalidate_cache();
         Ok(format_model_identity(
