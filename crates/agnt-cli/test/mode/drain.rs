@@ -6,7 +6,7 @@
 
 use super::*;
 
-use agnt_runtime::protocol::events::{PermissionRecord, RequestId, ToolCall};
+use agnt_runtime::protocol::events::{PermissionRecord, RequestId, SessionRecord, ToolCall};
 use agnt_runtime::tools::handler::ToolSource;
 use agnt_tty::renderer::UiRenderer;
 

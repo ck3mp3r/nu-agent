@@ -11,14 +11,18 @@
 mod a2a_log;
 mod drain;
 mod log_surface;
+#[cfg(feature = "tty")]
 mod tty;
+#[cfg(feature = "tty")]
 mod tty_loop;
 mod tui;
 mod turn_terminal;
 
 pub(crate) use a2a_log::run_log_mode;
 pub(crate) use log_surface::{LogRenderer, build_renderer};
+#[cfg(feature = "tty")]
 pub(crate) use tty::{TtyModeOptions, run_tty_mode};
+#[cfg(feature = "tty")]
 pub(crate) use tty_loop::{TerminalLoop, opens_loop, run_tty_loop_mode};
 pub use tui::run_tui_mode;
 pub(crate) use turn_terminal::{TaskTerminal, TaskTerminalRow};

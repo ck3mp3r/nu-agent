@@ -8,14 +8,18 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use agnt_runtime::bus::{DispositionsTx, LifecycleTx, NarrationTx, Stream, Subscription};
+#[cfg(feature = "tty")]
+use agnt_runtime::bus::Subscription;
+use agnt_runtime::bus::{DispositionsTx, LifecycleTx, NarrationTx, Stream};
 use agnt_runtime::conversation::contracts::RuntimeAccess;
 use agnt_runtime::protocol::contracts::CoreRuntime;
-use agnt_runtime::protocol::events::{
-    InferenceRecord, NarrationEvent, NoticeKind, SessionRecord, Usage,
-};
+#[cfg(feature = "tty")]
+use agnt_runtime::protocol::events::SessionRecord;
+#[cfg(feature = "tty")]
+use agnt_runtime::protocol::events::{InferenceRecord, NarrationEvent, NoticeKind, Usage};
 
 use agnt_tty::renderer::{RenderInput, UiRenderer};
+#[cfg(feature = "tty")]
 use agnt_tty::{LoopPosting, StreamedRows};
 
 /// The usage one turn's stream reported: one entry per completed call, in stream
@@ -23,6 +27,7 @@ use agnt_tty::{LoopPosting, StreamedRows};
 ///
 /// A turn can hold more than one call, and the accumulator that prints money counts
 /// per call, so the drain keeps them apart instead of summing them here.
+#[cfg(feature = "tty")]
 pub(crate) type UsageSink = Arc<std::sync::Mutex<Vec<Usage>>>;
 
 /// Where a streaming surface's rows go as it folds them.
@@ -31,12 +36,14 @@ pub(crate) type UsageSink = Arc<std::sync::Mutex<Vec<Usage>>>;
 /// this sink, and the loop paints it: the finished rows above its live region and
 /// the open tail inside it. `None` is a surface that paints its own frame, where
 /// the rows arrive through the writer and nowhere else.
+#[cfg(feature = "tty")]
 pub(crate) type FrameSink = Option<std::sync::mpsc::Sender<LoopPosting>>;
 
 /// The usage `record` reports, when it completes a call.
 ///
 /// The completion record is the one carrier of a call's totals, so this is the
 /// whole fold: no second decoder sits between the stream and the footer.
+#[cfg(feature = "tty")]
 pub(crate) fn record_usage(record: &SessionRecord) -> Option<Usage> {
     match record {
         SessionRecord::Inference(InferenceRecord::Completed { usage }) => Some(usage.clone()),
@@ -197,12 +204,14 @@ pub(crate) fn draw_permission_lane(
 /// draws no lifecycle row. The narration lane is read for one fact only: the warning a
 /// loop-hosted surface marks its status line with, which is footer state and never
 /// content.
+#[cfg(feature = "tty")]
 pub(crate) struct TranscriptLanes {
     stream: Stream,
     dispositions: DispositionsTx,
     narration: NarrationTx,
 }
 
+#[cfg(feature = "tty")]
 impl TranscriptLanes {
     /// The lanes, taken one hand at a time off the bus that owns them.
     pub(crate) fn new(
@@ -285,6 +294,7 @@ impl TranscriptLanes {
 // region:    --- Transcript support
 
 /// Fold one record's usage into the turn's sink, when the record completes a call.
+#[cfg(feature = "tty")]
 fn fold_usage(usage: &UsageSink, record: &SessionRecord) {
     let Some(call) = record_usage(record) else {
         return;
@@ -299,6 +309,7 @@ fn fold_usage(usage: &UsageSink, record: &SessionRecord) {
 ///
 /// The draw and the answer are one step: a row that landed is a row the surface
 /// owes, and nothing between the fold and the sink decides what a row says.
+#[cfg(feature = "tty")]
 fn draw_transcript_record<R: UiRenderer>(
     renderer: &Arc<std::sync::Mutex<R>>,
     frames: &FrameSink,
@@ -318,6 +329,7 @@ fn draw_transcript_record<R: UiRenderer>(
 /// The answer is the drawer's and the posting is the loop's own vocabulary, so
 /// the two meet here: the finished rows the loop prints and the open tail it keeps
 /// live ride one posting, and an answer holding no row costs the loop no paint.
+#[cfg(feature = "tty")]
 fn post_frame(frames: &FrameSink, rows: StreamedRows) {
     let Some(frames) = frames else {
         return;
@@ -336,6 +348,7 @@ fn post_frame(frames: &FrameSink, rows: StreamedRows) {
 /// shows and paints no row, so a resumed session replays none. Nothing else on the
 /// narration lane is a surface's to carry — a system line is transcript content and
 /// arrives as a record, and a turn error is the settle's own report.
+#[cfg(feature = "tty")]
 fn post_warning(frames: &FrameSink, event: &NarrationEvent) {
     let Some(frames) = frames else {
         return;
@@ -353,6 +366,7 @@ fn post_warning(frames: &FrameSink, event: &NarrationEvent) {
 }
 
 /// Fold every chunk the text lane already holds, oldest first.
+#[cfg(feature = "tty")]
 fn drain_transcript_text<R: UiRenderer>(
     rx: &mut Subscription<SessionRecord>,
     renderer: &Arc<std::sync::Mutex<R>>,

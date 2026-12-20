@@ -18,6 +18,10 @@ The runtime mode is resolved from three inputs and a built-in default. Highest f
 | `tty` | Interactive plain-text prompt and the same transcript as text. Without a terminal it renders one single turn with no composer. |
 | `headless` | Non-interactive standing log of A2A activity — the container mode. Served by `agent a2a`. |
 
+The `tty` mode needs the cargo feature `tty`: build it with `cargo build -p agnt-cli --features tty`.
+
+The `tty` mode is experimental. Its surface and behavior can change in any release.
+
 ```nu
 agent                     # TUI when nothing names another mode
 agent --mode tty          # plain-text prompt

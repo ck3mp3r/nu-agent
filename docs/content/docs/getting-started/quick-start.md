@@ -48,6 +48,10 @@ A single-turn run is a `--mode tty` run, so pipe the prompt and name the mode:
 "explain this repo" | agent --mode tty
 ```
 
+The `tty` mode needs the cargo feature `tty`: build it with `cargo build -p agnt-cli --features tty`.
+
+The `tty` mode is experimental. Its surface and behavior can change in any release.
+
 The input can be a plain string, or a record with `prompt` and an optional
 `context`:
 

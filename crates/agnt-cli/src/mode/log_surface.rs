@@ -7,6 +7,7 @@
 use agnt_tty::UiPolicy;
 use agnt_tty::UiRendererFactory;
 use agnt_tty::renderer::{RenderInput, UiRenderer};
+use agnt_tty::transcript_view::DEFAULT_WIDTH;
 
 // region:    --- Types
 
@@ -85,7 +86,7 @@ pub(crate) fn build_renderer<W: std::io::Write>(
     let kind: agnt_tty::policy::SurfaceKind = surface.kind();
     match surface.format() {
         agnt_tty::LogFormat::Text => {
-            let columns = super::tty::columns(surface.is_tty());
+            let columns = columns(surface.is_tty());
             LogRenderer::Text(Box::new(
                 agnt_tty::StderrUiFactory::new(writer, surface.is_tty(), theme)
                     .with_cwd(cwd.to_path_buf())
@@ -100,6 +101,15 @@ pub(crate) fn build_renderer<W: std::io::Write>(
             agnt_tty::renderer::wall_clock,
         )),
     }
+}
+
+/// The columns this surface paints at: the terminal's own, or the fallback a run
+/// without one keeps.
+pub(super) fn columns(is_terminal: bool) -> usize {
+    if !is_terminal {
+        return DEFAULT_WIDTH;
+    }
+    crossterm::terminal::size().map_or(DEFAULT_WIDTH, |(columns, _)| usize::from(columns))
 }
 
 // endregion: --- Functions

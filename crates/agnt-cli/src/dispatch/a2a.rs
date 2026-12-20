@@ -33,10 +33,9 @@ use nu_protocol::{Signals, Span};
 use crate::A2aArgs;
 use crate::AgentArgs;
 use crate::error::{Error, Result};
-use crate::mode::{
-    A2aContext, TerminalLoop, TtyModeOptions, TuiHydrationInput, TuiModeOptions, run_log_mode,
-    run_tty_loop_mode, run_tui_mode,
-};
+use crate::mode::{A2aContext, TuiHydrationInput, TuiModeOptions, run_log_mode, run_tui_mode};
+#[cfg(feature = "tty")]
+use crate::mode::{TerminalLoop, TtyModeOptions, run_tty_loop_mode};
 
 use super::config::init_highlight_languages;
 use super::mode_policy::ModePolicy;
@@ -429,6 +428,7 @@ pub async fn run_a2a(args: &AgentArgs, a2a: &A2aArgs) -> Result<()> {
                 .await
                 .map(|_| ())
         }
+        #[cfg(feature = "tty")]
         AgentMode::Tty => {
             // No prompt to serve, so the loop is the body: it hosts the session the
             // server's lanes feed. The URL the server bound is non-visual readiness —
@@ -451,6 +451,8 @@ pub async fn run_a2a(args: &AgentArgs, a2a: &A2aArgs) -> Result<()> {
             .await
             .map(|_| ())
         }
+        #[cfg(not(feature = "tty"))]
+        AgentMode::Tty => mode.ensure_a2a_entry_served(),
     };
 
     // Shut down the A2A agent after the interactive loop ends.

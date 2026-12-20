@@ -8,7 +8,8 @@ name = "agent"
 path = "src/main.rs"
 
 [features]
-integration = []
+tty = []
+integration = ["tty"]
 
 [[test]]
 name = "acp_e2e"

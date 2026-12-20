@@ -96,6 +96,10 @@ the built-in `tui`. An empty `AGENT_MODE` counts as unset. A value no mode
 answers to is a hard error that names its source: the key, with the line it sits
 on, or the variable.
 
+The `tty` mode needs the cargo feature `tty`: build it with `cargo build -p agnt-cli --features tty`.
+
+The `tty` mode is experimental. Its surface and behavior can change in any release.
+
 #### `on_prompt` budget
 
 A plugin that declares the `on_prompt` capability adds a turn-scoped section

@@ -24,8 +24,7 @@ use agnt_tty::UiPolicy;
 use crate::error::{Error, Result};
 
 use super::drain::{DrainLanes, settle_drain};
-use super::turn_terminal::TaskTerminal;
-use super::{A2aContext, BootComplete, attach_a2a_context_session};
+use super::{A2aContext, BootComplete, TaskTerminal, attach_a2a_context_session};
 
 // region:    --- Types
 

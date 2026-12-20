@@ -545,10 +545,47 @@ fn test_dispatch_a2a_peer_tool_definitions_map_registry_one_to_one() -> Result<(
 /// WHEN the `agent a2a` entry point is asked whether it serves a mode, THEN every
 /// mode is served: headless is the standing log, TUI is the interactive screen,
 /// and TTY hosts the prompt loop over the same bridged lanes.
+#[cfg(feature = "tty")]
 #[test]
 fn test_dispatch_a2a_serves_every_mode() -> Result<()> {
     // -- Exec & Check
     for mode in [AgentMode::Tui, AgentMode::Tty, AgentMode::Headless] {
+        mode.ensure_a2a_entry_served()
+            .map_err(|e| format!("{mode:?} must be served: {e}"))?;
+    }
+    Ok(())
+}
+
+/// WHEN the build has no `tty` feature and the `agent a2a` entry point is asked
+/// whether it serves a mode, THEN TTY is refused by name, and the refusal says
+/// how to rebuild with the feature, while TUI and headless stay served.
+#[cfg(not(feature = "tty"))]
+#[test]
+fn test_dispatch_a2a_refuses_tty_without_the_feature() -> Result<()> {
+    // -- Setup & Fixtures
+    let served = [AgentMode::Tui, AgentMode::Headless];
+
+    // -- Exec
+    let err = AgentMode::Tty
+        .ensure_a2a_entry_served()
+        .err()
+        .ok_or("a tty run must be refused without the tty feature")?;
+
+    // -- Check
+    let message = err.to_string();
+    assert!(
+        message.contains("no tty surface"),
+        "the refusal names what the build lacks: {message}"
+    );
+    assert!(
+        message.contains("cargo feature `tty`"),
+        "the refusal names the feature: {message}"
+    );
+    assert!(
+        message.contains("cargo build -p agnt-cli --features tty"),
+        "the refusal names the rebuild command: {message}"
+    );
+    for mode in served {
         mode.ensure_a2a_entry_served()
             .map_err(|e| format!("{mode:?} must be served: {e}"))?;
     }

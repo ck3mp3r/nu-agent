@@ -68,7 +68,11 @@ impl ModePolicy for AgentMode {
                 "headless mode serves the A2A standing log; run `agent a2a --mode headless`"
                     .to_string(),
             )),
-            Self::Tui | Self::Tty => Ok(()),
+            Self::Tui => Ok(()),
+            #[cfg(feature = "tty")]
+            Self::Tty => Ok(()),
+            #[cfg(not(feature = "tty"))]
+            Self::Tty => Err(tty_refusal()),
         }
     }
 
@@ -78,7 +82,11 @@ impl ModePolicy for AgentMode {
     /// opens, so none is refused.
     fn ensure_a2a_entry_served(self) -> Result<()> {
         match self {
-            Self::Tty | Self::Tui | Self::Headless => Ok(()),
+            Self::Tui | Self::Headless => Ok(()),
+            #[cfg(feature = "tty")]
+            Self::Tty => Ok(()),
+            #[cfg(not(feature = "tty"))]
+            Self::Tty => Err(tty_refusal()),
         }
     }
 
@@ -100,3 +108,25 @@ impl ModePolicy for AgentMode {
 }
 
 // endregion: --- ModePolicy
+
+// region:    --- Support
+
+/// The one refusal for a build without the `tty` surface.
+#[cfg(not(feature = "tty"))]
+fn tty_refusal() -> Error {
+    // The message names the feature and the exact build command.
+    Error::Custom(
+        "this build has no tty surface; rebuild with the cargo feature `tty` (cargo build -p agnt-cli --features tty)"
+            .to_string(),
+    )
+}
+
+// endregion: --- Support
+
+// region:    --- Tests
+
+#[cfg(all(test, not(feature = "tty")))]
+#[path = "../../test/dispatch/mode_policy.rs"]
+mod mode_policy_test;
+
+// endregion: --- Tests

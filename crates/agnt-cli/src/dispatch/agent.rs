@@ -1,5 +1,6 @@
 //! Agent runtime construction and mode dispatch for the CLI.
 
+#[cfg(feature = "tty")]
 use std::io::IsTerminal;
 use std::sync::Arc;
 
@@ -27,10 +28,9 @@ use nu_protocol::{Signals, Span};
 use crate::AgentArgs;
 use crate::UiArgs;
 use crate::error::{Error, Result};
-use crate::mode::{
-    A2aContext, TerminalLoop, TtyModeOptions, TuiHydrationInput, TuiModeOptions, opens_loop,
-    run_tty_loop_mode, run_tty_mode, run_tui_mode,
-};
+use crate::mode::{A2aContext, TuiHydrationInput, TuiModeOptions, run_tui_mode};
+#[cfg(feature = "tty")]
+use crate::mode::{TerminalLoop, TtyModeOptions, opens_loop, run_tty_loop_mode, run_tty_mode};
 
 use super::config::init_highlight_languages;
 use super::mode_policy::ModePolicy;
@@ -308,6 +308,7 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
             .await
             .map(|_| ())
         }
+        #[cfg(feature = "tty")]
         AgentMode::Tty => {
             // TTY mode is the transcript as text: the TUI's message blocks, tool
             // cards, reasoning rail and spacing, painted on stderr. A run without
@@ -348,6 +349,8 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
                 .map(|_| ())
             }
         }
+        #[cfg(not(feature = "tty"))]
+        AgentMode::Tty => mode.ensure_local_entry_served(),
         // Refused at entry, before the build; it reports the same error so the
         // two paths cannot disagree.
         AgentMode::Headless => mode.ensure_local_entry_served(),

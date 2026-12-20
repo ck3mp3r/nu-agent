@@ -19,12 +19,13 @@ use agnt_runtime::protocol::contracts::CoreRuntime;
 use agnt_runtime::session::management::SessionPersistence;
 use agnt_tty::TurnReport;
 use agnt_tty::policy::UiPolicy;
-use agnt_tty::transcript_view::{DEFAULT_WIDTH, TranscriptView};
+use agnt_tty::transcript_view::TranscriptView;
 use nu_protocol::{Span, Value};
 
 use crate::error::{Error, Result};
 
 use super::drain::{FrameSink, TranscriptLanes, UsageSink, settle_drain};
+use super::log_surface::columns;
 use super::{
     A2aContext, AgentLifecycle, TaskTerminal, attach_a2a_context_session, run_with_agent_lifecycle,
 };
@@ -458,15 +459,6 @@ pub(super) async fn drain_turn<
 // endregion: --- Functions
 
 // region:    --- Support
-
-/// The columns this surface paints at: the terminal's own, or the fallback a run
-/// without one keeps.
-pub(super) fn columns(is_terminal: bool) -> usize {
-    if !is_terminal {
-        return DEFAULT_WIDTH;
-    }
-    crossterm::terminal::size().map_or(DEFAULT_WIDTH, |(columns, _)| usize::from(columns))
-}
 
 /// The columns a transcript row is planned at: the pane this surface paints in, less
 /// the side margin the pane keeps and the columns it reserves on the right.
