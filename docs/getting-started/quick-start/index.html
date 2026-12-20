@@ -305,6 +305,9 @@ local Ollama server:</p>
 <p>Start the TUI:</p>
 <pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #F9E2AF;font-style: italic;">agent</span></span></code></pre>
 <p>A single-turn run is a <code>--mode tty</code> run, so pipe the prompt and name the mode:</p>
+<p>The <code>tty</code> mode needs the cargo feature <code>tty</code>. A build without it refuses <code>--mode tty</code>
+with an error that names the feature; rebuild with <code>cargo build -p agnt-cli --features tty</code>.
+The <code>tty</code> mode is experimental. Its surface and behavior can change in any release.</p>
 <pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #A6E3A1;">&quot;explain this repo&quot;</span><span style="color: #CBA6F7;"> |</span><span style="color: #F9E2AF;font-style: italic;"> agent</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">mode</span><span style="color: #A6E3A1;"> tty</span></span></code></pre>
 <p>The input can be a plain string, or a record with <code>prompt</code> and an optional
 <code>context</code>:</p>
