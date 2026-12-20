@@ -463,9 +463,8 @@
 <tr><td><code>tty</code></td><td>Interactive plain-text prompt and the same transcript as text. Without a terminal it renders one single turn with no composer.</td></tr>
 <tr><td><code>headless</code></td><td>Non-interactive standing log of A2A activity — the container mode. Served by <code>agent a2a</code>.</td></tr>
 </tbody></table>
-<p>The <code>tty</code> mode needs the cargo feature <code>tty</code>. A build without it refuses <code>--mode tty</code>
-with an error that names the feature; rebuild with <code>cargo build -p agnt-cli --features tty</code>.
-The <code>tty</code> mode is experimental. Its surface and behavior can change in any release.</p>
+<p>The <code>tty</code> mode needs the cargo feature <code>tty</code>: build it with <code>cargo build -p agnt-cli --features tty</code>.</p>
+<p>The <code>tty</code> mode is experimental. Its surface and behavior can change in any release.</p>
 <pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #F9E2AF;font-style: italic;">agent</span><span style="color: #9399B2;font-style: italic;">                     # TUI when nothing names another mode</span></span>
 <span class="giallo-l"><span style="color: #F9E2AF;font-style: italic;">agent</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">mode</span><span style="color: #A6E3A1;"> tty</span><span style="color: #9399B2;font-style: italic;">          # plain-text prompt</span></span>
 <span class="giallo-l"><span>AGENT_MODE=</span><span style="color: #A6E3A1;">headless</span><span style="color: #F9E2AF;font-style: italic;"> agent</span><span style="color: #A6E3A1;"> a2a</span><span style="color: #9399B2;font-style: italic;">   # the container entry point: a standing A2A log</span></span></code></pre>

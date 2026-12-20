@@ -509,14 +509,13 @@ handler deadline (optional, see <a href="https://ck3mp3r.github.io/nu-agent/docs
 <p>The <code>mode</code> key sets the surface the run starts in when neither <code>--mode</code> nor
 <code>AGENT_MODE</code> names one. Valid values are <code>tui</code> (full-screen), <code>tty</code> (plain-text
 prompt), and <code>headless</code> (the standing A2A log, served by <code>agent a2a</code>):</p>
-<p>The <code>tty</code> mode needs the cargo feature <code>tty</code>. A build without it refuses <code>--mode tty</code>
-with an error that names the feature; rebuild with <code>cargo build -p agnt-cli --features tty</code>.
-The <code>tty</code> mode is experimental. Its surface and behavior can change in any release.</p>
 <pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="toml"><span class="giallo-l"><span>mode</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;tty&quot;</span></span></code></pre>
 <p>Precedence, highest first: <code>--mode</code> &gt; <code>AGENT_MODE</code> &gt; <code>mode</code> in <code>config.toml</code> &gt;
 the built-in <code>tui</code>. An empty <code>AGENT_MODE</code> counts as unset. A value no mode
 answers to is a hard error that names its source: the key, with the line it sits
 on, or the variable.</p>
+<p>The <code>tty</code> mode needs the cargo feature <code>tty</code>: build it with <code>cargo build -p agnt-cli --features tty</code>.</p>
+<p>The <code>tty</code> mode is experimental. Its surface and behavior can change in any release.</p>
 <h4 id="on-prompt-budget"><code>on_prompt</code> budget</h4>
 <p>A plugin that declares the <code>on_prompt</code> capability adds a turn-scoped section
 to every turn's prompt: the composed text rides the turn's user message, ahead
