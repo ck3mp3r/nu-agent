@@ -43,7 +43,7 @@ tokio = { workspace = true }
 url = { workspace = true }
 
 [dev-dependencies]
-agent-client-protocol = { version = "3", features = ["process"] }
+agent-client-protocol = { version = "5", features = ["process"] }
 agnt-kernel = { workspace = true }
 agnt-testkit = { workspace = true }
 serial_test = { workspace = true }
