@@ -106,7 +106,14 @@ fn test_providers_build_dyn_model_prices_the_ollama_cloud_openai_wire_repro() ->
         ("ollama-cloud", "deepseek-v4.1-flash", Some((0.15, 0.60))),
     ]);
     let view = PricingView::new(&cache);
-    let client = openai_completions_client();
+    // The client the config selects: an OpenAI client on the Chat Completions
+    // route its `base_url` sets, on a recording transport (no network, no TLS).
+    let client = CachedProviderClient::OpenAi(
+        rig::providers::openai::OpenAIConfig::new("sk-ollama-test".to_string())
+            .with_base_url("https://ollama.com/v1")
+            .with_route(rig::providers::openai::Route::Chat)
+            .connect(RecordingHttpClient::new("")),
+    );
 
     // -- Exec
     let (model, _wire_vendor) = client.build_dyn_model(

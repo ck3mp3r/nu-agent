@@ -7,15 +7,14 @@ use crate::config::pricing::PricingView;
 use super::facts::bind_and_erase;
 
 pub enum CachedProviderClient {
-    /// GitHub Copilot is an OpenAI-shaped provider in rig 0.45, so it holds the
+    /// GitHub Copilot is an OpenAI-shaped provider in rig 0.47, so it holds the
     /// same client type as [`Self::OpenAi`], connected on the Copilot dialect.
     Copilot(rig::providers::openai::OpenAI),
+    /// An OpenAI client. rig 0.47 carries the completion route in the client's
+    /// `OpenAIConfig`, set at build time, so one variant serves both the
+    /// Responses route and the Chat Completions route an OpenAI-compatible
+    /// gateway (`base_url`) selects.
     OpenAi(rig::providers::openai::OpenAI),
-    /// OpenAI-compatible providers that use `/chat/completions` instead of `/responses`.
-    /// Automatically selected when `base_url` is set for the `openai` provider.
-    /// In rig 0.43 the route lives in the client's `OpenAIConfig` (`Route::Chat`),
-    /// so this variant holds the same client type as [`Self::OpenAi`].
-    OpenAiCompletions(rig::providers::openai::OpenAI),
     Anthropic(rig::providers::anthropic::Anthropic),
     Ollama(rig::providers::ollama::Ollama),
     Mock(rig::test_utils::MockCompletionModel),
@@ -61,13 +60,6 @@ impl CachedProviderClient {
                 config_pricing,
             ),
             CachedProviderClient::OpenAi(c) => bind_and_erase(
-                c.completion(model_name),
-                model_name,
-                cache_section,
-                pricing,
-                config_pricing,
-            ),
-            CachedProviderClient::OpenAiCompletions(c) => bind_and_erase(
                 c.completion(model_name),
                 model_name,
                 cache_section,

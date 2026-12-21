@@ -58,7 +58,7 @@ fn resolve_token_dir(token_dir: Option<&Path>, env: &EnvMap) -> Option<PathBuf> 
 /// The device flow stays disabled at runtime, so a cold cache reports that
 /// sign-in is required instead of blocking a turn for up to 15 minutes.
 ///
-/// Copilot is an OpenAI-shaped provider in rig 0.45: the client is an `OpenAI`
+/// Copilot is an OpenAI-shaped provider in rig 0.47: the client is an `OpenAI`
 /// built on the Copilot dialect.
 ///
 /// `env` supplies the environment variables, `token_dir` the credential
@@ -198,13 +198,15 @@ fn non_empty(env: &EnvMap, key: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-/// Build an OpenAI client using rig 0.43's config-and-connect pattern.
+/// Build an OpenAI client using rig 0.47's config-and-connect pattern.
 ///
 /// If config has an explicit `api_key`, uses the config with optional `base_url`.
 /// Otherwise, reads `OPENAI_API_KEY` from the environment (also checks `OPENAI_BASE_URL`).
 ///
-/// A `base_url` selects the Chat Completions route (`/chat/completions`), which
-/// every OpenAI-compatible gateway serves; without one the Responses route is used.
+/// In rig 0.47 the completion route lives in the client's `OpenAIConfig`, set
+/// here at build time: a `base_url` selects the Chat Completions route
+/// (`/chat/completions`), which every OpenAI-compatible gateway serves; without
+/// one the Responses route is used.
 pub(in crate::conversation) fn build_openai_client(
     config: &Config,
 ) -> Result<rig::providers::openai::OpenAI, LabeledError> {
@@ -236,7 +238,7 @@ pub(in crate::conversation) fn build_openai_client(
     Ok(openai_config.connect(ReqwestClient::from(http_client)))
 }
 
-/// Build an Anthropic client using rig 0.43's config-and-connect pattern.
+/// Build an Anthropic client using rig 0.47's config-and-connect pattern.
 ///
 /// If config has an explicit `api_key`, uses the config with optional `base_url`.
 /// Otherwise, reads `ANTHROPIC_API_KEY` from the environment.

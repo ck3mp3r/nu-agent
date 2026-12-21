@@ -92,7 +92,7 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
     (
         ARCH_5,
         &[
-            "ARCH-5 agnt-runtime/src/conversation/providers/cache.rs:21: `rig::test_utils::MockCompletionModel` is a rig test double",
+            "ARCH-5 agnt-runtime/src/conversation/providers/cache.rs:20: `rig::test_utils::MockCompletionModel` is a rig test double",
         ],
     ),
     (

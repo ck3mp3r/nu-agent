@@ -173,15 +173,16 @@ impl JourneyHarness {
     pub(crate) async fn start_mock_server(&self) -> Result<(MockServer, CachedProviderClient)> {
         // Start the mock server on a dedicated runtime to avoid conflicts with the harness rt.
         let server = agnt_testkit::start_server().await;
-        // Use OpenAiCompletions (which targets /chat/completions) for the mock tests.
-        // This is the OpenAI-compatible completions API path, matching our mock setup.
+        // Use an OpenAI client on the Chat route (which targets /chat/completions)
+        // for the mock tests. This is the OpenAI-compatible completions API path,
+        // matching our mock setup.
         let http_client = crate::conversation::providers::clients::build_http_client(None)
             .map_err(|e| format!("build test http client: {e}"))?;
         let openai_client = rig::providers::openai::OpenAIConfig::new("fake-key")
             .with_base_url(server.uri())
             .with_route(rig::providers::openai::Route::Chat)
             .connect(rig::http_client::ReqwestClient::from(http_client));
-        let cached = CachedProviderClient::OpenAiCompletions(openai_client);
+        let cached = CachedProviderClient::OpenAi(openai_client);
         Ok((server, cached))
     }
 

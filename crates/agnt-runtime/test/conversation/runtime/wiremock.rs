@@ -5,8 +5,8 @@ use super::*;
 // ========================================================================
 
 /// Build a `Config` for an OpenAI-compatible provider pointed at a mock
-/// server. `base_url` selects the `OpenAiCompletions` variant (targets
-/// `/chat/completions`), matching the mock setup.
+/// server. `base_url` selects the Chat route (targets `/chat/completions`),
+/// matching the mock setup.
 fn openai_wiremock_config(server_uri: &str, model: &str) -> crate::config::Config {
     crate::config::Config {
         provider: "openai".to_string(),

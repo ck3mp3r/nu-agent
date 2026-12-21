@@ -110,17 +110,7 @@ impl ProviderState {
                 )
                 .await?,
             ),
-            "openai" => {
-                let client = build_openai_client(&self.config)?;
-                // rig 0.43 carries the route in the client's `OpenAIConfig`:
-                // `build_openai_client` already selects `Route::Chat` when a
-                // `base_url` is set, so both variants hold the same client type.
-                if self.config.base_url.is_some() {
-                    CachedProviderClient::OpenAiCompletions(client)
-                } else {
-                    CachedProviderClient::OpenAi(client)
-                }
-            }
+            "openai" => CachedProviderClient::OpenAi(build_openai_client(&self.config)?),
             "anthropic" => CachedProviderClient::Anthropic(build_anthropic_client(&self.config)?),
             "ollama" => CachedProviderClient::Ollama(build_ollama_client(&self.config)?),
             other => return Err(LabeledError::new(format!("Unsupported provider: '{other}' (from config key '{provider_key}')"))

@@ -126,19 +126,6 @@ fn openai_client() -> CachedProviderClient {
     )
 }
 
-/// An OpenAI client on the Chat Completions route, as a `base_url` selects:
-/// no network, no TLS.
-fn openai_completions_client() -> CachedProviderClient {
-    use rig::providers::openai::{OpenAIConfig, Route};
-
-    CachedProviderClient::OpenAiCompletions(
-        OpenAIConfig::new("sk-ollama-test".to_string())
-            .with_base_url("https://ollama.com/v1")
-            .with_route(Route::Chat)
-            .connect(RecordingHttpClient::new("")),
-    )
-}
-
 /// A usage that reports both counters, so a priced spec can price it.
 fn priced_usage() -> rig::completion::Usage {
     rig::completion::Usage::new()

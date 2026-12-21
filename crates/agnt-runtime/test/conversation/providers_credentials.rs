@@ -73,10 +73,6 @@ async fn build_dyn_model_erases_every_cached_variant() -> Result<()> {
             CachedProviderClient::OpenAi(build_openai_client(&openai_config)?),
         ),
         (
-            "openai-completions",
-            CachedProviderClient::OpenAiCompletions(build_openai_client(&openai_config)?),
-        ),
-        (
             "anthropic",
             CachedProviderClient::Anthropic(build_anthropic_client(&anthropic_config)?),
         ),
@@ -105,8 +101,7 @@ async fn build_dyn_model_erases_every_cached_variant() -> Result<()> {
         // fails here instead of disabling a session's compaction silently.
         let expected_vendor = match name {
             "copilot" => Some("copilot"),
-            // Both OpenAI-shaped variants share the `openai` dialect.
-            "openai" | "openai-completions" => Some("openai"),
+            "openai" => Some("openai"),
             "anthropic" => Some("anthropic"),
             "ollama" => Some("ollama"),
             _ => None,
