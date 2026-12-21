@@ -119,6 +119,7 @@ where
     // stops polling it.
     let mut external_task_rx_opt = sources.external_task_rx.take();
     let mut external_completion_rx_opt = sources.external_completion_rx.take();
+    let mut mcp_connect_rx_opt = sources.mcp_connect_rx.take();
     // The rejection seam is a shared reference, so reading it here keeps it out
     // of every select arm's borrow.
     let external_task_store = sources.external_task_store;
@@ -455,6 +456,24 @@ where
                     continue;
                 }
                 ctx.dispatch_pending_completions(&mut pending_completions, slash, ui_request).await;
+            }
+
+            batch = recv_or_pending(&mut mcp_connect_rx_opt) => {
+                let Some(batch) = batch else {
+                    // The connect leaves its batch and closes its hand: a closed
+                    // channel is the ordinary end, never a reason to stop.
+                    mcp_connect_rx_opt = None;
+                    continue;
+                };
+                // The worker owns the runtime, so the batch reaches it as the
+                // command every dispatch uses. The channel is bounded and the
+                // loop never parks on the worker: a full channel drops the
+                // batch and says so.
+                if let Err(e) =
+                    ctx.worker_tx.try_send(WorkerCommand::AttachMcpConnectBatch(batch))
+                {
+                    log::warn!("the MCP connect batch did not reach the worker: {e}");
+                }
             }
         }
 

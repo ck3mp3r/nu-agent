@@ -87,7 +87,7 @@ fn status_contract_mcp_counts_failures_and_narrow_layout() -> Result<()> {
     assert!(
         lines
             .iter()
-            .any(|line| line == "MCP: configured=3 enabled=1 disabled=1 failed=1")
+            .any(|line| line == "MCP: configured=3 enabled=1 connecting=0 disabled=1 failed=1")
     );
 
     // -- Exec & Check: the LLM-visible tool count uses runtime truth and updates.

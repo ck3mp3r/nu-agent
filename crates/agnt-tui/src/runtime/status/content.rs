@@ -19,7 +19,7 @@ impl AppState {
     /// MCP census, the visible tool count, the failures, and the log path when the
     /// instance records one.
     pub(crate) fn status_lines(&self) -> Vec<String> {
-        let (configured, enabled, disabled, failed) = self.status.mcp.mcp_counts();
+        let (configured, enabled, connecting, disabled, failed) = self.status.mcp.mcp_counts();
         let model_phase = self.model_activity().label();
         let active_model_identity = self.status.identity.active_model.identity();
         let active_model_identity = active_model_identity.as_str();
@@ -40,7 +40,7 @@ impl AppState {
         let mut lines = vec![
             model_line,
             format!(
-                "MCP: configured={configured} enabled={enabled} disabled={disabled} failed={failed}"
+                "MCP: configured={configured} enabled={enabled} connecting={connecting} disabled={disabled} failed={failed}"
             ),
             format!(
                 "LLM-visible MCP tools: {}",

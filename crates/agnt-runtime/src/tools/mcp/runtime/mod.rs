@@ -12,8 +12,9 @@ mod servers;
 mod state;
 mod stdio;
 
-pub use connect::{CONNECT_DEADLINE, connect_servers};
+pub use connect::{CONNECT_DEADLINE, connect_servers, failed_connect_batch};
 pub(crate) use failure::collapse_failure_reason;
+pub use servers::connecting_projection;
 
 #[cfg(test)]
 pub(crate) use http::build_http_transport_config;
@@ -42,6 +43,9 @@ pub struct McpServerLifecycle {
     pub configured: bool,
     pub enabled: bool,
     pub connected: bool,
+    /// The server's connect is in flight: enabled, no outcome yet. A row that
+    /// carries it is neither up nor failed, and its outcome replaces it.
+    pub connecting: bool,
     /// The tools this server makes visible to the model, by their callable
     /// names, sorted and deduplicated. The count a surface shows is this list's
     /// length: one fact, so a row's column and its details cannot disagree.
@@ -71,7 +75,7 @@ impl McpServerLifecycle {
     }
 }
 
-pub(super) enum McpSessionHandle {
+pub(crate) enum McpSessionHandle {
     Rmcp {
         _service: rmcp::service::RunningService<rmcp::service::RoleClient, NamespacedClientHandler>,
     },

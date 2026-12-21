@@ -65,11 +65,11 @@ pub(super) fn merge_new_mcp_tools_into_runtime(
 pub(super) fn stage_enabled_mcp_runtime_state(
     current_tool_definitions: &[ToolDefinition],
     current_registry: &McpToolRegistry,
-    server_name: &str,
+    server_names: &[&str],
     discovered_tools: &[crate::tools::mcp::client::McpToolDefinition],
 ) -> Result<(Vec<ToolDefinition>, McpToolRegistry), String> {
     log::debug!(
-        "stage_enabled_mcp_runtime_state: server={server_name} discovered={}",
+        "stage_enabled_mcp_runtime_state: servers={server_names:?} discovered={}",
         discovered_tools.len()
     );
     let mut staged_tool_definitions = current_tool_definitions.to_vec();
@@ -80,7 +80,9 @@ pub(super) fn stage_enabled_mcp_runtime_state(
         &mut staged_registry,
         discovered_tools,
     )?;
-    staged_registry.set_server_enabled(server_name, true)?;
+    for server_name in server_names {
+        staged_registry.set_server_enabled(server_name, true)?;
+    }
 
     Ok((staged_tool_definitions, staged_registry))
 }
@@ -136,6 +138,7 @@ pub(super) fn rebuild_mcp_lifecycle_projection(
                     configured: true,
                     enabled: server.enabled,
                     connected: false,
+                    connecting: false,
                     visible_tool_names: visible_tool_names(
                         &visible_names_by_server,
                         server.name.as_str(),

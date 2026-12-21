@@ -3,17 +3,48 @@
 
 use super::McpRuntime;
 use super::McpServerLifecycle;
+use super::McpSessionHandle;
 use super::servers::project_server_lifecycle;
 use crate::tools::mcp::client::McpToolDefinition;
 use crate::tools::mcp::config::McpServerConfig;
 
 impl McpRuntime {
+    /// Assemble a batch from a finished connect: its live sessions, the servers
+    /// they belong to, the tools those servers exposed, and why each failed
+    /// server is down.
+    pub(crate) fn new(
+        sessions: Vec<McpSessionHandle>,
+        connected_servers: std::collections::BTreeSet<String>,
+        discovered_tools: Vec<McpToolDefinition>,
+        failures: std::collections::BTreeMap<String, String>,
+    ) -> Self {
+        Self {
+            sessions,
+            connected_servers,
+            discovered_tools,
+            failures,
+        }
+    }
+
     pub fn has_sessions(&self) -> bool {
         !self.sessions.is_empty()
     }
 
     pub fn discovered_tools(&self) -> &[McpToolDefinition] {
         &self.discovered_tools
+    }
+
+    /// The servers this batch brought up.
+    pub(crate) fn connected_servers(&self) -> impl Iterator<Item = &str> {
+        self.connected_servers.iter().map(String::as_str)
+    }
+
+    /// Whether the batch carries nothing to fold: no server came up, no tool
+    /// was discovered, and no server failed.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.connected_servers.is_empty()
+            && self.discovered_tools.is_empty()
+            && self.failures.is_empty()
     }
 
     /// The servers whose connect failed, each with the reason it gave: one

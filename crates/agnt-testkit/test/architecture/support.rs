@@ -129,9 +129,9 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
             "ARCH-8 agnt-runtime/src/conversation/turn/proxy.rs:18: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/hook/chain/mod.rs:65: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/hook/chain/mod.rs:95: `Bus` is a struct field",
-            "ARCH-8 agnt-runtime/src/orchestrator/config.rs:136: `Bus` is a parameter",
-            "ARCH-8 agnt-runtime/src/orchestrator/config.rs:231: `Bus` is a struct field",
-            "ARCH-8 agnt-runtime/src/orchestrator/config.rs:36: `Bus` is a struct field",
+            "ARCH-8 agnt-runtime/src/orchestrator/config.rs:150: `Bus` is a parameter",
+            "ARCH-8 agnt-runtime/src/orchestrator/config.rs:249: `Bus` is a struct field",
+            "ARCH-8 agnt-runtime/src/orchestrator/config.rs:38: `Bus` is a struct field",
             // Ruled sanctioned: `PluginHost` retains the session `Bus` so the
             // observer task folds `stream` + `lifecycle`. The host already took
             // the whole `Bus` (the parameter row below); this field is that

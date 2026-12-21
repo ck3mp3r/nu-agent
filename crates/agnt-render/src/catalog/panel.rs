@@ -59,6 +59,9 @@ pub const MCP_ICON_DISABLED: &str = "⚪";
 /// The icon an MCP server's row draws when its connect failed.
 pub const MCP_ICON_FAILED: &str = "🔴";
 
+/// The icon an MCP server's row draws while its connect is still in flight.
+pub const MCP_ICON_CONNECTING: &str = "🟡";
+
 /// The word an enabled server reads as in a details line.
 pub const MCP_STATE_ENABLED: &str = "enabled";
 
@@ -67,6 +70,10 @@ pub const MCP_STATE_DISABLED: &str = "disabled";
 
 /// The word a server whose connect failed reads as in a details line.
 pub const MCP_STATE_FAILED: &str = "failed";
+
+/// The word a server whose connect is still in flight reads as in a details
+/// line.
+pub const MCP_STATE_CONNECTING: &str = "connecting";
 
 /// The row that stands in for a failure reason a details cut could not show
 /// whole: the reason's head stays on screen, and this says where the rest is.

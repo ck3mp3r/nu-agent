@@ -424,6 +424,7 @@ impl ExternalRig {
                 task_cancel_rx: task_cancel_rx.take(),
                 external_task_rx: Some(external_task_rx),
                 external_completion_rx: Some(external_completion_rx),
+                mcp_connect_rx: None,
                 external_task_store: store,
             };
             run_orchestrator_loop(

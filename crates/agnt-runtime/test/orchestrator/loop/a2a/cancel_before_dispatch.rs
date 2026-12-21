@@ -89,6 +89,7 @@ async fn a_cancel_before_dispatch_fails_the_task_it_names() -> Result<()> {
                 task_cancel_rx: Some(cancel_rx),
                 external_task_rx: None,
                 external_completion_rx: None,
+                mcp_connect_rx: None,
                 external_task_store: None::<&Arc<NoExternalTaskStore>>,
             },
             Stages {
@@ -192,6 +193,7 @@ async fn a_repeated_before_dispatch_cancel_is_honoured_once() -> Result<()> {
                 task_cancel_rx: Some(cancel_rx),
                 external_task_rx: None,
                 external_completion_rx: None,
+                mcp_connect_rx: None,
                 external_task_store: None::<&Arc<NoExternalTaskStore>>,
             },
             Stages {
@@ -285,6 +287,7 @@ async fn a_cancel_before_the_task_arrives_is_honoured_at_its_dispatch() -> Resul
                 task_cancel_rx: Some(cancel_rx),
                 external_task_rx: None,
                 external_completion_rx: None,
+                mcp_connect_rx: None,
                 external_task_store: None::<&Arc<NoExternalTaskStore>>,
             },
             Stages {

@@ -3,9 +3,11 @@
 
 use super::super::managers::{MultiAgentManager, PersonaManager, ProviderManager, ToolManager};
 use super::AgentRuntime;
+use crate::bus::FactRecord;
 use crate::conversation::managers::SessionManager;
 use crate::protocol::McpManagement;
 use crate::protocol::contracts::McpUsabilityState;
+use crate::tools::mcp::runtime::McpRuntime;
 
 impl<Prov, Tools, Sess, Persona, Multi> McpManagement
     for AgentRuntime<Prov, Tools, Sess, Persona, Multi>
@@ -28,6 +30,46 @@ where
         self.mcp_state
             .set_mcp_server_enabled(&handle, name, enabled, self.tools.tool_definitions_mut())
             .await
+    }
+
+    fn attach_mcp_connect_batch(&mut self, batch: McpRuntime) -> Result<(), String> {
+        let attached: Vec<String> = batch.connected_servers().map(str::to_string).collect();
+        let failures: Vec<(String, String)> = batch
+            .failures()
+            .iter()
+            .map(|(server, reason)| (server.clone(), reason.clone()))
+            .collect();
+
+        self.mcp_state
+            .attach_mcp_connect_batch(batch, self.tools.tool_definitions_mut())?;
+
+        let facts = self.bus.facts();
+        let _ = facts.publish(FactRecord::McpVisibleToolTotal(
+            self.llm_visible_mcp_tool_count(),
+        ));
+        for (server, names) in self.llm_visible_mcp_tool_names_by_server() {
+            let _ = facts.publish(FactRecord::McpVisibleToolCount {
+                server: server.clone(),
+                count: names.len(),
+            });
+            let _ = facts.publish(FactRecord::McpVisibleToolNames { server, names });
+        }
+        for server in attached {
+            let _ = facts.publish(FactRecord::McpServerState {
+                server,
+                state: McpUsabilityState::Enabled.into(),
+                error: None,
+            });
+        }
+        for (server, reason) in failures {
+            let _ = facts.publish(FactRecord::McpServerState {
+                server,
+                state: McpUsabilityState::Failed.into(),
+                error: Some(reason),
+            });
+        }
+
+        Ok(())
     }
 
     fn mcp_failure_reason(&self, server_name: &str) -> Option<String> {

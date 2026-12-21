@@ -170,5 +170,8 @@ pub enum WorkerCommand {
         task_id: String,
     },
     NewSession,
+    /// Fold a connect batch the session's background connect finished into the
+    /// live runtime: its tools, sessions, failures, and lifecycle rows.
+    AttachMcpConnectBatch(crate::tools::mcp::runtime::McpRuntime),
     Shutdown,
 }

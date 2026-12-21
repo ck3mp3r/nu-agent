@@ -167,7 +167,7 @@ impl McpState {
                 let (staged_tool_definitions, staged_registry) = stage_enabled_mcp_runtime_state(
                     tool_definitions,
                     &self.mcp_registry,
-                    server_name,
+                    &[server_name],
                     &discovered,
                 )?;
 
@@ -209,6 +209,49 @@ impl McpState {
                 Ok(McpUsabilityState::Failed)
             }
         }
+    }
+
+    /// Fold a finished connect batch into the live session: stage the batch's
+    /// tool definitions and registry entries, merge its sessions, record why
+    /// each failed server is down, and refresh the lifecycle projection. A
+    /// batch that carries nothing changes no state.
+    pub(crate) fn attach_mcp_connect_batch(
+        &mut self,
+        batch: McpRuntime,
+        tool_definitions: &mut Vec<ToolDefinition>,
+    ) -> Result<(), String> {
+        if batch.is_empty() {
+            return Ok(());
+        }
+
+        let connected_servers: Vec<String> =
+            batch.connected_servers().map(str::to_string).collect();
+        let connected_names: Vec<&str> = connected_servers.iter().map(String::as_str).collect();
+
+        let (staged_tool_definitions, staged_registry) = stage_enabled_mcp_runtime_state(
+            tool_definitions,
+            &self.mcp_registry,
+            &connected_names,
+            batch.discovered_tools(),
+        )?;
+
+        *tool_definitions = staged_tool_definitions;
+        self.mcp_registry = staged_registry;
+
+        for server_name in &connected_servers {
+            self.failures.remove(server_name.as_str());
+        }
+        for (server_name, reason) in batch.failures() {
+            self.failures.insert(server_name.clone(), reason.clone());
+        }
+
+        match self.mcp_runtime.as_mut() {
+            Some(existing) => existing.merge(batch),
+            None => self.mcp_runtime = Some(batch),
+        }
+
+        self.refresh_lifecycle_projection(tool_definitions);
+        Ok(())
     }
 
     pub fn llm_visible_mcp_tool_count(&self, active_tool_definitions: &[ToolDefinition]) -> usize {

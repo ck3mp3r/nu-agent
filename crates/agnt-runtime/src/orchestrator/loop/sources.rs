@@ -32,6 +32,8 @@ pub(crate) struct LoopSources {
     pub(crate) external_task_rx: Option<mpsc::Receiver<ExternalTask>>,
     /// Runtime-typed external completions.
     pub(crate) external_completion_rx: Option<mpsc::Receiver<ExternalCompletion>>,
+    /// The connect batch a background MCP connect finished with.
+    pub(crate) mcp_connect_rx: Option<mpsc::Receiver<crate::tools::mcp::runtime::McpRuntime>>,
 }
 
 /// The channels the orchestrator loop selects over, in addition to the event
@@ -56,6 +58,8 @@ pub(crate) struct SourceChannels<'a, S: ExternalTaskStore = NoExternalTaskStore>
     pub(crate) external_task_rx: Option<mpsc::Receiver<ExternalTask>>,
     /// Runtime-typed external completions.
     pub(crate) external_completion_rx: Option<mpsc::Receiver<ExternalCompletion>>,
+    /// The connect batch a background MCP connect finished with.
+    pub(crate) mcp_connect_rx: Option<mpsc::Receiver<crate::tools::mcp::runtime::McpRuntime>>,
     /// The store external tasks are rejected through, when one is configured.
     pub(crate) external_task_store: Option<&'a Arc<S>>,
 }

@@ -21,6 +21,8 @@ mod defaults;
 mod events;
 #[path = "external_arms.rs"]
 mod external_arms;
+#[path = "loop/mcp_connect.rs"]
+mod mcp_connect;
 #[path = "loop/picker_catalog_attach.rs"]
 mod picker_catalog_attach;
 #[path = "loop/picker_catalogs.rs"]

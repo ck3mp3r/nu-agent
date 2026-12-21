@@ -25,6 +25,7 @@ fn server(name: &str, enabled: bool, connected: bool) -> McpServerLifecycle {
         configured: true,
         enabled,
         connected,
+        connecting: false,
         visible_tool_names: Vec::new(),
         failure_reason: None,
     }

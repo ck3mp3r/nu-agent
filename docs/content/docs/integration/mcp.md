@@ -39,6 +39,10 @@ base_url = "https://api.individual.githubcopilot.com"
 
 - If `mcp` is missing or empty, agent runs without MCP.
 - Tools are discovered from connected MCP servers at runtime.
+- A session does not wait for the servers to answer: the TUI paints its first frame while the
+  connect is still running, and each server's row reads `connecting` until its outcome lands. The
+  mode that writes one transcript (`tty`) and a single-prompt run wait for the connect before the
+  first turn, so their first turn already sees every tool of a server that came up.
 - Exposed/callable MCP tool names are namespaced as `<server_key>__<raw_tool_name>`.
   - `server_key` is the key under `[mcp.<server_key>]` in config.toml.
 
@@ -85,9 +89,10 @@ Typical recovery flow:
 3. LLM sees payload in tool-result stream and issues corrected tool call.
 
 Connect failures are not fatal either. Each server's startup handshake is bounded, so a server that
-exits, rejects the connection, or never completes its `initialize` handshake is skipped with a
-startup warning that names it, and the remaining servers still connect. Its tools stay absent until
-the agent restarts — the same rule that applies when a connected server drops at runtime.
+exits, rejects the connection, or never completes its `initialize` handshake is skipped: its row
+names the reason, the remaining servers still connect, and the session keeps running. Its tools
+stay absent until the agent restarts — the same rule that applies when a connected server drops at
+runtime.
 
 Fatal errors still remain for unrecoverable command-level failures (for example: invalid top-level
 agent config or LLM provider initialization failures).

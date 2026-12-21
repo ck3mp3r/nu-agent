@@ -114,6 +114,10 @@ pub(crate) struct A2aExternalTaskGate(Arc<InMemoryTaskStore>);
 pub struct TuiModeOptions {
     pub a2a: A2aContext,
     pub theme_name: agnt_render::ThemeName,
+    /// The connect batch a background MCP connect leaves, when the session
+    /// spawned one. The loop folds it in while it runs.
+    pub mcp_connect:
+        Option<tokio::sync::mpsc::Receiver<agnt_runtime::tools::mcp::runtime::McpRuntime>>,
 }
 
 /// The boot-complete datum the standing log opens with.

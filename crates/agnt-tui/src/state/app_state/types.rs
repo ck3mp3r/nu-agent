@@ -5,8 +5,8 @@ use std::time::{Duration, Instant};
 
 use agnt_kernel::{PluginCapability, PluginCommandSummary};
 use agnt_render::catalog::panel::{
-    MCP_ICON_DISABLED, MCP_ICON_ENABLED, MCP_ICON_FAILED, MCP_STATE_DISABLED, MCP_STATE_ENABLED,
-    MCP_STATE_FAILED,
+    MCP_ICON_CONNECTING, MCP_ICON_DISABLED, MCP_ICON_ENABLED, MCP_ICON_FAILED,
+    MCP_STATE_CONNECTING, MCP_STATE_DISABLED, MCP_STATE_ENABLED, MCP_STATE_FAILED,
 };
 
 use crate::state::status::NEUTRAL_MESSAGE_TTL;
@@ -163,6 +163,8 @@ pub enum McpServerUsabilityState {
     Enabled,
     Disabled,
     Failed,
+    /// The server's connect is still in flight: no outcome yet.
+    Connecting,
 }
 
 impl McpServerUsabilityState {
@@ -171,6 +173,7 @@ impl McpServerUsabilityState {
             Self::Enabled => MCP_STATE_ENABLED,
             Self::Disabled => MCP_STATE_DISABLED,
             Self::Failed => MCP_STATE_FAILED,
+            Self::Connecting => MCP_STATE_CONNECTING,
         }
     }
 
@@ -179,6 +182,7 @@ impl McpServerUsabilityState {
             Self::Enabled => MCP_ICON_ENABLED,
             Self::Disabled => MCP_ICON_DISABLED,
             Self::Failed => MCP_ICON_FAILED,
+            Self::Connecting => MCP_ICON_CONNECTING,
         }
     }
 }

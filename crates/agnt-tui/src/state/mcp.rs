@@ -268,7 +268,9 @@ impl McpSkillsState {
                         }
                     }
                 }
-                McpServerUsabilityState::Enabled | McpServerUsabilityState::Disabled => {
+                McpServerUsabilityState::Enabled
+                | McpServerUsabilityState::Disabled
+                | McpServerUsabilityState::Connecting => {
                     self.mcp_failure_reasons.remove(name);
                 }
             }
@@ -325,6 +327,9 @@ impl McpSkillsState {
                 server_name: server.name.clone(),
                 enable: true,
             },
+            // A server whose connect is in flight holds no runtime state to
+            // toggle yet: the outcome that lands settles what the key would do.
+            McpServerUsabilityState::Connecting => return false,
         };
 
         self.pending_mcp_toggle_requests.push_back(request);
@@ -335,12 +340,17 @@ impl McpSkillsState {
         self.pending_mcp_toggle_requests.pop_front()
     }
 
-    pub fn mcp_counts(&self) -> (usize, usize, usize, usize) {
+    pub fn mcp_counts(&self) -> (usize, usize, usize, usize, usize) {
         let configured = self.mcp_servers.len();
         let enabled = self
             .mcp_servers
             .iter()
             .filter(|s| s.state == McpServerUsabilityState::Enabled)
+            .count();
+        let connecting = self
+            .mcp_servers
+            .iter()
+            .filter(|s| s.state == McpServerUsabilityState::Connecting)
             .count();
         let disabled = self
             .mcp_servers
@@ -352,6 +362,6 @@ impl McpSkillsState {
             .iter()
             .filter(|s| s.state == McpServerUsabilityState::Failed)
             .count();
-        (configured, enabled, disabled, failed)
+        (configured, enabled, connecting, disabled, failed)
     }
 }

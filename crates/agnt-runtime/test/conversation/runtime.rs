@@ -31,6 +31,8 @@ mod lifecycle;
 mod lifecycle_dispatch;
 #[path = "runtime/mcp.rs"]
 mod mcp;
+#[path = "runtime/mcp_attach.rs"]
+mod mcp_attach;
 #[path = "runtime/memory.rs"]
 mod memory;
 #[path = "runtime/multi_agent.rs"]

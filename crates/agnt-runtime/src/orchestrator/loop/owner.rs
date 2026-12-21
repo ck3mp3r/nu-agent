@@ -80,6 +80,7 @@ impl<R, F, H, S> Loop<R, F, H, S> {
             task_cancel_rx: intake.task_cancel_rx,
             external_task_rx: intake.external_task_rx,
             external_completion_rx: intake.external_completion_rx,
+            mcp_connect_rx: intake.mcp_connect_rx,
         };
         Self {
             runtime: RuntimeSlot::Ready(runtime),
@@ -307,6 +308,7 @@ where
             task_cancel_rx: self.sources.task_cancel_rx.take(),
             external_task_rx: self.sources.external_task_rx.take(),
             external_completion_rx: self.sources.external_completion_rx.take(),
+            mcp_connect_rx: self.sources.mcp_connect_rx.take(),
             external_task_store: self.config.external_task_store.as_ref(),
         };
 

@@ -163,6 +163,16 @@ impl CommandRouter {
                 runtime.new_session();
                 true
             }
+            WorkerCommand::AttachMcpConnectBatch(batch) => {
+                log::info!("Router: AttachMcpConnectBatch");
+                // A batch that cannot attach leaves the session running: the
+                // tools it carried are absent, which the next turn reads, and
+                // nothing the user asked for is lost.
+                if let Err(e) = runtime.attach_mcp_connect_batch(batch) {
+                    log::warn!("Failed to attach the MCP connect batch: {e}");
+                }
+                true
+            }
             WorkerCommand::Shutdown => {
                 log::info!("Router: Shutdown");
                 false

@@ -25,10 +25,11 @@ impl RuntimeCoordinator {
                     );
                 (
                     server.name,
-                    match (server.enabled, server.connected) {
-                        (true, true) => McpServerUsabilityState::Enabled,
-                        (true, false) => McpServerUsabilityState::Failed,
-                        (false, _) => McpServerUsabilityState::Disabled,
+                    match (server.enabled, server.connected, server.connecting) {
+                        (true, true, _) => McpServerUsabilityState::Enabled,
+                        (true, false, true) => McpServerUsabilityState::Connecting,
+                        (true, false, false) => McpServerUsabilityState::Failed,
+                        (false, _, _) => McpServerUsabilityState::Disabled,
                     },
                     server.failure_reason,
                 )

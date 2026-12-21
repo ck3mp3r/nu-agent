@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use agnt_runtime::agent_context::AgentContext;
 use agnt_runtime::config::defaults;
+use agnt_runtime::config::vault::Vault;
 use agnt_runtime::conversation::builder::{
     AgentRuntimeBuilder, BuildInput, ToolAssembly, assemble_tool_definitions,
 };
@@ -15,13 +16,15 @@ use agnt_runtime::conversation::runtime_build::{
     build_runtime,
 };
 use agnt_runtime::plugin::{DisplayContext, EmbeddedEngine, HostServices};
+use agnt_runtime::protocol::McpManagement;
 use agnt_runtime::session::resolver::{
     DefaultSessionResolver, SessionResolutionInput, SessionResolver,
 };
 use agnt_runtime::tools::closure::{ClosureEvaluator, ClosureRegistry};
 use agnt_runtime::tools::handler::McpToolRegistry;
-use agnt_runtime::tools::mcp::config::McpConfig;
-use agnt_runtime::types::ToolServer;
+use agnt_runtime::tools::mcp::config::{McpConfig, McpServerConfig};
+use agnt_runtime::tools::mcp::runtime::McpRuntime;
+use agnt_runtime::types::{ToolServer, ToolServerHandle};
 use agnt_runtime::utils::process_env;
 use nu_protocol::{Signals, Span};
 
@@ -145,37 +148,25 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
     // Create the tool server handle ONCE — both builtins and MCP servers register into it.
     let tool_server_handle = ToolServer::new().run();
 
-    let mcp_runtime = if mcp_config.mcp.is_empty() {
-        None
-    } else {
-        Some(
-            agnt_runtime::tools::mcp::runtime::connect_servers(
-                &tool_server_handle,
-                &mcp_config.mcp,
-                Some(cwd.as_path()),
-                config
-                    .max_tool_result_bytes
-                    .unwrap_or(defaults::MAX_TOOL_RESULT_BYTES),
-                plugin_config.vault.as_ref(),
-                agnt_runtime::tools::mcp::runtime::CONNECT_DEADLINE,
-            )
-            .await
-            .map_err(|msg| Error::Custom(format!("Failed to connect MCP runtime: {msg}")))?,
-        )
-    };
+    // The MCP connect runs off the startup path. The session composes with no
+    // MCP runtime, an empty registry, and a projection of connecting rows; the
+    // batch joins the session when it lands. The TUI folds it in through its
+    // loop, and the terminal modes wait for it before their first turn.
+    let max_tool_result_bytes = config
+        .max_tool_result_bytes
+        .unwrap_or(defaults::MAX_TOOL_RESULT_BYTES);
+    let mut mcp_connect = spawn_mcp_connect(
+        &tool_server_handle,
+        &mcp_config.mcp,
+        Some(cwd.as_path()),
+        max_tool_result_bytes,
+        plugin_config.vault.as_ref(),
+    );
 
-    let discovered_mcp_tools = mcp_runtime
-        .as_ref()
-        .map(|runtime| runtime.discovered_tools().to_vec())
-        .unwrap_or_default();
+    let mcp_lifecycle_projection =
+        agnt_runtime::tools::mcp::runtime::connecting_projection(&mcp_config.mcp);
 
-    let mcp_lifecycle_projection = mcp_runtime
-        .as_ref()
-        .map(|runtime| runtime.lifecycle_projection(&mcp_config.mcp))
-        .unwrap_or_default();
-
-    let mcp_registry = McpToolRegistry::from_tools(discovered_mcp_tools.clone())
-        .map_err(|msg| Error::Custom(format!("Failed to build MCP tool registry: {msg}")))?;
+    let mcp_registry = McpToolRegistry::empty();
 
     // The default mode never starts an A2A server, so no peer tools are registered.
     let ToolAssembly {
@@ -185,7 +176,7 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
     } = assemble_tool_definitions(
         &closure_registry,
         &agents_config,
-        &discovered_mcp_tools,
+        &[],
         &cwd,
         &paths.agents_dir,
         Vec::new(),
@@ -230,9 +221,7 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
         span: Span::unknown(),
         tool_timeout,
         session: session_resolution.session.as_mut(),
-        max_tool_result_bytes: config
-            .max_tool_result_bytes
-            .unwrap_or(defaults::MAX_TOOL_RESULT_BYTES),
+        max_tool_result_bytes,
         bus: bus.clone(),
         audit_log_path: paths.audit_log_path.clone(),
         grammar_stores: Arc::clone(&grammar_stores),
@@ -251,7 +240,7 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
         tool_definitions,
         baseline_tool_definitions,
         closure_registry,
-        mcp_runtime,
+        mcp_runtime: None,
         tool_server_handle,
         mcp_lifecycle_projection,
         mcp_server_configs: mcp_config.mcp.clone(),
@@ -288,6 +277,13 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
     // fail-open: a plugin that cannot load is logged and skipped.
     runtime.load_plugins().await;
 
+    // The live TUI frame folds the batch in while it draws, so it takes the
+    // receiver; every other mode waits for the batch before its first turn, so
+    // a server that comes up is in the registry before that turn asks.
+    if !mode.is_tui() {
+        settle_mcp_connect(&mut runtime, mcp_connect.take()).await;
+    }
+
     match mode {
         AgentMode::Tui => {
             let theme_name = ui.theme_name(&plugin_config, &theme_path)?;
@@ -303,6 +299,7 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
                 TuiModeOptions {
                     a2a: A2aContext::default(),
                     theme_name,
+                    mcp_connect,
                 },
             )
             .await
@@ -359,10 +356,87 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
 
 // endregion: --- Functions
 
+// region:    --- MCP connect
+
+/// Capacity of the channel the background connect leaves its batch on: one
+/// connect per session, one batch.
+const MCP_CONNECT_CAPACITY: usize = 1;
+
+/// Spawn the MCP connect off the startup path and hand back the channel its
+/// batch arrives on. `None` when the config lists no server: nothing is
+/// spawned and the session carries no MCP state.
+fn spawn_mcp_connect(
+    tool_server_handle: &ToolServerHandle,
+    servers: &[McpServerConfig],
+    caller_cwd: Option<&std::path::Path>,
+    max_tool_result_bytes: usize,
+    vault: Option<&Arc<Vault>>,
+) -> Option<tokio::sync::mpsc::Receiver<McpRuntime>> {
+    if servers.is_empty() {
+        return None;
+    }
+
+    let handle = tool_server_handle.clone();
+    let servers = servers.to_vec();
+    let caller_cwd = caller_cwd.map(std::path::Path::to_path_buf);
+    let vault = vault.cloned();
+    let (tx, rx) = tokio::sync::mpsc::channel(MCP_CONNECT_CAPACITY);
+
+    tokio::spawn(async move {
+        // A batch-level failure stands in for the whole batch: every enabled
+        // server is down with the reason, so the attach still runs and the rows
+        // say why. No connect outcome may stop the session.
+        let batch = match agnt_runtime::tools::mcp::runtime::connect_servers(
+            &handle,
+            &servers,
+            caller_cwd.as_deref(),
+            max_tool_result_bytes,
+            vault.as_ref(),
+            agnt_runtime::tools::mcp::runtime::CONNECT_DEADLINE,
+        )
+        .await
+        {
+            Ok(batch) => batch,
+            Err(message) => {
+                log::warn!("MCP connect failed for the whole batch: {message}");
+                agnt_runtime::tools::mcp::runtime::failed_connect_batch(&servers, &message)
+            }
+        };
+        let _ = tx.send(batch).await;
+    });
+
+    Some(rx)
+}
+
+/// Fold a spawned connect into the runtime before the first turn: the batch
+/// waits for its connect, and a batch that cannot attach is logged rather than
+/// fatal.
+async fn settle_mcp_connect<R: McpManagement>(
+    runtime: &mut R,
+    connect: Option<tokio::sync::mpsc::Receiver<McpRuntime>>,
+) {
+    let Some(mut rx) = connect else {
+        return;
+    };
+    let Some(batch) = rx.recv().await else {
+        log::warn!("the MCP connect ended without a batch");
+        return;
+    };
+    if let Err(e) = runtime.attach_mcp_connect_batch(batch) {
+        log::warn!("the MCP connect batch did not attach: {e}");
+    }
+}
+
+// endregion: --- MCP connect
+
 // region:    --- Tests
 
 #[cfg(test)]
 #[path = "../../test/dispatch/agent.rs"]
 mod agent_test;
+
+#[cfg(test)]
+#[path = "../../test/dispatch/mcp_connect.rs"]
+mod mcp_connect_test;
 
 // endregion: --- Tests

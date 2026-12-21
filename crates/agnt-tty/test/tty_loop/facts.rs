@@ -106,6 +106,7 @@ fn served_panels_script(tx: &std::sync::mpsc::Sender<LoopMsg>) -> Result<()> {
         configured: true,
         enabled: true,
         connected: true,
+        connecting: false,
         visible_tool_names: Vec::new(),
         failure_reason: None,
     }]))?;

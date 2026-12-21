@@ -116,6 +116,7 @@ async fn a_cancel_that_waited_for_a_skipped_task_does_not_fire_at_the_later_disp
                 task_cancel_rx: Some(cancel_rx),
                 external_task_rx: None,
                 external_completion_rx: None,
+                mcp_connect_rx: None,
                 external_task_store: Some(&store),
             },
             Stages {

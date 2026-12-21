@@ -90,6 +90,7 @@ async fn three_stacked_external_turns_keep_their_own_answers() -> Result<()> {
                 task_cancel_rx: task_cancel_rx.take(),
                 external_task_rx: None,
                 external_completion_rx: None,
+                mcp_connect_rx: None,
                 external_task_store: None::<&Arc<NoExternalTaskStore>>,
             },
             Stages {

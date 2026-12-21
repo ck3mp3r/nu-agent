@@ -62,8 +62,12 @@ fn enabling_stage_conflict_is_transactional_and_keeps_original_runtime_state() -
 
     let discovered_conflict = vec![mcp_tool("k8s", "k8s__list_pods", "list_all_pods")];
 
-    let result =
-        stage_enabled_mcp_runtime_state(&tool_definitions, &registry, "k8s", &discovered_conflict);
+    let result = stage_enabled_mcp_runtime_state(
+        &tool_definitions,
+        &registry,
+        &["k8s"],
+        &discovered_conflict,
+    );
 
     assert!(result.is_err());
     let err = result

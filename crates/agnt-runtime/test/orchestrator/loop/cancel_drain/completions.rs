@@ -82,6 +82,7 @@ async fn a_user_cancel_drains_the_buffered_completions_and_the_next_arrival_disp
                 task_cancel_rx: None,
                 external_task_rx: None,
                 external_completion_rx: Some(completion_rx),
+                mcp_connect_rx: None,
                 external_task_store: None::<&Arc<NoExternalTaskStore>>,
             },
             Stages {

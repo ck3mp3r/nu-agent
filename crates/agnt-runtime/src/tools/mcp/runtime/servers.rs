@@ -20,6 +20,31 @@ pub(crate) fn project_server_lifecycle(
             configured: true,
             enabled: server.enabled,
             connected: connected_servers.contains(&server.name),
+            connecting: false,
+            visible_tool_names: Vec::new(),
+            failure_reason: None,
+        })
+        .collect();
+
+    projection.sort_by(|a, b| a.name.cmp(&b.name));
+    projection
+}
+
+/// The rows a session draws before any connect has answered: every configured
+/// server, with the enabled ones marked as connecting.
+///
+/// The startup path composes with no connect batch, so this is the projection
+/// the first frame reads. Each row's outcome lands on it once the batch
+/// attaches.
+pub fn connecting_projection(configured_servers: &[McpServerConfig]) -> Vec<McpServerLifecycle> {
+    let mut projection: Vec<McpServerLifecycle> = configured_servers
+        .iter()
+        .map(|server| McpServerLifecycle {
+            name: server.name.clone(),
+            configured: true,
+            enabled: server.enabled,
+            connected: false,
+            connecting: server.enabled,
             visible_tool_names: Vec::new(),
             failure_reason: None,
         })

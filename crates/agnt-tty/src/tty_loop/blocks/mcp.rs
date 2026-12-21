@@ -14,8 +14,9 @@
 //! table.
 
 use agnt_render::catalog::panel::{
-    MCP_CONTROLS_LINE, MCP_HEADER, MCP_ICON_DISABLED, MCP_ICON_ENABLED, MCP_ICON_FAILED,
-    MCP_STATE_DISABLED, MCP_STATE_ENABLED, MCP_STATE_FAILED, MCP_TITLE,
+    MCP_CONTROLS_LINE, MCP_HEADER, MCP_ICON_CONNECTING, MCP_ICON_DISABLED, MCP_ICON_ENABLED,
+    MCP_ICON_FAILED, MCP_STATE_CONNECTING, MCP_STATE_DISABLED, MCP_STATE_ENABLED, MCP_STATE_FAILED,
+    MCP_TITLE,
 };
 use agnt_render::transcript::ir::{ContentLine, Span, StyleHint};
 use agnt_runtime::tools::mcp::runtime::McpServerLifecycle;
@@ -164,12 +165,13 @@ fn details(server: &McpServerLifecycle, width: usize) -> Vec<String> {
 }
 
 /// The word a server's state reads as, the icon its row draws, and the ink the
-/// icon wears: up, off, or a connect that failed.
+/// icon wears: up, off, still connecting, or a connect that failed.
 fn state(server: &McpServerLifecycle) -> (&'static str, &'static str, StyleHint) {
-    match (server.enabled, server.connected) {
-        (true, true) => (MCP_STATE_ENABLED, MCP_ICON_ENABLED, StyleHint::Success),
-        (true, false) => (MCP_STATE_FAILED, MCP_ICON_FAILED, StyleHint::Error),
-        (false, _) => (MCP_STATE_DISABLED, MCP_ICON_DISABLED, StyleHint::Muted),
+    match (server.enabled, server.connected, server.connecting) {
+        (true, true, _) => (MCP_STATE_ENABLED, MCP_ICON_ENABLED, StyleHint::Success),
+        (true, false, true) => (MCP_STATE_CONNECTING, MCP_ICON_CONNECTING, StyleHint::Muted),
+        (true, false, false) => (MCP_STATE_FAILED, MCP_ICON_FAILED, StyleHint::Error),
+        (false, _, _) => (MCP_STATE_DISABLED, MCP_ICON_DISABLED, StyleHint::Muted),
     }
 }
 

@@ -73,6 +73,7 @@ pub(super) fn server(
         configured: true,
         enabled,
         connected,
+        connecting: false,
         visible_tool_names: tools.iter().map(|tool| (*tool).to_string()).collect(),
         failure_reason: reason.map(str::to_string),
     }

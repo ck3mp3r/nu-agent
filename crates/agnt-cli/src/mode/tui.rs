@@ -316,6 +316,7 @@ where
         tui_ui.hydrate_transcript(hydration.initial_records.clone());
         let config = LoopConfig::default()
             .with_bus(runtime.bus_handle())
+            .with_mcp_connect_rx(options.mcp_connect)
             .with_hydration(hydration.initial_records)
             .with_interactive_pending(Some(Arc::clone(&pending)))
             .with_task_cancel_rx(task_cancel_rx)
@@ -329,6 +330,7 @@ where
     } else {
         let config = LoopConfig::default()
             .with_bus(runtime.bus_handle())
+            .with_mcp_connect_rx(options.mcp_connect)
             .with_interactive_pending(Some(Arc::clone(&pending)))
             .with_task_cancel_rx(task_cancel_rx)
             .with_external_task_rx(external_task_rx)

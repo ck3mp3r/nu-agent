@@ -84,12 +84,33 @@ pub async fn connect_servers(
         sessions.push(McpSessionHandle::Rmcp { _service: service });
     }
 
-    Ok(McpRuntime {
+    Ok(McpRuntime::new(
         sessions,
         connected_servers,
         discovered_tools,
         failures,
-    })
+    ))
+}
+
+/// The batch a connect that never produced one stands in for: every enabled
+/// server is down with `reason`, and nothing came up.
+///
+/// The batch-level failure — a collide of exposed names across servers, which
+/// no per-server arm can attribute — has no server list of its own, so the
+/// startup path folds it into this batch and the attach still runs.
+pub fn failed_connect_batch(servers: &[McpServerConfig], reason: &str) -> McpRuntime {
+    let collapsed = collapse_failure_reason(reason);
+    let failures = select_enabled_servers(servers)
+        .into_iter()
+        .map(|server| (server.name.clone(), collapsed.clone()))
+        .collect();
+
+    McpRuntime::new(
+        Vec::new(),
+        std::collections::BTreeSet::new(),
+        Vec::new(),
+        failures,
+    )
 }
 
 pub(crate) async fn connect_server(

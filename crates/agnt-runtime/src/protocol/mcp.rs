@@ -1,6 +1,8 @@
 //! The MCP management contract: whether a server is usable, and the runtime
 //! capability that toggles one.
 
+use crate::tools::mcp::runtime::McpRuntime;
+
 /// The usability of one MCP server, as the runtime reports it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum McpUsabilityState {
@@ -37,6 +39,14 @@ pub trait McpManagement {
 
     fn llm_visible_mcp_tool_count(&self) -> usize {
         0
+    }
+
+    /// Fold a finished connect batch into the live runtime: its tool
+    /// definitions, registry entries, and sessions join the session, and the
+    /// per-server facts go out on the bus. A batch that carries nothing changes
+    /// no state.
+    fn attach_mcp_connect_batch(&mut self, _batch: McpRuntime) -> Result<(), String> {
+        Ok(())
     }
 
     /// Why the named server is not up, when its last connect failed: one

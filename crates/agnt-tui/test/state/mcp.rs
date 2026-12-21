@@ -17,12 +17,12 @@ fn mcp_server_toggle_and_counts_follow_selected_row() -> Result<()> {
         },
     ]);
 
-    assert_eq!(state.status.mcp.mcp_counts(), (2, 1, 1, 0));
+    assert_eq!(state.status.mcp.mcp_counts(), (2, 1, 0, 1, 0));
 
     state.status.mcp.mcp_panel_move_down();
     assert!(state.status.mcp.queue_selected_mcp_toggle_request());
 
-    assert_eq!(state.status.mcp.mcp_counts(), (2, 1, 1, 0));
+    assert_eq!(state.status.mcp.mcp_counts(), (2, 1, 0, 1, 0));
     assert_eq!(
         state.status.mcp.selected_mcp_server_state(),
         Some(McpServerUsabilityState::Disabled)
@@ -42,7 +42,7 @@ fn mcp_server_toggle_and_counts_follow_selected_row() -> Result<()> {
             .mcp
             .set_mcp_server_state_by_name("k8s", McpServerUsabilityState::Enabled)
     );
-    assert_eq!(state.status.mcp.mcp_counts(), (2, 2, 0, 0));
+    assert_eq!(state.status.mcp.mcp_counts(), (2, 2, 0, 0, 0));
     Ok(())
 }
 
@@ -99,7 +99,7 @@ fn mcp_toggle_request_and_counts_follow_server_state() -> Result<()> {
                 .mcp
                 .set_mcp_server_state_by_name("gh", McpServerUsabilityState::Failed)
         );
-        assert_eq!(state.status.mcp.mcp_counts(), (1, 0, 0, 1));
+        assert_eq!(state.status.mcp.mcp_counts(), (1, 0, 0, 0, 1));
     }
     Ok(())
 }
@@ -220,7 +220,7 @@ fn mcp_panel_query_filters_and_follows_the_selection() -> Result<()> {
         .ok_or("should have toggle request")?;
     assert_eq!(request.server_name, "context7");
     assert!(request.enable, "a disabled server toggles on");
-    assert_eq!(state.status.mcp.mcp_counts(), (3, 2, 1, 0));
+    assert_eq!(state.status.mcp.mcp_counts(), (3, 2, 0, 1, 0));
 
     // -- Exec & Check: movement wraps inside the filtered rows only.
     state.status.mcp.mcp_panel_move_down();
@@ -253,7 +253,7 @@ fn mcp_panel_query_filters_and_follows_the_selection() -> Result<()> {
         .ok_or("should have toggle request")?;
     assert_eq!(request.server_name, "github");
     assert!(!request.enable, "an enabled server toggles off");
-    assert_eq!(state.status.mcp.mcp_counts(), (3, 1, 2, 0));
+    assert_eq!(state.status.mcp.mcp_counts(), (3, 1, 0, 2, 0));
 
     // -- Exec: a new server list invalidates the query.
     state

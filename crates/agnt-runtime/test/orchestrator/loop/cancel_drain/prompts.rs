@@ -88,6 +88,7 @@ async fn a_user_cancel_drains_the_queued_prompts_and_rejects_every_entry() -> Re
                 task_cancel_rx: None,
                 external_task_rx: None,
                 external_completion_rx: None,
+                mcp_connect_rx: None,
                 external_task_store: Some(&store),
             },
             Stages {
@@ -187,6 +188,7 @@ async fn a_user_cancel_drains_the_queue_even_without_a_store() -> Result<()> {
                 task_cancel_rx: None,
                 external_task_rx: None,
                 external_completion_rx: None,
+                mcp_connect_rx: None,
                 external_task_store: None::<&Arc<NoExternalTaskStore>>,
             },
             Stages {
@@ -265,6 +267,7 @@ async fn a_user_cancel_with_an_empty_queue_keeps_the_queue_dispatchable() -> Res
                 task_cancel_rx: None,
                 external_task_rx: None,
                 external_completion_rx: None,
+                mcp_connect_rx: None,
                 external_task_store: None::<&Arc<NoExternalTaskStore>>,
             },
             Stages {

@@ -248,6 +248,7 @@ async fn test_mode_slash_mcp_ships_the_server_cells() -> Result<()> {
             configured: true,
             enabled: true,
             connected: true,
+            connecting: false,
             visible_tool_names: Vec::new(),
             failure_reason: None,
         },

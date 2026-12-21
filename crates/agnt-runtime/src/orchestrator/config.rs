@@ -29,6 +29,8 @@ pub struct LoopConfig<
     external_task_rx: Option<mpsc::Receiver<ExternalTask>>,
     /// Optional channel for receiving runtime-typed external completions.
     external_completion_rx: Option<mpsc::Receiver<ExternalCompletion>>,
+    /// Optional channel for the connect batch a background MCP connect leaves.
+    mcp_connect_rx: Option<mpsc::Receiver<crate::tools::mcp::runtime::McpRuntime>>,
     /// Optional store for rejecting external tasks that cannot run. Tasks that
     /// arrive while the worker is busy are rejected through it.
     external_task_store: Option<Arc<S>>,
@@ -59,6 +61,7 @@ impl Default for LoopConfig<fn(mpsc::Sender<OrchestratorEvent>), NoAgentSwitchHo
             task_cancel_rx: None,
             external_task_rx: None,
             external_completion_rx: None,
+            mcp_connect_rx: None,
             external_task_store: None,
             bus: crate::bus::Bus::default(),
             hydration: None,
@@ -97,6 +100,15 @@ impl<F: FnOnce(mpsc::Sender<OrchestratorEvent>) + Send + 'static, H, S> LoopConf
         self
     }
 
+    /// Set the receiver the background MCP connect leaves its batch on.
+    pub fn with_mcp_connect_rx(
+        mut self,
+        rx: Option<mpsc::Receiver<crate::tools::mcp::runtime::McpRuntime>>,
+    ) -> Self {
+        self.mcp_connect_rx = rx;
+        self
+    }
+
     /// Set the runtime-typed external task store.
     ///
     /// The store's type replaces the configuration's `S` parameter, the same
@@ -111,6 +123,7 @@ impl<F: FnOnce(mpsc::Sender<OrchestratorEvent>) + Send + 'static, H, S> LoopConf
             task_cancel_rx,
             external_task_rx,
             external_completion_rx,
+            mcp_connect_rx,
             external_task_store: _,
             bus,
             hydration,
@@ -123,6 +136,7 @@ impl<F: FnOnce(mpsc::Sender<OrchestratorEvent>) + Send + 'static, H, S> LoopConf
             task_cancel_rx,
             external_task_rx,
             external_completion_rx,
+            mcp_connect_rx,
             external_task_store: store,
             bus,
             hydration,
@@ -157,6 +171,7 @@ impl<F: FnOnce(mpsc::Sender<OrchestratorEvent>) + Send + 'static, H, S> LoopConf
             task_cancel_rx,
             external_task_rx,
             external_completion_rx,
+            mcp_connect_rx,
             external_task_store,
             bus,
             hydration,
@@ -169,6 +184,7 @@ impl<F: FnOnce(mpsc::Sender<OrchestratorEvent>) + Send + 'static, H, S> LoopConf
             task_cancel_rx,
             external_task_rx,
             external_completion_rx,
+            mcp_connect_rx,
             external_task_store,
             bus,
             hydration,
@@ -188,6 +204,7 @@ impl<F: FnOnce(mpsc::Sender<OrchestratorEvent>) + Send + 'static, H, S> LoopConf
             task_cancel_rx,
             external_task_rx,
             external_completion_rx,
+            mcp_connect_rx,
             external_task_store,
             bus,
             hydration,
@@ -200,6 +217,7 @@ impl<F: FnOnce(mpsc::Sender<OrchestratorEvent>) + Send + 'static, H, S> LoopConf
             task_cancel_rx,
             external_task_rx,
             external_completion_rx,
+            mcp_connect_rx,
             external_task_store,
             bus,
             hydration,
@@ -244,6 +262,7 @@ pub(crate) struct LoopIntake {
     pub(crate) task_cancel_rx: Option<mpsc::UnboundedReceiver<String>>,
     pub(crate) external_task_rx: Option<mpsc::Receiver<ExternalTask>>,
     pub(crate) external_completion_rx: Option<mpsc::Receiver<ExternalCompletion>>,
+    pub(crate) mcp_connect_rx: Option<mpsc::Receiver<crate::tools::mcp::runtime::McpRuntime>>,
 }
 
 impl<F, H, S> LoopConfig<F, H, S> {
@@ -263,6 +282,7 @@ impl<F, H, S> LoopConfig<F, H, S> {
             task_cancel_rx: self.task_cancel_rx,
             external_task_rx: self.external_task_rx,
             external_completion_rx: self.external_completion_rx,
+            mcp_connect_rx: self.mcp_connect_rx,
         };
         (parts, intake)
     }

@@ -5,6 +5,9 @@
 
 // region:    --- Modules
 
+#[path = "mcp_panel/connect_attach.rs"]
+mod connect_attach;
+
 #[path = "mcp_panel/controls_line.rs"]
 mod controls_line;
 

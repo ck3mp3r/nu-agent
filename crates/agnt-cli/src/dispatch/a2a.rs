@@ -406,6 +406,7 @@ pub async fn run_a2a(args: &AgentArgs, a2a: &A2aArgs) -> Result<()> {
                 TuiModeOptions {
                     a2a: a2a_context,
                     theme_name,
+                    mcp_connect: None,
                 },
             )
             .await

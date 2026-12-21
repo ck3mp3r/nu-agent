@@ -25,7 +25,7 @@ fn status_lines_model_and_mcp_content() -> Result<()> {
     assert!(
         status_lines
             .iter()
-            .any(|line| line == "MCP: configured=2 enabled=1 disabled=1 failed=0")
+            .any(|line| line == "MCP: configured=2 enabled=1 connecting=0 disabled=1 failed=0")
     );
     assert!(!status_lines.iter().any(|line| line.starts_with("Hint:")));
     assert!(
@@ -75,7 +75,7 @@ fn status_lines_model_and_mcp_content() -> Result<()> {
         .collect::<Vec<_>>()
         .join("\n");
     assert!(rendered.contains("Model: openai/gpt-4o-mini (idle)"));
-    assert!(rendered.contains("MCP: configured=2 enabled=1 disabled=1 failed=0"));
+    assert!(rendered.contains("MCP: configured=2 enabled=1 connecting=0 disabled=1 failed=0"));
     assert!(rendered.contains("LLM-visible MCP tools: 0"));
     assert!(rendered.contains("Failures: none (healthy)"));
     assert!(!rendered.contains("Hint: Ctrl-P -> MCPs"));
@@ -101,7 +101,7 @@ fn status_lines_model_and_mcp_content() -> Result<()> {
     assert!(
         status_lines
             .iter()
-            .any(|line| line == "MCP: configured=2 enabled=1 disabled=0 failed=1")
+            .any(|line| line == "MCP: configured=2 enabled=1 connecting=0 disabled=0 failed=1")
     );
     Ok(())
 }
