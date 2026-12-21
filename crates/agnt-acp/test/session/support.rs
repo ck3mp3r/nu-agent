@@ -277,7 +277,7 @@ impl RuntimeBuilder for MockRuntimeBuilder {
                 mcp_server_configs: Vec::new(),
                 mcp_caller_cwd: Some(cwd.clone()),
                 vault: None,
-                mcp_registry: McpToolRegistry::empty(),
+                mcp_registry: McpToolRegistry::default(),
                 engine,
                 rig,
                 final_session_id: session_id.clone(),

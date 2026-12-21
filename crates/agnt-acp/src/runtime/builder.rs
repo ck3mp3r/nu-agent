@@ -4,9 +4,10 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use agnt_kernel::{BuiltinKind, ToolKind};
-use agnt_runtime::config::{defaults, resolve_startup_config};
+use agnt_runtime::config::resolve_startup_config;
 use agnt_runtime::conversation::builder::builtin_tool_definitions;
 use agnt_runtime::conversation::contracts::DecisionSource;
+use agnt_runtime::conversation::harness::{Harness, HarnessMcp};
 use agnt_runtime::conversation::runtime::{AgentConversationRuntime, PendingPermissions};
 use agnt_runtime::conversation::runtime_build::RuntimeBuildParams;
 use agnt_runtime::conversation::runtime_parts::RuntimeParts;
@@ -15,10 +16,9 @@ use agnt_runtime::conversation::state::{MultiAgentState, PersonaState, ProviderS
 use agnt_runtime::protocol::model_switching::ModelSwitching;
 use agnt_runtime::tools::authz::{PermissionsConfig, ToolVisibility};
 use agnt_runtime::tools::closure::{ClosureEvaluator, ClosureRegistry};
-use agnt_runtime::tools::handler::McpToolRegistry;
 use agnt_runtime::tools::handler::builtin_tool::register_builtin;
 use agnt_runtime::tools::mcp::config::McpConfig;
-use agnt_runtime::tools::mcp::runtime::{McpRuntime, connecting_projection, spawn_mcp_connect};
+use agnt_runtime::tools::mcp::runtime::McpRuntime;
 use agnt_runtime::types::ToolDefinition;
 
 use crate::engine_stub::AcpEngineStub;
@@ -69,17 +69,15 @@ pub async fn build_acp_runtime(
         config.reasoning.as_ref(),
     ));
 
-    let max_tool_result_bytes = config
-        .max_tool_result_bytes
-        .unwrap_or(defaults::MAX_TOOL_RESULT_BYTES);
-
     // -- MCP servers: config.toml merged with the ACP client's list
     let config_mcp = McpConfig::from_toml_config(&plugin_config)
         .map_err(|e| AcpError::Config(format!("failed to load MCP config: {e}")))?;
     let merged_mcp = merge_mcp_servers(config_mcp.mcp, mcp_servers);
 
-    // -- Tool server: built-ins only, no closure tools
-    let tool_server_handle = agnt_runtime::types::ToolServer::new().run();
+    // -- Shared assembly middle: one tool server every tool registers into, and
+    // the tool-result byte budget the config resolves to. ACP registers
+    // built-ins only and has no closure tools.
+    let harness = Harness::new(&config, cwd.clone(), paths.agents_dir.clone());
     let bus = agnt_runtime::bus::Bus::default();
 
     // -- Built-in tools. When the client advertises both filesystem
@@ -127,10 +125,10 @@ pub async fn build_acp_runtime(
         register_builtin(
             def,
             cwd.clone(),
-            max_tool_result_bytes,
+            harness.max_tool_result_bytes(),
             bus.cancel(),
             Arc::clone(&grammar_stores),
-            &tool_server_handle,
+            harness.tool_server_handle(),
         )
         .await;
     }
@@ -139,22 +137,22 @@ pub async fn build_acp_runtime(
         let tool = make_acp_read_tool(
             def,
             cwd.clone(),
-            max_tool_result_bytes,
+            harness.max_tool_result_bytes(),
             state.connection.clone(),
             session_id.clone().unwrap_or_default(),
         );
-        tool_server_handle.add_dynamic_tool(tool);
+        harness.tool_server_handle().add_dynamic_tool(tool);
     }
 
     if let (Some(def), Some(state)) = (acp_edit_def, client_fs.as_ref()) {
         let tool = make_acp_edit_tool(
             def,
             cwd.clone(),
-            max_tool_result_bytes,
+            harness.max_tool_result_bytes(),
             state.connection.clone(),
             session_id.clone().unwrap_or_default(),
         );
-        tool_server_handle.add_dynamic_tool(tool);
+        harness.tool_server_handle().add_dynamic_tool(tool);
     }
 
     // The MCP connect runs off the `session/new` path, the way the CLI's does:
@@ -163,15 +161,7 @@ pub async fn build_acp_runtime(
     // rides out of here on its channel, and the first prompt folds it into the
     // runtime before its turn, so the first turn sees every server that came up.
     // No configured server means no spawn at all.
-    let mcp_connect = spawn_mcp_connect(
-        &tool_server_handle,
-        &merged_mcp,
-        Some(cwd.as_path()),
-        max_tool_result_bytes,
-        plugin_config.vault.as_ref(),
-    );
-    let mcp_lifecycle_projection = connecting_projection(&merged_mcp);
-    let mcp_registry = McpToolRegistry::empty();
+    let mcp: HarnessMcp = harness.defer_mcp(&merged_mcp, plugin_config.vault.as_ref());
 
     let tool_definitions = builtin_tool_definitions()
         .map_err(|e| AcpError::Runtime(format!("invalid builtin tool name: {e}")))?;
@@ -193,14 +183,7 @@ pub async fn build_acp_runtime(
     );
 
     // -- Preamble cache: AGENTS.md chain and available skills
-    let agents_load =
-        agnt_runtime::protocol::agents::load_agents_chain_for_cwd(&cwd, Some(&paths.agents_dir));
-    for warning in &agents_load.warnings {
-        log::warn!("AGENTS.md load warning: {warning}");
-    }
-    let cached_agents_chain = agents_load.merged_chain;
-    let cached_available_skills =
-        agnt_runtime::protocol::skills::render_available_skills_preamble(&cwd);
+    let (cached_agents_chain, cached_available_skills) = harness.preamble_cache();
 
     // -- Provider: the session composes with its model slot pending
     //
@@ -250,13 +233,13 @@ pub async fn build_acp_runtime(
             tool_definitions,
             baseline_tool_definitions,
             closure_registry: ClosureRegistry::default(),
-            mcp_runtime: None,
-            tool_server_handle,
-            mcp_lifecycle_projection,
+            mcp_runtime: mcp.runtime,
+            tool_server_handle: harness.tool_server_handle().clone(),
+            mcp_lifecycle_projection: mcp.lifecycle_projection,
             mcp_server_configs: merged_mcp,
             mcp_caller_cwd: Some(cwd.clone()),
             vault: plugin_config.vault.clone(),
-            mcp_registry,
+            mcp_registry: mcp.registry,
             engine,
             rig,
             final_session_id: session_id,
@@ -301,5 +284,5 @@ pub async fn build_acp_runtime(
             .map_err(AcpError::Config)?;
     }
 
-    Ok((runtime, mcp_connect))
+    Ok((runtime, mcp.connect))
 }

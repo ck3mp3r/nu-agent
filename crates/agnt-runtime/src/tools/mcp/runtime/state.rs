@@ -30,7 +30,7 @@ impl McpRuntime {
         !self.sessions.is_empty()
     }
 
-    pub fn discovered_tools(&self) -> &[McpToolDefinition] {
+    pub(crate) fn discovered_tools(&self) -> &[McpToolDefinition] {
         &self.discovered_tools
     }
 
@@ -53,7 +53,7 @@ impl McpRuntime {
         &self.failures
     }
 
-    pub fn lifecycle_projection(
+    pub(crate) fn lifecycle_projection(
         &self,
         configured_servers: &[McpServerConfig],
     ) -> Vec<McpServerLifecycle> {

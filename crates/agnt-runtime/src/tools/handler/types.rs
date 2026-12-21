@@ -98,7 +98,7 @@ impl IntoExecutionError for ErrorRecord {
 
 // endregion: --- IntoExecutionError
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct McpToolRegistry {
     names: std::collections::HashSet<String>,
     raw_name_by_exposed_name: std::collections::HashMap<String, String>,
@@ -107,7 +107,7 @@ pub struct McpToolRegistry {
 }
 
 impl McpToolRegistry {
-    pub fn empty() -> Self {
+    pub(crate) fn empty() -> Self {
         Self {
             names: std::collections::HashSet::new(),
             raw_name_by_exposed_name: std::collections::HashMap::new(),
@@ -118,7 +118,7 @@ impl McpToolRegistry {
         }
     }
 
-    pub fn from_tools<I>(tools: I) -> Result<Self, String>
+    pub(crate) fn from_tools<I>(tools: I) -> Result<Self, String>
     where
         I: IntoIterator<Item = crate::tools::mcp::client::McpToolDefinition>,
     {

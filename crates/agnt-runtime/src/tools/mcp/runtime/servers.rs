@@ -36,7 +36,9 @@ pub(crate) fn project_server_lifecycle(
 /// The startup path composes with no connect batch, so this is the projection
 /// the first frame reads. Each row's outcome lands on it once the batch
 /// attaches.
-pub fn connecting_projection(configured_servers: &[McpServerConfig]) -> Vec<McpServerLifecycle> {
+pub(crate) fn connecting_projection(
+    configured_servers: &[McpServerConfig],
+) -> Vec<McpServerLifecycle> {
     let mut projection: Vec<McpServerLifecycle> = configured_servers
         .iter()
         .map(|server| McpServerLifecycle {

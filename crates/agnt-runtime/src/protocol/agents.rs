@@ -12,7 +12,7 @@ pub struct AgentsLoadResult {
 
 /// The agents chain for `cwd`, with the user-level `AGENTS.md` taken from
 /// `agents_dir` (the resolved persona directory).
-pub fn load_agents_chain_for_cwd(cwd: &Path, agents_dir: Option<&Path>) -> AgentsLoadResult {
+pub(crate) fn load_agents_chain_for_cwd(cwd: &Path, agents_dir: Option<&Path>) -> AgentsLoadResult {
     let home = std::env::var_os("HOME").map(PathBuf::from);
     load_agents_chain(cwd, agents_dir, None, home.as_deref())
 }

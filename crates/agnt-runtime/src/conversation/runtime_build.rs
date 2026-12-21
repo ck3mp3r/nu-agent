@@ -214,29 +214,6 @@ pub fn apply_persona_config(
     }
 }
 
-/// Cache preamble components once at startup — loaded once, reused every turn.
-/// Returns (cached_agents_chain, cached_available_skills).
-///
-/// The user-level `AGENTS.md` comes from `agents_dir`, the resolved persona
-/// directory; the cwd and `HOME` candidates are unchanged.
-pub fn build_preamble_cache(
-    cwd: &std::path::Path,
-    agents_dir: &std::path::Path,
-) -> (Option<String>, Option<String>) {
-    let loaded_agents_result =
-        crate::protocol::agents::load_agents_chain_for_cwd(cwd, Some(agents_dir));
-
-    for warning in &loaded_agents_result.warnings {
-        log::warn!("AGENTS.md load warning: {}", warning);
-    }
-
-    let cached_agents_chain = loaded_agents_result.merged_chain;
-
-    let cached_available_skills = crate::protocol::skills::render_available_skills_preamble(cwd);
-
-    (cached_agents_chain, cached_available_skills)
-}
-
 // region:    --- Tests
 
 #[cfg(all(test, feature = "integration"))]

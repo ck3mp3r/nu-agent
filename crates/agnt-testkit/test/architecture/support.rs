@@ -146,7 +146,7 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
     (
         ARCH_9B,
         &[
-            "ARCH-9.b agnt-cli/src/dispatch/a2a.rs:159: reqwest::Client::builder",
+            "ARCH-9.b agnt-cli/src/dispatch/a2a.rs:155: reqwest::Client::builder",
             "ARCH-9.b agnt-cli/src/main.rs:374: rustls::crypto::aws_lc_rs::default_provider::install_default",
             "ARCH-9.b agnt-plugin/src/main.rs:9: rustls::crypto::aws_lc_rs::default_provider::install_default",
             "ARCH-9.b agnt-runtime/src/config/models_cache.rs:128: reqwest::blocking::Client::new",
@@ -161,7 +161,7 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
     (
         ARCH_10,
         &[
-            "ARCH-10 agnt-acp/src/runtime/builder.rs:10: AgentConversationRuntime",
+            "ARCH-10 agnt-acp/src/runtime/builder.rs:11: AgentConversationRuntime",
             "ARCH-10 agnt-acp/src/runtime/builder.rs:40: AgentConversationRuntime",
             "ARCH-10 agnt-acp/src/runtime/mod.rs:36: AgentConversationRuntime",
             "ARCH-10 agnt-acp/src/session/mod.rs:42: AgentConversationRuntime",

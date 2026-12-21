@@ -5,24 +5,19 @@ use std::io::IsTerminal;
 use std::sync::Arc;
 
 use agnt_runtime::agent_context::AgentContext;
-use agnt_runtime::config::defaults;
-use agnt_runtime::conversation::builder::{
-    AgentRuntimeBuilder, BuildInput, ToolAssembly, assemble_tool_definitions,
-};
+use agnt_runtime::conversation::builder::{AgentRuntimeBuilder, BuildInput, ToolAssembly};
+use agnt_runtime::conversation::harness::{Harness, HarnessMcp};
 use agnt_runtime::conversation::mode_logic::AgentMode;
 use agnt_runtime::conversation::runtime_build::{
-    RuntimeBuildParams, apply_persona_config, apply_persona_model, build_preamble_cache,
-    build_runtime,
+    RuntimeBuildParams, apply_persona_config, apply_persona_model, build_runtime,
 };
 use agnt_runtime::plugin::{DisplayContext, EmbeddedEngine, HostServices};
 use agnt_runtime::session::resolver::{
     DefaultSessionResolver, SessionResolutionInput, SessionResolver,
 };
 use agnt_runtime::tools::closure::{ClosureEvaluator, ClosureRegistry};
-use agnt_runtime::tools::handler::McpToolRegistry;
 use agnt_runtime::tools::mcp::config::McpConfig;
-use agnt_runtime::tools::mcp::runtime::{settle_mcp_connect, spawn_mcp_connect};
-use agnt_runtime::types::ToolServer;
+use agnt_runtime::tools::mcp::runtime::settle_mcp_connect;
 use agnt_runtime::utils::process_env;
 use nu_protocol::{Signals, Span};
 
@@ -144,43 +139,25 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
         mode,
     );
 
-    // Create the tool server handle ONCE — both builtins and MCP servers register into it.
-    let tool_server_handle = ToolServer::new().run();
+    // The shared assembly middle: one tool server every tool registers into,
+    // the tool-result byte budget the config resolves to, and the MCP registry
+    // path.
+    let harness = Harness::new(&config, cwd.clone(), paths.agents_dir.clone());
 
     // The MCP connect runs off the startup path. The session composes with no
     // MCP runtime, an empty registry, and a projection of connecting rows; the
     // batch joins the session when it lands. The TUI folds it in through its
     // loop, and the terminal modes wait for it before their first turn.
-    let max_tool_result_bytes = config
-        .max_tool_result_bytes
-        .unwrap_or(defaults::MAX_TOOL_RESULT_BYTES);
-    let mut mcp_connect = spawn_mcp_connect(
-        &tool_server_handle,
-        &mcp_config.mcp,
-        Some(cwd.as_path()),
-        max_tool_result_bytes,
-        plugin_config.vault.as_ref(),
-    );
-
-    let mcp_lifecycle_projection =
-        agnt_runtime::tools::mcp::runtime::connecting_projection(&mcp_config.mcp);
-
-    let mcp_registry = McpToolRegistry::empty();
+    let mut mcp: HarnessMcp = harness.defer_mcp(&mcp_config.mcp, plugin_config.vault.as_ref());
 
     // The default mode never starts an A2A server, so no peer tools are registered.
     let ToolAssembly {
         tool_definitions,
         baseline_tool_definitions,
         available_agents,
-    } = assemble_tool_definitions(
-        &closure_registry,
-        &agents_config,
-        &[],
-        &cwd,
-        &paths.agents_dir,
-        Vec::new(),
-    )
-    .map_err(|e| Error::Custom(format!("Invalid tool name: {e}")))?;
+    } = harness
+        .assemble(&mcp, &closure_registry, &agents_config, Vec::new())
+        .map_err(|e| Error::Custom(format!("Invalid tool name: {e}")))?;
 
     let resolver = DefaultSessionResolver::new(rig.clone());
     let mut session_resolution = resolver
@@ -213,14 +190,14 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
     );
 
     let () = AgentRuntimeBuilder::new(BuildInput {
-        tool_server_handle: &tool_server_handle,
+        tool_server_handle: harness.tool_server_handle(),
         closure_registry: &closure_registry,
         cwd: cwd.clone(),
         engine: Arc::clone(&engine),
         span: Span::unknown(),
         tool_timeout,
         session: session_resolution.session.as_mut(),
-        max_tool_result_bytes,
+        max_tool_result_bytes: harness.max_tool_result_bytes(),
         bus: bus.clone(),
         audit_log_path: paths.audit_log_path.clone(),
         grammar_stores: Arc::clone(&grammar_stores),
@@ -229,8 +206,7 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
     .await
     .map_err(Error::from)?;
 
-    let (cached_agents_chain, cached_available_skills) =
-        build_preamble_cache(&cwd, &paths.agents_dir);
+    let (cached_agents_chain, cached_available_skills) = harness.preamble_cache();
 
     let mut runtime = build_runtime(RuntimeBuildParams {
         runtime: tokio::runtime::Handle::current(),
@@ -239,13 +215,13 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
         tool_definitions,
         baseline_tool_definitions,
         closure_registry,
-        mcp_runtime: None,
-        tool_server_handle,
-        mcp_lifecycle_projection,
+        mcp_runtime: mcp.runtime,
+        tool_server_handle: harness.tool_server_handle().clone(),
+        mcp_lifecycle_projection: mcp.lifecycle_projection,
         mcp_server_configs: mcp_config.mcp.clone(),
         mcp_caller_cwd: Some(cwd.clone()),
         vault: plugin_config.vault.clone(),
-        mcp_registry,
+        mcp_registry: mcp.registry,
         engine,
         rig,
         final_session_id: session_resolution.final_session_id.clone(),
@@ -282,7 +258,7 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
     // receiver; every other mode waits for the batch before its first turn, so
     // a server that comes up is in the registry before that turn asks.
     if !mode.is_tui() {
-        settle_mcp_connect(&mut runtime, mcp_connect.take()).await;
+        settle_mcp_connect(&mut runtime, mcp.connect.take()).await;
     }
 
     match mode {
@@ -300,7 +276,7 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
                 TuiModeOptions {
                     a2a: A2aContext::default(),
                     theme_name,
-                    mcp_connect,
+                    mcp_connect: mcp.connect,
                 },
             )
             .await

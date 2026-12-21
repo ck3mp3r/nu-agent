@@ -210,7 +210,7 @@ pub struct ToolAssembly {
 /// them.
 ///
 /// Order: closures → builtins → peer tools → MCP
-pub fn assemble_tool_definitions(
+pub(crate) fn assemble_tool_definitions(
     closure_registry: &ClosureRegistry,
     agents_config: &crate::config::AgentsConfig,
     discovered_mcp_tools: &[crate::tools::mcp::client::McpToolDefinition],

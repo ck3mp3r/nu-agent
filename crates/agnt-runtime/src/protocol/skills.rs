@@ -72,7 +72,7 @@ pub fn discover_skill_catalog_for_cwd(cwd: &Path) -> Vec<DiscoverableSkill> {
     discover_skill_catalog(cwd, home.as_deref(), None)
 }
 
-pub fn render_available_skills_preamble(cwd: &Path) -> Option<String> {
+pub(crate) fn render_available_skills_preamble(cwd: &Path) -> Option<String> {
     let catalog = discover_skill_catalog_for_cwd(cwd);
     render_available_skills_preamble_from_catalog(catalog)
 }

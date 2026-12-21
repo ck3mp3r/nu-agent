@@ -1,5 +1,6 @@
-use super::tool_defs::assemble_tool_definitions;
+use agnt_runtime::config::Config;
 use agnt_runtime::conversation::builder::builtin_tool_definitions;
+use agnt_runtime::conversation::harness::Harness;
 use agnt_runtime::types::{ToolAnnotations, ToolDefinition, ToolName};
 use serde_json::json;
 
@@ -62,9 +63,10 @@ fn peer_tools_absent_when_none_injected() -> Result<()> {
     let closure_registry = agnt_runtime::tools::closure::ClosureRegistry::default();
     let agents_config = agnt_runtime::config::AgentsConfig::default();
     let cwd = std::path::Path::new("/tmp");
+    let harness = Harness::new(&Config::default(), cwd.to_path_buf(), cwd.to_path_buf());
+    let mcp = harness.defer_mcp(&[], None);
 
-    let assembly =
-        assemble_tool_definitions(&closure_registry, &agents_config, &[], cwd, cwd, Vec::new())?;
+    let assembly = harness.assemble(&mcp, &closure_registry, &agents_config, Vec::new())?;
 
     let names: Vec<&str> = assembly
         .tool_definitions
@@ -116,16 +118,11 @@ fn peer_tools_present_when_injected() -> Result<()> {
     let closure_registry = agnt_runtime::tools::closure::ClosureRegistry::default();
     let agents_config = agnt_runtime::config::AgentsConfig::default();
     let cwd = std::path::Path::new("/tmp");
+    let harness = Harness::new(&Config::default(), cwd.to_path_buf(), cwd.to_path_buf());
+    let mcp = harness.defer_mcp(&[], None);
     let peer_definitions = peer_definitions(&["tasks_send", "tasks_get", "tasks_list"])?;
 
-    let assembly = assemble_tool_definitions(
-        &closure_registry,
-        &agents_config,
-        &[],
-        cwd,
-        cwd,
-        peer_definitions,
-    )?;
+    let assembly = harness.assemble(&mcp, &closure_registry, &agents_config, peer_definitions)?;
 
     let names: Vec<&str> = assembly
         .tool_definitions

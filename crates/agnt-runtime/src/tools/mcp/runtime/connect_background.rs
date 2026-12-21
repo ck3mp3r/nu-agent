@@ -27,7 +27,7 @@ const MCP_CONNECT_CAPACITY: usize = 1;
 /// Spawn the MCP connect off the startup path and hand back the channel its
 /// batch arrives on. `None` when the config lists no server: nothing is
 /// spawned and the session carries no MCP state.
-pub fn spawn_mcp_connect(
+pub(crate) fn spawn_mcp_connect(
     tool_server_handle: &ToolServerHandle,
     servers: &[McpServerConfig],
     caller_cwd: Option<&std::path::Path>,

@@ -14,10 +14,11 @@ mod state;
 mod stdio;
 
 pub(crate) use connect::failed_connect_batch;
-pub use connect::{CONNECT_DEADLINE, connect_servers};
-pub use connect_background::{settle_mcp_connect, spawn_mcp_connect};
+pub(crate) use connect::{CONNECT_DEADLINE, connect_servers};
+pub use connect_background::settle_mcp_connect;
+pub(crate) use connect_background::spawn_mcp_connect;
 pub(crate) use failure::collapse_failure_reason;
-pub use servers::connecting_projection;
+pub(crate) use servers::connecting_projection;
 
 #[cfg(test)]
 pub(crate) use http::build_http_transport_config;

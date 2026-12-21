@@ -33,11 +33,11 @@ use super::stdio::{merged_stdio_env_with_pwd, resolve_caller_cwd, resolve_stdio_
 /// startup forever, so every arm waits at most this long. The HTTP arms keep
 /// their client-level connect and read timeouts; this bound is defense in
 /// depth there.
-pub const CONNECT_DEADLINE: Duration = Duration::from_secs(10);
+pub(crate) const CONNECT_DEADLINE: Duration = Duration::from_secs(10);
 
 // endregion: --- Constants
 
-pub async fn connect_servers(
+pub(crate) async fn connect_servers(
     tool_server_handle: &rig::tool::server::ToolServerHandle,
     servers: &[McpServerConfig],
     caller_cwd: Option<&std::path::Path>,

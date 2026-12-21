@@ -1,9 +1,11 @@
 //! The session's background MCP connect: `session/new` answers before the batch
 //! lands, and the first prompt folds the batch in before its turn.
 
+use agnt_runtime::config::Config;
+use agnt_runtime::conversation::harness::{Harness, McpConnectError};
 use agnt_runtime::protocol::McpManagement;
 use agnt_runtime::tools::mcp::config::{McpAuthConfig, McpServerConfig, McpTransportType};
-use agnt_runtime::tools::mcp::runtime::{McpRuntime, connect_servers};
+use agnt_runtime::tools::mcp::runtime::McpRuntime;
 
 use super::*;
 
@@ -26,17 +28,18 @@ fn unconnectable(name: &str) -> McpServerConfig {
 
 /// The batch an all-failing connect leaves: one failure row naming the server.
 async fn failed_batch(name: &str) -> Result<McpRuntime> {
-    let handle = agnt_runtime::types::ToolServer::new().run();
-    connect_servers(
-        &handle,
-        &[unconnectable(name)],
-        None,
-        4096,
-        None,
-        Duration::from_millis(500),
-    )
-    .await
-    .map_err(|e| format!("the connect must still leave a batch: {e}").into())
+    let cwd = std::env::temp_dir();
+    let harness = Harness::new(&Config::default(), cwd.clone(), cwd);
+    let mcp = harness
+        .connect_mcp(&[unconnectable(name)], None)
+        .await
+        .map_err(|e| match e {
+            McpConnectError::Connect(msg) | McpConnectError::Registry(msg) => {
+                format!("the connect must still leave a batch: {msg}")
+            }
+        })?;
+    mcp.runtime
+        .ok_or_else(|| "the connect must still leave a batch".into())
 }
 
 /// A manager whose session builder handles `rx` back as the pending connect and

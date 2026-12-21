@@ -7,24 +7,21 @@ use nu_plugin::{EngineInterface, EvaluatedCall};
 use nu_protocol::{LabeledError, Spanned, Value, engine::Closure};
 
 use super::permissions::resolve_effective_permissions_config;
-use super::tool_defs::{ToolAssembly, assemble_tool_definitions};
+use super::tool_defs::ToolAssembly;
 use super::{extract_tool_timeout, extract_tools_from_call, resolve_config, session_flags};
 
 use crate::command::logging;
 use crate::plugin::AgentPlugin;
 use agnt_runtime::agent_context::AgentContext;
-use agnt_runtime::config::defaults;
 use agnt_runtime::conversation::{
     builder::BuildInput,
+    harness::{Harness, HarnessMcp, McpConnectError},
     runtime_build::{RuntimeBuildParams, build_runtime},
 };
 use agnt_runtime::session::resolver::{
     DefaultSessionResolver, SessionResolutionInput, SessionResolver,
 };
-use agnt_runtime::tools::{
-    closure::{ClosureEvaluator, ClosureParameter},
-    handler::McpToolRegistry,
-};
+use agnt_runtime::tools::closure::{ClosureEvaluator, ClosureParameter};
 
 /// Abstracts the engine inputs `run_inner` reads so its load → turn → shutdown
 /// wiring can be driven without a live plugin context.
@@ -216,62 +213,32 @@ impl super::Agent {
             false,
         )?;
 
-        // Create the tool server handle ONCE — both builtins and MCP servers register into it
-        let tool_server_handle = agnt_runtime::types::ToolServer::new().run();
-
-        let mcp_runtime = if mcp_config.mcp.is_empty() {
-            None
-        } else {
-            let caller_cwd_path = cwd.as_path();
-
-            Some(
-                agnt_runtime::tools::mcp::runtime::connect_servers(
-                    &tool_server_handle,
-                    &mcp_config.mcp,
-                    Some(caller_cwd_path),
-                    config
-                        .max_tool_result_bytes
-                        .unwrap_or(defaults::MAX_TOOL_RESULT_BYTES),
-                    plugin_config.vault.as_ref(),
-                    agnt_runtime::tools::mcp::runtime::CONNECT_DEADLINE,
-                )
-                .await
-                .map_err(|msg| {
+        // The shared assembly middle: one tool server every tool registers into,
+        // the tool-result byte budget the config resolves to, and the MCP
+        // registry path. This path connects its MCP servers before the session
+        // composes: the piped turn starts at once, so a deferral would only move
+        // the wait into it.
+        let harness = Harness::new(&config, cwd.clone(), paths.agents_dir.clone());
+        let mcp: HarnessMcp = harness
+            .connect_mcp(&mcp_config.mcp, plugin_config.vault.as_ref())
+            .await
+            .map_err(|e| match e {
+                McpConnectError::Connect(msg) => {
                     LabeledError::new("Failed to connect MCP runtime").with_label(msg, call.head)
-                })?,
-            )
-        };
-
-        let discovered_mcp_tools = if let Some(mcp_runtime) = mcp_runtime.as_ref() {
-            mcp_runtime.discovered_tools().to_vec()
-        } else {
-            Vec::new()
-        };
-
-        let mcp_lifecycle_projection = if let Some(runtime) = mcp_runtime.as_ref() {
-            runtime.lifecycle_projection(&mcp_config.mcp)
-        } else {
-            Vec::new()
-        };
-
-        let mcp_registry =
-            McpToolRegistry::from_tools(discovered_mcp_tools.clone()).map_err(|msg| {
-                LabeledError::new("Failed to build MCP tool registry").with_label(msg, call.head)
+                }
+                McpConnectError::Registry(msg) => {
+                    LabeledError::new("Failed to build MCP tool registry")
+                        .with_label(msg, call.head)
+                }
             })?;
 
         let ToolAssembly {
             tool_definitions,
             baseline_tool_definitions,
             available_agents,
-        } = assemble_tool_definitions(
-            &closure_registry,
-            &agents_config,
-            &discovered_mcp_tools,
-            &cwd,
-            &paths.agents_dir,
-            Vec::new(),
-        )
-        .map_err(|e| LabeledError::new("Invalid tool name").with_label(e.to_string(), call.head))?;
+        } = harness
+            .assemble(&mcp, &closure_registry, &agents_config, Vec::new())
+            .map_err(|e| LabeledError::new("Invalid tool name").with_label(e, call.head))?;
 
         let resolver = DefaultSessionResolver::new(rig.clone());
         let mut session_resolution = resolver
@@ -289,16 +256,14 @@ impl super::Agent {
         let bus = agnt_runtime::bus::Bus::default();
 
         super::setup::register_tools(BuildInput {
-            tool_server_handle: &tool_server_handle,
+            tool_server_handle: harness.tool_server_handle(),
             closure_registry: &closure_registry,
             cwd: cwd.clone(),
             engine: engine_arc.clone(),
             span: call.head,
             tool_timeout,
             session: session_resolution.session.as_mut(),
-            max_tool_result_bytes: config
-                .max_tool_result_bytes
-                .unwrap_or(defaults::MAX_TOOL_RESULT_BYTES),
+            max_tool_result_bytes: harness.max_tool_result_bytes(),
             bus: bus.clone(),
             audit_log_path: paths.audit_log_path.clone(),
             grammar_stores: Arc::clone(&grammar_stores),
@@ -308,8 +273,7 @@ impl super::Agent {
         let mcp_caller_cwd = cwd.clone();
 
         // ── Preamble cache ────────────────────────────────────────────────────
-        let (cached_agents_chain, cached_available_skills) =
-            super::runtime_build::build_preamble_cache(&cwd, &paths.agents_dir);
+        let (cached_agents_chain, cached_available_skills) = harness.preamble_cache();
 
         // ── Runtime construction ──────────────────────────────────────────────
         let mut runtime = build_runtime(RuntimeBuildParams {
@@ -319,13 +283,13 @@ impl super::Agent {
             tool_definitions,
             baseline_tool_definitions,
             closure_registry,
-            mcp_runtime,
-            tool_server_handle,
-            mcp_lifecycle_projection,
+            mcp_runtime: mcp.runtime,
+            tool_server_handle: harness.tool_server_handle().clone(),
+            mcp_lifecycle_projection: mcp.lifecycle_projection,
             mcp_server_configs: mcp_config.mcp.clone(),
             mcp_caller_cwd: Some(mcp_caller_cwd),
             vault: plugin_config.vault.clone(),
-            mcp_registry,
+            mcp_registry: mcp.registry,
             engine: engine_arc.clone(),
             rig,
             final_session_id: session_resolution.final_session_id,
