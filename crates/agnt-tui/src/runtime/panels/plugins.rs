@@ -1,7 +1,7 @@
 use agnt_kernel::{PluginCapability, PluginCommandSummary};
 use agnt_render::catalog::panel::{
-    DECLARED_NONE, PLUGIN_LOADED, PLUGIN_SKIPPED, PLUGINS_CONTROLS_LINE, PLUGINS_HEADER,
-    PLUGINS_TITLE,
+    DECLARED_NONE, PLUGIN_LOADED, PLUGIN_LOADING, PLUGIN_SKIPPED, PLUGINS_CONTROLS_LINE,
+    PLUGINS_HEADER, PLUGINS_TITLE,
 };
 use ratatui::{layout::Constraint, text::Line};
 use unicode_width::UnicodeWidthStr;
@@ -12,7 +12,7 @@ use crate::{
         render::frame::picker_column_budgets,
         status::format::ellipsize,
     },
-    state::{PluginEntry, PluginState},
+    state::{PluginEntry, PluginRowState, PluginState},
     view::TuiView,
 };
 
@@ -27,15 +27,15 @@ pub(in crate::runtime) struct PluginsTableModel {
     pub(in crate::runtime) overflow_cue: Option<String>,
 }
 
-/// One plugin table row: the cells the table paints, and whether the host
-/// skipped the plugin the row names.
+/// One plugin table row: the cells the table paints, and where the plugin the
+/// row names stands.
 ///
-/// The flag is derived from the entry's own `loaded` bit at model time, so the
-/// row's style follows the fact and nothing display-shaped is stored.
+/// The state is carried from the entry at model time, so the row's style
+/// follows the fact and nothing display-shaped is stored.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(in crate::runtime) struct PluginTableRow {
     pub(in crate::runtime) cells: [String; 3],
-    pub(in crate::runtime) skipped: bool,
+    pub(in crate::runtime) state: PluginRowState,
 }
 
 /// The plugin table's column constraints: the plugin name, its version, and the
@@ -99,7 +99,7 @@ impl PluginState {
                     ellipsize(plugin_declared_cell(&plugin.version), version_budget),
                     plugin.disposition().to_string(),
                 ],
-                skipped: !plugin.loaded,
+                state: plugin.state,
             })
             .collect::<Vec<_>>();
 
@@ -201,39 +201,45 @@ impl TuiView for PluginEntry {
     fn details_lines(&self) -> Vec<Line<'static>> {
         let disposition = self.disposition();
         let mut lines = vec![Line::from(format!("Plugin: {} ({disposition})", self.name))];
-        if self.loaded {
-            lines.push(Line::from(format!(
-                "Version: {}",
-                plugin_declared_cell(&self.version)
-            )));
-            lines.push(Line::from(format!(
-                "Capabilities: {}",
-                self.capabilities.declared_summary()
-            )));
-            let tools = if self.tools.is_empty() {
-                DECLARED_NONE.to_string()
-            } else {
-                self.tools.join(", ")
-            };
-            lines.push(Line::from(format!("Tools: {tools}")));
-            lines.push(Line::from(format!(
-                "Commands: {}",
-                self.commands.declared_summary()
-            )));
-        } else {
-            lines.push(Line::from(format!(
-                "Error: {}",
-                self.error.as_deref().unwrap_or(DECLARED_NONE)
-            )));
+        match self.state {
+            PluginRowState::Loaded => {
+                lines.push(Line::from(format!(
+                    "Version: {}",
+                    plugin_declared_cell(&self.version)
+                )));
+                lines.push(Line::from(format!(
+                    "Capabilities: {}",
+                    self.capabilities.declared_summary()
+                )));
+                let tools = if self.tools.is_empty() {
+                    DECLARED_NONE.to_string()
+                } else {
+                    self.tools.join(", ")
+                };
+                lines.push(Line::from(format!("Tools: {tools}")));
+                lines.push(Line::from(format!(
+                    "Commands: {}",
+                    self.commands.declared_summary()
+                )));
+            }
+            PluginRowState::Skipped => {
+                lines.push(Line::from(format!(
+                    "Error: {}",
+                    self.error.as_deref().unwrap_or(DECLARED_NONE)
+                )));
+            }
+            // A plugin whose load has not resolved it declares nothing yet, so
+            // the identity row is the whole details pane.
+            PluginRowState::Loading => {}
         }
         lines
     }
 
     fn disposition(&self) -> &'static str {
-        if self.loaded {
-            PLUGIN_LOADED
-        } else {
-            PLUGIN_SKIPPED
+        match self.state {
+            PluginRowState::Loading => PLUGIN_LOADING,
+            PluginRowState::Loaded => PLUGIN_LOADED,
+            PluginRowState::Skipped => PLUGIN_SKIPPED,
         }
     }
 }

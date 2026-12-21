@@ -10,6 +10,7 @@ mod config;
 mod mode_policy;
 mod permissions;
 mod persona;
+mod plugin_load;
 mod utility;
 
 pub use a2a::run_a2a;

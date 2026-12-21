@@ -48,8 +48,8 @@ impl TuiRuntimeRenderer {
         self.coordinator.set_mcp_lifecycle_projection(projection);
     }
 
-    pub(crate) fn set_plugin_summary(&mut self, summary: Vec<agnt_runtime::bus::FactRecord>) {
-        self.coordinator.set_plugin_summary(summary);
+    pub(crate) fn set_plugin_pending(&mut self, names: Vec<String>) {
+        self.coordinator.set_plugin_pending(names);
     }
 
     pub(crate) fn set_skills_projection(&mut self, skills: Vec<ProtocolDiscoverableSkill>) {

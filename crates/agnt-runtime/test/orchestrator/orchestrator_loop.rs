@@ -27,6 +27,8 @@ mod mcp_connect;
 mod picker_catalog_attach;
 #[path = "loop/picker_catalogs.rs"]
 mod picker_catalogs;
+#[path = "loop/plugin_gate.rs"]
+mod plugin_gate;
 #[path = "loop/support.rs"]
 mod support;
 

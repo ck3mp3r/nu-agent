@@ -14,6 +14,7 @@ use crate::runtime::render::picker_table::{PickerTableLayout, render_picker_tabl
 use crate::runtime::render::{render_modal_frame, render_popup_hint_row};
 
 use crate::runtime::RuntimeCoordinator;
+use crate::state::PluginRowState;
 
 // region:    --- RuntimeCoordinator
 
@@ -56,7 +57,8 @@ impl RuntimeCoordinator {
         );
 
         // A skipped plugin's row carries the error style, so the row it
-        // names reads apart from a running plugin at a glance.
+        // names reads apart from a running plugin at a glance. A plugin still
+        // loading keeps the plain row: it has no outcome to report yet.
         let table_rows = model.rows.iter().map(|row| {
             let table_row = Row::new(
                 row.cells
@@ -64,7 +66,7 @@ impl RuntimeCoordinator {
                     .map(|cell| Cell::from(cell.clone()))
                     .collect::<Vec<_>>(),
             );
-            if row.skipped {
+            if row.state == PluginRowState::Skipped {
                 table_row.style(self.theme.status_failed)
             } else {
                 table_row

@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use tokio::sync::mpsc;
 
@@ -10,6 +11,7 @@ use crate::bus::{ControlTx, LifecycleTx, NarrationTx, Stream};
 use crate::catalog::PickerCatalog;
 use crate::conversation::runtime::PendingPermissions;
 use crate::orchestrator::events::{UiRequest, UiRequestResponse, WorkerCommand};
+use crate::orchestrator::plugin_gate::PluginSubmitGate;
 use crate::orchestrator::turn_outcome::TurnResult;
 use crate::protocol::event::PermissionDecisionSubmission;
 use agnt_kernel::bus::{CancelTx, DispositionsTx, FactsTx};
@@ -36,10 +38,13 @@ pub(crate) struct OrchestrationContext<'a> {
     /// The slash command registry the session's plugins declared, keyed by the
     /// name a surface renders with a `/`.
     ///
-    /// A snapshot taken once, when the loop starts: the load runs before the
-    /// loop and the registry never changes during a session, so the submit
-    /// stage reads it here instead of reaching the plugin host.
-    pub plugin_commands: &'a BTreeMap<String, PluginCommand>,
+    /// The submit stage resolves a plugin command against this registry. It is
+    /// the session's own handle, replaced once when a background plugin load
+    /// lands: the commands the load found become dispatchable from then on.
+    pub plugin_commands: &'a mut Arc<BTreeMap<String, PluginCommand>>,
+    /// The gate a submitted prompt waits behind while the session's plugins
+    /// load: the loop opens it when the host lands, or when the wait gives up.
+    pub plugin_gate: &'a mut PluginSubmitGate,
     /// Span used for `ExecuteTurn` commands.
     pub span: Span,
     /// The concerns the stages publish to, one hand per concern they write:

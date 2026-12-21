@@ -166,6 +166,8 @@ pub(crate) fn pending_fixture(reply: &str) -> Result<PendingFixture> {
             bus.clone(),
             PluginConfig::default(),
         ),
+        plugin_load: None,
+        plugin_declared: Vec::new(),
         tool_server_handle,
         store_latch: Default::default(),
         mcp_state: McpState::new(

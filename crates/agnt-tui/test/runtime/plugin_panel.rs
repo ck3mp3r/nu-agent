@@ -296,72 +296,42 @@ fn plugins_painted_details_fit_the_pane() -> Result<()> {
     Ok(())
 }
 
-/// WHEN the coordinator seeds the panel rows from the runtime's plugin
-/// summary, THE panel state SHALL hold each loaded row with its declaration
-/// and each skipped row with the error that stopped it, in summary order.
+/// WHEN the coordinator seeds the panel rows for the plugins the session's
+/// directory declares, THE panel state SHALL hold one `loading` row per plugin,
+/// in load order, and no row SHALL carry an outcome yet.
 #[test]
-fn set_plugin_summary_seeds_loaded_and_skipped_rows() -> Result<()> {
+fn set_plugin_pending_seeds_a_loading_row_per_declared_plugin() -> Result<()> {
     // -- Setup & Fixtures
     let mut coordinator = RuntimeCoordinator::new(80, 10, None);
-    let summary = vec![
-        FactRecord::PluginLoaded {
-            name: "greeter".to_string(),
-            version: "0.1.0".to_string(),
-            capabilities: vec![PluginCapability::OnAgentStopped, PluginCapability::OnPrompt],
-            tools: vec!["greet".to_string(), "add".to_string()],
-            commands: summaries(&["team"]),
-        },
-        FactRecord::PluginSkipped {
-            name: "broken".to_string(),
-            error: "manifest version is not semver".to_string(),
-        },
-    ];
 
     // -- Exec
-    coordinator.set_plugin_summary(summary);
+    coordinator.set_plugin_pending(vec!["greeter".to_string(), "broken".to_string()]);
 
-    // -- Check: the loaded row carries what the manifest declares.
+    // -- Check
     let rows = &coordinator.state.status.plugin.plugins;
     let names = rows.iter().map(|row| row.name.as_str()).collect::<Vec<_>>();
     assert_eq!(names, vec!["greeter", "broken"]);
-    assert_eq!(rows[0].version, "0.1.0");
-    assert_eq!(
-        rows[0].capabilities,
-        vec![PluginCapability::OnAgentStopped, PluginCapability::OnPrompt]
+    assert!(
+        rows.iter()
+            .all(|row| row.state == crate::state::PluginRowState::Loading),
+        "every seeded row must be loading: {rows:?}"
     );
-    assert_eq!(rows[0].tools, vec!["greet".to_string(), "add".to_string()]);
-    assert_eq!(
-        rows[0]
-            .commands
-            .iter()
-            .map(|command| command.name.as_str())
-            .collect::<Vec<_>>(),
-        vec!["team"]
+    assert!(
+        rows.iter().all(|row| row.error.is_none()),
+        "a plugin with no outcome yet carries no error"
     );
-    assert!(rows[0].loaded);
-    assert_eq!(rows[0].error, None);
-
-    // -- Check: the skipped row carries the failure and no declaration.
-    assert!(!rows[1].loaded);
-    assert_eq!(
-        rows[1].error.as_deref(),
-        Some("manifest version is not semver")
-    );
-    assert_eq!(rows[1].version, "");
-    assert!(rows[1].tools.is_empty());
-    assert!(rows[1].commands.is_empty());
     Ok(())
 }
 
-/// WHEN the runtime's plugin summary is empty, THE panel state plugin rows
-/// SHALL stay empty.
+/// WHEN the session's directory declares no plugin, THE panel state plugin rows
+/// SHALL stay empty: nothing is loading, so nothing shows as loading.
 #[test]
-fn set_plugin_summary_of_empty_summary_leaves_rows_empty() -> Result<()> {
+fn set_plugin_pending_of_no_plugin_leaves_rows_empty() -> Result<()> {
     // -- Setup & Fixtures
     let mut coordinator = RuntimeCoordinator::new(80, 10, None);
 
     // -- Exec
-    coordinator.set_plugin_summary(Vec::new());
+    coordinator.set_plugin_pending(Vec::new());
 
     // -- Check
     assert!(coordinator.state.status.plugin.plugins.is_empty());

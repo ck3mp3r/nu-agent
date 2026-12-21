@@ -69,6 +69,7 @@ async fn a_terminal_task_is_not_dispatched() -> Result<()> {
                 external_task_rx: None,
                 external_completion_rx: None,
                 mcp_connect_rx: None,
+                plugin_load_rx: None,
                 external_task_store: Some(&store),
             },
             Stages {
@@ -154,6 +155,7 @@ async fn the_entry_behind_a_skipped_terminal_task_dispatches() -> Result<()> {
                 external_task_rx: None,
                 external_completion_rx: None,
                 mcp_connect_rx: None,
+                plugin_load_rx: None,
                 external_task_store: Some(&store),
             },
             Stages {
@@ -240,6 +242,7 @@ async fn a_queued_task_that_is_not_terminal_dispatches_with_its_attribution() ->
                 external_task_rx: None,
                 external_completion_rx: None,
                 mcp_connect_rx: None,
+                plugin_load_rx: None,
                 external_task_store: Some(&store),
             },
             Stages {
@@ -321,6 +324,7 @@ async fn a_queued_task_dispatches_when_no_store_is_configured() -> Result<()> {
                 external_task_rx: None,
                 external_completion_rx: None,
                 mcp_connect_rx: None,
+                plugin_load_rx: None,
                 external_task_store: None::<&Arc<StagedStore>>,
             },
             Stages {

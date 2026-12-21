@@ -112,6 +112,7 @@ async fn mcp_connect_batch_reaches_the_worker_as_an_attach() -> Result<()> {
         external_task_rx: None,
         external_completion_rx: None,
         mcp_connect_rx: Some(connect_rx),
+        plugin_load_rx: None,
         external_task_store: None,
     };
     let (result, driven) = tokio::join!(

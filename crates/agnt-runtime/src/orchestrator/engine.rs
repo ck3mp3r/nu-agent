@@ -120,11 +120,15 @@ where
     let mut external_task_rx_opt = sources.external_task_rx.take();
     let mut external_completion_rx_opt = sources.external_completion_rx.take();
     let mut mcp_connect_rx_opt = sources.mcp_connect_rx.take();
+    let mut plugin_load_rx_opt = sources.plugin_load_rx.take();
     // The rejection seam is a shared reference, so reading it here keeps it out
     // of every select arm's borrow.
     let external_task_store = sources.external_task_store;
 
     loop {
+        // The gate's give-up instant, read before the select so no arm's future
+        // borrows the loop's context.
+        let gate_give_up = ctx.plugin_gate.deadline();
         tokio::select! {
             biased;
 
@@ -475,6 +479,32 @@ where
                     log::warn!("the MCP connect batch did not reach the worker: {e}");
                 }
             }
+
+            host = recv_or_pending(&mut plugin_load_rx_opt) => {
+                let Some(host) = host else {
+                    // The load ended without its host. Nothing is left to wait
+                    // for, so the gate opens rather than holding a prompt for a
+                    // host that will not come.
+                    plugin_load_rx_opt = None;
+                    log::warn!("the plugin load ended without its host");
+                    ctx.plugin_gate.release();
+                    ctx.submit_deferred_prompt(&mut deferred_prompt, quit_pending, slash, ui_request)
+                        .await;
+                    continue;
+                };
+                // The host the load ran on joins the runtime the worker owns,
+                // and the prompt the gate held dispatches on the catalog the
+                // install takes.
+                ctx.land_plugin_host(host, slash, ui_request, &mut deferred_prompt, quit_pending)
+                    .await;
+            }
+
+            _ = gate_deadline(gate_give_up) => {
+                // The load wedged: say so and let the held prompt run, so the
+                // input is never held for a load that has not landed.
+                ctx.abandon_plugin_load(slash, ui_request, &mut deferred_prompt, quit_pending)
+                    .await;
+            }
         }
 
         // One drain per cycle, at the cycle's tail: a switch accepted under a
@@ -492,4 +522,14 @@ where
         );
     }
     Ok(())
+}
+
+/// Sleep until `deadline`, or forever when no prompt is held.
+///
+/// The wait owns its instant, so no arm's future borrows the loop's context.
+async fn gate_deadline(deadline: Option<tokio::time::Instant>) {
+    match deadline {
+        Some(deadline) => tokio::time::sleep_until(deadline).await,
+        None => std::future::pending().await,
+    }
 }

@@ -18,6 +18,9 @@ impl Default for ContextWindowRuntime {
     }
 }
 
+impl crate::plugin::PluginLoadSource for ContextWindowRuntime {}
+impl crate::plugin::PluginLoadTarget for ContextWindowRuntime {}
+
 impl CoreRuntime for ContextWindowRuntime {
     async fn execute_turn(
         &mut self,

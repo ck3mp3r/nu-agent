@@ -187,11 +187,23 @@ impl McpServerUsabilityState {
     }
 }
 
-/// One plugin the host reported: what it declares about itself, and whether it
-/// runs.
+/// Where one plugin row stands: the load has not resolved it yet, the host
+/// loaded it, or the host skipped it.
 ///
-/// A plugin has no toggle, so `loaded` carries the whole disposition: `false`
-/// names the plugin the host skipped, and `error` is the reason it did.
+/// A plugin has no toggle, so the state carries the whole disposition: `Skipped`
+/// is the plugin the host refused, and the entry's `error` is the reason.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PluginRowState {
+    /// The session's plugin load has not resolved this plugin yet.
+    Loading,
+    /// The host loaded the plugin.
+    Loaded,
+    /// The host skipped the plugin.
+    Skipped,
+}
+
+/// One plugin the host reported, or the session's directory declared: what it
+/// declares about itself, and where it stands.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct PluginEntry {
     pub name: String,
@@ -200,7 +212,7 @@ pub(crate) struct PluginEntry {
     pub tools: Vec<String>,
     /// The commands the session registered for this plugin, in declaration order.
     pub commands: Vec<PluginCommandSummary>,
-    pub loaded: bool,
+    pub state: PluginRowState,
     pub error: Option<String>,
 }
 

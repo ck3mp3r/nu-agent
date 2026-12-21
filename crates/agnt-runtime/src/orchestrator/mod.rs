@@ -10,6 +10,7 @@ pub mod external;
 pub mod handlers;
 mod r#loop;
 mod phases;
+pub(crate) mod plugin_gate;
 pub mod router;
 pub mod stages;
 pub mod turn_outcome;

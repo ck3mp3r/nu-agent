@@ -308,7 +308,7 @@ impl RenderLoopDriver {
                     narration: bus_for_loop.narration(),
                     control: bus_for_loop.control(),
                     lifecycle: bus_for_loop.lifecycle(),
-                    facts: bus_for_loop.facts(),
+                    facts: Some(bus_for_loop.facts().subscribe()),
                     dispositions: bus_for_loop.dispositions(),
                 },
             )

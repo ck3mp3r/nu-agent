@@ -1,6 +1,7 @@
 //! The queue reaches the worker once the worker is idle.
 
 use super::*;
+use crate::orchestrator::plugin_gate::PluginSubmitGate;
 
 use crate::catalog::PickerCatalog;
 use crate::conversation::turn::TurnEnd;
@@ -40,6 +41,7 @@ async fn quit_applies_the_switch_queued_under_a_stale_guard() -> Result<()> {
         worker_active: true,
         catalog: PickerCatalog::default(),
         plugin_commands: Default::default(),
+        plugin_gate: PluginSubmitGate::default(),
         pending: None,
     };
     {
@@ -146,6 +148,7 @@ async fn prompt_wake_up_applies_the_switch_queued_under_a_stale_guard() -> Resul
         worker_active: true,
         catalog: PickerCatalog::default(),
         plugin_commands: Default::default(),
+        plugin_gate: PluginSubmitGate::default(),
         pending: None,
     };
     {

@@ -11,6 +11,9 @@ use super::*;
 /// A runtime whose turn panics: the worker task dies with it.
 struct PanickingWorkerRuntime;
 
+impl crate::plugin::PluginLoadSource for PanickingWorkerRuntime {}
+impl crate::plugin::PluginLoadTarget for PanickingWorkerRuntime {}
+
 impl CoreRuntime for PanickingWorkerRuntime {
     async fn execute_turn(
         &mut self,

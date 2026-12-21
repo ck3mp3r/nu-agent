@@ -85,6 +85,7 @@ where
         + McpManagement
         + SessionState
         + GateChannelSource
+        + agnt_runtime::plugin::PluginLoadTarget
         + Send,
     W: Write + Send + 'static,
     L: LoopRun<W> + Send + 'static,
@@ -120,6 +121,7 @@ where
         + McpManagement
         + SessionState
         + GateChannelSource
+        + agnt_runtime::plugin::PluginLoadTarget
         + Send,
     W: Write + Send + 'static,
     L: LoopRun<W> + Send + 'static,

@@ -355,6 +355,7 @@ impl CompletionRig {
                 external_task_rx: None,
                 external_completion_rx: Some(completion_rx),
                 mcp_connect_rx: None,
+                plugin_load_rx: None,
                 external_task_store: None,
             };
             run_orchestrator_loop(

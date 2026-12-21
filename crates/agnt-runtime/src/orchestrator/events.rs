@@ -173,5 +173,12 @@ pub enum WorkerCommand {
     /// Fold a connect batch the session's background connect finished into the
     /// live runtime: its tools, sessions, failures, and lifecycle rows.
     AttachMcpConnectBatch(crate::tools::mcp::runtime::McpRuntime),
+    /// Take the session's plugin host the background load finished with: its
+    /// tools join the catalog the turn dispatches on, and its prompt filters,
+    /// commands and lifecycle handlers join the session.
+    ///
+    /// Boxed because the host carries the session's resolved plugin config while
+    /// every other command is small.
+    InstallPluginHost(Box<crate::plugin::PluginHost>),
     Shutdown,
 }

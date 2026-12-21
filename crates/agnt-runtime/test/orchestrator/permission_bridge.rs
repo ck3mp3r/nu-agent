@@ -154,6 +154,9 @@ struct PermissionTimeoutIgnoredRuntime {
     bus: crate::bus::Bus,
 }
 
+impl crate::plugin::PluginLoadSource for PermissionTimeoutIgnoredRuntime {}
+impl crate::plugin::PluginLoadTarget for PermissionTimeoutIgnoredRuntime {}
+
 impl CoreRuntime for PermissionTimeoutIgnoredRuntime {
     async fn execute_turn(
         &mut self,

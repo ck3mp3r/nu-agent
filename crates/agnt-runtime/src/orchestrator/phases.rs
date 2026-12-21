@@ -20,10 +20,12 @@ use crate::orchestrator::handlers::PendingRewrites;
 use crate::orchestrator::r#loop::{
     CancelDisposition, CompletionBuffer, ExternalQueue, QUIT_SETTLE, SourceChannels,
 };
+use crate::orchestrator::plugin_gate::PLUGIN_GATE_TIMEOUT;
 use crate::orchestrator::stages::{
     OrchestrationContext, SessionHandler, SlashHandler, UiRequestHandler,
 };
 use crate::orchestrator::turn_outcome::TurnResult;
+use crate::plugin::PluginHost;
 
 // region:    --- Dispatch
 
@@ -227,12 +229,85 @@ impl OrchestrationContext<'_> {
         S: SlashHandler,
         U: UiRequestHandler,
     {
+        // The session's plugin host has not landed yet: a turn now would
+        // dispatch on a catalog that excludes the plugins still loading. The
+        // prompt is held, with a deadline, and submitted once the host lands or
+        // the wait gives up.
+        if self.plugin_gate.is_pending() {
+            self.plugin_gate.hold();
+            *deferred_prompt = Some(text);
+            return;
+        }
         if *self.worker_active || ui_request.has_blocking_pending() {
             log::warn!("prompt deferred while a turn runs or a blocking request is pending");
             *deferred_prompt = Some(text);
             return;
         }
         slash.handle(text, None, None, self).await;
+    }
+
+    /// The session's plugin host landed: give it to the runtime the worker owns,
+    /// open the gate, and submit the prompt it held.
+    ///
+    /// The load published its own facts when it ran, and a surface subscribes to
+    /// the facts concern after the loop starts, so the host's records are
+    /// announced again here: every subscriber the load's publish preceded reads
+    /// what the session now holds.
+    ///
+    /// The commands the host declared join the registry the submit stage resolves
+    /// against, so one its manifest named is dispatchable from here on. A worker
+    /// channel that cannot take the host leaves the session running without it,
+    /// which the gate's release does not hide: the input is never held for a
+    /// command that cannot land.
+    pub(crate) async fn land_plugin_host<S, U>(
+        &mut self,
+        host: PluginHost,
+        slash: &mut S,
+        ui_request: &U,
+        deferred_prompt: &mut Option<String>,
+        quit_pending: bool,
+    ) where
+        S: SlashHandler,
+        U: UiRequestHandler,
+    {
+        for fact in host.summary() {
+            let _ = self.facts.publish(fact.clone());
+        }
+        *self.plugin_commands = Arc::new(host.commands().clone());
+        if let Err(e) = self
+            .worker_tx
+            .try_send(WorkerCommand::InstallPluginHost(Box::new(host)))
+        {
+            log::error!("the plugin host did not reach the worker: {e}");
+        }
+        self.plugin_gate.release();
+        self.submit_deferred_prompt(deferred_prompt, quit_pending, slash, ui_request)
+            .await;
+    }
+
+    /// The wait for the session's plugin load gave up: say so, open the gate, and
+    /// submit the prompt it held, so the input is never held for a load that has
+    /// not landed.
+    pub(crate) async fn abandon_plugin_load<S, U>(
+        &mut self,
+        slash: &mut S,
+        ui_request: &U,
+        deferred_prompt: &mut Option<String>,
+        quit_pending: bool,
+    ) where
+        S: SlashHandler,
+        U: UiRequestHandler,
+    {
+        let _ = self.narration.publish(NarrationEvent::SystemMessage {
+            kind: NoticeKind::Warning,
+            text: format!(
+                "The plugins are still loading after {}s; the session runs without the plugins that have not landed",
+                PLUGIN_GATE_TIMEOUT.as_secs()
+            ),
+        });
+        self.plugin_gate.release();
+        self.submit_deferred_prompt(deferred_prompt, quit_pending, slash, ui_request)
+            .await;
     }
 
     /// Submit a command from the surface, now.

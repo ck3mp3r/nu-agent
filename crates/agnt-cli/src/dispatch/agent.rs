@@ -37,6 +37,7 @@ use super::config::init_highlight_languages;
 use super::mode_policy::ModePolicy;
 use super::permissions::resolve_effective_permissions_from_clap;
 use super::persona::resolve_persona_from_clap;
+use super::plugin_load::land_plugin_load;
 
 // region:    --- Functions
 
@@ -269,11 +270,13 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
     .await
     .map_err(Error::from)?;
 
-    // Install the session's plugins before the first turn. The load registers their
-    // tools and the runtime reads the catalog the turn dispatches on after it, so a
-    // discovered plugin's tool is dispatchable from the first prompt. The load is
-    // fail-open: a plugin that cannot load is logged and skipped.
-    runtime.load_plugins().await;
+    // The session's plugins load off the startup path: the TUI keeps the load's
+    // completion signal and paints its first frame while the load runs, and every
+    // other mode waits for the load here, before its first turn, so a discovered
+    // plugin's tool is dispatchable from the first prompt. The load is fail-open:
+    // a plugin that cannot load is logged and skipped.
+    let plugin_load = runtime.spawn_plugin_load();
+    land_plugin_load(mode, &mut runtime, plugin_load).await;
 
     // The live TUI frame folds the batch in while it draws, so it takes the
     // receiver; every other mode waits for the batch before its first turn, so

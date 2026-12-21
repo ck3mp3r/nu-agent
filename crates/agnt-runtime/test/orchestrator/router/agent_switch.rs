@@ -40,6 +40,9 @@ impl LongRunningAgentRuntime {
     }
 }
 
+impl crate::plugin::PluginLoadSource for LongRunningAgentRuntime {}
+impl crate::plugin::PluginLoadTarget for LongRunningAgentRuntime {}
+
 impl CoreRuntime for LongRunningAgentRuntime {
     async fn execute_turn(
         &mut self,

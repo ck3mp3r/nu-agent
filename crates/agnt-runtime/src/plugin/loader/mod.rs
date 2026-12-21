@@ -35,10 +35,15 @@
 // region:    --- Modules
 
 mod accessors;
+mod background;
 mod construct;
 mod lifecycle;
 mod plugin;
 mod source;
+
+pub(crate) use background::spawn_plugin_load;
+pub use background::{PluginLoadSignal, PluginLoadSource, PluginLoadTarget, settle_plugin_load};
+pub(crate) use plugin::plugin_name;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -184,6 +189,10 @@ struct LoadedPlugin {
 #[cfg(test)]
 #[path = "../../../test/plugin/loader.rs"]
 mod loader_test;
+
+#[cfg(test)]
+#[path = "../../../test/plugin/loader/background.rs"]
+mod loader_background_test;
 
 #[cfg(test)]
 #[path = "../../../test/plugin/loader/commands.rs"]

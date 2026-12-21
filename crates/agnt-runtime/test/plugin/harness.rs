@@ -356,6 +356,8 @@ fn assemble(
         compaction,
         agent_context: crate::agent_context::AgentContext::default(),
         plugin_host: host,
+        plugin_load: None,
+        plugin_declared: Vec::new(),
     })
 }
 

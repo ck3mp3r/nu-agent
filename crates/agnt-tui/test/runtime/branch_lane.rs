@@ -47,7 +47,7 @@ async fn test_render_loop_idles_at_tick_cadence_without_a_branch_lane() -> Resul
                 narration: bus_for_loop.narration(),
                 control: bus_for_loop.control(),
                 lifecycle: bus_for_loop.lifecycle(),
-                facts: bus_for_loop.facts(),
+                facts: Some(bus_for_loop.facts().subscribe()),
                 dispositions: bus_for_loop.dispositions(),
             },
         )
@@ -133,7 +133,7 @@ async fn test_render_loop_refreshes_the_branch_once_per_watcher_signal() -> Resu
                 narration: bus_for_loop.narration(),
                 control: bus_for_loop.control(),
                 lifecycle: bus_for_loop.lifecycle(),
-                facts: bus_for_loop.facts(),
+                facts: Some(bus_for_loop.facts().subscribe()),
                 dispositions: bus_for_loop.dispositions(),
             },
         )

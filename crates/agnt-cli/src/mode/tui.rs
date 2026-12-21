@@ -102,6 +102,8 @@ where
         + RuntimeAccess
         + PickerCatalogSource
         + PluginSession
+        + agnt_runtime::plugin::PluginLoadSource
+        + agnt_runtime::plugin::PluginLoadTarget
         + Send
         + 'static,
 {
@@ -142,6 +144,8 @@ where
         + RuntimeAccess
         + PickerCatalogSource
         + PluginSession
+        + agnt_runtime::plugin::PluginLoadSource
+        + agnt_runtime::plugin::PluginLoadTarget
         + Send
         + 'static,
 {
@@ -303,10 +307,10 @@ where
         .enter()
         .map_err(|e| Error::Custom(format!("Failed to enter terminal raw mode: {e}")))?;
 
-    // The plugin load facts are published before the render loop subscribes to
-    // the UI-state channel, so they are dropped. Seed the `/plugins` rows here,
-    // before `make_render_loop_spawner` moves the coordinator into the loop.
-    tui_ui.set_plugin_summary(runtime.plugin_summary());
+    // The plugins the session's directory declares have no outcome yet: seed
+    // their `loading` rows here, before the render loop subscribes, and let the
+    // live facts resolve each one as the background load lands.
+    tui_ui.set_plugin_pending(runtime.plugin_declared_names());
 
     let (runtime, result) = if hydration.should_hydrate {
         // The startup `HydrateTranscript` event is published before the render

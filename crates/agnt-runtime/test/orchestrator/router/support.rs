@@ -98,6 +98,9 @@ impl Default for AgentSwitchRuntime {
     }
 }
 
+impl crate::plugin::PluginLoadSource for AgentSwitchRuntime {}
+impl crate::plugin::PluginLoadTarget for AgentSwitchRuntime {}
+
 impl CoreRuntime for AgentSwitchRuntime {
     async fn execute_turn(
         &mut self,
@@ -310,6 +313,9 @@ pub(super) struct SwitchSessionRuntime {
     pub(super) bus: crate::bus::Bus,
 }
 
+impl crate::plugin::PluginLoadSource for SwitchSessionRuntime {}
+impl crate::plugin::PluginLoadTarget for SwitchSessionRuntime {}
+
 impl CoreRuntime for SwitchSessionRuntime {
     async fn execute_turn(
         &mut self,
@@ -400,6 +406,9 @@ pub(super) struct AttachContextRuntime {
     /// refuses the derived key.
     pub(super) attach_error: Option<String>,
 }
+
+impl crate::plugin::PluginLoadSource for AttachContextRuntime {}
+impl crate::plugin::PluginLoadTarget for AttachContextRuntime {}
 
 impl CoreRuntime for AttachContextRuntime {
     async fn execute_turn(

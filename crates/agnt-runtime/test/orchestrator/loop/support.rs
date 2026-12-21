@@ -4,7 +4,7 @@
 //! the external task fixtures used by every orchestrator loop scenario file.
 
 use std::collections::BTreeMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use nu_protocol::Span;
 use tokio::sync::mpsc;
@@ -19,6 +19,7 @@ use crate::orchestrator::external::{
     CompletionPrompt, ExternalCompletion, ExternalMessage, ExternalPart, ExternalRole,
     ExternalTask, ExternalTaskRecord, ExternalTaskState, ExternalTaskStatus, ExternalTaskStore,
 };
+use crate::orchestrator::plugin_gate::PluginSubmitGate;
 use crate::orchestrator::stages::{
     OrchestrationContext, PermissionHandler, SessionHandler, SlashHandler, UiRequestHandler,
 };
@@ -205,7 +206,8 @@ impl SessionHandler for MockSession {
 pub(crate) struct CtxState {
     pub(crate) worker_active: bool,
     pub(crate) catalog: PickerCatalog,
-    pub(crate) plugin_commands: BTreeMap<String, PluginCommand>,
+    pub(crate) plugin_commands: Arc<BTreeMap<String, PluginCommand>>,
+    pub(crate) plugin_gate: PluginSubmitGate,
     pub(crate) pending: Option<PendingPermissions>,
 }
 
@@ -259,7 +261,8 @@ impl Harness {
             ctx_state: CtxState {
                 worker_active: false,
                 catalog: PickerCatalog::default(),
-                plugin_commands: BTreeMap::new(),
+                plugin_commands: Arc::new(BTreeMap::new()),
+                plugin_gate: PluginSubmitGate::default(),
                 pending: None,
             },
         }
@@ -280,7 +283,8 @@ pub(crate) fn make_ctx<'a>(
         pending: &state.pending,
         worker_active: &mut state.worker_active,
         catalog: &mut state.catalog,
-        plugin_commands: &state.plugin_commands,
+        plugin_commands: &mut state.plugin_commands,
+        plugin_gate: &mut state.plugin_gate,
         span: Span::test_data(),
         stream: bus.stream(),
         control: bus.control(),
@@ -319,6 +323,7 @@ pub(super) fn make_sources<'a>(
         external_task_rx: None,
         external_completion_rx: None,
         mcp_connect_rx: None,
+        plugin_load_rx: None,
         external_task_store: None,
     }
 }

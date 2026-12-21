@@ -20,7 +20,11 @@ mod preview;
 
 pub use engine::EmbeddedEngine;
 pub use host::{DisplayContext, HostServices};
-pub use loader::PluginHost;
+pub(crate) use loader::plugin_name;
+pub(crate) use loader::spawn_plugin_load;
+pub use loader::{
+    PluginHost, PluginLoadSignal, PluginLoadSource, PluginLoadTarget, settle_plugin_load,
+};
 pub use observer::{PLUGIN_DRAIN_TIMEOUT, SessionObserver};
 pub(crate) use preview::PluginPreviews;
 pub use preview::{PendingPreview, PreviewRefresher};

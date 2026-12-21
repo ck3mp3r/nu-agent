@@ -44,7 +44,13 @@ impl CommandRouter {
         sources: &DispatchSources,
     ) -> bool
     where
-        R: CoreRuntime + McpManagement + ModelSwitching + SessionState + SessionPersistence + Send,
+        R: CoreRuntime
+            + McpManagement
+            + ModelSwitching
+            + SessionState
+            + SessionPersistence
+            + crate::plugin::PluginLoadTarget
+            + Send,
         H: AgentSwitchHook,
     {
         match cmd {
@@ -171,6 +177,14 @@ impl CommandRouter {
                 if let Err(e) = runtime.attach_mcp_connect_batch(batch) {
                     log::warn!("Failed to attach the MCP connect batch: {e}");
                 }
+                true
+            }
+            WorkerCommand::InstallPluginHost(host) => {
+                log::info!("Router: InstallPluginHost");
+                // The host the load ran on becomes the session's host: the
+                // tools it registered join the catalog the turn dispatches on,
+                // and the facts its load published are already on the bus.
+                runtime.install_plugin_host(*host);
                 true
             }
             WorkerCommand::Shutdown => {

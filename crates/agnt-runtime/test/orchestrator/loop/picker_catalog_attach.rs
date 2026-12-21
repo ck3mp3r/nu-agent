@@ -135,6 +135,7 @@ async fn test_loop_session_picker_follows_an_a2a_attach() -> Result<()> {
                 external_task_rx: Some(external_task_rx),
                 external_completion_rx: None,
                 mcp_connect_rx: None,
+                plugin_load_rx: None,
                 external_task_store: None::<&Arc<crate::orchestrator::external::NoExternalTaskStore>>,
             },
             Stages {
@@ -262,6 +263,7 @@ async fn test_loop_session_picker_keeps_its_omission_after_a_failed_attach() -> 
                 external_task_rx: Some(external_task_rx),
                 external_completion_rx: None,
                 mcp_connect_rx: None,
+                plugin_load_rx: None,
                 external_task_store: None::<&Arc<crate::orchestrator::external::NoExternalTaskStore>>,
             },
             Stages {

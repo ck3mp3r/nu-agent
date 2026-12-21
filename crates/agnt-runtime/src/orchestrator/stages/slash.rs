@@ -157,9 +157,19 @@ impl SlashHandler for SlashStage {
                 self.request_panel(SharedUiAction::Plugins, ctx);
             }
             SlashParseResult::Unknown(command) => {
+                // While the session's plugins load, a command a plugin declares is
+                // not registered yet: the refusal names the load rather than
+                // calling the command unknown.
+                let text = if ctx.plugin_gate.is_pending() {
+                    format!(
+                        "Unknown slash command: {command} — the session's plugins are still loading, so a command a plugin declares is not registered yet"
+                    )
+                } else {
+                    format!("Unknown slash command: {command}")
+                };
                 let _ = ctx.narration.publish(NarrationEvent::SystemMessage {
                     kind: NoticeKind::Warning,
-                    text: format!("Unknown slash command: {command}"),
+                    text,
                 });
             }
             SlashParseResult::NotSlash => {

@@ -67,6 +67,7 @@ async fn test_orchestrator_loop_completions_row_a_dispatched_completion_publishe
         external_task_rx: None,
         external_completion_rx: Some(completion_rx),
         mcp_connect_rx: None,
+        plugin_load_rx: None,
         external_task_store: None,
     };
 
@@ -186,6 +187,7 @@ async fn test_orchestrator_loop_completions_row_payload_keeps_absent_fields_abse
         external_task_rx: None,
         external_completion_rx: Some(completion_rx),
         mcp_connect_rx: None,
+        plugin_load_rx: None,
         external_task_store: None,
     };
 
@@ -303,6 +305,7 @@ async fn test_orchestrator_loop_completions_row_one_row_per_dispatched_completio
         external_task_rx: None,
         external_completion_rx: Some(completion_rx),
         mcp_connect_rx: None,
+        plugin_load_rx: None,
         external_task_store: None,
     };
 

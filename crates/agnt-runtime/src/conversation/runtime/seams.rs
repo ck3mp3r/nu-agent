@@ -132,6 +132,10 @@ impl crate::conversation::contracts::PluginSession for AgentConversationRuntime 
         self.plugin_host.summary().to_vec()
     }
 
+    fn plugin_declared_names(&self) -> Vec<String> {
+        Self::plugin_declared_names(self).to_vec()
+    }
+
     fn plugin_commands(&self) -> Arc<BTreeMap<String, PluginCommand>> {
         Arc::new(self.plugin_host.commands().clone())
     }

@@ -1,6 +1,8 @@
 //! `Loop`: the owner of the interactive loop, its named phases, and the one
 //! public entry.
 
+use std::sync::Arc;
+
 use nu_protocol::{LabeledError, Span, Value};
 use tokio::sync::mpsc;
 
@@ -9,6 +11,7 @@ use crate::orchestrator::config::LoopParts;
 use crate::orchestrator::engine::{WORKER_CMD_CAPACITY, run_orchestrator_loop};
 use crate::orchestrator::events::{OrchestratorEvent, UiRequestResponse, WorkerCommand};
 use crate::orchestrator::external::{ExternalTaskStore, NoExternalTaskStore};
+use crate::orchestrator::plugin_gate::PluginSubmitGate;
 use crate::orchestrator::router::{CommandRouter, DispatchSources};
 use crate::orchestrator::stages::OrchestrationContext;
 use crate::orchestrator::turn_outcome::TurnResult;
@@ -81,6 +84,7 @@ impl<R, F, H, S> Loop<R, F, H, S> {
             external_task_rx: intake.external_task_rx,
             external_completion_rx: intake.external_completion_rx,
             mcp_connect_rx: intake.mcp_connect_rx,
+            plugin_load_rx: None,
         };
         Self {
             runtime: RuntimeSlot::Ready(runtime),
@@ -104,6 +108,8 @@ where
         + SessionState
         + SessionPersistence
         + PickerCatalogSource
+        + crate::plugin::PluginLoadSource
+        + crate::plugin::PluginLoadTarget
         + Send
         + 'static,
     F: FnOnce(mpsc::Sender<OrchestratorEvent>) + Send + 'static,
@@ -218,10 +224,23 @@ where
     }
 
     /// Phase 3: hand the runtime to the worker task that routes its commands.
+    ///
+    /// The session's plugin load, when one is in flight, is taken here: the loop
+    /// still owns the runtime, so it takes the completion signal before the
+    /// worker does, and its gate holds a prompt until the host lands.
     pub(crate) fn spawn_worker(mut self) -> Self {
         let runtime = self.runtime;
         self.runtime = match runtime {
             RuntimeSlot::Ready(mut runtime) => {
+                // The plugin load signal is the loop's, taken while it can still
+                // reach the runtime: a session with one in flight gates its first
+                // prompt on the host, and one with none is open from the start.
+                let plugin_load = runtime.take_plugin_load();
+                self.ctx.plugin_gate = match plugin_load {
+                    Some(_) => PluginSubmitGate::pending(),
+                    None => PluginSubmitGate::default(),
+                };
+                self.sources.plugin_load_rx = plugin_load;
                 // The picker reader is built while the loop still owns the
                 // runtime: the worker takes it into its own task, so the
                 // catalogs a surface asks for mid-turn come from here.
@@ -281,6 +300,10 @@ where
 
         let mut production = ProductionStages::new(self.ctx.initial_visible_count);
 
+        // The registry the submit stage resolves a plugin command against: the
+        // loop's own handle, replaced when the session's plugin load lands.
+        let mut plugin_commands = Arc::clone(&self.config.plugin_commands);
+
         let mut ctx = OrchestrationContext {
             worker_tx,
             blocking_response_tx: &self.ctx.blocking_response_tx,
@@ -288,7 +311,8 @@ where
             pending: &self.config.interactive_pending,
             worker_active: &mut self.ctx.worker_active,
             catalog: &mut self.ctx.catalog,
-            plugin_commands: &self.config.plugin_commands,
+            plugin_commands: &mut plugin_commands,
+            plugin_gate: &mut self.ctx.plugin_gate,
             span: self.span,
             stream: self.config.bus.stream(),
             control: self.config.bus.control(),
@@ -309,6 +333,7 @@ where
             external_task_rx: self.sources.external_task_rx.take(),
             external_completion_rx: self.sources.external_completion_rx.take(),
             mcp_connect_rx: self.sources.mcp_connect_rx.take(),
+            plugin_load_rx: self.sources.plugin_load_rx.take(),
             external_task_store: self.config.external_task_store.as_ref(),
         };
 
@@ -422,6 +447,8 @@ where
         + SessionState
         + SessionPersistence
         + PickerCatalogSource
+        + crate::plugin::PluginLoadSource
+        + crate::plugin::PluginLoadTarget
         + Send
         + 'static,
     F: FnOnce(mpsc::Sender<OrchestratorEvent>) + Send + 'static,

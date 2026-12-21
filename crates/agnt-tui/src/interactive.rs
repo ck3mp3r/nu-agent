@@ -1,4 +1,4 @@
-use agnt_runtime::bus::{Control, Dispositions, Facts, Lifecycle, Narration, Stream};
+use agnt_runtime::bus::{Control, Dispositions, FactsRx, Lifecycle, Narration, Stream};
 use agnt_runtime::orchestrator::events::OrchestratorEvent;
 use tokio::sync::mpsc;
 
@@ -34,7 +34,11 @@ pub(crate) struct RenderLoopChannels<'a> {
     pub(crate) narration: &'a Narration,
     pub(crate) control: &'a Control,
     pub(crate) lifecycle: &'a Lifecycle,
-    pub(crate) facts: &'a Facts,
+    /// The facts snapshots, subscribed where the surface is built rather than
+    /// where its loop starts: the orchestrator publishes the facts a deferred
+    /// plugin load resolved, and a snapshot published before the render thread
+    /// subscribed reaches nobody. `None` for a surface that folds no fact.
+    pub(crate) facts: Option<FactsRx>,
     /// The gate beats: the lossless lane the permission records ride, wrapped
     /// back into record form by the loop so the fold stays one entry point.
     pub(crate) dispositions: &'a Dispositions,
@@ -111,11 +115,11 @@ impl TuiInteractiveUi {
         self.renderer.set_mcp_lifecycle_projection(projection);
     }
 
-    /// Seed the `/plugins` panel rows from the runtime's plugin summary. The
-    /// host publishes the load facts before the render loop subscribes, so the
-    /// rows arrive here instead.
-    pub fn set_plugin_summary(&mut self, summary: Vec<agnt_runtime::bus::FactRecord>) {
-        self.renderer.set_plugin_summary(summary);
+    /// Seed the `/plugins` panel rows for the plugins the session's directory
+    /// declares: one `loading` row per plugin. Each row resolves when the load's
+    /// fact arrives, so the panel fills in as the load lands.
+    pub fn set_plugin_pending(&mut self, names: Vec<String>) {
+        self.renderer.set_plugin_pending(names);
     }
 
     pub fn set_skills_projection(
@@ -249,6 +253,12 @@ impl TuiInteractiveUi {
             if let Err(err) = spawn_terminal_input(terminal_tx) {
                 log::warn!("{err}");
             }
+            // The facts are subscribed here, before the render thread exists:
+            // the orchestrator starts the plugin load before it starts its
+            // loop, and the facts that load lands with are published while this
+            // thread is still coming up. A snapshot nobody subscribed to is a
+            // snapshot nobody folds.
+            let facts_rx = bus.facts().subscribe();
             // The loop gets its own thread driving its own current-thread
             // runtime. Every input it consumes arrives over runtime-agnostic
             // tokio channels, so nothing ties it to the shared worker pool — and
@@ -276,7 +286,7 @@ impl TuiInteractiveUi {
                             narration: bus.narration(),
                             control: bus.control(),
                             lifecycle: bus.lifecycle(),
-                            facts: bus.facts(),
+                            facts: Some(facts_rx),
                             dispositions: bus.dispositions(),
                         };
                         run_render_loop(

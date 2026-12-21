@@ -172,7 +172,12 @@ pub(crate) fn plugins_table_model_for_test(
         rows: model
             .rows
             .into_iter()
-            .map(|row| (row.cells, row.skipped))
+            .map(|row| {
+                (
+                    row.cells,
+                    row.state == crate::state::PluginRowState::Skipped,
+                )
+            })
             .collect(),
         selected: model.selected,
         overflow_cue: model.overflow_cue,

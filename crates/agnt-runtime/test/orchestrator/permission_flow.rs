@@ -33,6 +33,9 @@ impl PermissionGateRuntime {
     }
 }
 
+impl crate::plugin::PluginLoadSource for PermissionGateRuntime {}
+impl crate::plugin::PluginLoadTarget for PermissionGateRuntime {}
+
 impl CoreRuntime for PermissionGateRuntime {
     async fn execute_turn(
         &mut self,

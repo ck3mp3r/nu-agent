@@ -192,6 +192,8 @@ where
             bus.clone(),
             crate::config::PluginConfig::default(),
         ),
+        plugin_load: None,
+        plugin_declared: Vec::new(),
         tool_server_handle,
         store_latch: Default::default(),
         mcp_state: McpState::new(

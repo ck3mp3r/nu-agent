@@ -61,6 +61,16 @@ where
     /// the prompt filters, the lifecycle handlers, and the tools it registered.
     /// Its handler lists are empty until the host loads the session's plugins.
     plugin_host: crate::plugin::PluginHost,
+    /// The completion signal of a plugin load that runs while the session runs:
+    /// the host the load ran on arrives on it, and joins the session when the
+    /// loop that drew while it loaded takes it.
+    ///
+    /// `None` when the mode waited for the load before its first turn, and when
+    /// the session never spawned one.
+    plugin_load: Option<crate::plugin::PluginLoadSignal>,
+    /// The plugins the session's plugin directory declared, in load order: the
+    /// rows a surface shows as loading until the load resolves each one.
+    plugin_declared: Vec<String>,
     final_session_id: Option<String>,
     cwd: PathBuf,
     /// The resolved application paths.

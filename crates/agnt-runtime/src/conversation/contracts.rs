@@ -54,6 +54,15 @@ pub trait PluginSession {
     /// seeds its plugin view from this summary rather than from the ring.
     fn plugin_summary(&self) -> Vec<crate::bus::FactRecord>;
 
+    /// The plugins the session's plugin directory declared, in load order.
+    ///
+    /// Read before the first frame: each name is a plugin the session shows as
+    /// loading until a fact resolves it. A session that declares none answers
+    /// nothing, and so does a runtime that never scanned a plugin directory.
+    fn plugin_declared_names(&self) -> Vec<String> {
+        Vec::new()
+    }
+
     /// The session's slash command registry: every command its plugins declared,
     /// keyed by the name a surface renders with a `/`.
     ///

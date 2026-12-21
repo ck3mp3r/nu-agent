@@ -73,6 +73,7 @@ pub(crate) async fn serve_command<R>(
         + McpManagement
         + SessionState
         + PluginSession
+        + agnt_runtime::plugin::PluginLoadTarget
         + Send,
 {
     // A command the session's plugins declared is resolved first: it names an
@@ -221,6 +222,7 @@ where
         + ModelSwitching
         + McpManagement
         + SessionState
+        + agnt_runtime::plugin::PluginLoadTarget
         + Send,
 {
     let bus = runtime.bus_handle();

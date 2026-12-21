@@ -425,6 +425,7 @@ impl ExternalRig {
                 external_task_rx: Some(external_task_rx),
                 external_completion_rx: Some(external_completion_rx),
                 mcp_connect_rx: None,
+                plugin_load_rx: None,
                 external_task_store: store,
             };
             run_orchestrator_loop(

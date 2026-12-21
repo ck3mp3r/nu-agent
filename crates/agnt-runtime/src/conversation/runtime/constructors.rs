@@ -164,6 +164,8 @@ impl AgentConversationRuntime {
             ),
             engine,
             plugin_host,
+            plugin_load: None,
+            plugin_declared: Vec::new(),
             final_session_id: config.final_session_id,
             permission_state: PermissionState::new(
                 config.base_permissions,

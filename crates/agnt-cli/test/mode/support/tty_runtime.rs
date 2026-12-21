@@ -288,6 +288,9 @@ impl SessionPersistence for TranscriptRuntime {
 /// The double manages no MCP server: a scripted loop dispatches no toggle.
 impl agnt_runtime::protocol::McpManagement for TranscriptRuntime {}
 
+/// The double carries no plugin host: a scripted loop installs none.
+impl agnt_runtime::plugin::PluginLoadTarget for TranscriptRuntime {}
+
 /// The double mints the session a `/new` dispatch asks for.
 impl agnt_runtime::session::management::SessionState for TranscriptRuntime {
     fn new_session(&mut self) {

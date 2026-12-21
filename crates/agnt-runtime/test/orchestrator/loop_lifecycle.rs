@@ -73,6 +73,9 @@ struct CancelFirstRuntime {
     bus: crate::bus::Bus,
 }
 
+impl crate::plugin::PluginLoadSource for CancelFirstRuntime {}
+impl crate::plugin::PluginLoadTarget for CancelFirstRuntime {}
+
 impl CoreRuntime for CancelFirstRuntime {
     async fn execute_turn(
         &mut self,
@@ -125,6 +128,9 @@ struct ErrorFirstRuntime {
     prompts: Vec<String>,
     bus: crate::bus::Bus,
 }
+
+impl crate::plugin::PluginLoadSource for ErrorFirstRuntime {}
+impl crate::plugin::PluginLoadTarget for ErrorFirstRuntime {}
 
 impl CoreRuntime for ErrorFirstRuntime {
     async fn execute_turn(

@@ -13,6 +13,7 @@ use tokio::sync::mpsc;
 use crate::bus::{Bus, OneshotRx, OneshotTx};
 use crate::conversation::runtime::PendingPermissions;
 use crate::orchestrator::events::{UiRequestResponse, WorkerCommand};
+use crate::orchestrator::plugin_gate::PluginSubmitGate;
 use crate::orchestrator::stages::permission::PermissionStage;
 use crate::orchestrator::stages::{OrchestrationContext, PermissionHandler};
 use crate::protocol::event::{PermissionDecision, PermissionDecisionSubmission};
@@ -33,7 +34,8 @@ struct Fixture {
     bus: Bus,
     stream_rx: agnt_kernel::bus::StrictSubscription<PermissionRecord>,
     catalog: crate::catalog::PickerCatalog,
-    plugin_commands: BTreeMap<String, PluginCommand>,
+    plugin_commands: Arc<BTreeMap<String, PluginCommand>>,
+    plugin_gate: PluginSubmitGate,
     worker_active: bool,
     pending: Option<PendingPermissions>,
 }
@@ -53,7 +55,8 @@ impl Fixture {
             bus,
             stream_rx,
             catalog: crate::catalog::PickerCatalog::default(),
-            plugin_commands: BTreeMap::new(),
+            plugin_commands: Arc::new(BTreeMap::new()),
+            plugin_gate: PluginSubmitGate::default(),
             worker_active: false,
             pending,
         }
@@ -67,7 +70,8 @@ impl Fixture {
             pending: &self.pending,
             worker_active: &mut self.worker_active,
             catalog: &mut self.catalog,
-            plugin_commands: &self.plugin_commands,
+            plugin_commands: &mut self.plugin_commands,
+            plugin_gate: &mut self.plugin_gate,
             span: Span::test_data(),
             stream: self.bus.stream(),
             control: self.bus.control(),

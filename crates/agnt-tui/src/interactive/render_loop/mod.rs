@@ -76,7 +76,6 @@ pub(crate) async fn run_render_loop<
     let mut narration_rx = channels.narration.subscribe();
     let mut control_rx = channels.control.subscribe();
     let mut lifecycle_rx = channels.lifecycle.subscribe();
-    let mut facts_rx = channels.facts.subscribe();
     let mut render_timer = tokio::time::interval(RENDER_TICK);
     // The deadline the interval's next tick is due at, tracked here because the
     // interval keeps its own copy: without it a wake cannot tell on-time from
@@ -346,11 +345,11 @@ pub(crate) async fn run_render_loop<
                 }
                 let _ = coordinator.render_if_needed(live_terminal);
             }
-            fact = facts_rx.recv() => {
+            fact = recv_fact(&mut channels.facts) => {
                 // A lag skips snapshots, never a state: the subscription
                 // resumes at the tail carrying each field's latest value, so a
                 // lagged receive needs no repair of its own.
-                if let Ok(fact) = fact
+                if let Some(fact) = fact
                     && coordinator.reduce_fact_record(fact)
                 {
                     coordinator.mark_render_needed();
@@ -429,6 +428,18 @@ async fn recv_branch_signal(branch_rx: &mut Option<mpsc::Receiver<()>>) {
             rx.recv().await;
         }
         None => std::future::pending::<()>().await,
+    }
+}
+
+/// Resolves on the next facts snapshot, or forever when the surface subscribed
+/// none. A lagged receive answers `None`: the subscription resumes at the tail,
+/// so the next wake carries each field's latest value.
+async fn recv_fact(
+    facts_rx: &mut Option<agnt_runtime::bus::FactsRx>,
+) -> Option<agnt_runtime::bus::FactRecord> {
+    match facts_rx {
+        Some(rx) => rx.recv().await.ok(),
+        None => std::future::pending().await,
     }
 }
 

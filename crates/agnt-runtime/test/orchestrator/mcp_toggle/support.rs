@@ -10,6 +10,9 @@ pub(super) struct McpToggleRuntime {
     pub(super) bus: crate::bus::Bus,
 }
 
+impl crate::plugin::PluginLoadSource for McpToggleRuntime {}
+impl crate::plugin::PluginLoadTarget for McpToggleRuntime {}
+
 impl CoreRuntime for McpToggleRuntime {
     async fn execute_turn(
         &mut self,
@@ -78,6 +81,9 @@ pub(super) struct FailingMcpToggleRuntime {
     pub(super) visible_count: usize,
     pub(super) bus: crate::bus::Bus,
 }
+
+impl crate::plugin::PluginLoadSource for FailingMcpToggleRuntime {}
+impl crate::plugin::PluginLoadTarget for FailingMcpToggleRuntime {}
 
 impl CoreRuntime for FailingMcpToggleRuntime {
     async fn execute_turn(
@@ -151,6 +157,9 @@ pub(super) struct SequencedMcpToggleRuntime {
     pub(super) current_visible_count_by_server: usize,
     pub(super) bus: crate::bus::Bus,
 }
+
+impl crate::plugin::PluginLoadSource for SequencedMcpToggleRuntime {}
+impl crate::plugin::PluginLoadTarget for SequencedMcpToggleRuntime {}
 
 impl CoreRuntime for SequencedMcpToggleRuntime {
     async fn execute_turn(

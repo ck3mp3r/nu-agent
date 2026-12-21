@@ -7,6 +7,9 @@ struct StartupHydrationRuntime {
     bus: crate::bus::Bus,
 }
 
+impl crate::plugin::PluginLoadSource for StartupHydrationRuntime {}
+impl crate::plugin::PluginLoadTarget for StartupHydrationRuntime {}
+
 impl CoreRuntime for StartupHydrationRuntime {
     async fn execute_turn(
         &mut self,

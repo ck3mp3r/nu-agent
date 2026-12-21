@@ -44,7 +44,7 @@ fn plugin_facts_fold_into_the_list_in_declaration_order() -> Result<()> {
     assert_eq!(names, vec!["greeter", "broken", "clock"]);
 
     let greeter = row(&state, "greeter")?;
-    assert!(greeter.loaded);
+    assert_eq!(greeter.state, PluginRowState::Loaded);
     assert_eq!(greeter.version, "0.1.0");
     assert_eq!(greeter.capabilities, vec![PluginCapability::OnPrompt]);
     assert_eq!(greeter.tools, vec!["greet".to_string(), "add".to_string()]);
@@ -52,7 +52,7 @@ fn plugin_facts_fold_into_the_list_in_declaration_order() -> Result<()> {
     assert_eq!(greeter.error, None);
 
     let broken = row(&state, "broken")?;
-    assert!(!broken.loaded);
+    assert_eq!(broken.state, PluginRowState::Skipped);
     assert_eq!(
         broken.error.as_deref(),
         Some("manifest version is not semver")
@@ -60,7 +60,7 @@ fn plugin_facts_fold_into_the_list_in_declaration_order() -> Result<()> {
     assert!(broken.commands.is_empty());
 
     let clock = row(&state, "clock")?;
-    assert!(clock.loaded);
+    assert_eq!(clock.state, PluginRowState::Loaded);
     assert_eq!(clock.tools, Vec::<String>::new());
     assert_eq!(clock.commands, Vec::<PluginCommandSummary>::new());
     Ok(())
@@ -116,7 +116,7 @@ fn plugin_fact_upserts_the_row_it_already_owns() -> Result<()> {
     // declares.
     assert_eq!(state.status.plugin.plugins.len(), 2);
     let greeter = row(&state, "greeter")?;
-    assert!(!greeter.loaded);
+    assert_eq!(greeter.state, PluginRowState::Skipped);
     assert_eq!(greeter.error.as_deref(), Some("handshake failed"));
     assert!(greeter.capabilities.is_empty());
     assert!(greeter.tools.is_empty());
@@ -306,8 +306,90 @@ fn plugin_panel_selection_names_the_filtered_row() -> Result<()> {
         .plugin
         .selected_plugin()
         .ok_or("should select a plugin")?;
-    assert!(!selected.loaded);
+    assert_eq!(selected.state, PluginRowState::Skipped);
     assert_eq!(selected.error.as_deref(), Some("handshake failed"));
+    Ok(())
+}
+
+/// WHEN the panel seeded a `loading` row per declared plugin, THEN each row
+/// SHALL resolve from the live fact, and no row SHALL still be loading once the
+/// load has resolved every plugin it declared.
+#[test]
+fn plugin_pending_rows_resolve_with_the_live_facts() -> Result<()> {
+    // -- Setup & Fixtures: the session's directory declares two plugins, and the
+    // load has not landed yet.
+    let mut state = AppState::default();
+    state
+        .status
+        .plugin
+        .set_plugin_pending(vec!["greeter".to_string(), "broken".to_string()]);
+
+    // -- Exec: each plugin's outcome arrives on the bus.
+    state.status.reduce_fact_record(loaded(
+        "greeter",
+        "0.1.0",
+        vec![PluginCapability::OnPrompt],
+        &["greet"],
+        &[],
+    ));
+    state
+        .status
+        .reduce_fact_record(skipped("broken", "manifest version is not semver"));
+
+    // -- Check
+    let rows = &state.status.plugin.plugins;
+    let names = rows.iter().map(|row| row.name.as_str()).collect::<Vec<_>>();
+    assert_eq!(
+        names,
+        vec!["greeter", "broken"],
+        "no row is added or dropped"
+    );
+    let greeter = row(&state, "greeter")?;
+    assert_eq!(greeter.state, PluginRowState::Loaded);
+    assert_eq!(greeter.version, "0.1.0");
+    let broken = row(&state, "broken")?;
+    assert_eq!(broken.state, PluginRowState::Skipped);
+    assert_eq!(
+        broken.error.as_deref(),
+        Some("manifest version is not semver")
+    );
+    assert!(
+        rows.iter().all(|row| row.state != PluginRowState::Loading),
+        "no row shows loading once every declared plugin resolved: {rows:?}"
+    );
+    Ok(())
+}
+
+/// WHEN a declared plugin resolves under a name other than the directory's,
+/// THEN the loading row SHALL retire with the load: nothing is loading once as
+/// many plugins resolved as the directory declared.
+#[test]
+fn plugin_loading_row_retires_when_the_declared_count_resolves() -> Result<()> {
+    // -- Setup & Fixtures: one declared plugin, named by its directory.
+    let mut state = AppState::default();
+    state
+        .status
+        .plugin
+        .set_plugin_pending(vec!["greeter-dir".to_string()]);
+
+    // -- Exec: its manifest names it otherwise, and the fact carries that name.
+    state
+        .status
+        .reduce_fact_record(loaded("greeter", "0.1.0", vec![], &["greet"], &[]));
+
+    // -- Check
+    let names = state
+        .status
+        .plugin
+        .plugins
+        .iter()
+        .map(|row| row.name.as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        names,
+        vec!["greeter"],
+        "the loading row must retire once the declared plugin resolved"
+    );
     Ok(())
 }
 

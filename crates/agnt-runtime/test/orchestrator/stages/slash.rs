@@ -6,6 +6,7 @@
 //! belongs to an external task, so it never resolves.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use nu_protocol::Span;
 use tokio::sync::mpsc;
@@ -14,6 +15,7 @@ use crate::bus::{Bus, ControlRx, LifecycleRx, NarrationRx};
 use crate::catalog::PickerCatalog;
 use crate::conversation::runtime::PendingPermissions;
 use crate::orchestrator::events::{UiRequestResponse, WorkerCommand};
+use crate::orchestrator::plugin_gate::PluginSubmitGate;
 use crate::orchestrator::stages::slash::SlashStage;
 use crate::orchestrator::stages::{OrchestrationContext, SlashHandler};
 use agnt_kernel::bus::{ControlCommand, LifecycleEvent, NarrationEvent, SharedUiAction};
@@ -53,7 +55,8 @@ struct CtxState {
     worker_active: bool,
     catalog: PickerCatalog,
     pending: Option<PendingPermissions>,
-    plugin_commands: BTreeMap<String, PluginCommand>,
+    plugin_commands: Arc<BTreeMap<String, PluginCommand>>,
+    plugin_gate: PluginSubmitGate,
 }
 
 impl Fixture {
@@ -76,7 +79,8 @@ impl Fixture {
                 worker_active: false,
                 catalog: PickerCatalog::default(),
                 pending: None,
-                plugin_commands,
+                plugin_commands: Arc::new(plugin_commands),
+                plugin_gate: PluginSubmitGate::default(),
             },
         }
     }
@@ -192,7 +196,8 @@ fn make_ctx<'a>(
         pending: &state.pending,
         worker_active: &mut state.worker_active,
         catalog: &mut state.catalog,
-        plugin_commands: &state.plugin_commands,
+        plugin_commands: &mut state.plugin_commands,
+        plugin_gate: &mut state.plugin_gate,
         span: Span::test_data(),
         stream: bus.stream(),
         control: bus.control(),
@@ -323,6 +328,62 @@ async fn test_orchestrator_slash_stage_unknown_slash_keeps_the_warning() -> Resu
     assert_eq!(
         fixture.take_warnings(),
         vec!["Unknown slash command: /nope".to_string()]
+    );
+    Ok(())
+}
+
+/// WHILE the session's plugins load, WHEN a submission names a command that is
+/// not registered yet, THEN THE SlashStage SHALL refuse it with a reason naming
+/// the pending load, and SHALL dispatch nothing.
+#[tokio::test]
+async fn test_orchestrator_slash_stage_unknown_slash_names_the_pending_load() -> Result<()> {
+    // -- Setup & Fixtures: an empty registry, because the load has not landed.
+    let mut fixture = Fixture::new(BTreeMap::new());
+    fixture.state.plugin_gate = PluginSubmitGate::pending();
+
+    // -- Exec
+    fixture.submit(Lane::Command, "/team refactor").await;
+
+    // -- Check
+    assert!(fixture.take_turns().is_empty());
+    assert!(fixture.take_prompt_rows().is_empty());
+    let warnings = fixture.take_warnings();
+    assert_eq!(
+        warnings.len(),
+        1,
+        "one refusal for one command: {warnings:?}"
+    );
+    assert!(
+        warnings[0].contains("/team") && warnings[0].contains("still loading"),
+        "the refusal must name the command and the pending load: {warnings:?}"
+    );
+    Ok(())
+}
+
+/// WHILE the session's plugins load, WHEN a prompt is submitted, THEN THE
+/// SlashStage SHALL hold it: no turn runs against the catalog the load has not
+/// filled yet.
+#[tokio::test]
+async fn test_orchestrator_slash_stage_prompt_waits_for_the_pending_load() -> Result<()> {
+    // -- Setup & Fixtures
+    let mut fixture = Fixture::new(team_registry());
+    fixture.state.plugin_gate = PluginSubmitGate::pending();
+
+    // -- Exec
+    fixture.submit(Lane::Prompt, "hello").await;
+
+    // -- Check
+    assert!(
+        fixture.take_turns().is_empty(),
+        "a prompt submitted while the plugins load must dispatch no turn"
+    );
+    assert!(
+        fixture.take_prompt_rows().is_empty(),
+        "no intake row is published for a prompt the gate holds"
+    );
+    assert!(
+        !fixture.state.worker_active,
+        "a held prompt leaves the worker idle"
     );
     Ok(())
 }

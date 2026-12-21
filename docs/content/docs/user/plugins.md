@@ -757,7 +757,15 @@ plugin directory elsewhere, name it:
 path = "/srv/nu-agent/plugins"   # a relative value joins the config directory
 ```
 
-Start a session. The host loads the plugin before the first turn. The model then
+Start a session. In the `tui` mode the first frame paints while the host loads
+the plugins, and the `/plugins` panel lists each plugin the directory declares
+with the state `loading` until the load resolves it. A prompt submitted while
+the load runs waits for it: the turn starts once the host has installed the
+plugins, so the model sees the same tools the awaited load gives it. The wait
+is bounded: 30 seconds after the first prompt the session says the plugins are
+still loading and runs that prompt without the plugins that have not landed. The
+other modes — `tty` and a one-shot prompt — wait for the load before their first
+turn. The model then
 sees a `greet` tool beside the builtin tools, and the model can call it with
 `{"name": "Ada"}`, which answers `hello, Ada!`. When the session ends, the host
 delivers `on_agent_stopped` and the instance log file gains the line

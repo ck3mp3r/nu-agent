@@ -47,6 +47,10 @@ pub const PLUGIN_LOADED: &str = "loaded";
 /// The word a plugin the host skipped reads as in its row and its details.
 pub const PLUGIN_SKIPPED: &str = "skipped";
 
+/// The word a plugin the host is still loading reads as in its row and its
+/// details.
+pub const PLUGIN_LOADING: &str = "loading";
+
 /// The keys every scrollable panel (Help, Status, Skills) shows in its title.
 pub const SCROLL_CONTROLS_LINE: &str = "↑/↓ · PgUp/PgDn · Esc";
 

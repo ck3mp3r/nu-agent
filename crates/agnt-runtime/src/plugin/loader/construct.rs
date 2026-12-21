@@ -51,6 +51,16 @@ impl PluginHost {
         }
     }
 
+    /// The display context the host's engines answer `agent-config` from.
+    ///
+    /// A host the session's load runs on takes the session's own handle, so the
+    /// engines it builds read the width and the palette the surface publishes
+    /// into the handle it took before the load landed.
+    pub(crate) fn with_display(mut self, display: DisplayContext) -> Self {
+        self.display = display;
+        self
+    }
+
     /// The persona directory the host bridges answer `personas` from.
     ///
     /// The runtime resolves it ([`Paths::agents_dir`](crate::config::Paths::agents_dir))

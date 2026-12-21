@@ -4,6 +4,7 @@
 //! Sub-files pull them in with `use super::*;`.
 
 pub(super) use std::collections::BTreeMap;
+pub(super) use std::sync::Arc;
 
 pub(super) use nu_protocol::{LabeledError, Span, Value};
 pub(super) use tokio::sync::mpsc;
@@ -12,6 +13,7 @@ pub(super) use crate::bus::{Bus, LifecycleRx, NarrationRx};
 pub(super) use crate::catalog::PickerCatalog;
 pub(super) use crate::conversation::runtime::PendingPermissions;
 pub(super) use crate::orchestrator::events::{UiRequest, UiRequestResponse, WorkerCommand};
+pub(super) use crate::orchestrator::plugin_gate::PluginSubmitGate;
 pub(super) use crate::orchestrator::stages::session::SessionStage;
 pub(super) use crate::orchestrator::stages::ui_request::UiRequestStage;
 pub(super) use crate::orchestrator::stages::{
@@ -29,7 +31,8 @@ pub(super) type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 pub(super) struct CtxState {
     pub(super) worker_active: bool,
     pub(super) catalog: PickerCatalog,
-    plugin_commands: BTreeMap<String, PluginCommand>,
+    plugin_commands: Arc<BTreeMap<String, PluginCommand>>,
+    plugin_gate: PluginSubmitGate,
     pending: Option<PendingPermissions>,
 }
 
@@ -81,7 +84,8 @@ impl Harness {
             state: CtxState {
                 worker_active: false,
                 catalog: PickerCatalog::default(),
-                plugin_commands: BTreeMap::new(),
+                plugin_commands: Arc::new(BTreeMap::new()),
+                plugin_gate: PluginSubmitGate::default(),
                 pending: None,
             },
         }
@@ -117,7 +121,8 @@ pub(super) fn make_ctx<'a>(
         pending: &state.pending,
         worker_active: &mut state.worker_active,
         catalog: &mut state.catalog,
-        plugin_commands: &state.plugin_commands,
+        plugin_commands: &mut state.plugin_commands,
+        plugin_gate: &mut state.plugin_gate,
         span: Span::test_data(),
         stream: bus.stream(),
         control: bus.control(),

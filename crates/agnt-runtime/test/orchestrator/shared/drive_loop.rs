@@ -17,6 +17,8 @@ where
         + SessionState
         + SessionPersistence
         + crate::catalog::PickerCatalogSource
+        + crate::plugin::PluginLoadSource
+        + crate::plugin::PluginLoadTarget
         + Send
         + 'static,
     F: FnOnce(mpsc::Sender<OrchestratorEvent>) + Send + 'static,

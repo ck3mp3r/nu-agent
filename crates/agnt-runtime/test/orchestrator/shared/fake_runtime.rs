@@ -42,6 +42,9 @@ impl CoreRuntime for FakeRuntime {
     }
 }
 
+impl crate::plugin::PluginLoadSource for FakeRuntime {}
+impl crate::plugin::PluginLoadTarget for FakeRuntime {}
+
 impl McpManagement for FakeRuntime {
     async fn set_mcp_server_enabled(
         &mut self,
@@ -171,6 +174,9 @@ pub(crate) struct FakeValueRuntime {
     pub(crate) prompts: Vec<String>,
     pub(crate) bus: crate::bus::Bus,
 }
+
+impl crate::plugin::PluginLoadSource for FakeValueRuntime {}
+impl crate::plugin::PluginLoadTarget for FakeValueRuntime {}
 
 impl CoreRuntime for FakeValueRuntime {
     async fn execute_turn(

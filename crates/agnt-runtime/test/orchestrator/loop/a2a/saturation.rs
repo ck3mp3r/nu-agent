@@ -87,6 +87,7 @@ async fn external_task_rx_rejects_when_worker_channel_full_and_keeps_draining_ev
             external_task_rx: Some(external_task_rx),
             external_completion_rx: None,
             mcp_connect_rx: None,
+            plugin_load_rx: None,
             external_task_store: Some(&loop_store),
         };
         run_orchestrator_loop(

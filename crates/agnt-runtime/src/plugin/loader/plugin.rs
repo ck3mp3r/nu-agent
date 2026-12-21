@@ -270,8 +270,9 @@ pub(super) fn execution_error(error: &EngineError) -> ToolExecutionError {
 ///
 /// A skip is published before any declaration is read, so the directory is the
 /// only identity the host holds: a plugin whose script does not parse has
-/// declared no name of its own.
-pub(super) fn plugin_name(plugin: &Path) -> String {
+/// declared no name of its own. The runtime reads the same name for the plugins
+/// a load has not resolved yet.
+pub(crate) fn plugin_name(plugin: &Path) -> String {
     plugin.file_name().map_or_else(
         || plugin.display().to_string(),
         |name| name.to_string_lossy().into_owned(),

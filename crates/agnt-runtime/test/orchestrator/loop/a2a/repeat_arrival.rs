@@ -83,6 +83,7 @@ async fn a_repeated_arrival_runs_no_second_turn() -> Result<()> {
                 external_task_rx: None,
                 external_completion_rx: None,
                 mcp_connect_rx: None,
+                plugin_load_rx: None,
                 external_task_store: None::<&Arc<NoExternalTaskStore>>,
             },
             Stages {

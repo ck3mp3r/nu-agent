@@ -9,6 +9,7 @@ use crate::orchestrator::events::UiRequestResponse;
 use crate::orchestrator::external::{
     ExternalCompletion, ExternalTask, ExternalTaskStore, NoExternalTaskStore,
 };
+use crate::orchestrator::plugin_gate::PluginSubmitGate;
 use crate::orchestrator::turn_outcome::TurnResult;
 use agnt_kernel::bus::{ControlRx, LifecycleRx};
 
@@ -34,6 +35,8 @@ pub(crate) struct LoopSources {
     pub(crate) external_completion_rx: Option<mpsc::Receiver<ExternalCompletion>>,
     /// The connect batch a background MCP connect finished with.
     pub(crate) mcp_connect_rx: Option<mpsc::Receiver<crate::tools::mcp::runtime::McpRuntime>>,
+    /// The host a background plugin load finished with.
+    pub(crate) plugin_load_rx: Option<crate::plugin::PluginLoadSignal>,
 }
 
 /// The channels the orchestrator loop selects over, in addition to the event
@@ -60,6 +63,8 @@ pub(crate) struct SourceChannels<'a, S: ExternalTaskStore = NoExternalTaskStore>
     pub(crate) external_completion_rx: Option<mpsc::Receiver<ExternalCompletion>>,
     /// The connect batch a background MCP connect finished with.
     pub(crate) mcp_connect_rx: Option<mpsc::Receiver<crate::tools::mcp::runtime::McpRuntime>>,
+    /// The host a background plugin load finished with.
+    pub(crate) plugin_load_rx: Option<crate::plugin::PluginLoadSignal>,
     /// The store external tasks are rejected through, when one is configured.
     pub(crate) external_task_store: Option<&'a Arc<S>>,
 }
@@ -79,6 +84,10 @@ pub(crate) struct LoopContext {
     pub(crate) catalog: PickerCatalog,
     /// MCP-visible tool count the request stage seeds itself with.
     pub(crate) initial_visible_count: usize,
+    /// The gate a submitted prompt waits behind while the session's plugins
+    /// load: closed while a load is in flight, opened when the host lands or the
+    /// wait gives up.
+    pub(crate) plugin_gate: PluginSubmitGate,
 }
 
 impl LoopContext {
@@ -93,6 +102,7 @@ impl LoopContext {
             worker_active: false,
             catalog: PickerCatalog::default(),
             initial_visible_count: 0,
+            plugin_gate: PluginSubmitGate::default(),
         }
     }
 }
