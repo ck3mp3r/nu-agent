@@ -419,10 +419,6 @@ impl ProviderManager for ProviderState {
         self.ensure_client_cached().await
     }
 
-    fn cached_client(&self) -> Option<&CachedProviderClient> {
-        self.cached_client.as_ref()
-    }
-
     fn invalidate_cache(&mut self) {
         self.invalidate_cache()
     }

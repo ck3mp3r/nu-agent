@@ -9,7 +9,6 @@
 use nu_protocol::LabeledError;
 
 use crate::config::{Config, PluginConfig};
-use crate::conversation::providers::CachedProviderClient;
 use crate::tools::authz::PermissionsConfig;
 use crate::tools::closure::ClosureRegistry;
 use crate::tools::handler::McpToolRegistry;
@@ -68,9 +67,6 @@ pub trait ProviderManager {
     fn ensure_client_cached(
         &mut self,
     ) -> impl std::future::Future<Output = Result<(), LabeledError>> + Send;
-
-    /// Return a reference to the cached client, if one exists.
-    fn cached_client(&self) -> Option<&CachedProviderClient>;
 
     /// Discard the cached client so the next `ensure_client_cached` rebuilds it.
     fn invalidate_cache(&mut self);

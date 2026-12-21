@@ -1,8 +1,12 @@
 //! `ModelSwitching` and `McpManagement` tests driven through the real
 //! `AgentConversationRuntime`.
 
+use std::sync::atomic::Ordering;
+
 use super::harness::*;
+use super::switch_support::*;
 use super::*;
+use crate::conversation::state::provider::ProviderState;
 use crate::protocol::McpManagement;
 use crate::protocol::contracts::McpUsabilityState;
 use crate::protocol::model_switching::ModelSwitching;
@@ -126,30 +130,32 @@ async fn switch_agent_reports_an_unknown_persona() -> Result<()> {
 #[tokio::test]
 async fn switch_agent_applies_persona_model_config_and_permissions() -> Result<()> {
     // -- Setup & Fixtures
-    let mut fixture = make_runtime(text_model("unused"))?;
-    fixture.write_persona("reviewer", REVIEWER_PERSONA)?;
+    let temp_dir = tempfile::tempdir()?;
+    let provider = BuildCountingProvider::new(ProviderState::new(runtime_config(), None));
+    let builds = provider.builds();
+    let mut runtime = assemble_for_switch(provider, text_model("unused"), &temp_dir)?;
+    write_persona_at(temp_dir.path(), "reviewer", REVIEWER_PERSONA)?;
 
     // -- Exec
-    let identity = fixture
-        .runtime
+    let identity = runtime
         .switch_agent("reviewer")
         .await
         .map_err(|e| format!("switch_agent should succeed: {e}"))?;
 
     // -- Check
     assert_eq!(identity, "reviewer");
-    assert_eq!(fixture.runtime.persona.agent_identity(), Some("reviewer"));
+    assert_eq!(runtime.persona.agent_identity(), Some("reviewer"));
     assert_eq!(
-        fixture.runtime.persona.agent_description(),
+        runtime.persona.agent_description(),
         Some("Reviews code changes")
     );
-    assert_eq!(fixture.runtime.persona.agent_icon(), Some("magnifier"));
+    assert_eq!(runtime.persona.agent_icon(), Some("magnifier"));
     assert_eq!(
-        fixture.runtime.persona.agent_persona_body().map(str::trim),
+        runtime.persona.agent_persona_body().map(str::trim),
         Some("You are the reviewer.")
     );
 
-    let config = fixture.runtime.provider.provider_config();
+    let config = runtime.provider.provider_config();
     assert_eq!(config.temperature, Some(0.3));
     assert_eq!(config.max_tokens, Some(2048));
     assert_eq!(config.max_tool_turns, Some(7));
@@ -157,18 +163,14 @@ async fn switch_agent_applies_persona_model_config_and_permissions() -> Result<(
     assert_eq!(config.max_tool_result_bytes, Some(1234));
 
     assert_eq!(
-        fixture
-            .runtime
-            .permission_state
-            .permissions()
-            .summary()
-            .global,
+        runtime.permission_state.permissions().summary().global,
         PermissionAction::Allow,
         "the persona permissions overlay must replace the base policy"
     );
-    assert!(
-        fixture.runtime.provider.cached_client().is_none(),
-        "the cached client must be invalidated so the next turn rebuilds it"
+    assert_eq!(
+        builds.load(Ordering::SeqCst),
+        0,
+        "the switch must build no provider client: the next turn pays that build"
     );
     Ok(())
 }

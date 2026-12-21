@@ -17,7 +17,6 @@ use super::switch_support::*;
 use super::*;
 use crate::config::{Config, PluginConfig};
 use crate::conversation::managers::ProviderManager;
-use crate::conversation::providers::CachedProviderClient;
 use crate::conversation::state::provider::ProviderState;
 use crate::protocol::model_switching::ModelSwitching;
 use nu_protocol::LabeledError;
@@ -68,10 +67,6 @@ impl ProviderManager for TestBuildProvider {
 
     async fn ensure_client_cached(&mut self) -> core::result::Result<(), LabeledError> {
         self.inner.ensure_client_cached().await
-    }
-
-    fn cached_client(&self) -> Option<&CachedProviderClient> {
-        self.inner.cached_client()
     }
 
     fn invalidate_cache(&mut self) {

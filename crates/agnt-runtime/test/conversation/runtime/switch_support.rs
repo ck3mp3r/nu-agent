@@ -7,6 +7,8 @@
 //! client.
 
 use std::collections::HashMap;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use nu_protocol::LabeledError;
 use rig::DynModel;
@@ -18,7 +20,6 @@ use super::*;
 use crate::config::models_cache::{ModelLimit, ModelSpec, ProviderSpec};
 use crate::config::{Config, PluginConfig};
 use crate::conversation::managers::ProviderManager;
-use crate::conversation::providers::CachedProviderClient;
 use crate::conversation::state::provider::ProviderState;
 use crate::types::Message;
 
@@ -178,8 +179,66 @@ impl ProviderManager for MockBuildProvider {
         Ok(())
     }
 
-    fn cached_client(&self) -> Option<&CachedProviderClient> {
-        self.inner.cached_client()
+    fn invalidate_cache(&mut self) {
+        self.inner.invalidate_cache()
+    }
+
+    fn switch_model(&mut self, model_spec: &str) -> core::result::Result<String, String> {
+        self.inner.switch_model(model_spec)
+    }
+
+    async fn build_dyn_model(
+        &mut self,
+    ) -> core::result::Result<DynModel<Completion>, LabeledError> {
+        Ok(self.model.clone().erase())
+    }
+
+    fn startup_plugin_config(&self) -> Option<&PluginConfig> {
+        self.inner.startup_plugin_config()
+    }
+
+    fn wire_vendor(&self) -> Option<&str> {
+        self.inner.wire_vendor()
+    }
+}
+
+/// A provider that counts every model build and answers it the real way.
+///
+/// The counter is the observable the switch tests pin: a switch constructs no
+/// provider client, so the counter stays 0, and the model's next use pays the
+/// build. The inner provider answers the build itself, so a test keeps the model
+/// and the wire a real build produces.
+pub(super) struct BuildCountingProvider {
+    inner: ProviderState,
+    builds: Arc<AtomicUsize>,
+}
+
+impl BuildCountingProvider {
+    /// A counting provider over `inner`.
+    pub(super) fn new(inner: ProviderState) -> Self {
+        Self {
+            inner,
+            builds: Arc::new(AtomicUsize::new(0)),
+        }
+    }
+
+    /// The build counter, shared with the fixture that drives this provider.
+    pub(super) fn builds(&self) -> Arc<AtomicUsize> {
+        Arc::clone(&self.builds)
+    }
+}
+
+impl ProviderManager for BuildCountingProvider {
+    fn provider_config(&self) -> &Config {
+        self.inner.provider_config()
+    }
+
+    fn provider_config_mut(&mut self) -> &mut Config {
+        self.inner.provider_config_mut()
+    }
+
+    async fn ensure_client_cached(&mut self) -> core::result::Result<(), LabeledError> {
+        self.inner.ensure_client_cached().await
     }
 
     fn invalidate_cache(&mut self) {
@@ -193,7 +252,8 @@ impl ProviderManager for MockBuildProvider {
     async fn build_dyn_model(
         &mut self,
     ) -> core::result::Result<DynModel<Completion>, LabeledError> {
-        Ok(self.model.clone().erase())
+        self.builds.fetch_add(1, Ordering::SeqCst);
+        ProviderManager::build_dyn_model(&mut self.inner).await
     }
 
     fn startup_plugin_config(&self) -> Option<&PluginConfig> {

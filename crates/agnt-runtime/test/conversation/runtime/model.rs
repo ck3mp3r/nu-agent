@@ -16,7 +16,6 @@ use rig::test_utils::{MockCompletionModel, MockStreamEvent};
 use crate::config::{AgentsConfig, Config, PluginConfig};
 use crate::conversation::compaction::compactor::{NuCompactor, resolve_model_spec};
 use crate::conversation::managers::ProviderManager;
-use crate::conversation::providers::CachedProviderClient;
 use crate::conversation::runtime::AgentRuntime;
 use crate::conversation::state::mcp::McpState;
 use crate::conversation::state::memory::MemoryState;
@@ -81,10 +80,6 @@ impl ProviderManager for BuildCountingProvider {
 
     async fn ensure_client_cached(&mut self) -> core::result::Result<(), LabeledError> {
         Ok(())
-    }
-
-    fn cached_client(&self) -> Option<&CachedProviderClient> {
-        self.inner.cached_client()
     }
 
     fn invalidate_cache(&mut self) {
