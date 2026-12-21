@@ -2,9 +2,9 @@
 //! selection state one picker kind holds.
 
 use crate::state::CommandPaletteAction;
-use agnt_runtime::protocol::{picker::ModelPrice, slash::SlashCommand};
+use agnt_runtime::protocol::fuzzy::fuzzy_matches;
 
-use super::fuzzy::fuzzy_matches;
+use agnt_runtime::protocol::{picker::ModelPrice, slash::SlashCommand};
 
 /// Rows a PgUp/PgDn (Ctrl-U/Ctrl-D) page moves in any popup.
 pub(crate) const PANEL_PAGE_LINES: usize = 8;

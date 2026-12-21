@@ -3,8 +3,9 @@ use super::*;
 use agnt_runtime::bus::FactRecord;
 
 /// Inline slash suggestions open on a leading slash with the canonical command
-/// list, filter incrementally as the prefix grows, close when the prefix is
-/// removed, and never open the command palette.
+/// list, narrow as the query grows — a query whose letters are not contiguous
+/// still finds its commands — close when the query is removed, and never open
+/// the command palette.
 #[test]
 fn inline_slash_suggestions_lifecycle() -> Result<()> {
     // -- Setup & Fixtures
@@ -44,7 +45,7 @@ fn inline_slash_suggestions_lifecycle() -> Result<()> {
         ]
     );
 
-    // -- Exec & Check: the suggestions filter incrementally.
+    // -- Exec & Check: the suggestions narrow as the query grows.
     state.check_inline_slash("/c");
     let ids: Vec<String> = state
         .picker
@@ -54,7 +55,7 @@ fn inline_slash_suggestions_lifecycle() -> Result<()> {
         .iter()
         .map(|o| o.id.clone())
         .collect();
-    assert_eq!(ids, vec!["/compact"]);
+    assert_eq!(ids, vec!["/compact", "/uncompact", "/mcp"]);
 
     state.check_inline_slash("/co");
     let ids: Vec<String> = state
@@ -65,9 +66,33 @@ fn inline_slash_suggestions_lifecycle() -> Result<()> {
         .iter()
         .map(|o| o.id.clone())
         .collect();
-    assert_eq!(ids, vec!["/compact"]);
+    assert_eq!(ids, vec!["/compact", "/uncompact"]);
 
-    // -- Exec & Check: removing the prefix closes the picker.
+    // -- Exec & Check: a query whose letters skip the ones between still finds
+    // the command it spells, and one that skips further narrows to the pair.
+    state.check_inline_slash("/skl");
+    let ids: Vec<String> = state
+        .picker
+        .active_state()
+        .ok_or("picker should be open")?
+        .options
+        .iter()
+        .map(|o| o.id.clone())
+        .collect();
+    assert_eq!(ids, vec!["/skills"]);
+
+    state.check_inline_slash("/cmp");
+    let ids: Vec<String> = state
+        .picker
+        .active_state()
+        .ok_or("picker should be open")?
+        .options
+        .iter()
+        .map(|o| o.id.clone())
+        .collect();
+    assert_eq!(ids, vec!["/compact", "/uncompact"]);
+
+    // -- Exec & Check: removing the query closes the picker.
     state.check_inline_slash("");
     assert_eq!(state.picker.render_kind(), None);
     Ok(())

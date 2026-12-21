@@ -126,11 +126,14 @@ fn test_concurrent_access() -> Result<()> {
     use std::sync::Arc;
     let cache = Arc::new(PeerCache::default());
     let mut handles = vec![];
-    for i in 0..10 {
+    for i in 0..10u16 {
         let c = cache.clone();
         handles.push(std::thread::spawn(move || {
             c.add_or_update(Peer {
                 name: format!("agent-{i}"),
+                url: format!("http://127.0.0.1:{}", 60000 + i),
+                host: "127.0.0.1".into(),
+                port: 60000 + i,
                 ..Default::default()
             });
             c.get(&format!("agent-{i}"));
@@ -177,4 +180,90 @@ fn peer_cache_updates_on_name_change() {
         !names.contains(&"researcher-12345"),
         "list should NOT contain the old name 'researcher-12345', got: {names:?}"
     );
+}
+
+// ---------------------------------------------------------------------------
+// PeerCache — url dedupe and tombstones
+// ---------------------------------------------------------------------------
+
+fn peer_at(name: &str, port: u16) -> Peer {
+    Peer {
+        name: name.into(),
+        url: format!("http://127.0.0.1:{port}"),
+        host: "127.0.0.1".into(),
+        port,
+        card: None,
+        discovered_at: std::time::Instant::now(),
+    }
+}
+
+/// WHEN a discovery carries a url the cache already holds under another name,
+/// THEN the cache SHALL keep exactly one entry for that url.
+#[test]
+fn test_peer_cache_add_or_update_dedupes_by_url() -> Result<()> {
+    // -- Setup & Fixtures
+    let cache = PeerCache::default();
+
+    // -- Exec
+    cache.add_or_update(peer_at("bob", 52000));
+    cache.add_or_update(peer_at("bob (99)", 52000));
+
+    // -- Check
+    assert_eq!(cache.list().len(), 1, "one entry per peer url");
+    assert!(
+        cache.get("bob").is_none(),
+        "the renamed instance replaces the entry it duplicates"
+    );
+    let kept = cache
+        .get("bob (99)")
+        .ok_or("the latest instance name should be cached")?;
+    assert_eq!(kept.url, "http://127.0.0.1:52000");
+    Ok(())
+}
+
+/// WHEN a discovery carries a new url, THEN the cache SHALL keep the entries of
+/// the other urls untouched.
+#[test]
+fn test_peer_cache_add_or_update_keeps_distinct_urls() -> Result<()> {
+    // -- Setup & Fixtures
+    let cache = PeerCache::default();
+
+    // -- Exec
+    cache.add_or_update(peer_at("bob", 52000));
+    cache.add_or_update(peer_at("carol", 52001));
+
+    // -- Check
+    assert_eq!(cache.list().len(), 2, "distinct urls are distinct peers");
+    assert_eq!(
+        cache.get("bob").map(|peer| peer.url),
+        Some("http://127.0.0.1:52000".to_string())
+    );
+    assert_eq!(
+        cache.get("carol").map(|peer| peer.url),
+        Some("http://127.0.0.1:52001".to_string())
+    );
+    Ok(())
+}
+
+/// WHILE a tombstone is younger than the rediscover interval, THEN the url SHALL
+/// read as tombstoned; once the interval lapses it SHALL read as clear.
+#[tokio::test(start_paused = true)]
+async fn test_peer_cache_tombstone_lapses_at_rediscover_interval() -> Result<()> {
+    // -- Setup & Fixtures
+    let cache = PeerCache::default();
+    let url = "http://127.0.0.1:52000";
+    cache.tombstone(url);
+
+    // -- Exec & Check
+    assert!(cache.is_tombstoned(url), "a fresh tombstone blocks its url");
+    assert!(
+        !cache.is_tombstoned("http://127.0.0.1:52001"),
+        "an untombstoned url is never blocked"
+    );
+    tokio::time::advance(crate::constants::REDISCOVER_INTERVAL).await;
+    assert!(
+        !cache.is_tombstoned(url),
+        "the tombstone lapses once the rediscover interval passes"
+    );
+    Ok(())
 }

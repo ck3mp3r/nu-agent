@@ -201,13 +201,14 @@ fn test_entries_message_footer_renders_only_the_present_facts() -> Result<()> {
     Ok(())
 }
 
-/// WHEN the composed footer is wider than the budget, THEN the row SHALL clip at
-/// the budget: no wrap, no second row, and the right margin stays clear.
+/// WHEN a composition with no model fact is wider than the budget, THEN the row
+/// SHALL end-clip at the budget: no wrap, no second row, no marker, and the
+/// right margin stays clear.
 #[test]
 fn test_entries_message_footer_clips_at_the_budget() -> Result<()> {
-    // -- Setup & Fixtures
-    let model = "a".repeat(60);
-    let entry = stamped(MessageRole::User, "Hello there", None, Some(&model), None);
+    // -- Setup & Fixtures: an agent identity far wider than the content budget.
+    let agent = "a".repeat(60);
+    let entry = stamped(MessageRole::User, "Hello there", None, None, Some(&agent));
     let budget = prose_budget(LaneKind::User, WIDTH);
 
     // -- Exec

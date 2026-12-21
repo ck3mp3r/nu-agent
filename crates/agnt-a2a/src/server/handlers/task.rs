@@ -10,7 +10,9 @@ use serde_json::{Value, json};
 use crate::{A2aError, Message, TaskState};
 
 use super::super::AppState;
-use super::super::response::{a2a_error, a2a_error_with_meta, a2a_json_response, a2a_ok};
+use super::super::response::{
+    a2a_error, a2a_error_with_meta, a2a_json_response, serialize_record, task_response,
+};
 
 /// List tasks (spec §11.3, §11.5).
 ///
@@ -48,10 +50,15 @@ pub async fn handle_tasks_list(
         .list_tasks_filtered(status, context_id, page_size, page_token);
     let total_size = state.task_store.list_tasks(None).len();
 
-    let tasks_json: Vec<Value> = tasks
-        .iter()
-        .filter_map(|t| serde_json::to_value(t).ok())
-        .collect();
+    // One record the client cannot read fails the page: a page missing rows
+    // while `totalSize` still counts them reads as a complete answer.
+    let mut tasks_json: Vec<Value> = Vec::with_capacity(tasks.len());
+    for task in &tasks {
+        match serialize_record(task, json!({"taskId": task.id})) {
+            Ok(value) => tasks_json.push(value),
+            Err(response) => return *response,
+        }
+    }
 
     let result = json!({
         "tasks": tasks_json,
@@ -88,8 +95,7 @@ pub async fn handle_tasks_get(
                 // len < 0 = return full history (no-op)
             }
 
-            let result = serde_json::to_value(&task).unwrap_or_default();
-            (StatusCode::OK, a2a_json_response(a2a_ok(result)))
+            task_response(&task, &task.id)
         }
         Err(_) => {
             let err = a2a_error_with_meta(
@@ -113,8 +119,7 @@ pub async fn handle_tasks_cancel(
             if let Err(e) = state.task_cancel_tx.send(id.clone()) {
                 log::warn!("Failed to send task cancel signal for task {id}: {e}");
             }
-            let result = serde_json::to_value(&task).unwrap_or_default();
-            (StatusCode::OK, a2a_json_response(a2a_ok(result)))
+            task_response(&task, &task.id)
         }
         Err(A2aError::InvalidStateTransition { from, to }) => {
             let err = a2a_error_with_meta(
@@ -138,3 +143,9 @@ pub async fn handle_tasks_cancel(
         }
     }
 }
+
+// region:    --- Tests
+#[cfg(test)]
+#[path = "../../../test/server/task_record.rs"]
+mod task_record_test;
+// endregion: --- Tests

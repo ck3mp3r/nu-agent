@@ -133,6 +133,8 @@ grep -rl 'feature = "integration"' crates/*/src crates/*/test
 
 All other test modules are unit tests. `agnt-tui` and `agnt-tty` have no integration test modules.
 
+**Manifest lint allocation for integration-gated dev-dependencies.** A dev-dependency reached only from a module gated by `#[cfg(all(test, feature = "integration"))]` looks unused to a default-profile unit build, so Cargo's `cargo::unused_dependencies` lint reports it. Cargo cannot scope that lint to a feature, so such a crate sets the level to `allow` in its own `[lints.cargo]` table and names every suppressed dependency in a comment above the setting. Every crate that does not carry integration-gated dev-dependencies keeps the default `warn` level. Do not remove the dependency to silence the warning — the integration tests need it.
+
 ### No test-only code in production
 
 **Production code** is any `.rs` file not in `test/`. The following are banned in production files:

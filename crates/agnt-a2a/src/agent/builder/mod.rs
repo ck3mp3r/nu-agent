@@ -308,7 +308,7 @@ impl AgentBuilder {
         let rediscover_cache = cache.clone();
         let rediscover_own_url = card.url.clone();
         tokio::spawn(async move {
-            let mut interval = tokio::time::interval(REDISCOVER_INTERVAL);
+            let mut interval = tokio::time::interval(crate::constants::REDISCOVER_INTERVAL);
             interval.tick().await;
             loop {
                 tokio::select! {
@@ -369,9 +369,6 @@ pub(crate) const SWEEP_INTERVAL: Duration = Duration::from_secs(30);
 /// Consecutive card-fetch failures that evict a peer from the cache.
 pub(crate) const SWEEP_MAX_FAILURES: u32 = 3;
 
-/// Interval between mDNS re-queries that repopulate the peer cache.
-pub(crate) const REDISCOVER_INTERVAL: Duration = Duration::from_secs(300);
-
 /// Fetches the agent card of a peer.
 ///
 /// Injected into [`sweep_peers`] so the sweep pass runs without HTTP in unit
@@ -410,9 +407,11 @@ impl PeerCache {
     /// Every peer except the agent itself gets a card fetch. A successful fetch
     /// replaces the entry in place under its existing key — the mDNS instance
     /// name, never the card's name, which may lack the port suffix — with a
-    /// fresh `discovered_at`, and clears its failure count. A peer is evicted
-    /// after [`SWEEP_MAX_FAILURES`] consecutive failures. `failures` is owned by
-    /// the sweep task so counts survive between passes.
+    /// fresh `discovered_at`, and clears its failure count. A refused
+    /// connection proves the peer gone and evicts it at once; any other failure
+    /// evicts it after [`SWEEP_MAX_FAILURES`] consecutive attempts. Every
+    /// eviction tombstones the peer's url, so a rediscover cannot revive it.
+    /// `failures` is owned by the sweep task so counts survive between passes.
     pub(crate) async fn sweep_peers<F>(
         &self,
         own_url: &str,
@@ -441,17 +440,19 @@ impl PeerCache {
                     failures.insert(name.clone(), 0);
                     self.add_or_update(peer.with_card(card));
                 }
+                Err(err) if matches!(err, A2aError::ConnectionRefused(_)) => {
+                    self.evict_peer(&name, &url, failures);
+                    log::warn!(
+                        "peer sweep evicted peer {name} ({url}) on refused connection: {err}"
+                    );
+                }
                 Err(err) => {
                     let consecutive = failures.entry(name.clone()).or_insert(0);
                     *consecutive += 1;
                     if *consecutive >= SWEEP_MAX_FAILURES {
-                        failures.remove(&name);
-                        self.remove(&name);
+                        self.evict_peer(&name, &url, failures);
                         log::warn!(
-                            "peer sweep evicted peer {} ({}) after {} failed card fetches: {err}",
-                            name,
-                            url,
-                            SWEEP_MAX_FAILURES
+                            "peer sweep evicted peer {name} ({url}) after {SWEEP_MAX_FAILURES} failed card fetches: {err}"
                         );
                     } else {
                         log::debug!("peer sweep card fetch failed for {name} ({url}): {err}");
@@ -459,6 +460,13 @@ impl PeerCache {
                 }
             }
         }
+    }
+
+    /// Drop `name` from the cache, its strike count, and tombstone its url.
+    fn evict_peer(&self, name: &str, url: &str, failures: &mut HashMap<String, u32>) {
+        failures.remove(name);
+        self.remove(name);
+        self.tombstone(url);
     }
 }
 

@@ -4,8 +4,9 @@
 //! the severity a settled call carries, the disposition word beside it, and how
 //! many characters of a payload a summary carries are all this surface's choices.
 //! They are one trait, implemented for the data type each is drawn from, so the
-//! kernel datum carries no mapping and no free function reads another type's
-//! fields to build a line of this surface.
+//! kernel datum carries its canonical spelling and no per-layer text mapping,
+//! and no free function reads another type's fields to build a line of this
+//! surface.
 //!
 //! The receiver is a concrete type at every call site, so the dispatch stays
 //! static. This is the headless log's drawer and only that: the text surface's

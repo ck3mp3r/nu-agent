@@ -143,7 +143,7 @@ fn test_runtime_panels_permission_controls_deny_key_only() -> Result<()> {
 #[test]
 fn test_runtime_panels_popup_title_joins_keys_and_cue_shapes() -> Result<()> {
     // -- Setup & Fixtures
-    const KEYS: &str = "↑/↓ · Enter · Esc";
+    const KEYS: &str = "↑/↓ · Tab/Enter · Esc";
     const CUE: &str = "1-5 / 8";
 
     // -- Exec
@@ -153,8 +153,8 @@ fn test_runtime_panels_popup_title_joins_keys_and_cue_shapes() -> Result<()> {
     let bare = popup_title("MCPs", None, None, 90);
 
     // -- Check
-    assert_eq!(keys_and_cue, "Sessions (↑/↓ · Enter · Esc · 1-5 / 8)");
-    assert_eq!(keys_only, "Models (↑/↓ · Enter · Esc)");
+    assert_eq!(keys_and_cue, "Sessions (↑/↓ · Tab/Enter · Esc · 1-5 / 8)");
+    assert_eq!(keys_only, "Models (↑/↓ · Tab/Enter · Esc)");
     assert_eq!(cue_only, "MCPs (1-5 / 8)");
     assert_eq!(bare, "MCPs");
     Ok(())
@@ -166,7 +166,7 @@ fn test_runtime_panels_popup_title_joins_keys_and_cue_shapes() -> Result<()> {
 #[test]
 fn test_runtime_panels_popup_title_ellipsizes_to_title_row() -> Result<()> {
     // -- Setup & Fixtures: the longest real picker title.
-    const KEYS: &str = "↑/↓ · Enter · Esc";
+    const KEYS: &str = "↑/↓ · Tab/Enter · Esc";
     const CUE: &str = "999 of 9999";
     let unbounded = format!("Sessions ({KEYS} · {CUE})");
     let unbounded_width = UnicodeWidthStr::width(unbounded.as_str());

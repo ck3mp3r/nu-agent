@@ -50,3 +50,11 @@ serial_test = { workspace = true }
 tempfile = { workspace = true }
 # `start_paused` drives the drain-budget tests without real time.
 tokio = { workspace = true, features = ["test-util"] }
+
+[lints.cargo]
+# `agnt-testkit` and `serial_test` are reached only from test modules gated by
+# `#[cfg(all(test, feature = "integration"))]`, so a default-profile unit build
+# sees no use of them and Cargo's `cargo::unused_dependencies` lint reports both
+# as false positives. Removing them is not an option: `test/integration/**` and
+# `test/acp/**` need them. Other crates keep the default `warn` level.
+unused_dependencies = "allow"

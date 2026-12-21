@@ -7,7 +7,7 @@ use super::part::Part;
 use super::role::Role;
 
 // ---------------------------------------------------------------------------
-// Message (A2A spec §4.6)
+// Message (A2A spec §4.1.4)
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

@@ -20,9 +20,24 @@ impl PeerCache {
     /// name moved. Every rediscover re-announces the peers it finds, and that
     /// peer is already cached, so the repeat is a refresh: same facts, one debug
     /// line.
+    ///
+    /// A tombstoned url never lands: mDNS keeps resolving a peer the sweep
+    /// evicted from its own cache, so the rediscover brings it back. The
+    /// suppression leaves the horizon its eviction set alone. Refreshing it
+    /// here would bury a peer that came back alive under any announcement
+    /// stream denser than the horizon; letting it lapse costs at most one
+    /// ghost the next sweep re-evicts.
     pub(crate) fn apply_event(&self, own_url: &str, event: &PeerEvent) {
         match event {
             PeerEvent::PeerDiscovered(peer) => {
+                if self.is_tombstoned(&peer.url) {
+                    log::debug!(
+                        "mesh peer suppressed (tombstoned): {} ({})",
+                        peer.name,
+                        peer.url
+                    );
+                    return;
+                }
                 if peer.is_new_in(self) {
                     log::info!("mesh peer discovered: {} ({})", peer.name, peer.url);
                 } else {

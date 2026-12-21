@@ -49,9 +49,13 @@ async fn test_runtime_slash_round_trip_picker_accept_hands_off() -> Result<()> {
     // -- Setup & Fixtures
     let mut driver = RenderLoopDriver::new(120, 30);
 
-    // -- Exec: `/` opens the inline picker; `n` narrows it to /new.
+    // -- Exec: `/` opens the inline picker; `ne` narrows it to /new.
     driver
-        .advance(&[key(TerminalKey::Char('/')), key(TerminalKey::Char('n'))])
+        .advance(&[
+            key(TerminalKey::Char('/')),
+            key(TerminalKey::Char('n')),
+            key(TerminalKey::Char('e')),
+        ])
         .await?;
 
     // -- Check: the picker is up and nothing has been handed off yet.
@@ -93,9 +97,13 @@ async fn test_runtime_slash_round_trip_picker_tab_accept_hands_off() -> Result<(
     // -- Setup & Fixtures
     let mut driver = RenderLoopDriver::new(120, 30);
 
-    // -- Exec: `/` opens the inline picker; `n` narrows it to /new.
+    // -- Exec: `/` opens the inline picker; `ne` narrows it to /new.
     driver
-        .advance(&[key(TerminalKey::Char('/')), key(TerminalKey::Char('n'))])
+        .advance(&[
+            key(TerminalKey::Char('/')),
+            key(TerminalKey::Char('n')),
+            key(TerminalKey::Char('e')),
+        ])
         .await?;
 
     // -- Exec: Tab accepts the selected command.
@@ -189,11 +197,12 @@ async fn test_runtime_slash_round_trip_plugin_accept_refills_the_input() -> Resu
             ))
     );
 
-    // -- Exec: `/t` lists /theme then /team; one Down selects /team, Tab accepts.
+    // -- Exec: `/te` lists /theme then /team; one Down selects /team, Tab accepts.
     driver
         .advance(&typed_keys(&[
             TerminalKey::Char('/'),
             TerminalKey::Char('t'),
+            TerminalKey::Char('e'),
             TerminalKey::Down,
             TerminalKey::Tab,
         ]))
@@ -237,6 +246,7 @@ async fn test_runtime_slash_round_trip_plugin_command_hands_off_a_turn() -> Resu
         .advance(&typed_keys(&[
             TerminalKey::Char('/'),
             TerminalKey::Char('t'),
+            TerminalKey::Char('e'),
             TerminalKey::Down,
             TerminalKey::Tab,
         ]))

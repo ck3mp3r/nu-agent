@@ -135,7 +135,7 @@ fn test_architecture_single_writer_check_flags_a_second_writer() -> Result<()> {
 
 /// WHEN the render surface is scanned, THE widgets and the render crate SHALL
 /// carry no trait objects: heterogeneous display is the entry enum plus a
-/// match, never a trait-object container (design `6ad10855` §3.4, decision 8).
+/// match, never a trait-object container.
 #[test]
 fn test_architecture_render_surface_bans_dynamic_dispatch() -> Result<()> {
     // -- Setup & Fixtures

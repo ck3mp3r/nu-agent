@@ -15,6 +15,8 @@ use cut::{
     joined, separator, tail_ellipsize,
 };
 
+pub(crate) use cut::front_truncate_slug;
+
 // endregion: --- Modules
 
 use std::borrow::Cow;

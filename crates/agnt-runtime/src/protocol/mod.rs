@@ -10,6 +10,7 @@ pub mod agents;
 pub mod contracts;
 pub mod event;
 pub mod events;
+pub mod fuzzy;
 pub mod model_switching;
 pub mod persona;
 pub mod picker;

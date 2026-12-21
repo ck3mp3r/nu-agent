@@ -12,6 +12,7 @@ use agnt_kernel::builtin::{BuiltinKind, ToolKind};
 use chrono::{DateTime, Local};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
+use crate::footer::front_truncate_slug;
 use crate::tool_view::ToolView;
 
 // region:    --- Types
@@ -296,42 +297,81 @@ impl FooterFacts {
 
     /// The footer's text: the present facts in the ruled order, or `None` when
     /// no fact renders.
+    pub fn text(&self) -> Option<String> {
+        let slots = self.present_slots();
+        let segments = slots.segments(slots.model);
+        (!segments.is_empty()).then(|| segments.join(FOOTER_SEPARATOR))
+    }
+
+    /// The footer's row body at `budget` columns: the present facts in the
+    /// ruled order, right-aligned to the budget and clipped to it, or `None`
+    /// when no fact renders.
+    ///
+    /// The model takes the flexible remainder — the agent and the stamp hold
+    /// verbatim, each separator is paid first, and the model's slug is shaped
+    /// by [`front_truncate_slug`] to what is left; a model the width leaves
+    /// nothing of drops, so no dangling separator remains. A composition wider
+    /// than the budget stops at it: no wrap, no second row.
+    pub(crate) fn row_text(&self, budget: usize) -> Option<String> {
+        let slots = self.present_slots();
+        let present = usize::from(slots.agent.is_some())
+            + usize::from(slots.model.is_some())
+            + usize::from(slots.stamp.is_some());
+        let fixed_width = slots.agent.map_or(0, UnicodeWidthStr::width)
+            + slots.stamp.as_deref().map_or(0, UnicodeWidthStr::width);
+        let separators = present.saturating_sub(1) * UnicodeWidthStr::width(FOOTER_SEPARATOR);
+        let flexible = budget.saturating_sub(fixed_width + separators);
+
+        let model_display = slots
+            .model
+            .map(|model| front_truncate_slug(model, flexible))
+            .filter(|display| !display.is_empty());
+        let segments = slots.segments(model_display.as_deref());
+        if segments.is_empty() {
+            return None;
+        }
+
+        let text = clip_to_budget(&segments.join(FOOTER_SEPARATOR), budget);
+        let pad = budget.saturating_sub(UnicodeWidthStr::width(text.as_str()));
+        Some(format!("{}{text}", " ".repeat(pad)))
+    }
+
+    /// The slots that render, in the ruled order: agent, model, stamp.
     ///
     /// A slot holding an empty or whitespace identity is unknown, not a segment
     /// with no word in it, so it is skipped like an absent one: the composition
     /// never opens with a separator.
-    pub fn text(&self) -> Option<String> {
-        let mut segments: Vec<String> = Vec::new();
-        if let Some(agent) = self
-            .agent
-            .as_deref()
-            .filter(|agent| !agent.trim().is_empty())
-        {
-            segments.push(agent.to_string());
+    fn present_slots(&self) -> FooterSlots<'_> {
+        FooterSlots {
+            agent: self
+                .agent
+                .as_deref()
+                .filter(|agent| !agent.trim().is_empty()),
+            model: self
+                .model
+                .as_deref()
+                .filter(|model| !model.trim().is_empty()),
+            stamp: self.timestamp_millis.and_then(stamp_text),
         }
-        if let Some(model) = self
-            .model
-            .as_deref()
-            .filter(|model| !model.trim().is_empty())
-        {
-            segments.push(model.to_string());
-        }
-        if let Some(stamp) = self.timestamp_millis.and_then(stamp_text) {
-            segments.push(stamp);
-        }
-        (!segments.is_empty()).then(|| segments.join(FOOTER_SEPARATOR))
     }
+}
 
-    /// The footer's row body at `budget` columns: the text right-aligned to the
-    /// budget and clipped to it, or `None` when no fact renders.
-    ///
-    /// A composition wider than the budget stops at it: the footer never wraps
-    /// and never spends a second row.
-    pub(crate) fn row_text(&self, budget: usize) -> Option<String> {
-        let text = self.text()?;
-        let text = clip_to_budget(&text, budget);
-        let pad = budget.saturating_sub(UnicodeWidthStr::width(text.as_str()));
-        Some(format!("{}{text}", " ".repeat(pad)))
+/// The footer's present slots: each fact that renders, carried verbatim.
+struct FooterSlots<'a> {
+    agent: Option<&'a str>,
+    model: Option<&'a str>,
+    stamp: Option<String>,
+}
+
+impl FooterSlots<'_> {
+    /// The present slots' segments in the ruled order, with the model's segment
+    /// supplied by the caller: the agent and the stamp hold their fact verbatim.
+    fn segments<'b>(&'b self, model: Option<&'b str>) -> Vec<&'b str> {
+        let mut segments = Vec::with_capacity(3);
+        segments.extend(self.agent);
+        segments.extend(model);
+        segments.extend(self.stamp.as_deref());
+        segments
     }
 }
 
@@ -448,5 +488,9 @@ fn clip_to_budget(text: &str, budget: usize) -> String {
 #[cfg(test)]
 #[path = "../../test/transcript/entry.rs"]
 mod entry_test;
+
+#[cfg(test)]
+#[path = "../../test/transcript/footer.rs"]
+mod footer_test;
 
 // endregion: --- Tests

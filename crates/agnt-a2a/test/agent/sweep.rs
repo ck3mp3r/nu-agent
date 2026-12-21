@@ -68,6 +68,10 @@ fn refused() -> FetchOutcome {
     Err(A2aError::ConnectionRefused("mock refused".to_string()))
 }
 
+fn failed() -> FetchOutcome {
+    Err(A2aError::Internal("mock card fetch failed".to_string()))
+}
+
 // endregion: --- Test Support
 
 // region:    --- Tests
@@ -122,12 +126,13 @@ async fn test_sweep_pass_evicts_after_max_consecutive_failures() -> Result<()> {
     let own = peer_fixture("agent-40000", 40000);
     cache.add_or_update(own.clone());
     cache.add_or_update(peer_fixture("ghost-51999", 51999));
-    let fetcher = MockFetcher::new(vec![refused(), refused(), refused()]);
+    let fetcher = MockFetcher::new(vec![failed(), failed(), failed()]);
     let mut failures = HashMap::new();
 
     // -- Exec
     cache.sweep_peers(&own.url, &fetcher, &mut failures).await;
     let after_first = cache.get("ghost-51999").is_some();
+    let tombstoned_after_first = cache.is_tombstoned("http://127.0.0.1:51999");
     cache.sweep_peers(&own.url, &fetcher, &mut failures).await;
     let after_second = cache.get("ghost-51999").is_some();
     cache.sweep_peers(&own.url, &fetcher, &mut failures).await;
@@ -136,10 +141,50 @@ async fn test_sweep_pass_evicts_after_max_consecutive_failures() -> Result<()> {
     // -- Check
     assert!(after_first, "one failure must not evict");
     assert!(
+        !tombstoned_after_first,
+        "a peer under the failure limit is not tombstoned"
+    );
+    assert!(
         after_second,
         "two failures must not evict — eviction happens on failure {SWEEP_MAX_FAILURES}"
     );
     assert!(!after_third, "peer must be evicted after 3 failures");
+    assert!(
+        cache.is_tombstoned("http://127.0.0.1:51999"),
+        "an evicted peer's url is tombstoned"
+    );
+    assert!(cache.get("agent-40000").is_some(), "own entry must survive");
+    Ok(())
+}
+
+/// WHEN a card fetch is refused, THEN the peer SHALL leave the cache and be
+/// tombstoned in that same sweep pass, before any failure count fills.
+#[tokio::test]
+async fn test_sweep_pass_evicts_connection_refused_peer_in_one_pass() -> Result<()> {
+    // -- Setup & Fixtures
+    let cache = PeerCache::default();
+    let own = peer_fixture("agent-40000", 40000);
+    cache.add_or_update(own.clone());
+    cache.add_or_update(peer_fixture("ghost-51999", 51999));
+    let fetcher = MockFetcher::new(vec![refused()]);
+    let mut failures = HashMap::new();
+
+    // -- Exec
+    cache.sweep_peers(&own.url, &fetcher, &mut failures).await;
+
+    // -- Check
+    assert!(
+        cache.get("ghost-51999").is_none(),
+        "a refused peer is evicted in the same pass"
+    );
+    assert!(
+        cache.is_tombstoned("http://127.0.0.1:51999"),
+        "the evicted url is tombstoned"
+    );
+    assert!(
+        !failures.contains_key("ghost-51999"),
+        "no strike survives the eviction"
+    );
     assert!(cache.get("agent-40000").is_some(), "own entry must survive");
     Ok(())
 }

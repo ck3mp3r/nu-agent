@@ -234,7 +234,9 @@ impl PickerContainer {
     /// lists levels opens the level popup instead of dispatching. Every other
     /// press — Enter on a row without levels, Enter with no selection,
     /// navigation, type-ahead, Esc — is the query picker's, whose Enter routes
-    /// through [`Self::resolve_submit`].
+    /// through [`Self::resolve_submit`]. Tab is the query picker's alone: it
+    /// submits the highlighted row's model identity and never opens the level
+    /// popup.
     fn handle_model_key(
         &mut self,
         key: Key,
@@ -290,9 +292,9 @@ impl PickerContainer {
                 entry.state.close();
                 PickerKeyOutcome::Consumed(true)
             }
-            Key::Enter => {
+            Key::Enter | Key::Tab => {
                 let Some(resolved) = Self::resolve_submit(entry) else {
-                    // No selection: Enter dismisses the picker without dispatching
+                    // No selection: the key dismisses the picker without dispatching
                     // the entry's placeholder submit action.
                     entry.state.close();
                     return PickerKeyOutcome::Consumed(true);

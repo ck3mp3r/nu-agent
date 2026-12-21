@@ -116,7 +116,7 @@ A display payload built by the producer is the defect. Relocating it to a third 
 - ✅ User-visible strings are frozen: whoever owns the text reproduces it byte-for-byte.
 - ❌ Branching behaviour on a name string, a message prefix, or a serialized token.
 
-**A layer that needs text declares its own trait on the kernel type.** The session-grant cache keys on the `ToolSource` variant, not on its label. `TtyView` in `agnt-tty` writes the tool lines; the session-grant cache matches the variant. The trait stays inside the layer that draws, and the kernel supplies no mapping.
+**A layer that needs text declares its own trait on the kernel type.** The session-grant cache keys on the `ToolSource` variant, not on its label. `TtyView` in `agnt-tty` writes the tool lines; the session-grant cache matches the variant. The trait stays inside the layer that draws, and the kernel supplies only the canonical spelling, no per-layer text mapping.
 
 ---
 
@@ -235,7 +235,7 @@ cargo clippy --workspace --all-features --tests -- -D warnings
 
 | You are adding | It goes in | Constraint |
 |---|---|---|
-| A record, an event, a bus channel | `agnt-kernel` | data only; no text mapping, no rendering |
+| A record, an event, a bus channel | `agnt-kernel` | kernel data and its canonical vocabulary; no rendering, no per-layer text mapping |
 | A drawing of something | `agnt-render` | a trait impl on the record, static dispatch |
 | Orchestration, a tool, config resolution | `agnt-runtime` | composition root |
 | Persistence, a transcript shape | `agnt-storage` | owns the ETL; never reaches the runtime |

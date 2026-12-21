@@ -330,11 +330,32 @@ async fn nu_timeout_kills_process_and_returns_error() -> Result<()> {
 
 /// The tool child must run below the agent: `nu` reports its own niceness, and
 /// the process-group wrapper (`nice`) execs it in place, so the report is the
-/// demotion the policy applied.
+/// demotion the policy applied. `nice -n` adds to the invoking niceness, so the
+/// child sits `CHILD_NICENESS` above this process's own niceness.
+///
+/// The OS caps niceness (20 on macOS, 19 on other unix targets). When the
+/// requested demotion would cross that cap the child clamps, so the property is
+/// untestable on this host and the test skips.
 #[cfg(unix)]
 #[tokio::test]
 #[ignore]
 async fn nu_spawn_sets_niceness_10() -> Result<()> {
+    let parent_niceness = match parent_niceness() {
+        Some(niceness) => niceness,
+        None => {
+            eprintln!("skipping: this process's niceness cannot be read");
+            return Ok(());
+        }
+    };
+    let demotion = crate::child_priority::CHILD_NICENESS;
+    let os_max_niceness = if cfg!(target_os = "macos") { 20 } else { 19 };
+    if parent_niceness + demotion > os_max_niceness {
+        eprintln!(
+            "skipping: niceness {parent_niceness} + {demotion} exceeds the OS cap \
+             {os_max_niceness}"
+        );
+        return Ok(());
+    }
     let cancel = CancelTx::new("test", 8);
     let result = NuTool::execute(
         &serde_json::json!({"command": "^ps -o ni= -p $nu.pid | str trim"}),
@@ -344,10 +365,11 @@ async fn nu_spawn_sets_niceness_10() -> Result<()> {
     .await
     .map_err(|e| format!("{e:?}"))?;
     let (stdout, _stderr) = success_streams(&result)?;
+    let expected = (parent_niceness + demotion).to_string();
     assert_eq!(
         stdout.trim(),
-        "10",
-        "the nu child must run at niceness 10, got: {stdout:?}"
+        expected,
+        "the nu child must run {demotion} below the invoking niceness {parent_niceness}, got: {stdout:?}"
     );
     Ok(())
 }
@@ -430,6 +452,20 @@ fn success_streams(result: &ToolOutput) -> Result<(String, String)> {
         .as_str()
         .ok_or_else(|| format!("payload must carry a string stderr, got: {payload}"))?;
     Ok((stdout.to_string(), stderr.to_string()))
+}
+
+/// This process's niceness, or `None` when `ps` cannot report it.
+#[cfg(unix)]
+fn parent_niceness() -> Option<i32> {
+    let pid = std::process::id().to_string();
+    let output = std::process::Command::new("ps")
+        .args(["-o", "ni=", "-p", &pid])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    String::from_utf8_lossy(&output.stdout).trim().parse().ok()
 }
 
 /// The one JSON block the exit-0 arm answers with, built from the two streams

@@ -2,6 +2,8 @@ use std::collections::BTreeMap;
 
 use agnt_kernel::plugin::{PluginCommand, PluginCommandSummary};
 
+use super::fuzzy::fuzzy_matches;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SlashCommand {
     Compact,
@@ -185,10 +187,12 @@ impl InlineSlashSuggestion {
 /// The inline-slash rows `input` offers: the host rows first, then the commands
 /// the session's plugins registered.
 ///
-/// One prefix rule covers both pools: a row shows while its label — the name
-/// behind the `/` — starts with what the user typed behind the `/`. A plugin
-/// row's description is content the row displays, so it matches nothing. Text
-/// past a command token therefore matches nothing and the list closes.
+/// One match rule covers both pools: a row shows while its label — the name
+/// behind the `/` — holds what the user typed behind the `/` as a subsequence,
+/// in order and in any case. The rows keep their declaration order; nothing
+/// ranks them. A plugin row's description is content the row displays, so it
+/// matches nothing. Text past a command token therefore matches nothing and the
+/// list closes.
 pub fn filter_inline_slash_suggestions(
     input: &str,
     plugin_commands: &[PluginCommandSummary],
@@ -203,17 +207,12 @@ pub fn filter_inline_slash_suggestions(
         .copied()
         .filter(|command| {
             let candidate = command.label().trim_start_matches('/').to_ascii_lowercase();
-            candidate.starts_with(query.as_str())
+            fuzzy_matches(&query, &candidate)
         })
         .map(InlineSlashSuggestion::Host);
     let plugin_rows = plugin_commands
         .iter()
-        .filter(|command| {
-            command
-                .name
-                .to_ascii_lowercase()
-                .starts_with(query.as_str())
-        })
+        .filter(|command| fuzzy_matches(&query, &command.name.to_ascii_lowercase()))
         .cloned()
         .map(InlineSlashSuggestion::Plugin);
 

@@ -75,10 +75,10 @@ pub trait CompletionPrompt {
 /// The word this runtime prompts with for an external task state.
 ///
 /// The prompt's own vocabulary, so the layer that composes the sentence owns the
-/// table: the kernel carries [`ExternalTaskState`] and no text mapping
-/// (design-choices §2), and this local trait implemented for that enum is the
-/// orphan-legal seam. Dispatch is static — the concrete enum is known at the one
-/// call site.
+/// table: the kernel carries [`ExternalTaskState`] and its canonical spelling,
+/// with no per-layer text mapping beyond that (design-choices §2). This local
+/// trait implemented for that enum is the orphan-legal seam. Dispatch is static
+/// — the concrete enum is known at the one call site.
 ///
 /// `agnt_render` derives its own row from the same enum and chooses its own copy
 /// for a reader, so neither crate reads the other's words.

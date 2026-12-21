@@ -3,7 +3,7 @@ use super::*;
 use crate::interaction::input::Key;
 
 /// WHEN the folded plugin rows declare commands, THE inline list SHALL offer
-/// them beside the host rows under the one prefix rule, SHALL put `/name ` in the
+/// them beside the host rows under the one match rule, SHALL put `/name ` in the
 /// input when one is accepted, and SHALL close once the text passes the command
 /// token.
 #[test]
@@ -17,8 +17,8 @@ fn test_state_picker_inline_slash_lists_plugin_commands() -> Result<()> {
             &[("team", crate::test_support::TEAM_DESCRIPTION)],
         ));
 
-    // -- Exec: the `/t` prefix keeps the host theme row and the plugin row.
-    state.check_inline_slash("/t");
+    // -- Exec: the `/te` query keeps the host theme row and the plugin row.
+    state.check_inline_slash("/te");
 
     // -- Check: the host rows come first, the plugin row after them.
     assert_eq!(inline_slash_ids(&state)?, vec!["/theme", "/team"]);
@@ -58,7 +58,7 @@ fn test_state_picker_inline_slash_lists_plugin_commands() -> Result<()> {
     // -- Exec: the text moves past the command token.
     state.check_inline_slash("/team foo bar baz");
 
-    // -- Check: no prefix matches, so the list closes.
+    // -- Check: no label holds those letters in order, so the list closes.
     assert_eq!(state.picker.render_kind(), None);
     Ok(())
 }
@@ -79,7 +79,7 @@ fn test_state_picker_inline_slash_plugin_row_carries_its_description() -> Result
         ));
 
     // -- Exec
-    state.check_inline_slash("/w");
+    state.check_inline_slash("/we");
 
     // -- Check: the label is the command, the payload carries the hint.
     let picker = state.picker.active_state().ok_or("picker is open")?;

@@ -118,6 +118,53 @@ fn inline_slash_command_routing_table() {
     assert!(state.transcript.entries().is_empty());
 }
 
+/// WHEN the typed query is a subsequence rather than a prefix, THE popup SHALL
+/// offer the commands it spells, and THE accept SHALL submit the whole label the
+/// highlighted row names — never the typed fragment.
+#[test]
+fn test_interaction_inline_slash_accepts_a_subsequence_match() -> Result<()> {
+    // -- Setup & Fixtures: `/cmp` spells the two compaction commands.
+    let mut state = AppState::default();
+    assert!(
+        state
+            .status
+            .reduce_fact_record(FactRecord::CommandAvailability(
+                crate::test_support::both_commands_available()
+            ))
+    );
+    state.check_inline_slash("/cmp");
+    assert_eq!(
+        state.picker.render_kind(),
+        Some(PickerRenderKind::InlineSlash)
+    );
+    let ids: Vec<String> = state
+        .picker
+        .active_state()
+        .ok_or("picker should be open")?
+        .options
+        .iter()
+        .map(|o| o.id.clone())
+        .collect();
+    assert_eq!(ids, vec!["/compact", "/uncompact"]);
+    assert_eq!(
+        state.picker.selected_slash_label().as_deref(),
+        Some("/compact"),
+        "the first row of the narrowed list is highlighted"
+    );
+
+    // -- Exec: accept the highlighted row.
+    let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Tab), None);
+
+    // -- Check: the full label runs, never the typed fragment.
+    assert!(changed);
+    assert_eq!(
+        state.take_next_command_for_execution(),
+        Some("/compact".to_string())
+    );
+    assert_eq!(state.picker.active(), None, "the accept closes the popup");
+    Ok(())
+}
+
 /// WHEN a submission's first token names a folded plugin command, THE submit
 /// boundary SHALL enqueue it on the prompt lane: the turn is the command's, and
 /// the transcript takes the user's row. Any other unmatched slash SHALL keep the

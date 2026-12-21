@@ -13,11 +13,12 @@ use agnt_runtime::bus::CompactionAvailability;
 /// the picker stays open.
 #[test]
 fn test_state_picker_inline_slash_accept_on_a_narrowed_dim_row_does_nothing() -> Result<()> {
-    // -- Setup & Fixtures: `/uncompact` is gated, and `/u` narrows the list to it.
+    // -- Setup & Fixtures: `/uncompact` is gated, and `/uncomp` narrows the list
+    // onto it alone.
     let mut state = AppState::default();
     state.status.command_availability.uncompact =
         CompactionAvailability::Unavailable(REASON.to_string());
-    state.check_inline_slash("/u");
+    state.check_inline_slash("/uncomp");
     assert_eq!(inline_slash_selection(&state)?, 0);
 
     // -- Exec: the accept lands on the one row, which cannot act.
@@ -142,12 +143,14 @@ fn test_state_picker_inline_slash_accept_on_a_dim_row_does_nothing() -> Result<(
 /// stays open and the user's text is untouched.
 #[test]
 fn test_state_picker_inline_slash_accept_on_an_all_dim_list_does_nothing() -> Result<()> {
-    // -- Setup & Fixtures: `/c` narrows the list onto the gated /compact row, so
-    // every offered row is dim.
+    // -- Setup & Fixtures: `/cmp` narrows the list onto the two compaction rows,
+    // and both are gated, so every offered row is dim.
     let mut state = AppState::default();
     state.status.command_availability.compact =
         CompactionAvailability::Unavailable(REASON.to_string());
-    state.check_inline_slash("/c");
+    state.status.command_availability.uncompact =
+        CompactionAvailability::Unavailable(REASON.to_string());
+    state.check_inline_slash("/cmp");
     assert!(
         state
             .picker

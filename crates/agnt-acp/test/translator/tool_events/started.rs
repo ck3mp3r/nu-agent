@@ -75,7 +75,7 @@ fn test_translator_tool_kind_mapping_covers_every_family() -> Result<()> {
         ("http", ToolKind::Fetch),
         ("skill", ToolKind::Other),
         ("ast", ToolKind::Read),
-        ("spawn_agent", ToolKind::Other),
+        ("mcp__list_prs", ToolKind::Other),
     ];
     let mut translator = translator();
 
@@ -95,14 +95,12 @@ fn test_translator_tool_kind_mapping_covers_every_family() -> Result<()> {
 #[test]
 fn test_translator_tool_kind_mapping_covers_remaining_builtins() -> Result<()> {
     // -- Setup & Fixtures
-    // The builtins outside the families above, and a name that is not a builtin
-    // at all: both render as ACP's `Other`.
+    // The `skill` builtin, and names that are not builtins at all (MCP tools):
+    // both render as ACP's `Other`.
     let cases = [
         ("skill", ToolKind::Other),
-        ("spawn_agent", ToolKind::Other),
-        ("terminate_agent", ToolKind::Other),
-        ("send_message", ToolKind::Other),
-        ("list_agents", ToolKind::Other),
+        ("mcp__srv__ping", ToolKind::Other),
+        ("mcp__docs__search", ToolKind::Other),
         ("mcp_tool", ToolKind::Other),
     ];
 

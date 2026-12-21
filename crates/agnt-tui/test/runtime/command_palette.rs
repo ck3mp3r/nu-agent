@@ -49,16 +49,19 @@ fn command_palette_table_and_inline_slash() -> Result<()> {
     assert!(!rows.is_empty());
     assert!(rows[0].contains("/compact"));
     assert!(rows[0].starts_with('❯'));
-    let title = super::command_palette_title(None, 48);
-    assert_eq!(title, "Command Palette (↑/↓ · Enter · Esc)");
-    let overflow_title = super::command_palette_title(Some("1-5 / 8"), 48);
+    let title = super::command_palette_title(None, 52);
+    assert_eq!(title, "Command Palette (↑/↓ · Tab/Enter · Esc)");
+    let overflow_title = super::command_palette_title(Some("1-5 / 8"), 52);
     assert_eq!(
         overflow_title,
-        "Command Palette (↑/↓ · Enter · Esc · 1-5 / 8)"
+        "Command Palette (↑/↓ · Tab/Enter · Esc · 1-5 / 8)"
     );
 
     // -- Exec & Check: the inline-slash popup carries the same hint contract.
-    assert_eq!(super::inline_slash_title(), "Commands (↑/↓ · Enter · Esc)");
+    assert_eq!(
+        super::inline_slash_title(),
+        "Commands (↑/↓ · Tab/Enter · Esc)"
+    );
     Ok(())
 }
 
@@ -357,10 +360,10 @@ fn command_palette_title_ellipsizes_at_minimum_popup_width() -> Result<()> {
 fn command_palette_title_fits_title_row_at_every_popup_width() -> Result<()> {
     // -- Setup & Fixtures: the unbounded titles the renderer would clip.
     let cases: [(Option<&str>, &str); 2] = [
-        (None, "Command Palette (↑/↓ · Enter · Esc)"),
+        (None, "Command Palette (↑/↓ · Tab/Enter · Esc)"),
         (
             Some("1-5 / 8"),
-            "Command Palette (↑/↓ · Enter · Esc · 1-5 / 8)",
+            "Command Palette (↑/↓ · Tab/Enter · Esc · 1-5 / 8)",
         ),
     ];
 

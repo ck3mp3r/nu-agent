@@ -11,6 +11,9 @@ mod agents;
 #[path = "notice_lane.rs"]
 mod notice_lane;
 
+#[path = "test/fuzzy.rs"]
+mod fuzzy;
+
 #[path = "test/skills.rs"]
 mod skills;
 
@@ -30,6 +33,7 @@ use tempfile::tempdir;
 use agnt_kernel::plugin::{PluginCommand, PluginCommandSummary};
 
 use super::agents::load_agents_chain;
+use super::fuzzy::fuzzy_matches;
 use super::skills::{
     SkillResolveError, SkillSource, discover_skill_catalog, extract_skill_description,
     render_available_skills_preamble_from_catalog, resolve_explicit_skill_request,

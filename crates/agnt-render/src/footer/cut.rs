@@ -48,6 +48,30 @@ pub(super) fn tail_ellipsize(input: &str, max_chars: usize) -> String {
     format!("...{}", &input[start..])
 }
 
+/// `slug` shaped to `budget` display columns from its front: whole leading
+/// `/`-separated parts drop first with no marker, and the part that then
+/// remains alone is cut by [`tail_ellipsize`] with its mark.
+///
+/// An identity is named by its last part, so a narrow budget spends the
+/// leading path first and keeps the name whole while a part can still drop.
+pub(crate) fn front_truncate_slug(slug: &str, budget: usize) -> String {
+    let slug = without_c0_controls(slug);
+    let slug = slug.as_ref();
+
+    if UnicodeWidthStr::width(slug) <= budget {
+        return slug.to_string();
+    }
+
+    let parts: Vec<&str> = slug.split('/').collect();
+    for start in 1..parts.len() {
+        let rest = parts[start..].join("/");
+        if UnicodeWidthStr::width(rest.as_str()) <= budget {
+            return rest;
+        }
+    }
+    tail_ellipsize(parts.last().copied().unwrap_or(slug), budget)
+}
+
 /// `segments` cut at `width` display columns: the whole segments that fit, then
 /// the one the cut lands in, cut at the columns it has left.
 pub(super) fn cut_segments(segments: Vec<FooterSegment>, width: usize) -> Vec<FooterSegment> {

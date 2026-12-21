@@ -56,6 +56,9 @@ mod submit;
 #[path = "picker/support.rs"]
 mod support;
 
+#[path = "picker/tab_submit.rs"]
+mod tab_submit;
+
 // The monolith resolved `super::<helper>` against `crate::state`.
 // Sub-files now resolve `super::` against this module root, so the shared
 // fixtures are re-exported here.

@@ -40,8 +40,10 @@ fn test_state_picker_inline_slash_moves_skip_unavailable_rows() -> Result<()> {
         "the walk skips the gated row forward"
     );
 
-    // -- Setup & Fixtures: the narrowed list holds the gated row alone.
-    state.check_inline_slash("/c");
+    // -- Setup & Fixtures: the narrowed list holds two gated rows alone.
+    state.status.command_availability.uncompact =
+        CompactionAvailability::Unavailable(REASON.to_string());
+    state.check_inline_slash("/cmp");
     assert_eq!(inline_slash_selection(&state)?, 0);
 
     // -- Exec & Check: nothing is selectable, so both moves keep the selection.

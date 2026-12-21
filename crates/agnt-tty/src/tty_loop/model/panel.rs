@@ -15,6 +15,7 @@
 
 // region:    --- Modules
 
+use agnt_runtime::protocol::fuzzy::fuzzy_matches;
 use agnt_runtime::protocol::skills::DiscoverableSkill;
 use agnt_runtime::tools::mcp::runtime::McpServerLifecycle;
 
@@ -22,7 +23,7 @@ use crate::tty_loop::effect::Effect;
 use crate::tty_loop::facts::{PluginCell, SessionFacts};
 use crate::tty_loop::gate::GateModel;
 use crate::tty_loop::msg::LoopKey;
-use crate::tty_loop::selector::{SelectorModel, fuzzy_matches};
+use crate::tty_loop::selector::SelectorModel;
 
 use super::LoopModel;
 
@@ -114,13 +115,13 @@ impl PanelData {
             Self::Help | Self::Status(_) => false,
             Self::Mcp(servers) => servers
                 .get(index)
-                .is_some_and(|server| fuzzy_matches(filter, &server.name)),
+                .is_some_and(|server| fuzzy_matches(filter, &server.name.to_lowercase())),
             Self::Skills(skills) => skills
                 .get(index)
-                .is_some_and(|skill| fuzzy_matches(filter, &skill.name)),
+                .is_some_and(|skill| fuzzy_matches(filter, &skill.name.to_lowercase())),
             Self::Plugins(plugins) => plugins
                 .get(index)
-                .is_some_and(|plugin| fuzzy_matches(filter, plugin.name())),
+                .is_some_and(|plugin| fuzzy_matches(filter, &plugin.name().to_lowercase())),
         }
     }
 }
@@ -245,8 +246,9 @@ impl PanelState {
 
     /// The entries the filter leaves, as indices into this panel's data.
     fn visible(&self) -> Vec<usize> {
+        let filter = self.filter.to_lowercase();
         (0..self.data.len())
-            .filter(|index| self.data.matches(*index, &self.filter))
+            .filter(|index| self.data.matches(*index, &filter))
             .collect()
     }
 

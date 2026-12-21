@@ -38,7 +38,7 @@ pub(crate) fn picker_details_height_for_inner_height(inner_height: u16) -> u16 {
 
 /// Navigation keys every picker shows in its title.
 pub(in crate::runtime) fn picker_action_keys() -> &'static str {
-    "↑/↓ · Enter · Esc"
+    "↑/↓ · Tab/Enter · Esc"
 }
 
 /// The hint line a picker shows above its table: the literal prefix and the

@@ -38,8 +38,8 @@ fn make_tool_call(name: &str) -> Result<ToolCall> {
 async fn config_tools_follow_permission_flow_table() -> Result<()> {
     // -- Setup & Fixtures
     // With safe_defaults(true), `read`/`glob`/`grep` are configured as Allow so
-    // they pass without prompting; every other tool falls through to the global
-    // Ask action, so the AlwaysDenyHook denies it.
+    // they pass without prompting; every other tool in this table falls through
+    // to the global Ask action, so the AlwaysDenyHook denies it.
     let cases: Vec<(&str, bool)> = vec![
         ("read", true),
         ("glob", true),
@@ -47,8 +47,8 @@ async fn config_tools_follow_permission_flow_table() -> Result<()> {
         ("nu", false),
         ("edit", false),
         ("skill", false),
-        ("spawn_agent", false),
-        ("send_message", false),
+        ("http", false),
+        ("mcp__list_prs", false),
     ];
 
     // -- Exec & Check

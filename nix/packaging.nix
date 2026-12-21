@@ -15,25 +15,20 @@
 
   # Final-derivation arguments. Volatile values belong here only: anything
   # passed as `depsExtraArgs` would key the deps derivation and defeat the cache.
-  #
-  # libsqlite3-sys: nixpkgs' cargo hook exports LIBSQLITE3_SYS_USE_PKG_CONFIG=1
-  # from preConfigureHooks, which outranks sqlx's `bundled` feature. preBuild
-  # runs after configurePhase, so the override sticks there.
   buildArgs = {
     env.AGENT_GIT_SHA = gitSha;
-    # buildRustCrate per-crate derivations do not run the pkg-config setup
-    # hook, so nothing exports PKG_CONFIG_PATH even when libgit2 is a
-    # nativeBuildInput. Export it directly: libgit2-sys build.rs probes the
-    # system library via pkg-config before falling back to vendoring.
-    env.PKG_CONFIG_PATH = "${pkgs.libgit2.dev}/lib/pkgconfig:${pkgs.aws-lc.dev}/lib/pkgconfig";
-    # aws-lc-sys: nixpkgs' cargo hook exports AWS_LC_SYS_USE_SYSTEM=1 from
-    # preConfigureHooks and aborts when no system AWS-LC is visible. That
-    # crate override lives in nixpkgs' default-crate-overrides, which
-    # buildRustPackage does not apply here, so supply the library ourselves.
     buildInputs = [pkgs.aws-lc];
     nativeBuildInputs = [pkgs.pkg-config pkgs.libgit2 pkgs.gitMinimal pkgs.cacert];
     doCheck = false;
-    preBuild = ''export LIBSQLITE3_SYS_USE_PKG_CONFIG=0'';
+  };
+
+  # `*-sys` flags and pkg-config paths: read by dependency build scripts while
+  # the deps derivation compiles them, so both derivations must see them
+  # identically (rustnix README, three-bucket model).
+  commonArgs = {
+    env.PKG_CONFIG_PATH = "${pkgs.libgit2.dev}/lib/pkgconfig:${pkgs.aws-lc.dev}/lib/pkgconfig";
+    env.AWS_LC_SYS_USE_SYSTEM = "1";
+    env.LIBSQLITE3_SYS_USE_PKG_CONFIG = "0";
   };
 
   # Check derivations opt-in. Each entry supplies the extra args for one
@@ -60,6 +55,7 @@
       overlays
       system
       ;
+    commonArgs = commonArgs;
     nixpkgs = inputs.nixpkgs;
     src = ../.;
     pname = "nu-agent";

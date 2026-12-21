@@ -152,7 +152,7 @@ impl A2aServer {
     /// warning, which is what server-only tests and library users that build
     /// their own store need.
     pub async fn start_with_transport(
-        agent_card: AgentCard,
+        mut agent_card: AgentCard,
         peer_cache: Arc<PeerCache>,
         port: u16,
         blocking_timeout: Duration,
@@ -182,6 +182,13 @@ impl A2aServer {
             .port();
         let local_url = format!("http://127.0.0.1:{port}");
         let canonical_bind = format!("0.0.0.0:{port}");
+
+        // 2b. The card is written before the port is known, so its advertised
+        //     urls are placeholders until here: stamp in the url the bind gave.
+        agent_card.url = local_url.clone();
+        for iface in &mut agent_card.supported_interfaces {
+            iface.url = local_url.clone();
+        }
 
         // 3. Create cancellation token for graceful shutdown
         let shutdown_token = CancellationToken::new();

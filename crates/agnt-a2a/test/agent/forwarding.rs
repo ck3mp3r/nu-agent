@@ -1,7 +1,8 @@
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use super::forward_peer_events;
+use crate::constants::REDISCOVER_INTERVAL;
 use crate::discovery::PeerEvent;
 use crate::{Peer, PeerCache};
 use tokio::sync::mpsc;
@@ -155,6 +156,93 @@ fn test_apply_peer_event_logs_a_repeat_at_debug_and_a_change_at_info() -> Result
         log::Level::Info,
         "a changed card name is news again: {found:?}"
     );
+    Ok(())
+}
+
+/// WHEN a tombstoned peer url is rediscovered inside the tombstone horizon,
+/// THEN the discovery SHALL be suppressed and the tombstone SHALL keep the
+/// horizon its eviction set, so a peer that came back alive re-enters after
+/// one horizon.
+#[tokio::test(start_paused = true)]
+async fn test_apply_peer_event_suppresses_tombstoned_discovery_without_refreshing() -> Result<()> {
+    // -- Setup & Fixtures
+    let cache = PeerCache::default();
+    let revived = peer_fixture("revived-51999", 51999);
+    cache.tombstone(&revived.url);
+
+    // -- Exec: the rediscover re-announces the peer just before its tombstone
+    // lapses, then time runs past the horizon the eviction set.
+    tokio::time::advance(REDISCOVER_INTERVAL - Duration::from_secs(60)).await;
+    cache.apply_event(
+        OWN_URL,
+        &PeerEvent::PeerDiscovered(Box::new(revived.clone())),
+    );
+
+    // -- Check
+    assert!(
+        cache.list().is_empty(),
+        "a suppressed discovery never enters the cache"
+    );
+
+    // -- Exec: the horizon the eviction set lapses.
+    tokio::time::advance(Duration::from_secs(120)).await;
+    cache.apply_event(
+        OWN_URL,
+        &PeerEvent::PeerDiscovered(Box::new(revived.clone())),
+    );
+
+    // -- Check
+    let cached = cache
+        .get("revived-51999")
+        .ok_or("suppression leaves the tombstone horizon where eviction set it")?;
+    assert_eq!(cached.url, revived.url);
+    Ok(())
+}
+
+/// WHEN rediscoveries announce a tombstoned url denser than the tombstone
+/// horizon, THEN the url SHALL still re-enter the cache after one horizon.
+#[tokio::test(start_paused = true)]
+async fn test_apply_peer_event_dense_rediscoveries_do_not_extend_a_tombstone() -> Result<()> {
+    // -- Setup & Fixtures
+    let cache = PeerCache::default();
+    let revived = peer_fixture("revived-52001", 52001);
+    cache.tombstone(&revived.url);
+
+    // -- Exec: an announcement every 60s — five times denser than the horizon.
+    for _ in 0..6 {
+        tokio::time::advance(Duration::from_secs(60)).await;
+        cache.apply_event(
+            OWN_URL,
+            &PeerEvent::PeerDiscovered(Box::new(revived.clone())),
+        );
+    }
+
+    // -- Check
+    let cached = cache
+        .get("revived-52001")
+        .ok_or("dense announcements must not bury a peer that came back alive")?;
+    assert_eq!(cached.url, revived.url);
+    Ok(())
+}
+
+/// WHEN a tombstone has lapsed past the rediscover interval, THEN a discovery
+/// of that url SHALL enter the cache again.
+#[tokio::test(start_paused = true)]
+async fn test_apply_peer_event_adds_discovery_after_tombstone_lapses() -> Result<()> {
+    // -- Setup & Fixtures
+    let cache = PeerCache::default();
+    let peer = peer_fixture("researcher-51234", 51234);
+    cache.tombstone(&peer.url);
+
+    // -- Exec
+    tokio::time::advance(REDISCOVER_INTERVAL).await;
+    cache.apply_event(OWN_URL, &PeerEvent::PeerDiscovered(Box::new(peer.clone())));
+
+    // -- Check
+    let cached = cache
+        .get("researcher-51234")
+        .ok_or("a lapsed tombstone no longer blocks its url")?;
+    assert_eq!(cached.url, peer.url);
     Ok(())
 }
 

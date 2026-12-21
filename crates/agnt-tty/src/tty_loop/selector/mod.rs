@@ -21,6 +21,6 @@ mod model;
 
 pub(crate) use facts::{AgentRowFacts, ModelRowFacts, RowFacts, SelectorOption, SelectorRow};
 pub use model::SelectorKind;
-pub(crate) use model::{SelectorModel, SelectorStep, fuzzy_matches};
+pub(crate) use model::{SelectorModel, SelectorStep};
 
 // endregion: --- Modules

@@ -2,6 +2,9 @@ use super::support::*;
 use agnt_render::transcript::entry::TranscriptEntry;
 use agnt_render::transcript::ir::MessageRole;
 
+#[path = "message/footer.rs"]
+mod footer;
+
 // ---------------------------------------------------------------------------
 // User prose
 // ---------------------------------------------------------------------------
@@ -278,14 +281,14 @@ fn test_widgets_message_assistant_stamped_has_no_footer() -> Result<()> {
     Ok(())
 }
 
-/// WHEN the composed footer is wider than the budget, THE row SHALL clip at the
-/// budget: no wrap, no second row.
+/// WHEN a composition with no model fact is wider than the budget, THE row
+/// SHALL end-clip at the budget: no wrap, no second row, no marker.
 #[test]
 fn test_widgets_message_footer_clips_at_the_budget() -> Result<()> {
-    // -- Setup & Fixtures: a model identity far wider than the 36-column
+    // -- Setup & Fixtures: an agent identity far wider than the 36-column
     // budget (40 columns minus the 2-column rail and the 2-column margin).
-    let model = "a".repeat(60);
-    let entry = stamped_message_entry(MessageRole::User, "Hello there", None, Some(&model));
+    let agent = "a".repeat(60);
+    let entry = agent_entry(Some(STAMP), None, Some(&agent));
 
     // -- Exec
     let (backend, rows) = render_at(&entry, 0)?;

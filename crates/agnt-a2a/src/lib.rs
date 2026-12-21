@@ -1,6 +1,7 @@
 pub mod agent;
 pub mod card;
 pub mod client;
+mod constants;
 pub mod discovery;
 pub mod error;
 mod identity;

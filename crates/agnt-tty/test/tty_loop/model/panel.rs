@@ -250,6 +250,14 @@ fn test_model_panel_filter_narrows_the_rows_and_leaves_the_draft() -> Result<()>
     // -- Check
     assert_eq!(panel(&model)?.filter(), "ga");
     assert_eq!(visible(&model)?, vec!["gamma"]);
+
+    // -- Exec: the filter folds case, so an upper-case query narrows the same rows.
+    key(&mut model, LoopKey::Backspace);
+    key(&mut model, LoopKey::Backspace);
+    type_text(&mut model, "GAM");
+
+    // -- Check
+    assert_eq!(visible(&model)?, vec!["gamma"]);
     Ok(())
 }
 

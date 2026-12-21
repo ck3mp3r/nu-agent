@@ -8,7 +8,7 @@ use crate::{
 };
 
 use super::super::AppState;
-use super::super::response::{a2a_error, a2a_error_with_meta, a2a_json_response, a2a_ok};
+use super::super::response::{a2a_error, a2a_error_with_meta, a2a_json_response, task_response};
 use super::output_modes::validate_accepted_output_modes;
 
 impl AppState {
@@ -278,35 +278,6 @@ pub async fn handle_tasks_send(
 
     task_response(&task, &task.id)
 }
-
-// region:    --- Support
-
-/// The `message:send` response for one task record.
-///
-/// A task is plain data, so serialization fails only in pathological cases; an
-/// answer of 200 would then carry a `null` task, so the failure is a server
-/// fault naming the task instead.
-fn task_response<T: serde::Serialize>(
-    task: &T,
-    task_id: &str,
-) -> (StatusCode, (axum::http::HeaderMap, Json<Value>)) {
-    match serde_json::to_value(task) {
-        Ok(result) => (StatusCode::OK, a2a_json_response(a2a_ok(result))),
-        Err(e) => {
-            log::warn!("serialize task {task_id} for the message:send response: {e}");
-            let err = a2a_error_with_meta(
-                500,
-                "INTERNAL_ERROR",
-                "INTERNAL_ERROR",
-                &format!("Failed to serialize task: {e}"),
-                serde_json::json!({"taskId": task_id}),
-            );
-            (StatusCode::INTERNAL_SERVER_ERROR, a2a_json_response(err))
-        }
-    }
-}
-
-// endregion: --- Support
 
 // region:    --- Tests
 #[cfg(test)]

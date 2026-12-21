@@ -298,11 +298,55 @@ async fn test_agent_card_update_via_handle() -> Result<()> {
     assert_eq!(skills.len(), 1);
     assert_eq!(body["skills"][0]["name"], "Skill B");
 
-    // Server-bound fields (url, version) are preserved
-    // The url stays as the original placeholder since the server doesn't
-    // update the card's url field — AgentBuilder does that after start().
-    assert_eq!(body["url"], "http://127.0.0.1:0");
+    // Server-bound fields (url, version) are preserved across the rebuild
+    assert_eq!(body["url"], server.local_url);
     assert_eq!(body["version"], "1.0");
+
+    server.shutdown().await;
+    Ok(())
+}
+
+/// WHEN the card route is read after the bind, THEN the served url and every
+/// served interface url SHALL be the server's bound url, not the placeholder.
+#[tokio::test]
+async fn test_agent_card_reports_bound_url_after_start() -> Result<()> {
+    // -- Setup & Fixtures
+    let card = AgentCard {
+        name: "Agent A".to_string(),
+        url: "http://127.0.0.1:0".to_string(),
+        supported_interfaces: vec![AgentInterface {
+            url: "http://127.0.0.1:0".into(),
+            protocol_version: "1.0".into(),
+            protocol_binding: PROTOCOL_BINDING.into(),
+        }],
+        ..Default::default()
+    };
+    let server = A2aServer::start_with_blocking_timeout(
+        card,
+        Arc::new(PeerCache::default()),
+        0,
+        TEST_BLOCKING_TIMEOUT,
+    )
+    .await?;
+    let client = test_client()?;
+
+    // -- Exec
+    let resp = client
+        .get(format!("{}/.well-known/agent-card.json", server.local_url))
+        .send()
+        .await?;
+
+    // -- Check
+    assert_eq!(resp.status(), 200);
+    let body: serde_json::Value = resp.json().await?;
+    assert_eq!(
+        body["url"], server.local_url,
+        "the served card carries the bound url"
+    );
+    assert_eq!(
+        body["supportedInterfaces"][0]["url"], server.local_url,
+        "every served interface carries the bound url"
+    );
 
     server.shutdown().await;
     Ok(())

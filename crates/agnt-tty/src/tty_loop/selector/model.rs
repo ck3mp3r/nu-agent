@@ -10,6 +10,7 @@ use agnt_render::catalog::picker::{
     THEME_EMPTY_STATE, THEME_HINT,
 };
 use agnt_render::catalog::{SectionedRows, SessionDay, sectioned};
+use agnt_runtime::protocol::fuzzy::fuzzy_matches;
 
 use super::facts::SelectorOption;
 
@@ -200,9 +201,10 @@ impl SelectorModel {
 
     /// The rows the query leaves, in the pool's order.
     pub(crate) fn filtered(&self) -> Vec<&SelectorOption> {
+        let query = self.query.to_lowercase();
         self.options
             .iter()
-            .filter(|option| fuzzy_matches(&self.query, &option.search_text()))
+            .filter(|option| fuzzy_matches(&query, &option.search_text().to_lowercase()))
             .collect()
     }
 
@@ -241,19 +243,6 @@ impl SelectorModel {
             self.index = len - 1;
         }
     }
-}
-
-/// Whether `query` is a case-insensitive subsequence of `candidate`.
-///
-/// The contract the palette and every picker share: an empty query matches every
-/// row, otherwise every character of the query must appear in the row in order,
-/// with case folded.
-pub(crate) fn fuzzy_matches(query: &str, candidate: &str) -> bool {
-    let mut candidate_chars = candidate.chars().flat_map(char::to_lowercase);
-    query
-        .chars()
-        .flat_map(char::to_lowercase)
-        .all(|needle| candidate_chars.any(|hay| hay == needle))
 }
 
 // endregion: --- Support

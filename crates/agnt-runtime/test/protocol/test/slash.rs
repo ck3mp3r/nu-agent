@@ -48,45 +48,58 @@ fn parse_slash_command_negative_cases() {
     );
 }
 
+/// WHEN the user types behind the `/`, THE inline filter SHALL keep every host
+/// row whose label holds the typed characters in order: the empty query keeps the
+/// whole canonical order, and a query whose characters are not contiguous still
+/// finds the commands it spells.
 #[test]
-fn inline_slash_filter_is_prefix_based_and_deterministic() {
+fn test_protocol_slash_inline_filter_matches_as_a_subsequence() -> Result<()> {
+    // -- Setup & Fixtures: the live canonical order.
+    let canonical: Vec<SlashCommand> = SLASH_COMMAND_ORDER.to_vec();
+
+    // -- Exec & Check: the empty query lists every host row, in declaration order.
+    assert_eq!(host_suggestions("/"), canonical);
+
+    // -- Exec & Check: a non-contiguous query finds the commands its characters
+    // spell out, in declaration order.
     assert_eq!(
-        host_suggestions("/"),
+        host_suggestions("/cp"),
         vec![
             SlashCommand::Compact,
             SlashCommand::Uncompact,
             SlashCommand::Mcp,
-            SlashCommand::Help,
-            SlashCommand::Stats,
-            SlashCommand::Status,
-            SlashCommand::Models,
-            SlashCommand::Agent,
-            SlashCommand::New,
-            SlashCommand::Session,
-            SlashCommand::Theme,
-            SlashCommand::Skills,
-            SlashCommand::Plugins,
-        ]
+        ],
+        "/cp skips the letters between the c and the p"
     );
-    assert_eq!(host_suggestions("/c"), vec![SlashCommand::Compact]);
-    assert_eq!(host_suggestions("/co"), vec![SlashCommand::Compact]);
     assert_eq!(
-        host_suggestions("/m"),
-        vec![SlashCommand::Mcp, SlashCommand::Models]
+        host_suggestions("/cmp"),
+        vec![SlashCommand::Compact, SlashCommand::Uncompact],
+        "/cmp skips the o and the p"
     );
     assert_eq!(
         host_suggestions("/st"),
         vec![SlashCommand::Stats, SlashCommand::Status]
     );
-    assert_eq!(host_suggestions("/p"), vec![SlashCommand::Plugins]);
+    assert_eq!(host_suggestions("/ses"), vec![SlashCommand::Session]);
+
+    // -- Exec & Check: the query reads the same in every case.
+    assert_eq!(host_suggestions("/CP"), host_suggestions("/cp"));
+
+    // -- Exec & Check: a query whose characters appear in another order, a query
+    // with no match, and a line with no leading `/` list nothing.
+    assert!(
+        host_suggestions("/tc").is_empty(),
+        "/tc names no label in that order"
+    );
     assert!(host_suggestions("/x").is_empty());
     assert!(host_suggestions("hello").is_empty());
+    Ok(())
 }
 
 /// WHEN the session holds plugin commands, THE inline filter SHALL answer the
-/// host rows first and the plugin rows after them, keeping the one prefix rule
-/// for both; a plugin row's label is its name behind a `/`, and its description
-/// matches nothing.
+/// host rows first and the plugin rows after them, keeping the one subsequence
+/// rule for both; a plugin row's label is its name behind a `/`, and its
+/// description matches nothing.
 #[test]
 fn test_protocol_slash_inline_filter_appends_plugin_rows() -> Result<()> {
     // -- Setup & Fixtures
@@ -114,21 +127,27 @@ fn test_protocol_slash_inline_filter_appends_plugin_rows() -> Result<()> {
         )))
     );
 
-    // -- Exec & Check: one prefix answers the host rows it matches, then the
+    // -- Exec & Check: one query answers the host rows it matches, then the
     // plugin rows it matches.
     assert_eq!(
         filter_inline_slash_suggestions("/t", &plugins),
         vec![
+            InlineSlashSuggestion::Host(SlashCommand::Compact),
+            InlineSlashSuggestion::Host(SlashCommand::Uncompact),
+            InlineSlashSuggestion::Host(SlashCommand::Stats),
+            InlineSlashSuggestion::Host(SlashCommand::Status),
+            InlineSlashSuggestion::Host(SlashCommand::Agent),
             InlineSlashSuggestion::Host(SlashCommand::Theme),
             InlineSlashSuggestion::Plugin(summary("team", TEAM_DESCRIPTION)),
-        ]
+        ],
+        "every label holding a t is offered, host rows first"
     );
     assert_eq!(
         filter_inline_slash_suggestions("/te", &plugins),
-        vec![InlineSlashSuggestion::Plugin(summary(
-            "team",
-            TEAM_DESCRIPTION
-        ))]
+        vec![
+            InlineSlashSuggestion::Host(SlashCommand::Theme),
+            InlineSlashSuggestion::Plugin(summary("team", TEAM_DESCRIPTION)),
+        ]
     );
 
     // -- Exec & Check: a plugin row's label is its name behind a `/`.
@@ -141,12 +160,12 @@ fn test_protocol_slash_inline_filter_appends_plugin_rows() -> Result<()> {
         "/theme"
     );
 
-    // -- Exec & Check: a description is content the row displays, so a prefix
-    // only a description starts with matches no row.
+    // -- Exec & Check: a description is content the row displays, so a query only
+    // a description spells matches no row.
     assert_eq!(TEAM_DESCRIPTION, "Coordinate the team on the request.");
     assert!(
         filter_inline_slash_suggestions("/coord", &plugins).is_empty(),
-        "a description prefix must not match a row"
+        "a description's letters must not match a row"
     );
 
     // -- Exec & Check: text past the command token matches no row, so the list
@@ -154,7 +173,14 @@ fn test_protocol_slash_inline_filter_appends_plugin_rows() -> Result<()> {
     assert!(filter_inline_slash_suggestions("/team foo", &plugins).is_empty());
     assert_eq!(
         filter_inline_slash_suggestions("/t", &[]),
-        vec![InlineSlashSuggestion::Host(SlashCommand::Theme)]
+        vec![
+            InlineSlashSuggestion::Host(SlashCommand::Compact),
+            InlineSlashSuggestion::Host(SlashCommand::Uncompact),
+            InlineSlashSuggestion::Host(SlashCommand::Stats),
+            InlineSlashSuggestion::Host(SlashCommand::Status),
+            InlineSlashSuggestion::Host(SlashCommand::Agent),
+            InlineSlashSuggestion::Host(SlashCommand::Theme),
+        ]
     );
     Ok(())
 }

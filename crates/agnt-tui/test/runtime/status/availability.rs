@@ -268,14 +268,14 @@ fn test_runtime_status_plugin_command_row_shows_label_and_description() -> Resul
             "weather",
             &[("weather", WEATHER_DESCRIPTION)],
         ));
-    state.check_inline_slash("/w");
+    state.check_inline_slash("/we");
     let theme = TuiTheme::default();
 
     // -- Exec
     let rows = inline_slash_row_styles(&state, INLINE_SLASH_POPUP_WIDTH);
 
     // -- Check: one row, the label and the hint in their own styles.
-    assert_eq!(rows.len(), 1, "one plugin row matches /w: {rows:?}");
+    assert_eq!(rows.len(), 1, "one plugin row matches /we: {rows:?}");
     let (text, spans) = rows.first().ok_or("the /weather row must be listed")?;
     assert_eq!(
         text, "❯ /weather — Report the current weather for one city.",
@@ -308,14 +308,14 @@ fn test_runtime_status_plugin_command_row_cuts_at_the_popup_width() -> Result<()
             "weather",
             &[("weather", WEATHER_DESCRIPTION)],
         ));
-    state.check_inline_slash("/w");
+    state.check_inline_slash("/we");
     let popup_width = 40;
 
     // -- Exec: a popup narrower than the row it offers.
     let rows = inline_slash_row_styles(&state, popup_width);
 
     // -- Check: one line, cut inside the popup's border, ending in the ellipsis.
-    assert_eq!(rows.len(), 1, "one plugin row matches /w: {rows:?}");
+    assert_eq!(rows.len(), 1, "one plugin row matches /we: {rows:?}");
     let (text, _) = rows.first().ok_or("the /weather row must be listed")?;
     assert!(
         text.starts_with("❯ /weather — "),

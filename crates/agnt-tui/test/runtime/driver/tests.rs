@@ -92,7 +92,7 @@ async fn render_loop_driver_routes_tool_record_through_bus_stream_arm() -> Resul
 
 /// Every popup renders its navigation keys in the title, with " · " between
 /// hint items: scroll panels advertise ↑/↓ · PgUp/PgDn · Esc, pickers advertise
-/// ↑/↓ · Enter · Esc.
+/// ↑/↓ · Tab/Enter · Esc.
 #[tokio::test]
 async fn every_popup_title_shows_its_navigation_keys() -> Result<()> {
     // -- Setup & Fixtures: one popup per case, opened through the real state.
@@ -100,12 +100,12 @@ async fn every_popup_title_shows_its_navigation_keys() -> Result<()> {
         ("status", "Status (↑/↓ · PgUp/PgDn · Esc)"),
         ("skills", "Skills (↑/↓ · PgUp/PgDn · Esc)"),
         ("help", "Help (↑/↓ · PgUp/PgDn · Esc"),
-        ("palette", "Command Palette (↑/↓ · Enter · Esc"),
-        ("models", "Models (↑/↓ · Enter · Esc)"),
-        ("agent", "Agent (↑/↓ · Enter · Esc)"),
-        ("sessions", "Sessions (↑/↓ · Enter · Esc"),
-        ("theme", "Theme (↑/↓ · Enter · Esc)"),
-        ("inline_slash", "Commands (↑/↓ · Enter · Esc)"),
+        ("palette", "Command Palette (↑/↓ · Tab/Enter · Esc"),
+        ("models", "Models (↑/↓ · Tab/Enter · Esc)"),
+        ("agent", "Agent (↑/↓ · Tab/Enter · Esc)"),
+        ("sessions", "Sessions (↑/↓ · Tab/Enter · Esc"),
+        ("theme", "Theme (↑/↓ · Tab/Enter · Esc)"),
+        ("inline_slash", "Commands (↑/↓ · Tab/Enter · Esc)"),
     ];
 
     for (label, expected) in cases {

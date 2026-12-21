@@ -337,7 +337,7 @@ impl AppState {
     /// This is called from handle_insert_mode_key after textarea mutations.
     ///
     /// The list offers the host commands and the commands the loaded plugins
-    /// registered: one prefix rule covers both, and a plugin row is drawn under
+    /// registered: one match rule covers both, and a plugin row is drawn under
     /// the same `/name` label the submit boundary resolves.
     pub fn check_inline_slash(&mut self, buffer: &str) {
         let plugin_commands = self.status.plugin.command_summaries();
