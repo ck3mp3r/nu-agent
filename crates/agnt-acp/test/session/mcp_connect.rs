@@ -2,7 +2,7 @@
 //! lands, and the first prompt folds the batch in before its turn.
 
 use agnt_runtime::config::Config;
-use agnt_runtime::conversation::harness::{Harness, McpConnectError};
+use agnt_runtime::conversation::builder::{AgentRuntimeBuilder, McpConnectError};
 use agnt_runtime::protocol::McpManagement;
 use agnt_runtime::tools::mcp::config::{McpAuthConfig, McpServerConfig, McpTransportType};
 use agnt_runtime::tools::mcp::runtime::McpRuntime;
@@ -29,8 +29,8 @@ fn unconnectable(name: &str) -> McpServerConfig {
 /// The batch an all-failing connect leaves: one failure row naming the server.
 async fn failed_batch(name: &str) -> Result<McpRuntime> {
     let cwd = std::env::temp_dir();
-    let harness = Harness::new(&Config::default(), cwd.clone(), cwd);
-    let mcp = harness
+    let builder = AgentRuntimeBuilder::new(&Config::default(), cwd.clone(), cwd);
+    let mcp = builder
         .connect_mcp(&[unconnectable(name)], None)
         .await
         .map_err(|e| match e {

@@ -5,8 +5,9 @@ use std::io::IsTerminal;
 use std::sync::Arc;
 
 use agnt_runtime::agent_context::AgentContext;
-use agnt_runtime::conversation::builder::{AgentRuntimeBuilder, BuildInput, ToolAssembly};
-use agnt_runtime::conversation::harness::{Harness, HarnessMcp};
+use agnt_runtime::conversation::builder::{
+    AgentRuntimeBuilder, BuildInput, McpAssembly, ToolAssembly,
+};
 use agnt_runtime::conversation::mode_logic::AgentMode;
 use agnt_runtime::conversation::runtime_build::{
     RuntimeBuildParams, apply_persona_config, apply_persona_model, build_runtime,
@@ -139,23 +140,22 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
         mode,
     );
 
-    // The shared assembly middle: one tool server every tool registers into,
-    // the tool-result byte budget the config resolves to, and the MCP registry
-    // path.
-    let harness = Harness::new(&config, cwd.clone(), paths.agents_dir.clone());
+    // The shared assembly: one tool server every tool registers into, the
+    // tool-result byte budget the config resolves to, and the MCP registry path.
+    let builder = AgentRuntimeBuilder::new(&config, cwd.clone(), paths.agents_dir.clone());
 
     // The MCP connect runs off the startup path. The session composes with no
     // MCP runtime, an empty registry, and a projection of connecting rows; the
     // batch joins the session when it lands. The TUI folds it in through its
     // loop, and the terminal modes wait for it before their first turn.
-    let mut mcp: HarnessMcp = harness.defer_mcp(&mcp_config.mcp, plugin_config.vault.as_ref());
+    let mut mcp: McpAssembly = builder.defer_mcp(&mcp_config.mcp, plugin_config.vault.as_ref());
 
     // The default mode never starts an A2A server, so no peer tools are registered.
     let ToolAssembly {
         tool_definitions,
         baseline_tool_definitions,
         available_agents,
-    } = harness
+    } = builder
         .assemble(&mcp, &closure_registry, &agents_config, Vec::new())
         .map_err(|e| Error::Custom(format!("Invalid tool name: {e}")))?;
 
@@ -189,24 +189,21 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
         .map_err(|e| Error::Custom(format!("Failed to build the plugin engine: {e}")))?,
     );
 
-    let () = AgentRuntimeBuilder::new(BuildInput {
-        tool_server_handle: harness.tool_server_handle(),
-        closure_registry: &closure_registry,
-        cwd: cwd.clone(),
-        engine: Arc::clone(&engine),
-        span: Span::unknown(),
-        tool_timeout,
-        session: session_resolution.session.as_mut(),
-        max_tool_result_bytes: harness.max_tool_result_bytes(),
-        bus: bus.clone(),
-        audit_log_path: paths.audit_log_path.clone(),
-        grammar_stores: Arc::clone(&grammar_stores),
-    })
-    .build()
-    .await
-    .map_err(Error::from)?;
+    let () = builder
+        .build(BuildInput {
+            closure_registry: &closure_registry,
+            engine: Arc::clone(&engine),
+            span: Span::unknown(),
+            tool_timeout,
+            session: session_resolution.session.as_mut(),
+            bus: bus.clone(),
+            audit_log_path: paths.audit_log_path.clone(),
+            grammar_stores: Arc::clone(&grammar_stores),
+        })
+        .await
+        .map_err(Error::from)?;
 
-    let (cached_agents_chain, cached_available_skills) = harness.preamble_cache();
+    let (cached_agents_chain, cached_available_skills) = builder.preamble_cache();
 
     let mut runtime = build_runtime(RuntimeBuildParams {
         runtime: tokio::runtime::Handle::current(),
@@ -216,7 +213,7 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
         baseline_tool_definitions,
         closure_registry,
         mcp_runtime: mcp.runtime,
-        tool_server_handle: harness.tool_server_handle().clone(),
+        tool_server_handle: builder.tool_server_handle().clone(),
         mcp_lifecycle_projection: mcp.lifecycle_projection,
         mcp_server_configs: mcp_config.mcp.clone(),
         mcp_caller_cwd: Some(cwd.clone()),

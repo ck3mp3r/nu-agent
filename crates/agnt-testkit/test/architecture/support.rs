@@ -112,7 +112,7 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
         ARCH_8,
         &[
             "ARCH-8 agnt-acp/src/session/types.rs:67: `Bus` is a struct field",
-            "ARCH-8 agnt-runtime/src/conversation/builder.rs:301: `Bus` is a struct field",
+            "ARCH-8 agnt-runtime/src/conversation/builder.rs:310: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/conversation/compaction/compactor.rs:105: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/conversation/compaction/compactor.rs:130: `Bus` is a parameter",
             "ARCH-8 agnt-runtime/src/conversation/compaction/compactor.rs:146: `Bus` is a parameter",
@@ -146,7 +146,7 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
     (
         ARCH_9B,
         &[
-            "ARCH-9.b agnt-cli/src/dispatch/a2a.rs:155: reqwest::Client::builder",
+            "ARCH-9.b agnt-cli/src/dispatch/a2a.rs:156: reqwest::Client::builder",
             "ARCH-9.b agnt-cli/src/main.rs:374: rustls::crypto::aws_lc_rs::default_provider::install_default",
             "ARCH-9.b agnt-plugin/src/main.rs:9: rustls::crypto::aws_lc_rs::default_provider::install_default",
             "ARCH-9.b agnt-runtime/src/config/models_cache.rs:128: reqwest::blocking::Client::new",

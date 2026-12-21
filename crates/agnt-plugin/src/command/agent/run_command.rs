@@ -14,8 +14,7 @@ use crate::command::logging;
 use crate::plugin::AgentPlugin;
 use agnt_runtime::agent_context::AgentContext;
 use agnt_runtime::conversation::{
-    builder::BuildInput,
-    harness::{Harness, HarnessMcp, McpConnectError},
+    builder::{AgentRuntimeBuilder, BuildInput, McpAssembly, McpConnectError},
     runtime_build::{RuntimeBuildParams, build_runtime},
 };
 use agnt_runtime::session::resolver::{
@@ -213,13 +212,13 @@ impl super::Agent {
             false,
         )?;
 
-        // The shared assembly middle: one tool server every tool registers into,
-        // the tool-result byte budget the config resolves to, and the MCP
-        // registry path. This path connects its MCP servers before the session
-        // composes: the piped turn starts at once, so a deferral would only move
-        // the wait into it.
-        let harness = Harness::new(&config, cwd.clone(), paths.agents_dir.clone());
-        let mcp: HarnessMcp = harness
+        // The shared assembly: one tool server every tool registers into, the
+        // tool-result byte budget the config resolves to, and the MCP registry
+        // path. This path connects its MCP servers before the session composes:
+        // the piped turn starts at once, so a deferral would only move the wait
+        // into it.
+        let builder = AgentRuntimeBuilder::new(&config, cwd.clone(), paths.agents_dir.clone());
+        let mcp: McpAssembly = builder
             .connect_mcp(&mcp_config.mcp, plugin_config.vault.as_ref())
             .await
             .map_err(|e| match e {
@@ -236,7 +235,7 @@ impl super::Agent {
             tool_definitions,
             baseline_tool_definitions,
             available_agents,
-        } = harness
+        } = builder
             .assemble(&mcp, &closure_registry, &agents_config, Vec::new())
             .map_err(|e| LabeledError::new("Invalid tool name").with_label(e, call.head))?;
 
@@ -255,25 +254,25 @@ impl super::Agent {
         // Signal bus shared by tool registration and the runtime.
         let bus = agnt_runtime::bus::Bus::default();
 
-        super::setup::register_tools(BuildInput {
-            tool_server_handle: harness.tool_server_handle(),
-            closure_registry: &closure_registry,
-            cwd: cwd.clone(),
-            engine: engine_arc.clone(),
-            span: call.head,
-            tool_timeout,
-            session: session_resolution.session.as_mut(),
-            max_tool_result_bytes: harness.max_tool_result_bytes(),
-            bus: bus.clone(),
-            audit_log_path: paths.audit_log_path.clone(),
-            grammar_stores: Arc::clone(&grammar_stores),
-        })
+        super::setup::register_tools(
+            &builder,
+            BuildInput {
+                closure_registry: &closure_registry,
+                engine: engine_arc.clone(),
+                span: call.head,
+                tool_timeout,
+                session: session_resolution.session.as_mut(),
+                bus: bus.clone(),
+                audit_log_path: paths.audit_log_path.clone(),
+                grammar_stores: Arc::clone(&grammar_stores),
+            },
+        )
         .await?;
 
         let mcp_caller_cwd = cwd.clone();
 
         // ── Preamble cache ────────────────────────────────────────────────────
-        let (cached_agents_chain, cached_available_skills) = harness.preamble_cache();
+        let (cached_agents_chain, cached_available_skills) = builder.preamble_cache();
 
         // ── Runtime construction ──────────────────────────────────────────────
         let mut runtime = build_runtime(RuntimeBuildParams {
@@ -284,7 +283,7 @@ impl super::Agent {
             baseline_tool_definitions,
             closure_registry,
             mcp_runtime: mcp.runtime,
-            tool_server_handle: harness.tool_server_handle().clone(),
+            tool_server_handle: builder.tool_server_handle().clone(),
             mcp_lifecycle_projection: mcp.lifecycle_projection,
             mcp_server_configs: mcp_config.mcp.clone(),
             mcp_caller_cwd: Some(mcp_caller_cwd),

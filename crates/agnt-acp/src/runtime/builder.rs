@@ -6,8 +6,8 @@ use std::sync::{Arc, Mutex};
 use agnt_kernel::{BuiltinKind, ToolKind};
 use agnt_runtime::config::resolve_startup_config;
 use agnt_runtime::conversation::builder::builtin_tool_definitions;
+use agnt_runtime::conversation::builder::{AgentRuntimeBuilder, McpAssembly};
 use agnt_runtime::conversation::contracts::DecisionSource;
-use agnt_runtime::conversation::harness::{Harness, HarnessMcp};
 use agnt_runtime::conversation::runtime::{AgentConversationRuntime, PendingPermissions};
 use agnt_runtime::conversation::runtime_build::RuntimeBuildParams;
 use agnt_runtime::conversation::runtime_parts::RuntimeParts;
@@ -74,10 +74,10 @@ pub async fn build_acp_runtime(
         .map_err(|e| AcpError::Config(format!("failed to load MCP config: {e}")))?;
     let merged_mcp = merge_mcp_servers(config_mcp.mcp, mcp_servers);
 
-    // -- Shared assembly middle: one tool server every tool registers into, and
-    // the tool-result byte budget the config resolves to. ACP registers
-    // built-ins only and has no closure tools.
-    let harness = Harness::new(&config, cwd.clone(), paths.agents_dir.clone());
+    // -- Shared assembly: one tool server every tool registers into, and the
+    // tool-result byte budget the config resolves to. ACP registers built-ins
+    // only and has no closure tools.
+    let builder = AgentRuntimeBuilder::new(&config, cwd.clone(), paths.agents_dir.clone());
     let bus = agnt_runtime::bus::Bus::default();
 
     // -- Built-in tools. When the client advertises both filesystem
@@ -125,10 +125,10 @@ pub async fn build_acp_runtime(
         register_builtin(
             def,
             cwd.clone(),
-            harness.max_tool_result_bytes(),
+            builder.max_tool_result_bytes(),
             bus.cancel(),
             Arc::clone(&grammar_stores),
-            harness.tool_server_handle(),
+            builder.tool_server_handle(),
         )
         .await;
     }
@@ -137,22 +137,22 @@ pub async fn build_acp_runtime(
         let tool = make_acp_read_tool(
             def,
             cwd.clone(),
-            harness.max_tool_result_bytes(),
+            builder.max_tool_result_bytes(),
             state.connection.clone(),
             session_id.clone().unwrap_or_default(),
         );
-        harness.tool_server_handle().add_dynamic_tool(tool);
+        builder.tool_server_handle().add_dynamic_tool(tool);
     }
 
     if let (Some(def), Some(state)) = (acp_edit_def, client_fs.as_ref()) {
         let tool = make_acp_edit_tool(
             def,
             cwd.clone(),
-            harness.max_tool_result_bytes(),
+            builder.max_tool_result_bytes(),
             state.connection.clone(),
             session_id.clone().unwrap_or_default(),
         );
-        harness.tool_server_handle().add_dynamic_tool(tool);
+        builder.tool_server_handle().add_dynamic_tool(tool);
     }
 
     // The MCP connect runs off the `session/new` path, the way the CLI's does:
@@ -161,7 +161,7 @@ pub async fn build_acp_runtime(
     // rides out of here on its channel, and the first prompt folds it into the
     // runtime before its turn, so the first turn sees every server that came up.
     // No configured server means no spawn at all.
-    let mcp: HarnessMcp = harness.defer_mcp(&merged_mcp, plugin_config.vault.as_ref());
+    let mcp: McpAssembly = builder.defer_mcp(&merged_mcp, plugin_config.vault.as_ref());
 
     let tool_definitions = builtin_tool_definitions()
         .map_err(|e| AcpError::Runtime(format!("invalid builtin tool name: {e}")))?;
@@ -183,7 +183,7 @@ pub async fn build_acp_runtime(
     );
 
     // -- Preamble cache: AGENTS.md chain and available skills
-    let (cached_agents_chain, cached_available_skills) = harness.preamble_cache();
+    let (cached_agents_chain, cached_available_skills) = builder.preamble_cache();
 
     // -- Provider: the session composes with its model slot pending
     //
@@ -234,7 +234,7 @@ pub async fn build_acp_runtime(
             baseline_tool_definitions,
             closure_registry: ClosureRegistry::default(),
             mcp_runtime: mcp.runtime,
-            tool_server_handle: harness.tool_server_handle().clone(),
+            tool_server_handle: builder.tool_server_handle().clone(),
             mcp_lifecycle_projection: mcp.lifecycle_projection,
             mcp_server_configs: merged_mcp,
             mcp_caller_cwd: Some(cwd.clone()),

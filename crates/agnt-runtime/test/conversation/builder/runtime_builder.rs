@@ -7,6 +7,7 @@
 use super::*;
 
 use crate::bus::Bus;
+use crate::config::Config;
 use crate::conversation::builder::{AgentRuntimeBuilder, BuildInput};
 use crate::tools::closure::{ClosureParameter, ClosureRegistry, NoopEvaluator, ResolvedClosure};
 use crate::tools::handler::tree_sitter::GrammarStores;
@@ -86,24 +87,22 @@ async fn build_with(
 ) -> Result<(rig::tool::server::ToolServerHandle, tempfile::TempDir)> {
     let temp = tempfile::tempdir()?;
     let guard = DataHomeGuard::apply(temp.path());
-    let handle = rig::tool::server::ToolServer::new().run();
     let cwd = temp.path().to_path_buf();
-    AgentRuntimeBuilder::new(BuildInput {
-        tool_server_handle: &handle,
-        closure_registry: registry,
-        cwd: cwd.clone(),
-        engine: std::sync::Arc::new(NoopEvaluator),
-        span: Span::unknown(),
-        tool_timeout: Duration::from_secs(5),
-        session: None,
-        max_tool_result_bytes: 20_000,
-        bus: Bus::default(),
-        audit_log_path: temp.path().join("tool_audit.log"),
-        grammar_stores: std::sync::Arc::new(GrammarStores::default()),
-    })
-    .build()
-    .await
-    .map_err(|e| format!("build must succeed: {e}"))?;
+    let builder = AgentRuntimeBuilder::new(&Config::default(), cwd.clone(), cwd);
+    builder
+        .build(BuildInput {
+            closure_registry: registry,
+            engine: std::sync::Arc::new(NoopEvaluator),
+            span: Span::unknown(),
+            tool_timeout: Duration::from_secs(5),
+            session: None,
+            bus: Bus::default(),
+            audit_log_path: temp.path().join("tool_audit.log"),
+            grammar_stores: std::sync::Arc::new(GrammarStores::default()),
+        })
+        .await
+        .map_err(|e| format!("build must succeed: {e}"))?;
+    let handle = builder.tool_server_handle().clone();
     drop(guard);
     Ok((handle, temp))
 }

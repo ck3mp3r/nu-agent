@@ -10,8 +10,9 @@ use std::sync::Arc;
 
 use agnt_a2a::{AgentBuilder, Skill};
 use agnt_runtime::agent_context::AgentContext;
-use agnt_runtime::conversation::builder::{AgentRuntimeBuilder, BuildInput, ToolAssembly};
-use agnt_runtime::conversation::harness::{Harness, HarnessMcp, McpConnectError};
+use agnt_runtime::conversation::builder::{
+    AgentRuntimeBuilder, BuildInput, McpAssembly, McpConnectError, ToolAssembly,
+};
 use agnt_runtime::conversation::mode_logic::AgentMode;
 use agnt_runtime::conversation::runtime_build::{
     RuntimeBuildParams, apply_persona_config, apply_persona_model, build_runtime,
@@ -202,13 +203,13 @@ pub async fn run_a2a(args: &AgentArgs, a2a: &A2aArgs) -> Result<()> {
         log::warn!("{err}");
     }
 
-    // The shared assembly middle: one tool server every tool registers into,
-    // the tool-result byte budget the config resolves to, and the MCP registry
-    // path. The a2a subcommand connects its MCP servers before the session
-    // composes: a peer task may arrive at any moment, so no row of the surface
-    // may say a server is still connecting.
-    let harness = Harness::new(&config, cwd.clone(), paths.agents_dir.clone());
-    let mcp: HarnessMcp = harness
+    // The shared assembly: one tool server every tool registers into, the
+    // tool-result byte budget the config resolves to, and the MCP registry path.
+    // The a2a subcommand connects its MCP servers before the session composes:
+    // a peer task may arrive at any moment, so no row of the surface may say a
+    // server is still connecting.
+    let builder = AgentRuntimeBuilder::new(&config, cwd.clone(), paths.agents_dir.clone());
+    let mcp: McpAssembly = builder
         .connect_mcp(&mcp_config.mcp, plugin_config.vault.as_ref())
         .await
         .map_err(|e| match e {
@@ -229,7 +230,7 @@ pub async fn run_a2a(args: &AgentArgs, a2a: &A2aArgs) -> Result<()> {
         tool_definitions,
         baseline_tool_definitions,
         available_agents,
-    } = harness
+    } = builder
         .assemble(&mcp, &closure_registry, &agents_config, peer_definitions)
         .map_err(|e| Error::Custom(format!("Invalid tool name: {e}")))?;
 
@@ -263,34 +264,31 @@ pub async fn run_a2a(args: &AgentArgs, a2a: &A2aArgs) -> Result<()> {
         .map_err(|e| Error::Custom(format!("Failed to build the plugin engine: {e}")))?,
     );
 
-    let () = AgentRuntimeBuilder::new(BuildInput {
-        tool_server_handle: harness.tool_server_handle(),
-        closure_registry: &closure_registry,
-        cwd: cwd.clone(),
-        engine: Arc::clone(&engine),
-        span: Span::unknown(),
-        tool_timeout,
-        session: session_resolution.session.as_mut(),
-        max_tool_result_bytes: harness.max_tool_result_bytes(),
-        bus: bus.clone(),
-        audit_log_path: paths.audit_log_path.clone(),
-        grammar_stores: Arc::clone(&grammar_stores),
-    })
-    .build()
-    .await
-    .map_err(Error::from)?;
+    let () = builder
+        .build(BuildInput {
+            closure_registry: &closure_registry,
+            engine: Arc::clone(&engine),
+            span: Span::unknown(),
+            tool_timeout,
+            session: session_resolution.session.as_mut(),
+            bus: bus.clone(),
+            audit_log_path: paths.audit_log_path.clone(),
+            grammar_stores: Arc::clone(&grammar_stores),
+        })
+        .await
+        .map_err(Error::from)?;
 
     // ── A2A tool registration ─────────────────────────────────────────────
     // Must run BEFORE build_runtime() so tools are available when the agent
     // context snapshots its tool set.
     let a2a_tool_ctx = a2a_handle.a2a_tool_context(tokio::runtime::Handle::current());
     if let Err(e) =
-        agnt_a2a::register_tools_on_server(harness.tool_server_handle(), a2a_tool_ctx).await
+        agnt_a2a::register_tools_on_server(builder.tool_server_handle(), a2a_tool_ctx).await
     {
         log::warn!("A2A tool registration failed (non-fatal): {e}");
     }
 
-    let (cached_agents_chain, cached_available_skills) = harness.preamble_cache();
+    let (cached_agents_chain, cached_available_skills) = builder.preamble_cache();
 
     let mut runtime = build_runtime(RuntimeBuildParams {
         runtime: tokio::runtime::Handle::current(),
@@ -300,7 +298,7 @@ pub async fn run_a2a(args: &AgentArgs, a2a: &A2aArgs) -> Result<()> {
         baseline_tool_definitions,
         closure_registry,
         mcp_runtime: mcp.runtime,
-        tool_server_handle: harness.tool_server_handle().clone(),
+        tool_server_handle: builder.tool_server_handle().clone(),
         mcp_lifecycle_projection: mcp.lifecycle_projection,
         mcp_server_configs: mcp_config.mcp.clone(),
         mcp_caller_cwd: Some(cwd.clone()),
