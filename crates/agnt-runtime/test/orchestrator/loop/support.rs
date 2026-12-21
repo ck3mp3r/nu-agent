@@ -19,10 +19,10 @@ use crate::orchestrator::external::{
     CompletionPrompt, ExternalCompletion, ExternalMessage, ExternalPart, ExternalRole,
     ExternalTask, ExternalTaskRecord, ExternalTaskState, ExternalTaskStatus, ExternalTaskStore,
 };
-use crate::orchestrator::plugin_gate::PluginSubmitGate;
 use crate::orchestrator::stages::{
     OrchestrationContext, PermissionHandler, SessionHandler, SlashHandler, UiRequestHandler,
 };
+use crate::orchestrator::submit_gate::SubmitGate;
 use crate::orchestrator::turn_outcome::TurnResult;
 use crate::protocol::event::PermissionDecisionSubmission;
 use agnt_kernel::plugin::PluginCommand;
@@ -207,7 +207,8 @@ pub(crate) struct CtxState {
     pub(crate) worker_active: bool,
     pub(crate) catalog: PickerCatalog,
     pub(crate) plugin_commands: Arc<BTreeMap<String, PluginCommand>>,
-    pub(crate) plugin_gate: PluginSubmitGate,
+    pub(crate) plugin_gate: SubmitGate,
+    pub(crate) mcp_connect_gate: SubmitGate,
     pub(crate) pending: Option<PendingPermissions>,
 }
 
@@ -262,7 +263,8 @@ impl Harness {
                 worker_active: false,
                 catalog: PickerCatalog::default(),
                 plugin_commands: Arc::new(BTreeMap::new()),
-                plugin_gate: PluginSubmitGate::default(),
+                plugin_gate: SubmitGate::default(),
+                mcp_connect_gate: SubmitGate::default(),
                 pending: None,
             },
         }
@@ -285,6 +287,7 @@ pub(crate) fn make_ctx<'a>(
         catalog: &mut state.catalog,
         plugin_commands: &mut state.plugin_commands,
         plugin_gate: &mut state.plugin_gate,
+        mcp_connect_gate: &mut state.mcp_connect_gate,
         span: Span::test_data(),
         stream: bus.stream(),
         control: bus.control(),

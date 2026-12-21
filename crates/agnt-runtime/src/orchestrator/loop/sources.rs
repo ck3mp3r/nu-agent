@@ -9,7 +9,7 @@ use crate::orchestrator::events::UiRequestResponse;
 use crate::orchestrator::external::{
     ExternalCompletion, ExternalTask, ExternalTaskStore, NoExternalTaskStore,
 };
-use crate::orchestrator::plugin_gate::PluginSubmitGate;
+use crate::orchestrator::submit_gate::SubmitGate;
 use crate::orchestrator::turn_outcome::TurnResult;
 use agnt_kernel::bus::{ControlRx, LifecycleRx};
 
@@ -87,7 +87,11 @@ pub(crate) struct LoopContext {
     /// The gate a submitted prompt waits behind while the session's plugins
     /// load: closed while a load is in flight, opened when the host lands or the
     /// wait gives up.
-    pub(crate) plugin_gate: PluginSubmitGate,
+    pub(crate) plugin_gate: SubmitGate,
+    /// The gate a submitted prompt waits behind while the MCP connect is in
+    /// flight: closed while the batch is outstanding, opened when it lands or
+    /// the wait gives up.
+    pub(crate) mcp_connect_gate: SubmitGate,
 }
 
 impl LoopContext {
@@ -102,7 +106,8 @@ impl LoopContext {
             worker_active: false,
             catalog: PickerCatalog::default(),
             initial_visible_count: 0,
-            plugin_gate: PluginSubmitGate::default(),
+            plugin_gate: SubmitGate::default(),
+            mcp_connect_gate: SubmitGate::default(),
         }
     }
 }

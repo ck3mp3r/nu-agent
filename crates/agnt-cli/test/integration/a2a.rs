@@ -127,6 +127,36 @@ async fn test_integration_a2a_ready_answers_200_once_the_harness_is_booted() -> 
     Ok(())
 }
 
+/// WHEN an MCP server's handshake never answers, THEN the published URL and
+/// `/ready` SHALL both answer while the connect is still in flight: the connect
+/// wall delays no peer.
+#[tokio::test(flavor = "multi_thread")]
+#[serial_test::serial]
+async fn test_integration_a2a_connect_wall_delays_neither_the_url_nor_readiness() -> Result<()> {
+    // -- Setup & Fixtures
+    let env = support::TestEnv::new().await?;
+    env.write_config(&format!(
+        "[models.default]\nmodel = \"ollama/llama3\"\n\n[providers.ollama]\nbase_url = \"{}\"\n\n[mcp.hang]\ntransport = \"stdio\"\ncommand = \"sleep\"\nargs = [\"20\"]\n",
+        env.llm().uri()
+    ))?;
+    let (args, a2a) = support::parse_a2a_args(&[
+        "a2a", "--mode", "headless", "--port", "0", "--agent", "planner", "--name", "peer",
+    ])?;
+    let runner = tokio::spawn(async move { dispatch::run_a2a(&args, &a2a).await });
+
+    // -- Exec: the hung handshake is bounded by the connect's own deadline, so a
+    // budget well under that deadline tells a boot that waits on it apart.
+    let budget = std::time::Duration::from_secs(8);
+    let base_url = wait_for_published_url(&env, budget).await?;
+    let ready = wait_for_ready(&reqwest::Client::new(), &base_url, budget).await?;
+
+    // -- Check
+    assert_eq!(ready, 200, "readiness answers while the connect still runs");
+
+    runner.abort();
+    Ok(())
+}
+
 // endregion: --- Tests
 
 // region:    --- Test Support

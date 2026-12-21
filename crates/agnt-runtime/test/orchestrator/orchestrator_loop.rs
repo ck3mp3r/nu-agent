@@ -23,6 +23,8 @@ mod events;
 mod external_arms;
 #[path = "loop/mcp_connect.rs"]
 mod mcp_connect;
+#[path = "loop/mcp_connect_gate.rs"]
+mod mcp_connect_gate;
 #[path = "loop/picker_catalog_attach.rs"]
 mod picker_catalog_attach;
 #[path = "loop/picker_catalogs.rs"]

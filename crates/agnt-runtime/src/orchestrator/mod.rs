@@ -10,9 +10,9 @@ pub mod external;
 pub mod handlers;
 mod r#loop;
 mod phases;
-pub(crate) mod plugin_gate;
 pub mod router;
 pub mod stages;
+pub(crate) mod submit_gate;
 pub mod turn_outcome;
 
 pub use router::{CommandRouter, DispatchSources};
@@ -23,7 +23,7 @@ pub use config::{AgentSwitchHook, HydrationConfig, LoopConfig, NoAgentSwitchHook
 pub use engine::run_single_turn;
 #[cfg(test)]
 pub(crate) use engine::{Stages, run_orchestrator_loop};
-pub(crate) use handlers::{PendingRewrites, recv_or_pending, reject_external_task};
+pub(crate) use handlers::{HeldPrompts, PendingRewrites, recv_or_pending, reject_external_task};
 pub(crate) use r#loop::ProductionStages;
 pub(crate) use r#loop::SourceChannels;
 pub(crate) use r#loop::{CompletionBuffer, ExternalQueue};

@@ -6,7 +6,7 @@ use crate::bus::{Bus, ControlCommand, NarrationEvent};
 use crate::config::PluginConfig;
 use crate::orchestrator::SourceChannels;
 use crate::orchestrator::external::NoExternalTaskStore;
-use crate::orchestrator::plugin_gate::{PLUGIN_GATE_TIMEOUT, PluginSubmitGate};
+use crate::orchestrator::submit_gate::{PLUGIN_GATE_TIMEOUT, SubmitGate};
 use crate::plugin::PluginHost;
 use crate::types::ToolServer;
 use agnt_kernel::bus::SharedUiAction;
@@ -47,7 +47,7 @@ async fn plugin_gate_holds_a_prompt_until_the_host_lands() -> Result<()> {
         mut ctx_state,
         ..
     } = h;
-    ctx_state.plugin_gate = PluginSubmitGate::pending();
+    ctx_state.plugin_gate = SubmitGate::pending();
     let (load_tx, load_rx) = mpsc::channel::<PluginHost>(1);
     let mut slash = SlashStage;
     let mut permission = MockPermission::new();
@@ -160,7 +160,7 @@ async fn plugin_gate_releases_a_wedged_load_at_the_timeout() -> Result<()> {
         mut ctx_state,
         ..
     } = h;
-    ctx_state.plugin_gate = PluginSubmitGate::pending();
+    ctx_state.plugin_gate = SubmitGate::pending();
     // The load never lands: the test keeps the sender alive and sends nothing.
     let (load_tx, load_rx) = mpsc::channel::<PluginHost>(1);
     let mut narration_rx = bus.narration().subscribe();
@@ -280,7 +280,7 @@ async fn plugin_gate_leaves_the_command_lane_open() -> Result<()> {
         mut ctx_state,
         ..
     } = h;
-    ctx_state.plugin_gate = PluginSubmitGate::pending();
+    ctx_state.plugin_gate = SubmitGate::pending();
     let (_load_tx, load_rx) = mpsc::channel::<PluginHost>(1);
     // The driver reads the control intake on its own subscription: the loop's
     // source holds its own.

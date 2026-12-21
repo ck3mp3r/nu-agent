@@ -3,16 +3,15 @@
 //! Runs the full default-mode runtime (config, persona, permissions, tools,
 //! MCP, session) with an A2A server in the background. Incoming A2A tasks are
 //! injected as prompts into the interactive loop, and A2A tools are registered
-//! on the tool server so the agent can talk to peers.
+//! on the tool server so the agent can talk to peers. The MCP connect runs off
+//! the startup path; no peer task runs a turn before its batch lands.
 
 use std::io::IsTerminal;
 use std::sync::Arc;
 
 use agnt_a2a::{AgentBuilder, Skill};
 use agnt_runtime::agent_context::AgentContext;
-use agnt_runtime::conversation::builder::{
-    AgentRuntimeBuilder, McpAssembly, McpConnectError, ToolAssembly,
-};
+use agnt_runtime::conversation::builder::{AgentRuntimeBuilder, McpAssembly, ToolAssembly};
 use agnt_runtime::conversation::mode_logic::AgentMode;
 use agnt_runtime::conversation::runtime_build::{
     RuntimeBuildParams, apply_persona_config, apply_persona_model, build_runtime,
@@ -23,6 +22,7 @@ use agnt_runtime::session::resolver::{
 };
 use agnt_runtime::tools::closure::{ClosureEvaluator, ClosureRegistry};
 use agnt_runtime::tools::mcp::config::McpConfig;
+use agnt_runtime::tools::mcp::runtime::settle_mcp_connect;
 use agnt_runtime::types::{ToolAnnotations, ToolDefinition, ToolName};
 use agnt_runtime::utils::process_env;
 use nu_protocol::{Signals, Span};
@@ -208,22 +208,14 @@ pub async fn run_a2a(args: &AgentArgs, a2a: &A2aArgs) -> Result<()> {
 
     // The shared assembly: one tool server every tool registers into, the
     // tool-result byte budget the config resolves to, and the MCP registry path.
-    // The a2a subcommand connects its MCP servers before the session composes:
-    // a peer task may arrive at any moment, so no row of the surface may say a
-    // server is still connecting.
+    // The MCP connect runs off the startup path: the session composes with no
+    // MCP runtime, an empty registry and a projection of connecting rows, and the
+    // batch joins the session before any peer task runs a turn. The peers see
+    // nothing of that window — the agent card and every handshake endpoint are
+    // the persona's, built before this point — so the wall delays no peer.
     let builder =
         AgentRuntimeBuilder::new(&config, cwd.clone(), paths.agents_dir.clone(), bus.clone());
-    let mcp: McpAssembly = builder
-        .connect_mcp(&mcp_config.mcp, plugin_config.vault.as_ref())
-        .await
-        .map_err(|e| match e {
-            McpConnectError::Connect(msg) => {
-                Error::Custom(format!("Failed to connect MCP runtime: {msg}"))
-            }
-            McpConnectError::Registry(msg) => {
-                Error::Custom(format!("Failed to build MCP tool registry: {msg}"))
-            }
-        })?;
+    let mut mcp: McpAssembly = builder.defer_mcp(&mcp_config.mcp, plugin_config.vault.as_ref());
 
     // The a2a subcommand always runs the server, so the A2A tool definitions
     // are registered for the LLM.
@@ -355,10 +347,21 @@ pub async fn run_a2a(args: &AgentArgs, a2a: &A2aArgs) -> Result<()> {
     // the single consumer of its raw channel.
     a2a_context.bridge_a2a_channels();
 
-    // The harness is complete: the runtime is built, the plugins are loaded and
-    // the peer channels are bridged, so a peer task can be served. The readiness
-    // probe answers 200 from here on, at the same seam the headless banner draws.
+    // The peers' side of the harness is complete: the runtime is built, the
+    // plugins are loaded and the peer channels are bridged, so the handshake the
+    // peers reach answers. The readiness probe answers 200 from here on, at the
+    // same seam the headless banner draws; the MCP connect is the one input
+    // still in flight, and no lane runs a turn before it lands.
     a2a_handle.server.mark_ready();
+
+    // The live TUI frame folds the batch in while it draws, so it takes the
+    // receiver; the headless and TTY lanes wait for the batch before they serve
+    // their first peer task, so a server that comes up is in the registry before
+    // that task's turn asks. Both run after `mark_ready`, so the wall delays no
+    // readiness probe.
+    if !mode.is_tui() {
+        settle_mcp_connect(&mut runtime, mcp.connect.take()).await;
+    }
 
     let result = match mode {
         AgentMode::Tui => {
@@ -375,7 +378,7 @@ pub async fn run_a2a(args: &AgentArgs, a2a: &A2aArgs) -> Result<()> {
                 TuiModeOptions {
                     a2a: a2a_context,
                     theme_name,
-                    mcp_connect: None,
+                    mcp_connect: mcp.connect,
                 },
             )
             .await

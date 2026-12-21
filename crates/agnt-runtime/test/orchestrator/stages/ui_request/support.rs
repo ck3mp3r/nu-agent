@@ -16,9 +16,9 @@ pub(super) use crate::bus::{
 pub(super) use crate::catalog::PickerCatalog;
 pub(super) use crate::conversation::runtime::PendingPermissions;
 pub(super) use crate::orchestrator::events::{UiRequest, UiRequestResponse, WorkerCommand};
-pub(super) use crate::orchestrator::plugin_gate::PluginSubmitGate;
 pub(super) use crate::orchestrator::stages::ui_request::UiRequestStage;
 pub(super) use crate::orchestrator::stages::{OrchestrationContext, UiRequestHandler};
+pub(super) use crate::orchestrator::submit_gate::SubmitGate;
 pub(super) use crate::orchestrator::test_shared::hydration_log;
 pub(super) use crate::protocol::contracts::McpUsabilityState;
 pub(super) use agnt_kernel::plugin::PluginCommand;
@@ -33,7 +33,8 @@ pub(super) struct CtxState {
     pub(super) worker_active: bool,
     pub(super) catalog: PickerCatalog,
     plugin_commands: Arc<BTreeMap<String, PluginCommand>>,
-    plugin_gate: PluginSubmitGate,
+    plugin_gate: SubmitGate,
+    mcp_connect_gate: SubmitGate,
     pending: Option<PendingPermissions>,
 }
 
@@ -96,7 +97,8 @@ impl Harness {
                 worker_active: false,
                 catalog: PickerCatalog::default(),
                 plugin_commands: Arc::new(BTreeMap::new()),
-                plugin_gate: PluginSubmitGate::default(),
+                plugin_gate: SubmitGate::default(),
+                mcp_connect_gate: SubmitGate::default(),
                 pending: None,
             },
         }
@@ -140,6 +142,7 @@ pub(super) fn make_ctx<'a>(
         catalog: &mut state.catalog,
         plugin_commands: &mut state.plugin_commands,
         plugin_gate: &mut state.plugin_gate,
+        mcp_connect_gate: &mut state.mcp_connect_gate,
         span: Span::test_data(),
         stream: bus.stream(),
         control: bus.control(),

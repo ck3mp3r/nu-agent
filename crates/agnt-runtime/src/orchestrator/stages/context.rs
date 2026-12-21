@@ -11,7 +11,7 @@ use crate::bus::{ControlTx, LifecycleTx, NarrationTx, Stream};
 use crate::catalog::PickerCatalog;
 use crate::conversation::runtime::PendingPermissions;
 use crate::orchestrator::events::{UiRequest, UiRequestResponse, WorkerCommand};
-use crate::orchestrator::plugin_gate::PluginSubmitGate;
+use crate::orchestrator::submit_gate::SubmitGate;
 use crate::orchestrator::turn_outcome::TurnResult;
 use crate::protocol::event::PermissionDecisionSubmission;
 use agnt_kernel::bus::{CancelTx, DispositionsTx, FactsTx};
@@ -44,7 +44,11 @@ pub(crate) struct OrchestrationContext<'a> {
     pub plugin_commands: &'a mut Arc<BTreeMap<String, PluginCommand>>,
     /// The gate a submitted prompt waits behind while the session's plugins
     /// load: the loop opens it when the host lands, or when the wait gives up.
-    pub plugin_gate: &'a mut PluginSubmitGate,
+    pub plugin_gate: &'a mut SubmitGate,
+    /// The gate a submitted prompt waits behind while the MCP connect is in
+    /// flight: the loop opens it when the batch attaches, or when the wait gives
+    /// up.
+    pub mcp_connect_gate: &'a mut SubmitGate,
     /// Span used for `ExecuteTurn` commands.
     pub span: Span,
     /// The concerns the stages publish to, one hand per concern they write:

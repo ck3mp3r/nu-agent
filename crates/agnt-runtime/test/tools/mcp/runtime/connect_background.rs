@@ -146,3 +146,68 @@ async fn settle_mcp_connect_survives_an_attach_error() -> Result<()> {
     assert!(runtime.attached.is_empty());
     Ok(())
 }
+
+/// The tool names an assembly registers, in order.
+async fn assembled_tool_names(
+    builder: &crate::conversation::builder::AgentRuntimeBuilder,
+    mcp: &crate::conversation::builder::McpAssembly,
+) -> Result<Vec<String>> {
+    let assembly = builder
+        .assemble(
+            mcp,
+            &crate::tools::closure::ClosureRegistry::default(),
+            &crate::config::AgentsConfig::default(),
+            Vec::new(),
+        )
+        .map_err(|e| format!("the assembly should succeed: {e}"))?;
+    Ok(assembly
+        .tool_definitions
+        .iter()
+        .map(|def| def.name.to_string())
+        .collect())
+}
+
+/// IF the config lists no MCP server, THEN the deferred assembly SHALL be the
+/// eager one: no connect spawned, no MCP runtime, no lifecycle row, and the same
+/// tool definitions. A session with no server pays nothing for the deferral.
+#[tokio::test]
+async fn defer_mcp_empty_config_matches_the_eager_assembly() -> Result<()> {
+    // -- Setup & Fixtures
+    let temp = tempfile::tempdir()?;
+    let cwd = temp.path().to_path_buf();
+    let builder = crate::conversation::builder::AgentRuntimeBuilder::new(
+        &crate::config::Config::default(),
+        cwd.clone(),
+        cwd,
+        crate::bus::Bus::default(),
+    );
+
+    // -- Exec
+    let eager = builder
+        .connect_mcp(&[], None)
+        .await
+        .map_err(|_| "a connect of no server cannot fail")?;
+    let deferred = builder.defer_mcp(&[], None);
+    let eager_names = assembled_tool_names(&builder, &eager).await?;
+    let deferred_names = assembled_tool_names(&builder, &deferred).await?;
+
+    // -- Check
+    assert!(
+        deferred.connect.is_none(),
+        "a config with no server spawns no connect"
+    );
+    assert_eq!(
+        deferred.runtime.is_some(),
+        eager.runtime.is_some(),
+        "the deferred session carries the MCP runtime the eager one does"
+    );
+    assert_eq!(
+        deferred.lifecycle_projection, eager.lifecycle_projection,
+        "no configured server means no lifecycle row on either path"
+    );
+    assert_eq!(
+        deferred_names, eager_names,
+        "the assembled tool definitions must be the eager ones"
+    );
+    Ok(())
+}

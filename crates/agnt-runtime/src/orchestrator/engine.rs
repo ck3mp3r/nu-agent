@@ -15,9 +15,7 @@ use crate::orchestrator::r#loop::{QuitArm, QuitStep};
 use crate::orchestrator::stages::{
     OrchestrationContext, PermissionHandler, SessionHandler, SlashHandler, UiRequestHandler,
 };
-use crate::orchestrator::{
-    CompletionBuffer, ExternalQueue, PendingRewrites, recv_or_pending, reject_external_task,
-};
+use crate::orchestrator::{HeldPrompts, PendingRewrites, recv_or_pending, reject_external_task};
 use crate::protocol::contracts::CoreRuntime;
 use agnt_kernel::CompactionSource;
 use agnt_kernel::bus::{ControlCommand, LifecycleEvent, ReceiveError};
@@ -88,22 +86,10 @@ where
     // dispatch that never reached a sweep holds no slot.
     let mut active_sweep: Option<CompactionSource> = None;
     let mut quit_pending = false;
-    // Completion events that arrived while the worker could not take a turn, in
-    // arrival order and keyed by the remote task each reports. One is dispatched
-    // per idle cycle so every completion gets its own turn, and a repeated
-    // notification for the same remote task keeps one entry in the place it
-    // first took.
-    let mut pending_completions = CompletionBuffer::default();
-    // The prompts that arrived from outside the surface, in arrival order, and
-    // the cancel that waits for its task's turn to begin. The loop owns this
-    // queue: it admits each arrival, holds a cancel until the turn it names
-    // begins, dispatches one turn at a time, and hands each turn the id it is
-    // attributed by.
-    let mut external_queue = ExternalQueue::default();
-    // A prompt submitted by the surface while a blocking UI request was pending.
-    // It is submitted once the blocking request completes and the worker is
-    // idle, so a prompt is never silently discarded.
-    let mut deferred_prompt: Option<String> = None;
+    // The prompts the loop holds for a turn, in the lanes it reaches them through:
+    // what arrived from outside the surface, the completions buffered for an idle
+    // cycle, and the prose a surface submitted while a turn ran.
+    let mut held = HeldPrompts::new(sources.external_task_store);
 
     // The task-cancel source is optional. When absent, select on a dummy
     // receiver that is never closed, so the `select!` arm always exists and the
@@ -121,14 +107,11 @@ where
     let mut external_completion_rx_opt = sources.external_completion_rx.take();
     let mut mcp_connect_rx_opt = sources.mcp_connect_rx.take();
     let mut plugin_load_rx_opt = sources.plugin_load_rx.take();
-    // The rejection seam is a shared reference, so reading it here keeps it out
-    // of every select arm's borrow.
-    let external_task_store = sources.external_task_store;
 
     loop {
         // The gate's give-up instant, read before the select so no arm's future
         // borrows the loop's context.
-        let gate_give_up = ctx.plugin_gate.deadline();
+        let gate_give_up = ctx.next_gate_deadline();
         tokio::select! {
             biased;
 
@@ -160,11 +143,11 @@ where
                         // otherwise start the flush here, because nothing else
                         // would run it.
                         if quit_pending && active_sweep.is_none() {
-                            if pending_completions.is_empty() {
+                            if held.completions.is_empty() {
                                 break;
                             }
                             ctx.dispatch_pending_completions(
-                                &mut pending_completions,
+                                &mut held.completions,
                                 slash,
                                 ui_request,
                             )
@@ -192,7 +175,7 @@ where
                         // A submit from the surface belongs to no external task:
                         // the loop's own queue is the only road an attributed
                         // prompt travels. The prompt runs on its own turn.
-                        ctx.submit_prompt(text, slash, ui_request, &mut deferred_prompt).await;
+                        ctx.submit_prompt(text, slash, ui_request, &mut held.deferred_prompt).await;
                     }
                     OrchestratorEvent::CommandSubmitted { text } => {
                         // The surface named this text a command at its own submit
@@ -217,10 +200,10 @@ where
                         // drain also clears the cancel that waits for a turn
                         // to begin, so a later repeat arrival of the same task
                         // id cannot fire a phantom cancel.
-                        for entry in external_queue.drain() {
+                        for entry in held.external_queue.drain() {
                             let _ = reject_external_task(
                                 &entry.task_id,
-                                external_task_store,
+                                held.external_task_store,
                                 CANCELLED_BY_USER_REASON,
                             );
                         }
@@ -229,7 +212,7 @@ where
                         // reaches no local store disposition, so the drain
                         // abandons each one and names its remote task the only
                         // record the loop can leave.
-                        for completion in pending_completions.drain() {
+                        for completion in held.completions.drain() {
                             let task_id = completion.task_id;
                             log::warn!(
                                 "abandoning the buffered completion for remote task {task_id}: the user cancelled"
@@ -246,7 +229,7 @@ where
                             sources: &mut sources,
                             pending: &mut pending,
                             sweep: &mut active_sweep,
-                            pending_completions: &mut pending_completions,
+                            pending_completions: &mut held.completions,
                             quit_pending: &mut quit_pending,
                         };
                         match quit.apply(ctx).await {
@@ -268,7 +251,7 @@ where
                     session,
                     &mut pending,
                     &mut quit_pending,
-                    pending_completions.is_empty(),
+                    held.completions.is_empty(),
                 )
                 .await
                 {
@@ -276,23 +259,14 @@ where
                 }
                 // The turn that was in flight is over, so the queue is free to
                 // reach the next prompt it holds.
-                external_queue.finish_turn();
+                held.external_queue.finish_turn();
                 // The worker is now idle. Submit a prompt that was deferred
                 // while a blocking request was pending, dispatch the completion
                 // that has waited longest, then reach the prompts the loop holds
                 // for a turn. That statement order IS the per-cycle priority: one
                 // turn per idle cycle, and each stage's guard keeps the later
                 // ones out while a turn is running.
-                ctx.submit_deferred_prompt(&mut deferred_prompt, quit_pending, slash, ui_request).await;
-                ctx.dispatch_pending_completions(&mut pending_completions, slash, ui_request).await;
-                ctx.dispatch_queued_external_prompt(
-                    &mut external_queue,
-                    quit_pending,
-                    slash,
-                    ui_request,
-                    external_task_store,
-                )
-                .await;
+                ctx.reach_held_prompts(&mut held, quit_pending, slash, ui_request).await;
             }
 
             resp = sources.blocking_response_rx.recv() => {
@@ -306,23 +280,14 @@ where
                 // deferred while it was pending, dispatch the completion that
                 // has waited longest, then reach the prompts the loop holds for a
                 // turn.
-                ctx.submit_deferred_prompt(&mut deferred_prompt, quit_pending, slash, ui_request).await;
-                ctx.dispatch_pending_completions(&mut pending_completions, slash, ui_request).await;
-                ctx.dispatch_queued_external_prompt(
-                    &mut external_queue,
-                    quit_pending,
-                    slash,
-                    ui_request,
-                    external_task_store,
-                )
-                .await;
+                ctx.reach_held_prompts(&mut held, quit_pending, slash, ui_request).await;
                 // A quit may exit only once every buffered completion has run its
                 // turn and no turn is in flight. The turn this arm may just have
                 // started ends in the worker-result arm, which finishes the flush
                 // and exits when the buffer is empty.
                 if quit_pending
                     && !ui_request.has_pending()
-                    && pending_completions.is_empty()
+                    && held.completions.is_empty()
                     && !*ctx.worker_active
                 {
                     break;
@@ -338,13 +303,13 @@ where
                 // turn is in flight.
                 if quit_pending
                     && !ui_request.has_pending()
-                    && pending_completions.is_empty()
+                    && held.completions.is_empty()
                     && !*ctx.worker_active
                 {
                     break;
                 }
                 if quit_pending {
-                    ctx.dispatch_pending_completions(&mut pending_completions, slash, ui_request).await;
+                    ctx.dispatch_pending_completions(&mut held.completions, slash, ui_request).await;
                 }
             }
 
@@ -369,18 +334,18 @@ where
                     // runtime's identities are reachable. The loop owns the
                     // admit, the repeat-arrival refusal, and the queueing.
                     Ok(ControlCommand::EnqueueExternalPrompt { task_id, prompt }) => {
-                        if !external_queue.admit(task_id.clone(), prompt.clone()) {
+                        if !held.external_queue.admit(task_id.clone(), prompt.clone()) {
                             log::warn!(
                                 "external task {task_id} is already queued or running; ignoring the repeat arrival"
                             );
                             continue;
                         }
                         ctx.dispatch_queued_external_prompt(
-                            &mut external_queue,
+                            &mut held.external_queue,
                             quit_pending,
                             slash,
                             ui_request,
-                            external_task_store,
+                            held.external_task_store,
                         )
                         .await;
                     }
@@ -409,7 +374,7 @@ where
 
             task_id = task_cancel_rx.recv() => {
                 let Some(task_id) = task_id else { break };
-                ctx.handle_external_cancel(task_id, &mut external_queue).await;
+                ctx.handle_external_cancel(task_id, &mut held.external_queue).await;
             }
             incoming = recv_or_pending(&mut external_task_rx_opt) => {
                 let Some(incoming) = incoming else { break };
@@ -435,7 +400,7 @@ where
                     Err(mpsc::error::TrySendError::Full(_)) => {
                         let _ = reject_external_task(
                             &task_id,
-                            external_task_store,
+                            held.external_task_store,
                             WORKER_BUSY_REASON,
                         );
                     }
@@ -453,56 +418,49 @@ where
                 // turn instead of being dropped. The entry keeps the place its
                 // remote task first took, so a repeated notification for the same
                 // remote task updates it without reordering the line.
-                pending_completions.push(event);
+                held.completions.push(event);
                 // While the worker is busy the next idle cycle dispatches it; while
                 // a quit flushes the buffer this arrival joins that flush.
                 if *ctx.worker_active {
                     continue;
                 }
-                ctx.dispatch_pending_completions(&mut pending_completions, slash, ui_request).await;
+                ctx.dispatch_pending_completions(&mut held.completions, slash, ui_request).await;
             }
 
             batch = recv_or_pending(&mut mcp_connect_rx_opt) => {
-                let Some(batch) = batch else {
-                    // The connect leaves its batch and closes its hand: a closed
-                    // channel is the ordinary end, never a reason to stop.
-                    mcp_connect_rx_opt = None;
-                    continue;
-                };
-                // The worker owns the runtime, so the batch reaches it as the
-                // command every dispatch uses. The channel is bounded and the
-                // loop never parks on the worker: a full channel drops the
-                // batch and says so.
-                if let Err(e) =
-                    ctx.worker_tx.try_send(WorkerCommand::AttachMcpConnectBatch(batch))
-                {
-                    log::warn!("the MCP connect batch did not reach the worker: {e}");
+                // One batch is the whole hand: a landed batch and a closed
+                // channel both end this arm, so it is never read again.
+                if batch.is_none() {
+                    // Nothing is left to wait for, so the gate opens rather than
+                    // holding a prompt for a batch that will not come.
+                    log::warn!("the MCP connect ended without a batch");
                 }
+                mcp_connect_rx_opt = None;
+                // The batch joins the runtime the worker owns, and the prompts
+                // the gate held dispatch on the catalog the attach takes.
+                ctx.land_mcp_connect(batch, &mut held, quit_pending, slash, ui_request)
+                    .await;
             }
 
             host = recv_or_pending(&mut plugin_load_rx_opt) => {
-                let Some(host) = host else {
-                    // The load ended without its host. Nothing is left to wait
-                    // for, so the gate opens rather than holding a prompt for a
-                    // host that will not come.
+                // The load ended without its host: nothing is left to wait for,
+                // so the gate opens rather than holding a prompt for a host that
+                // will not come.
+                if host.is_none() {
                     plugin_load_rx_opt = None;
                     log::warn!("the plugin load ended without its host");
-                    ctx.plugin_gate.release();
-                    ctx.submit_deferred_prompt(&mut deferred_prompt, quit_pending, slash, ui_request)
-                        .await;
-                    continue;
-                };
+                }
                 // The host the load ran on joins the runtime the worker owns,
                 // and the prompt the gate held dispatches on the catalog the
                 // install takes.
-                ctx.land_plugin_host(host, slash, ui_request, &mut deferred_prompt, quit_pending)
+                ctx.land_plugin_host(host, &mut held, quit_pending, slash, ui_request)
                     .await;
             }
 
             _ = gate_deadline(gate_give_up) => {
-                // The load wedged: say so and let the held prompt run, so the
-                // input is never held for a load that has not landed.
-                ctx.abandon_plugin_load(slash, ui_request, &mut deferred_prompt, quit_pending)
+                // A wait wedged: say so and let the held prompts run, so the
+                // input is never held for an input that has not landed.
+                ctx.abandon_expired_gates(&mut held, quit_pending, slash, ui_request)
                     .await;
             }
         }
@@ -516,7 +474,7 @@ where
     // before they exit, so a completion still held means a source channel closed
     // and the owner is tearing down: no further turn can run for it. Name each
     // abandoned remote task at warn, the only record the loop can leave.
-    for task_id in pending_completions.task_ids() {
+    for task_id in held.completions.task_ids() {
         log::warn!(
             "abandoning the buffered completion for remote task {task_id}: the loop is shutting down"
         );

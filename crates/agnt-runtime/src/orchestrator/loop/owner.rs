@@ -11,9 +11,9 @@ use crate::orchestrator::config::LoopParts;
 use crate::orchestrator::engine::{WORKER_CMD_CAPACITY, run_orchestrator_loop};
 use crate::orchestrator::events::{OrchestratorEvent, UiRequestResponse, WorkerCommand};
 use crate::orchestrator::external::{ExternalTaskStore, NoExternalTaskStore};
-use crate::orchestrator::plugin_gate::PluginSubmitGate;
 use crate::orchestrator::router::{CommandRouter, DispatchSources};
 use crate::orchestrator::stages::OrchestrationContext;
+use crate::orchestrator::submit_gate::SubmitGate;
 use crate::orchestrator::turn_outcome::TurnResult;
 use crate::orchestrator::{AgentSwitchHook, LoopConfig, NoAgentSwitchHook, ProductionStages};
 use crate::protocol::McpManagement;
@@ -237,10 +237,16 @@ where
                 // prompt on the host, and one with none is open from the start.
                 let plugin_load = runtime.take_plugin_load();
                 self.ctx.plugin_gate = match plugin_load {
-                    Some(_) => PluginSubmitGate::pending(),
-                    None => PluginSubmitGate::default(),
+                    Some(_) => SubmitGate::pending(),
+                    None => SubmitGate::default(),
                 };
                 self.sources.plugin_load_rx = plugin_load;
+                // The connect batch this loop reads has not landed: the gate
+                // holds the first prompt until it attaches.
+                self.ctx.mcp_connect_gate = match self.sources.mcp_connect_rx {
+                    Some(_) => SubmitGate::pending(),
+                    None => SubmitGate::default(),
+                };
                 // The picker reader is built while the loop still owns the
                 // runtime: the worker takes it into its own task, so the
                 // catalogs a surface asks for mid-turn come from here.
@@ -313,6 +319,7 @@ where
             catalog: &mut self.ctx.catalog,
             plugin_commands: &mut plugin_commands,
             plugin_gate: &mut self.ctx.plugin_gate,
+            mcp_connect_gate: &mut self.ctx.mcp_connect_gate,
             span: self.span,
             stream: self.config.bus.stream(),
             control: self.config.bus.control(),

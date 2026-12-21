@@ -15,9 +15,9 @@ use crate::bus::{Bus, ControlRx, LifecycleRx, NarrationRx};
 use crate::catalog::PickerCatalog;
 use crate::conversation::runtime::PendingPermissions;
 use crate::orchestrator::events::{UiRequestResponse, WorkerCommand};
-use crate::orchestrator::plugin_gate::PluginSubmitGate;
 use crate::orchestrator::stages::slash::SlashStage;
 use crate::orchestrator::stages::{OrchestrationContext, SlashHandler};
+use crate::orchestrator::submit_gate::SubmitGate;
 use agnt_kernel::bus::{ControlCommand, LifecycleEvent, NarrationEvent, SharedUiAction};
 use agnt_kernel::plugin::PluginCommand;
 
@@ -56,7 +56,8 @@ struct CtxState {
     catalog: PickerCatalog,
     pending: Option<PendingPermissions>,
     plugin_commands: Arc<BTreeMap<String, PluginCommand>>,
-    plugin_gate: PluginSubmitGate,
+    plugin_gate: SubmitGate,
+    mcp_connect_gate: SubmitGate,
 }
 
 impl Fixture {
@@ -80,7 +81,8 @@ impl Fixture {
                 catalog: PickerCatalog::default(),
                 pending: None,
                 plugin_commands: Arc::new(plugin_commands),
-                plugin_gate: PluginSubmitGate::default(),
+                plugin_gate: SubmitGate::default(),
+                mcp_connect_gate: SubmitGate::default(),
             },
         }
     }
@@ -198,6 +200,7 @@ fn make_ctx<'a>(
         catalog: &mut state.catalog,
         plugin_commands: &mut state.plugin_commands,
         plugin_gate: &mut state.plugin_gate,
+        mcp_connect_gate: &mut state.mcp_connect_gate,
         span: Span::test_data(),
         stream: bus.stream(),
         control: bus.control(),
@@ -339,7 +342,7 @@ async fn test_orchestrator_slash_stage_unknown_slash_keeps_the_warning() -> Resu
 async fn test_orchestrator_slash_stage_unknown_slash_names_the_pending_load() -> Result<()> {
     // -- Setup & Fixtures: an empty registry, because the load has not landed.
     let mut fixture = Fixture::new(BTreeMap::new());
-    fixture.state.plugin_gate = PluginSubmitGate::pending();
+    fixture.state.plugin_gate = SubmitGate::pending();
 
     // -- Exec
     fixture.submit(Lane::Command, "/team refactor").await;
@@ -367,7 +370,7 @@ async fn test_orchestrator_slash_stage_unknown_slash_names_the_pending_load() ->
 async fn test_orchestrator_slash_stage_prompt_waits_for_the_pending_load() -> Result<()> {
     // -- Setup & Fixtures
     let mut fixture = Fixture::new(team_registry());
-    fixture.state.plugin_gate = PluginSubmitGate::pending();
+    fixture.state.plugin_gate = SubmitGate::pending();
 
     // -- Exec
     fixture.submit(Lane::Prompt, "hello").await;
