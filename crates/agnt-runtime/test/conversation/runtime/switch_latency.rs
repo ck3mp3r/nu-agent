@@ -3,10 +3,11 @@
 //! A switch swaps the model config and marks the shared model stale. The
 //! provider client, and the model erased from it, build at the model's next use.
 //! Both halves are visible here: a build future that never resolves cannot hold
-//! the switch, and the switch leaves no client behind.
+//! the switch, and the switch attempts no build at all — the provider's build
+//! counter stays 0.
 //!
 //! Both tests fail on an eager switch — the first because it would await the
-//! build, the second because the build would leave a client in the cache.
+//! build, the second because the build would count itself in.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -139,13 +140,15 @@ async fn switch_model_returns_while_the_model_build_stays_pending() -> Result<()
     Ok(())
 }
 
-/// WHEN a switch resolves a provider whose client is not cached, THEN the switch
-/// SHALL leave that client unbuilt.
+/// WHEN a switch resolves a provider, THEN the switch SHALL construct no
+/// provider client, so its build counter stays 0.
 #[tokio::test]
 async fn switch_model_constructs_no_provider_client() -> Result<()> {
-    // -- Setup & Fixtures: no cached client, so any build would create one.
+    // -- Setup & Fixtures: a build that answers at once, so an eager switch
+    // would pay it and count it.
     let temp_dir = tempfile::tempdir()?;
-    let provider = ProviderState::new(runtime_config(), Some(two_limit_plugin_config()));
+    let provider = TestBuildProvider::ready(two_limit_plugin_config(), text_model("ready"));
+    let builds = Arc::clone(&provider.builds);
     let mut runtime = assemble_for_switch(provider, text_model("unused"), &temp_dir)?;
 
     // -- Exec
@@ -156,9 +159,10 @@ async fn switch_model_constructs_no_provider_client() -> Result<()> {
 
     // -- Check
     assert_eq!(identity, "ollama/small");
-    assert!(
-        runtime.provider.client().is_none(),
-        "the switch must construct no provider client"
+    assert_eq!(
+        builds.load(Ordering::SeqCst),
+        0,
+        "the switch must attempt no model build, so it constructs no provider client"
     );
     Ok(())
 }

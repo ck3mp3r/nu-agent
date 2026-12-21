@@ -85,11 +85,6 @@ impl ProviderState {
         )
     }
 
-    /// Return a reference to the cached client (if any).
-    pub fn client(&self) -> Option<&CachedProviderClient> {
-        self.cached_client.as_ref()
-    }
-
     pub async fn ensure_client_cached(&mut self) -> Result<(), LabeledError> {
         let key = self.cache_key();
         if self.cached_client_key.as_ref() == Some(&key) {
