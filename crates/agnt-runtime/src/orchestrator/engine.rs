@@ -443,13 +443,14 @@ where
             }
 
             host = recv_or_pending(&mut plugin_load_rx_opt) => {
-                // The load ended without its host: nothing is left to wait for,
-                // so the gate opens rather than holding a prompt for a host that
-                // will not come.
+                // One host is the whole hand: a landed host and a closed channel
+                // both end this arm, so it is never read again.
                 if host.is_none() {
-                    plugin_load_rx_opt = None;
+                    // Nothing is left to wait for, so the gate opens rather than
+                    // holding a prompt for a host that will not come.
                     log::warn!("the plugin load ended without its host");
                 }
+                plugin_load_rx_opt = None;
                 // The host the load ran on joins the runtime the worker owns,
                 // and the prompt the gate held dispatches on the catalog the
                 // install takes.
