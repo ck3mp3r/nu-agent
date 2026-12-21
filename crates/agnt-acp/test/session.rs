@@ -32,6 +32,9 @@ mod lifecycle;
 #[path = "session/load_resume.rs"]
 mod load_resume;
 
+#[path = "session/mcp_connect.rs"]
+mod mcp_connect;
+
 #[path = "session/model_slot.rs"]
 mod model_slot;
 

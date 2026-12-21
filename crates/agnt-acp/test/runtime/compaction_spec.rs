@@ -1,7 +1,6 @@
 //! Compaction planning-spec tests for `build_acp_runtime()`.
 
 use super::runtime_support::*;
-use super::*;
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -29,7 +28,7 @@ async fn test_runtime_build_acp_runtime_resolves_a_custom_named_compaction_spec(
     let store = memory_store_type();
 
     // -- Exec
-    let runtime = build_acp_runtime(make_params(
+    let runtime = build_runtime(make_params(
         temp.path().to_path_buf(),
         config_path,
         Vec::new(),
@@ -65,7 +64,7 @@ async fn test_runtime_build_acp_runtime_resolves_a_rig_id_compaction_spec() -> R
     let store = memory_store_type();
 
     // -- Exec
-    let runtime = build_acp_runtime(make_params(
+    let runtime = build_runtime(make_params(
         temp.path().to_path_buf(),
         config_path,
         Vec::new(),

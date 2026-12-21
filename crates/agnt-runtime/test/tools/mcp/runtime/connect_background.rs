@@ -1,14 +1,13 @@
-//! The MCP connect the startup path spawns, and the one place its batch lands.
+//! The background MCP connect: the spawn seam and the one place its batch lands.
 
 use super::*;
 
-use agnt_runtime::protocol::McpManagement;
-use agnt_runtime::tools::mcp::config::{McpAuthConfig, McpServerConfig, McpTransportType};
-use agnt_runtime::tools::mcp::runtime::{McpRuntime, failed_connect_batch};
+use crate::protocol::McpManagement;
+use crate::tools::mcp::runtime::{
+    McpRuntime, failed_connect_batch, settle_mcp_connect, spawn_mcp_connect,
+};
 
 use tokio::sync::mpsc;
-
-type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
 /// A server whose connect fails at once: stdio with no command. No process is
 /// spawned and nothing reaches the network.
@@ -18,12 +17,12 @@ fn unconnectable(name: &str) -> McpServerConfig {
         transport: McpTransportType::Stdio,
         enabled: true,
         url: None,
-        headers: std::collections::HashMap::new(),
+        headers: HashMap::new(),
         auth: McpAuthConfig::None,
         command: None,
         cwd: None,
         args: Vec::new(),
-        env: std::collections::HashMap::new(),
+        env: HashMap::new(),
     }
 }
 
@@ -44,12 +43,12 @@ impl McpManagement for RecordingRuntime {
     }
 }
 
-/// IF the config lists no MCP server, THEN the startup path SHALL spawn no
+/// IF the config lists no MCP server, THEN the spawn seam SHALL spawn no
 /// connect at all.
 #[test]
-fn test_dispatch_mcp_connect_empty_config_spawns_nothing() -> Result<()> {
+fn spawn_mcp_connect_empty_config_spawns_nothing() -> Result<()> {
     // -- Setup & Fixtures
-    let handle = agnt_runtime::types::ToolServer::new().run();
+    let handle = crate::types::ToolServer::new().run();
 
     // -- Exec
     let connect = spawn_mcp_connect(&handle, &[], None, 4096, None);
@@ -65,9 +64,9 @@ fn test_dispatch_mcp_connect_empty_config_spawns_nothing() -> Result<()> {
 /// IF every server's handshake fails, THEN the connect SHALL still leave a
 /// batch for the attach: nothing about a failed connect stops the run.
 #[tokio::test]
-async fn test_dispatch_mcp_connect_failed_servers_leave_a_batch() -> Result<()> {
+async fn spawn_mcp_connect_failed_servers_leave_a_batch() -> Result<()> {
     // -- Setup & Fixtures
-    let handle = agnt_runtime::types::ToolServer::new().run();
+    let handle = crate::types::ToolServer::new().run();
     let servers = vec![unconnectable("k8s")];
 
     // -- Exec
@@ -91,10 +90,10 @@ async fn test_dispatch_mcp_connect_failed_servers_leave_a_batch() -> Result<()> 
     Ok(())
 }
 
-/// WHEN the terminal modes wait for the connect, THEN the attach SHALL happen
-/// only after the batch lands: the first turn never runs ahead of it.
+/// WHEN the caller waits for the connect, THEN the attach SHALL happen only
+/// after the batch lands: the first turn never runs ahead of it.
 #[tokio::test]
-async fn test_dispatch_settle_mcp_connect_waits_for_the_batch_then_attaches() -> Result<()> {
+async fn settle_mcp_connect_waits_for_the_batch_then_attaches() -> Result<()> {
     // -- Setup & Fixtures
     let (tx, rx) = mpsc::channel::<McpRuntime>(1);
     let mut runtime = RecordingRuntime::default();
@@ -126,7 +125,7 @@ async fn test_dispatch_settle_mcp_connect_waits_for_the_batch_then_attaches() ->
 /// IF the batch cannot attach, THEN the run SHALL continue: the failure is
 /// logged, never fatal.
 #[tokio::test]
-async fn test_dispatch_settle_mcp_connect_survives_an_attach_error() -> Result<()> {
+async fn settle_mcp_connect_survives_an_attach_error() -> Result<()> {
     // -- Setup & Fixtures
     let (tx, rx) = mpsc::channel::<McpRuntime>(1);
     let mut runtime = RecordingRuntime {

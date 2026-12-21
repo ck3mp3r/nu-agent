@@ -289,6 +289,11 @@ pub const ROWS: &[&str] = &[
     "ARCH-6 agnt-runtime/src/tools/limits.rs:10: `MAX_TOOL_OUTPUT_BYTES` has no consumer outside `agnt-runtime`",
     "ARCH-6 agnt-runtime/src/tools/mcp/auth_error.rs:14: `McpAuthError` has no consumer outside `agnt-runtime`",
     "ARCH-6 agnt-runtime/src/tools/mcp/circuit_breaker.rs:10: `McpCircuitBreaker` has no consumer outside `agnt-runtime`",
+    // Ruled sanctioned: the type must stay `pub` — it is the return of
+    // `McpRuntime::discovered_tools()` and the bound item of
+    // `McpToolRegistry::from_tools` — while its cross-crate consumers use the
+    // values without naming it.
+    "ARCH-6 agnt-runtime/src/tools/mcp/client.rs:2: `McpToolDefinition` has no consumer outside `agnt-runtime`",
     "ARCH-6 agnt-runtime/src/tools/mcp/mod.rs:10: `MCP_TOOL_NAMESPACE_DELIMITER` has no consumer outside `agnt-runtime`",
     "ARCH-6 agnt-runtime/src/tools/mcp/namespaced.rs:174: `NamespacedClientHandler` has no consumer outside `agnt-runtime`",
     "ARCH-6 agnt-runtime/src/tools/mcp/namespaced.rs:316: `McpClientError` has no consumer outside `agnt-runtime`",
@@ -378,6 +383,9 @@ pub const MEMBER_ROWS: &[&str] = &[
     // withers above.
     "ARCH-6 agnt-runtime/src/conversation/state/provider.rs:70: `with_startup_plugin_config` has no consumer outside `agnt-runtime`",
     "ARCH-6 agnt-runtime/src/conversation/state/provider.rs:79: `cache_key` has no consumer outside `agnt-runtime`",
+    // Bridge row: a test-only accessor whose removal is scheduled, so this row
+    // shrinks when the accessor leaves. It is not an allowance.
+    "ARCH-6 agnt-runtime/src/conversation/state/provider.rs:89: `client` has no consumer outside `agnt-runtime`",
     "ARCH-6 agnt-runtime/src/conversation/state/provider.rs:93: `ensure_client_cached` has no consumer outside `agnt-runtime`",
     "ARCH-6 agnt-runtime/src/conversation/state/provider.rs:142: `invalidate_cache` has no consumer outside `agnt-runtime`",
     "ARCH-6 agnt-runtime/src/conversation/state/provider.rs:275: `from_model` has no consumer outside `agnt-runtime`",

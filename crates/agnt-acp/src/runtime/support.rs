@@ -1,8 +1,6 @@
-//! Builder support: server merging, tool definitions, and config-error mapping.
+//! Builder support: server merging and config-error mapping.
 
-use agnt_runtime::tools::mcp::client::McpToolDefinition;
 use agnt_runtime::tools::mcp::config::McpServerConfig;
-use agnt_runtime::types::{EmptyToolName, ToolAnnotations, ToolDefinition, ToolName};
 
 use crate::error::AcpError;
 
@@ -22,31 +20,6 @@ pub(super) fn merge_mcp_servers(
         }
     }
     merged
-}
-
-pub(super) fn mcp_tool_definition(
-    tool: &McpToolDefinition,
-) -> core::result::Result<ToolDefinition, EmptyToolName> {
-    Ok(ToolDefinition {
-        annotations: ToolAnnotations::default(),
-        name: ToolName::new(tool.name.clone())?,
-        description: tool
-            .description
-            .clone()
-            .unwrap_or_else(|| format!("MCP tool from server '{}'", tool.server)),
-        parameters: tool.parameters.clone().unwrap_or_else(|| {
-            serde_json::json!({
-                "type": "object",
-                "properties": {
-                    "args": {
-                        "type": "array",
-                        "items": {}
-                    }
-                },
-                "required": ["args"]
-            })
-        }),
-    })
 }
 
 /// Map a shared config-load error to an ACP error.

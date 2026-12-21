@@ -56,6 +56,10 @@ use tokio::sync::Mutex as AsyncMutex;
 
 pub(super) type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
+/// The receiving end of the background MCP connect a session carries.
+pub(super) type McpConnect =
+    tokio::sync::mpsc::Receiver<agnt_runtime::tools::mcp::runtime::McpRuntime>;
+
 /// The context window the mock runtime's active config declares.
 ///
 /// The composed runtime derives the compaction threshold and the compactor's
@@ -90,6 +94,9 @@ pub(super) struct MockRuntimeBuilder {
     /// The startup plugin configuration the built runtime carries. `None` loads
     /// no plugin, so the session's plugin host stays empty.
     plugin_config: Option<PluginConfig>,
+    /// The connect's receiving end this builder hands back, so a test can hold
+    /// the batch until it chooses to send one.
+    mcp_connect: Option<Arc<Mutex<Option<McpConnect>>>>,
 }
 
 impl Default for MockRuntimeBuilder {
@@ -102,6 +109,7 @@ impl Default for MockRuntimeBuilder {
             stream_turns: 1,
             threshold_tokens: None,
             plugin_config: None,
+            mcp_connect: None,
         }
     }
 }
@@ -139,13 +147,19 @@ impl MockRuntimeBuilder {
         self.plugin_config = Some(plugin_config);
         self
     }
+
+    /// Hand `rx` back as the built session's pending MCP connect.
+    pub(super) fn with_mcp_connect(mut self, rx: McpConnect) -> Self {
+        self.mcp_connect = Some(Arc::new(Mutex::new(Some(rx))));
+        self
+    }
 }
 
 impl RuntimeBuilder for MockRuntimeBuilder {
     async fn build(
         &self,
         params: AcpRuntimeParams,
-    ) -> crate::error::Result<AgentConversationRuntime> {
+    ) -> crate::error::Result<(AgentConversationRuntime, Option<McpConnect>)> {
         let AcpRuntimeParams {
             cwd,
             mcp_servers: _,
@@ -307,7 +321,15 @@ impl RuntimeBuilder for MockRuntimeBuilder {
             );
         }
 
-        Ok(runtime.with_decision_source(Some(Arc::new(Mutex::new(HashMap::new())))))
+        let mcp_connect = match &self.mcp_connect {
+            Some(slot) => slot.lock().unwrap_or_else(|e| e.into_inner()).take(),
+            None => None,
+        };
+
+        Ok((
+            runtime.with_decision_source(Some(Arc::new(Mutex::new(HashMap::new())))),
+            mcp_connect,
+        ))
     }
 }
 
@@ -320,7 +342,7 @@ impl RuntimeBuilder for FailingRuntimeBuilder {
     async fn build(
         &self,
         _params: AcpRuntimeParams,
-    ) -> crate::error::Result<AgentConversationRuntime> {
+    ) -> crate::error::Result<(AgentConversationRuntime, Option<McpConnect>)> {
         Err(AcpError::Config("no runtime for this test".to_string()))
     }
 }

@@ -98,6 +98,15 @@ pub(super) fn disabled_http_server(name: &str) -> McpServerConfig {
     }
 }
 
+/// Build the runtime of one test session, dropping the background connect's
+/// receiving end: these tests pin the composed runtime, not the connect seam.
+pub(super) async fn build_runtime(
+    params: AcpRuntimeParams,
+) -> crate::error::Result<AgentConversationRuntime> {
+    let (runtime, _mcp_connect) = build_acp_runtime(params).await?;
+    Ok(runtime)
+}
+
 pub(super) fn visible_tool_names(runtime: &AgentConversationRuntime) -> Vec<String> {
     runtime
         .visible_tool_definitions()

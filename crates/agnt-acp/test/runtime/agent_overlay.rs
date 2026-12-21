@@ -31,7 +31,7 @@ async fn test_runtime_build_acp_runtime_applies_agent_permissions_overlay() -> R
     let store = memory_store_type();
 
     // -- Exec
-    let runtime = build_acp_runtime(make_params(cwd.clone(), config_path, Vec::new(), store))
+    let runtime = build_runtime(make_params(cwd.clone(), config_path, Vec::new(), store))
         .await
         .map_err(|e| format!("should build runtime: {e:?}"))?;
     let decision = runtime
@@ -63,7 +63,7 @@ async fn test_runtime_build_acp_runtime_agent_without_permissions_keeps_base() -
     let store = memory_store_type();
 
     // -- Exec
-    let runtime = build_acp_runtime(make_params(cwd.clone(), config_path, Vec::new(), store))
+    let runtime = build_runtime(make_params(cwd.clone(), config_path, Vec::new(), store))
         .await
         .map_err(|e| format!("should build runtime: {e:?}"))?;
     let decision = runtime
@@ -97,7 +97,7 @@ async fn test_runtime_build_acp_runtime_invalid_agent_permissions_returns_error(
     let store = memory_store_type();
 
     // -- Exec
-    let result = build_acp_runtime(make_params(cwd.clone(), config_path, Vec::new(), store)).await;
+    let result = build_runtime(make_params(cwd.clone(), config_path, Vec::new(), store)).await;
 
     // -- Check
     let err = result.err().ok_or("invalid agent permissions must fail")?;
@@ -126,7 +126,7 @@ async fn test_runtime_build_acp_runtime_missing_agent_persona_returns_error() ->
     let store = memory_store_type();
 
     // -- Exec
-    let result = build_acp_runtime(make_params(cwd.clone(), config_path, Vec::new(), store)).await;
+    let result = build_runtime(make_params(cwd.clone(), config_path, Vec::new(), store)).await;
 
     // -- Check
     let err = result.err().ok_or("a missing agent persona must fail")?;
@@ -162,7 +162,7 @@ async fn test_runtime_build_acp_runtime_overlay_active_in_startup_summary() -> R
     CAPTURED_LOGS.lock().map_err(|e| format!("{e:?}"))?.clear();
 
     // -- Exec
-    let mut runtime = build_acp_runtime(make_params(cwd.clone(), config_path, Vec::new(), store))
+    let mut runtime = build_runtime(make_params(cwd.clone(), config_path, Vec::new(), store))
         .await
         .map_err(|e| format!("should build runtime: {e:?}"))?;
     runtime.emit_permission_summary();
@@ -193,7 +193,7 @@ async fn test_runtime_build_acp_runtime_populates_effective_agent_identity() -> 
     let store = memory_store_type();
 
     // -- Exec
-    let runtime = build_acp_runtime(make_params(cwd.clone(), config_path, Vec::new(), store))
+    let runtime = build_runtime(make_params(cwd.clone(), config_path, Vec::new(), store))
         .await
         .map_err(|e| format!("should build runtime: {e:?}"))?;
 

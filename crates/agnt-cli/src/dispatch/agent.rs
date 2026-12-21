@@ -6,7 +6,6 @@ use std::sync::Arc;
 
 use agnt_runtime::agent_context::AgentContext;
 use agnt_runtime::config::defaults;
-use agnt_runtime::config::vault::Vault;
 use agnt_runtime::conversation::builder::{
     AgentRuntimeBuilder, BuildInput, ToolAssembly, assemble_tool_definitions,
 };
@@ -16,15 +15,14 @@ use agnt_runtime::conversation::runtime_build::{
     build_runtime,
 };
 use agnt_runtime::plugin::{DisplayContext, EmbeddedEngine, HostServices};
-use agnt_runtime::protocol::McpManagement;
 use agnt_runtime::session::resolver::{
     DefaultSessionResolver, SessionResolutionInput, SessionResolver,
 };
 use agnt_runtime::tools::closure::{ClosureEvaluator, ClosureRegistry};
 use agnt_runtime::tools::handler::McpToolRegistry;
-use agnt_runtime::tools::mcp::config::{McpConfig, McpServerConfig};
-use agnt_runtime::tools::mcp::runtime::McpRuntime;
-use agnt_runtime::types::{ToolServer, ToolServerHandle};
+use agnt_runtime::tools::mcp::config::McpConfig;
+use agnt_runtime::tools::mcp::runtime::{settle_mcp_connect, spawn_mcp_connect};
+use agnt_runtime::types::ToolServer;
 use agnt_runtime::utils::process_env;
 use nu_protocol::{Signals, Span};
 
@@ -356,87 +354,10 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
 
 // endregion: --- Functions
 
-// region:    --- MCP connect
-
-/// Capacity of the channel the background connect leaves its batch on: one
-/// connect per session, one batch.
-const MCP_CONNECT_CAPACITY: usize = 1;
-
-/// Spawn the MCP connect off the startup path and hand back the channel its
-/// batch arrives on. `None` when the config lists no server: nothing is
-/// spawned and the session carries no MCP state.
-fn spawn_mcp_connect(
-    tool_server_handle: &ToolServerHandle,
-    servers: &[McpServerConfig],
-    caller_cwd: Option<&std::path::Path>,
-    max_tool_result_bytes: usize,
-    vault: Option<&Arc<Vault>>,
-) -> Option<tokio::sync::mpsc::Receiver<McpRuntime>> {
-    if servers.is_empty() {
-        return None;
-    }
-
-    let handle = tool_server_handle.clone();
-    let servers = servers.to_vec();
-    let caller_cwd = caller_cwd.map(std::path::Path::to_path_buf);
-    let vault = vault.cloned();
-    let (tx, rx) = tokio::sync::mpsc::channel(MCP_CONNECT_CAPACITY);
-
-    tokio::spawn(async move {
-        // A batch-level failure stands in for the whole batch: every enabled
-        // server is down with the reason, so the attach still runs and the rows
-        // say why. No connect outcome may stop the session.
-        let batch = match agnt_runtime::tools::mcp::runtime::connect_servers(
-            &handle,
-            &servers,
-            caller_cwd.as_deref(),
-            max_tool_result_bytes,
-            vault.as_ref(),
-            agnt_runtime::tools::mcp::runtime::CONNECT_DEADLINE,
-        )
-        .await
-        {
-            Ok(batch) => batch,
-            Err(message) => {
-                log::warn!("MCP connect failed for the whole batch: {message}");
-                agnt_runtime::tools::mcp::runtime::failed_connect_batch(&servers, &message)
-            }
-        };
-        let _ = tx.send(batch).await;
-    });
-
-    Some(rx)
-}
-
-/// Fold a spawned connect into the runtime before the first turn: the batch
-/// waits for its connect, and a batch that cannot attach is logged rather than
-/// fatal.
-async fn settle_mcp_connect<R: McpManagement>(
-    runtime: &mut R,
-    connect: Option<tokio::sync::mpsc::Receiver<McpRuntime>>,
-) {
-    let Some(mut rx) = connect else {
-        return;
-    };
-    let Some(batch) = rx.recv().await else {
-        log::warn!("the MCP connect ended without a batch");
-        return;
-    };
-    if let Err(e) = runtime.attach_mcp_connect_batch(batch) {
-        log::warn!("the MCP connect batch did not attach: {e}");
-    }
-}
-
-// endregion: --- MCP connect
-
 // region:    --- Tests
 
 #[cfg(test)]
 #[path = "../../test/dispatch/agent.rs"]
 mod agent_test;
-
-#[cfg(test)]
-#[path = "../../test/dispatch/mcp_connect.rs"]
-mod mcp_connect_test;
 
 // endregion: --- Tests

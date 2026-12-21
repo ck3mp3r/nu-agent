@@ -5,7 +5,7 @@ pub const ROWS: &[&str] = &[
     "ARCH-6 agnt-cli/src/args.rs:25: `AgentArgs` has no consumer outside `agnt-cli`",
     "ARCH-6 agnt-cli/src/dispatch/a2a.rs:52: `run_a2a` has no consumer outside `agnt-cli`",
     "ARCH-6 agnt-cli/src/dispatch/acp.rs:11: `run_acp` has no consumer outside `agnt-cli`",
-    "ARCH-6 agnt-cli/src/dispatch/agent.rs:55: `run_agent` has no consumer outside `agnt-cli`",
+    "ARCH-6 agnt-cli/src/dispatch/agent.rs:53: `run_agent` has no consumer outside `agnt-cli`",
     "ARCH-6 agnt-cli/src/dispatch/permissions.rs:16: `resolve_effective_permissions_from_clap` has no consumer outside `agnt-cli`",
     "ARCH-6 agnt-cli/src/dispatch/persona.rs:16: `PersonaResolution` has no consumer outside `agnt-cli`",
     "ARCH-6 agnt-cli/src/dispatch/persona.rs:36: `resolve_persona_from_clap` has no consumer outside `agnt-cli`",

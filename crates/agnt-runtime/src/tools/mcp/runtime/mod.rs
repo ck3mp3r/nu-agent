@@ -6,13 +6,16 @@ use crate::tools::mcp::{client::McpToolDefinition, namespaced::NamespacedClientH
 // region:    --- Modules
 
 mod connect;
+mod connect_background;
 mod failure;
 mod http;
 mod servers;
 mod state;
 mod stdio;
 
-pub use connect::{CONNECT_DEADLINE, connect_servers, failed_connect_batch};
+pub(crate) use connect::failed_connect_batch;
+pub use connect::{CONNECT_DEADLINE, connect_servers};
+pub use connect_background::{settle_mcp_connect, spawn_mcp_connect};
 pub(crate) use failure::collapse_failure_reason;
 pub use servers::connecting_projection;
 

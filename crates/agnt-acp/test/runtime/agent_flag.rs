@@ -39,7 +39,7 @@ async fn test_runtime_build_acp_runtime_agent_flag_overrides_default_agent() -> 
     params.agent_name = Some("dev".to_string());
 
     // -- Exec
-    let runtime = build_acp_runtime(params)
+    let runtime = build_runtime(params)
         .await
         .map_err(|e| format!("should build runtime: {e:?}"))?;
     let decision = runtime
@@ -71,7 +71,7 @@ async fn test_runtime_build_acp_runtime_agent_flag_unknown_agent_returns_error()
     params.agent_name = Some("ghost".to_string());
 
     // -- Exec
-    let result = build_acp_runtime(params).await;
+    let result = build_runtime(params).await;
 
     // -- Check
     let err = result.err().ok_or("an unknown agent name must fail")?;

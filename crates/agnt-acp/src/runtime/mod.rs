@@ -34,8 +34,6 @@ use agent_client_protocol::schema::v1::SessionConfigOption;
 use agnt_runtime::config::{AgentsConfig, Config};
 #[cfg(all(test, feature = "integration"))]
 use agnt_runtime::conversation::runtime::AgentConversationRuntime;
-#[cfg(all(test, feature = "integration"))]
-use support::mcp_tool_definition;
 
 #[cfg(test)]
 #[path = "../../test/config_options.rs"]

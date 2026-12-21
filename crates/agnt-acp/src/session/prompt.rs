@@ -9,6 +9,7 @@ use agnt_runtime::bus::{ChannelError, RequestCancel};
 use agnt_runtime::protocol::contracts::CoreRuntime;
 use agnt_runtime::protocol::events::CompactionSource;
 use agnt_runtime::session::management::SessionPersistence;
+use agnt_runtime::tools::mcp::runtime::settle_mcp_connect;
 use nu_protocol::Span;
 
 use crate::error::{AcpError, Result};
@@ -54,6 +55,16 @@ impl<R: RuntimeBuilder> AcpSessionManager<R> {
         let mut translator = EventTranslator::new(session_id);
         let result = {
             let mut runtime = session.runtime.lock().await;
+            // The session's MCP connect runs off `session/new`, so its batch
+            // lands here, before the turn reads the tool catalog: the first
+            // prompt sees every server that came up. The receiver is consumed
+            // once, so a later prompt waits for nothing.
+            let connect = session
+                .mcp_connect
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner())
+                .take();
+            settle_mcp_connect(&mut *runtime, connect).await;
             let pending = runtime
                 .interactive_pending_arc()
                 .unwrap_or_else(|| Arc::new(StdMutex::new(HashMap::new())));

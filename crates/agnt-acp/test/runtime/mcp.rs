@@ -1,6 +1,4 @@
-//! MCP merge and MCP tool-definition mapping tests for `build_acp_runtime()`.
-
-use agnt_runtime::tools::mcp::client::McpToolDefinition;
+//! MCP merge and background-connect tests for `build_acp_runtime()`.
 
 use super::runtime_support::*;
 use super::*;
@@ -24,7 +22,7 @@ async fn test_runtime_build_acp_runtime_merges_distinct_mcp_servers() -> Result<
     let client_servers = vec![disabled_http_server("client_only")];
 
     // -- Exec
-    let runtime = build_acp_runtime(make_params(
+    let runtime = build_runtime(make_params(
         temp.path().to_path_buf(),
         config_path,
         client_servers,
@@ -59,7 +57,7 @@ async fn test_runtime_build_acp_runtime_client_mcp_server_wins_on_collision() ->
     let client_servers = vec![disabled_http_server("shared")];
 
     // -- Exec
-    let runtime = build_acp_runtime(make_params(
+    let runtime = build_runtime(make_params(
         temp.path().to_path_buf(),
         config_path,
         client_servers,
@@ -87,65 +85,75 @@ async fn test_runtime_build_acp_runtime_client_mcp_server_wins_on_collision() ->
 }
 
 // ---------------------------------------------------------------------------
-// MCP tool definition mapping
+// Background connect
 // ---------------------------------------------------------------------------
 
-#[test]
-fn test_runtime_mcp_tool_definition_uses_tool_metadata() -> Result<()> {
+/// IF the merged server list is empty, THEN the builder SHALL spawn no connect.
+#[tokio::test]
+async fn test_runtime_build_acp_runtime_no_mcp_server_spawns_no_connect() -> Result<()> {
     // -- Setup & Fixtures
-    let tool = McpToolDefinition {
-        server: "srv".to_string(),
-        name: "mcp__srv__search".to_string(),
-        raw_name: "search".to_string(),
-        description: Some("Search things".to_string()),
-        parameters: Some(serde_json::json!({"type": "object"})),
-    };
+    force_env_only_vault();
+    let temp = tempfile::tempdir()?;
+    let config_path = write_config(temp.path(), BASE_CONFIG)?;
+    let store = memory_store_type();
 
     // -- Exec
-    let def = mcp_tool_definition(&tool).map_err(|e| format!("{e:?}"))?;
+    let (runtime, mcp_connect) = build_acp_runtime(make_params(
+        temp.path().to_path_buf(),
+        config_path,
+        Vec::new(),
+        store,
+    ))
+    .await
+    .map_err(|e| format!("should build runtime: {e:?}"))?;
 
     // -- Check
-    assert_eq!(def.name.to_string(), "mcp__srv__search");
-    assert_eq!(def.description, "Search things");
-    assert_eq!(def.parameters, serde_json::json!({"type": "object"}));
+    assert!(
+        mcp_connect.is_none(),
+        "a session with no MCP server must spawn no connect"
+    );
+    assert!(
+        runtime.mcp_lifecycle_projection().is_empty(),
+        "no configured server means no connecting row"
+    );
     Ok(())
 }
 
-#[test]
-fn test_runtime_mcp_tool_definition_falls_back_to_defaults() -> Result<()> {
+/// IF the merged server list names a server, THEN the builder SHALL hand back
+/// the connect's receiving end for the session to settle at its first prompt.
+#[tokio::test]
+async fn test_runtime_build_acp_runtime_configured_server_spawns_a_connect() -> Result<()> {
     // -- Setup & Fixtures
-    let tool = McpToolDefinition {
-        server: "srv".to_string(),
-        name: "mcp__srv__ping".to_string(),
-        raw_name: "ping".to_string(),
-        description: None,
-        parameters: None,
-    };
+    force_env_only_vault();
+    let temp = tempfile::tempdir()?;
+    let config_path = write_config(temp.path(), BASE_CONFIG)?;
+    let store = memory_store_type();
+    let client_servers = vec![disabled_http_server("client_only")];
 
     // -- Exec
-    let def = mcp_tool_definition(&tool).map_err(|e| format!("{e:?}"))?;
+    let (runtime, mcp_connect) = build_acp_runtime(make_params(
+        temp.path().to_path_buf(),
+        config_path,
+        client_servers,
+        store,
+    ))
+    .await
+    .map_err(|e| format!("should build runtime: {e:?}"))?;
 
-    // -- Check
-    assert_eq!(def.description, "MCP tool from server 'srv'");
-    assert_eq!(def.parameters["type"], "object");
-    assert_eq!(def.parameters["required"][0], "args");
+    // -- Check: the connect is pending on its channel while the session is built,
+    // and the projection seeds the configured server before any batch lands.
+    assert!(
+        mcp_connect.is_some(),
+        "a configured server must spawn a connect"
+    );
+    let projection = runtime.mcp_lifecycle_projection();
+    let row = projection
+        .first()
+        .ok_or("the projection must seed the configured server")?;
+    assert_eq!(row.name, "client_only");
+    assert!(
+        !row.connected,
+        "the row must seed unconnected: the connect has not answered yet"
+    );
     Ok(())
-}
-
-#[test]
-fn test_runtime_mcp_tool_definition_rejects_empty_tool_name() {
-    // -- Setup & Fixtures
-    let tool = McpToolDefinition {
-        server: "srv".to_string(),
-        name: String::new(),
-        raw_name: String::new(),
-        description: None,
-        parameters: None,
-    };
-
-    // -- Exec
-    let result = mcp_tool_definition(&tool);
-
-    // -- Check
-    assert!(result.is_err(), "an empty MCP tool name must be rejected");
 }

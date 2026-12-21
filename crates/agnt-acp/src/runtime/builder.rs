@@ -18,22 +18,28 @@ use agnt_runtime::tools::closure::{ClosureEvaluator, ClosureRegistry};
 use agnt_runtime::tools::handler::McpToolRegistry;
 use agnt_runtime::tools::handler::builtin_tool::register_builtin;
 use agnt_runtime::tools::mcp::config::McpConfig;
-use agnt_runtime::tools::mcp::runtime::{CONNECT_DEADLINE, connect_servers};
-use agnt_runtime::types::{EmptyToolName, ToolDefinition};
+use agnt_runtime::tools::mcp::runtime::{McpRuntime, connecting_projection, spawn_mcp_connect};
+use agnt_runtime::types::ToolDefinition;
 
 use crate::engine_stub::AcpEngineStub;
 use crate::error::{AcpError, Result};
 use crate::fs_tools::{make_acp_edit_tool, make_acp_read_tool};
 
 use super::params::AcpRuntimeParams;
-use super::support::{map_config_load_error, mcp_tool_definition, merge_mcp_servers};
+use super::support::{map_config_load_error, merge_mcp_servers};
 
-/// Build an `AgentConversationRuntime` for one ACP session.
+/// Build an `AgentConversationRuntime` for one ACP session, and hand back the
+/// receiving end of the background MCP connect when the session spawned one.
 ///
 /// Configuration comes from `params.paths` only — ACP has no CLI flags.
 /// Built-in tools are registered directly on a fresh tool server; closure tools
 /// are never registered because ACP has no Nushell engine.
-pub async fn build_acp_runtime(params: AcpRuntimeParams) -> Result<AgentConversationRuntime> {
+pub async fn build_acp_runtime(
+    params: AcpRuntimeParams,
+) -> Result<(
+    AgentConversationRuntime,
+    Option<tokio::sync::mpsc::Receiver<McpRuntime>>,
+)> {
     let AcpRuntimeParams {
         cwd,
         mcp_servers,
@@ -151,42 +157,24 @@ pub async fn build_acp_runtime(params: AcpRuntimeParams) -> Result<AgentConversa
         tool_server_handle.add_dynamic_tool(tool);
     }
 
-    let mcp_runtime = if merged_mcp.is_empty() {
-        None
-    } else {
-        Some(
-            connect_servers(
-                &tool_server_handle,
-                &merged_mcp,
-                Some(cwd.as_path()),
-                max_tool_result_bytes,
-                plugin_config.vault.as_ref(),
-                CONNECT_DEADLINE,
-            )
-            .await
-            .map_err(|e| AcpError::Runtime(format!("failed to connect MCP servers: {e}")))?,
-        )
-    };
+    // The MCP connect runs off the `session/new` path, the way the CLI's does:
+    // the session composes with no MCP runtime, an empty registry, and a
+    // projection that seeds every configured server as connecting. The batch
+    // rides out of here on its channel, and the first prompt folds it into the
+    // runtime before its turn, so the first turn sees every server that came up.
+    // No configured server means no spawn at all.
+    let mcp_connect = spawn_mcp_connect(
+        &tool_server_handle,
+        &merged_mcp,
+        Some(cwd.as_path()),
+        max_tool_result_bytes,
+        plugin_config.vault.as_ref(),
+    );
+    let mcp_lifecycle_projection = connecting_projection(&merged_mcp);
+    let mcp_registry = McpToolRegistry::empty();
 
-    let discovered_mcp_tools = mcp_runtime
-        .as_ref()
-        .map(|runtime| runtime.discovered_tools().to_vec())
-        .unwrap_or_default();
-    let mcp_lifecycle_projection = mcp_runtime
-        .as_ref()
-        .map(|runtime| runtime.lifecycle_projection(&merged_mcp))
-        .unwrap_or_default();
-    let mcp_registry = McpToolRegistry::from_tools(discovered_mcp_tools.clone())
-        .map_err(|e| AcpError::Runtime(format!("failed to build MCP tool registry: {e}")))?;
-
-    let mut tool_definitions = builtin_tool_definitions()
+    let tool_definitions = builtin_tool_definitions()
         .map_err(|e| AcpError::Runtime(format!("invalid builtin tool name: {e}")))?;
-    let mcp_definitions = discovered_mcp_tools
-        .iter()
-        .map(mcp_tool_definition)
-        .collect::<core::result::Result<Vec<_>, EmptyToolName>>()
-        .map_err(|e| AcpError::Runtime(format!("invalid MCP tool name: {e}")))?;
-    tool_definitions.extend(mcp_definitions);
     let baseline_tool_definitions = tool_definitions.clone();
 
     // -- Permissions from config.toml only. ACP prompts the client, so the
@@ -262,7 +250,7 @@ pub async fn build_acp_runtime(params: AcpRuntimeParams) -> Result<AgentConversa
             tool_definitions,
             baseline_tool_definitions,
             closure_registry: ClosureRegistry::default(),
-            mcp_runtime,
+            mcp_runtime: None,
             tool_server_handle,
             mcp_lifecycle_projection,
             mcp_server_configs: merged_mcp,
@@ -313,5 +301,5 @@ pub async fn build_acp_runtime(params: AcpRuntimeParams) -> Result<AgentConversa
             .map_err(AcpError::Config)?;
     }
 
-    Ok(runtime)
+    Ok((runtime, mcp_connect))
 }

@@ -178,6 +178,14 @@ pub const SANCTIONED_GROWTH: &[SanctionedGrowth] = &[
         ],
         ruling: "user-ruled §8 fold home, task 4fbe00da, slice 424c2f07: the runtime reload consumes the store's row projection rather than the rows, so the row family and its accessors have no consumer outside the store that owns them",
     },
+    SanctionedGrowth {
+        file: "crates/agnt-testkit/test/architecture/baselines_arch6/agnt_runtime.rs",
+        keys: &[
+            "ARCH-6 agnt-runtime/src/tools/mcp/client.rs: `McpToolDefinition` has no consumer outside `agnt-runtime`",
+            "ARCH-6 agnt-runtime/src/conversation/state/provider.rs: `client` has no consumer outside `agnt-runtime`",
+        ],
+        ruling: "user-ruled ACP startup deferral, task 459d08fe, 2026-12-21: `McpToolDefinition` stays `pub` because `McpRuntime::discovered_tools()` returns it and `McpToolRegistry::from_tools` binds it, while its cross-crate consumers use the values without naming the type; the `client` row is a bridge only, and shrinks when task 46faf1c2 removes the test-only accessor",
+    },
 ];
 
 // endregion: --- Record

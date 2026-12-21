@@ -15,8 +15,10 @@ use agnt_runtime::config::Paths;
 use agnt_runtime::conversation::runtime::AgentConversationRuntime;
 use agnt_runtime::plugin::SessionObserver;
 use agnt_runtime::session::RigStoreConfig;
+use agnt_runtime::tools::mcp::runtime::McpRuntime;
 use chrono::{DateTime, Utc};
 use tokio::sync::Mutex as AsyncMutex;
+use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
 use crate::error::Result;
@@ -81,6 +83,14 @@ pub struct AcpSession {
     /// Behind its own mutex so the close path can take it without the runtime
     /// lock an in-flight turn holds.
     pub(super) agent_observer: StdMutex<Option<JoinHandle<()>>>,
+    /// The background MCP connect's receiving end, when the session spawned one.
+    ///
+    /// The session owns it, not the mode: the connect is session state. The
+    /// first prompt takes it once and folds the batch into the runtime before
+    /// its turn runs; a later prompt finds it gone and waits for nothing.
+    /// Behind its own mutex so the take never blocks on the runtime lock an
+    /// in-flight turn holds.
+    pub(super) mcp_connect: StdMutex<Option<mpsc::Receiver<McpRuntime>>>,
 }
 
 /// The channel hands of one live ACP session.
@@ -159,18 +169,23 @@ impl AcpSession {
 /// substitute runtime builder without changing the production path, which
 /// builds through [`build_acp_runtime`].
 pub trait RuntimeBuilder: Send + Sync {
-    /// Build the runtime for `params`.
+    /// Build the runtime for `params`, and hand back the receiving end of the
+    /// background MCP connect the build spawned, if any.
     fn build(
         &self,
         params: AcpRuntimeParams,
-    ) -> impl Future<Output = Result<AgentConversationRuntime>> + Send;
+    ) -> impl Future<Output = Result<(AgentConversationRuntime, Option<mpsc::Receiver<McpRuntime>>)>>
+    + Send;
 }
 
 /// Production [`RuntimeBuilder`]: builds the runtime from config.toml.
 pub struct DefaultRuntimeBuilder;
 
 impl RuntimeBuilder for DefaultRuntimeBuilder {
-    async fn build(&self, params: AcpRuntimeParams) -> Result<AgentConversationRuntime> {
+    async fn build(
+        &self,
+        params: AcpRuntimeParams,
+    ) -> Result<(AgentConversationRuntime, Option<mpsc::Receiver<McpRuntime>>)> {
         build_acp_runtime(params).await
     }
 }

@@ -9,6 +9,8 @@
 mod bearer_vault;
 #[path = "runtime/connect.rs"]
 mod connect;
+#[path = "runtime/connect_background.rs"]
+mod connect_background;
 #[path = "runtime/exposed_names.rs"]
 mod exposed_names;
 #[path = "runtime/failure.rs"]

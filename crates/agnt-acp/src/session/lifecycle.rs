@@ -184,7 +184,7 @@ impl<R: RuntimeBuilder> AcpSessionManager<R> {
         // and on every persona or model switch, and the session reads the active
         // identity from it.
         let agent_context = agnt_runtime::agent_context::AgentContext::default();
-        let mut runtime = self
+        let (mut runtime, mcp_connect) = self
             .runtime_builder
             .build(AcpRuntimeParams {
                 cwd: cwd.clone(),
@@ -229,6 +229,7 @@ impl<R: RuntimeBuilder> AcpSessionManager<R> {
                 usage,
                 session_observer: StdMutex::new(session_observer),
                 agent_observer: StdMutex::new(agent_observer),
+                mcp_connect: StdMutex::new(mcp_connect),
             }),
         );
         // `hydrated` reports whether the store already holds this session's

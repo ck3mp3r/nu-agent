@@ -69,7 +69,7 @@ async fn test_runtime_build_acp_runtime_registers_client_fs_tools() -> Result<()
     params.client_fs = Some(client_fs_state(connection, capabilities));
 
     // -- Exec
-    let runtime = build_acp_runtime(params)
+    let runtime = build_runtime(params)
         .await
         .map_err(|e| format!("should build runtime: {e:?}"))?;
     let names = visible_tool_names(&runtime);
@@ -99,7 +99,7 @@ async fn test_runtime_build_acp_runtime_client_fs_read_only_keeps_local_tools() 
     params.client_fs = Some(client_fs_state(connection, capabilities));
 
     // -- Exec
-    let runtime = build_acp_runtime(params)
+    let runtime = build_runtime(params)
         .await
         .map_err(|e| format!("should build runtime: {e:?}"))?;
     let names = visible_tool_names(&runtime);

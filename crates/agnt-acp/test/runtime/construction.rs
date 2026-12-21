@@ -23,7 +23,7 @@ async fn test_runtime_build_acp_runtime_valid_config_returns_ok() -> Result<()> 
     let store = memory_store_type();
 
     // -- Exec
-    let runtime = build_acp_runtime(make_params(cwd.clone(), config_path, Vec::new(), store))
+    let runtime = build_runtime(make_params(cwd.clone(), config_path, Vec::new(), store))
         .await
         .map_err(|e| format!("should build runtime: {e:?}"))?;
 
@@ -49,7 +49,7 @@ async fn test_runtime_build_acp_runtime_installs_interactive_pending() -> Result
     let store = memory_store_type();
 
     // -- Exec
-    let runtime = build_acp_runtime(make_params(
+    let runtime = build_runtime(make_params(
         temp.path().to_path_buf(),
         config_path,
         Vec::new(),
@@ -76,7 +76,7 @@ async fn test_runtime_build_acp_runtime_missing_config_returns_config_error() ->
     let store = memory_store_type();
 
     // -- Exec
-    let result = build_acp_runtime(make_params(
+    let result = build_runtime(make_params(
         temp.path().to_path_buf(),
         missing,
         Vec::new(),
@@ -117,7 +117,7 @@ base_url = "http://localhost:11434"
     let store = memory_store_type();
 
     // -- Exec
-    let result = build_acp_runtime(make_params(
+    let result = build_runtime(make_params(
         temp.path().to_path_buf(),
         config_path,
         Vec::new(),
@@ -151,7 +151,7 @@ async fn test_runtime_build_acp_runtime_registers_builtin_tools() -> Result<()> 
     let store = memory_store_type();
 
     // -- Exec
-    let runtime = build_acp_runtime(make_params(
+    let runtime = build_runtime(make_params(
         temp.path().to_path_buf(),
         config_path,
         Vec::new(),
@@ -180,7 +180,7 @@ async fn test_runtime_build_acp_runtime_has_no_closure_tools() -> Result<()> {
     let store = memory_store_type();
 
     // -- Exec
-    let runtime = build_acp_runtime(make_params(
+    let runtime = build_runtime(make_params(
         temp.path().to_path_buf(),
         config_path,
         Vec::new(),

@@ -111,7 +111,7 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
     (
         ARCH_8,
         &[
-            "ARCH-8 agnt-acp/src/session/types.rs:65: `Bus` is a struct field",
+            "ARCH-8 agnt-acp/src/session/types.rs:67: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/conversation/builder.rs:301: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/conversation/compaction/compactor.rs:105: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/conversation/compaction/compactor.rs:130: `Bus` is a parameter",
@@ -162,15 +162,15 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
         ARCH_10,
         &[
             "ARCH-10 agnt-acp/src/runtime/builder.rs:10: AgentConversationRuntime",
-            "ARCH-10 agnt-acp/src/runtime/builder.rs:36: AgentConversationRuntime",
+            "ARCH-10 agnt-acp/src/runtime/builder.rs:40: AgentConversationRuntime",
             "ARCH-10 agnt-acp/src/runtime/mod.rs:36: AgentConversationRuntime",
             "ARCH-10 agnt-acp/src/session/mod.rs:42: AgentConversationRuntime",
             "ARCH-10 agnt-acp/src/session/support.rs:33: AgentConversationRuntime",
             "ARCH-10 agnt-acp/src/session/support.rs:9: AgentConversationRuntime",
-            "ARCH-10 agnt-acp/src/session/types.rs:166: AgentConversationRuntime",
-            "ARCH-10 agnt-acp/src/session/types.rs:173: AgentConversationRuntime",
+            "ARCH-10 agnt-acp/src/session/types.rs:177: AgentConversationRuntime",
+            "ARCH-10 agnt-acp/src/session/types.rs:188: AgentConversationRuntime",
             "ARCH-10 agnt-acp/src/session/types.rs:15: AgentConversationRuntime",
-            "ARCH-10 agnt-acp/src/session/types.rs:66: AgentConversationRuntime",
+            "ARCH-10 agnt-acp/src/session/types.rs:68: AgentConversationRuntime",
         ],
     ),
     (ARCH_11B, &[]),
