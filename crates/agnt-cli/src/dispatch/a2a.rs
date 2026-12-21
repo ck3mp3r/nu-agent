@@ -11,7 +11,7 @@ use std::sync::Arc;
 use agnt_a2a::{AgentBuilder, Skill};
 use agnt_runtime::agent_context::AgentContext;
 use agnt_runtime::conversation::builder::{
-    AgentRuntimeBuilder, BuildInput, McpAssembly, McpConnectError, ToolAssembly,
+    AgentRuntimeBuilder, McpAssembly, McpConnectError, ToolAssembly,
 };
 use agnt_runtime::conversation::mode_logic::AgentMode;
 use agnt_runtime::conversation::runtime_build::{
@@ -203,12 +203,16 @@ pub async fn run_a2a(args: &AgentArgs, a2a: &A2aArgs) -> Result<()> {
         log::warn!("{err}");
     }
 
+    // Signal bus shared by tool registration and the runtime.
+    let bus = agnt_runtime::bus::Bus::default();
+
     // The shared assembly: one tool server every tool registers into, the
     // tool-result byte budget the config resolves to, and the MCP registry path.
     // The a2a subcommand connects its MCP servers before the session composes:
     // a peer task may arrive at any moment, so no row of the surface may say a
     // server is still connecting.
-    let builder = AgentRuntimeBuilder::new(&config, cwd.clone(), paths.agents_dir.clone());
+    let builder =
+        AgentRuntimeBuilder::new(&config, cwd.clone(), paths.agents_dir.clone(), bus.clone());
     let mcp: McpAssembly = builder
         .connect_mcp(&mcp_config.mcp, plugin_config.vault.as_ref())
         .await
@@ -235,7 +239,7 @@ pub async fn run_a2a(args: &AgentArgs, a2a: &A2aArgs) -> Result<()> {
         .map_err(|e| Error::Custom(format!("Invalid tool name: {e}")))?;
 
     let resolver = DefaultSessionResolver::new(rig.clone());
-    let mut session_resolution = resolver
+    let session_resolution = resolver
         .resolve(SessionResolutionInput {
             resolves_session: mode.resolves_session(),
             session_id,
@@ -243,9 +247,6 @@ pub async fn run_a2a(args: &AgentArgs, a2a: &A2aArgs) -> Result<()> {
         })
         .await
         .map_err(Error::from)?;
-
-    // Signal bus shared by tool registration and the runtime.
-    let bus = agnt_runtime::bus::Bus::default();
 
     // The session's own Nushell: plugin scripts run in it, in-process. The CLI
     // owns the engine, so nothing here reaches `nu_plugin_agent`. Its display
@@ -265,16 +266,14 @@ pub async fn run_a2a(args: &AgentArgs, a2a: &A2aArgs) -> Result<()> {
     );
 
     let () = builder
-        .build(BuildInput {
-            closure_registry: &closure_registry,
-            engine: Arc::clone(&engine),
-            span: Span::unknown(),
+        .build(
+            &closure_registry,
+            Arc::clone(&engine),
+            Span::unknown(),
             tool_timeout,
-            session: session_resolution.session.as_mut(),
-            bus: bus.clone(),
-            audit_log_path: paths.audit_log_path.clone(),
-            grammar_stores: Arc::clone(&grammar_stores),
-        })
+            paths.audit_log_path.clone(),
+            Arc::clone(&grammar_stores),
+        )
         .await
         .map_err(Error::from)?;
 

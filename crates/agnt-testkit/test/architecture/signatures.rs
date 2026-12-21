@@ -66,6 +66,20 @@ const WRAPPED_FIELD: &str = "pub struct Holder {\n    pub bus: Arc<Bus>,\n}\n";
 const ROOT_SOURCE: &str = "conversation/runtime/mod.rs";
 const ROOT_FIELD: &str = "pub struct AgentRuntime {\n    bus: Bus,\n}\n";
 
+/// The assembly builder's own file: it may hold the bus and spell the build
+/// input the roots hand it.
+const BUILDER_SOURCE: &str = "conversation/builder.rs";
+const BUILDER_INPUT: &str = concat!(
+    "pub struct BuildInput<'a> {\n",
+    "    pub bus: Bus,\n",
+    "    pub session: Option<&'a mut Session>,\n",
+    "}\n",
+    "pub struct AgentRuntimeBuilder;\n",
+    "impl AgentRuntimeBuilder {\n",
+    "    pub fn build(&self, bus: Bus, input: &BuildInput<'_>) {}\n",
+    "}\n",
+);
+
 // endregion: --- Fixtures
 
 // region:    --- Drivers
@@ -269,6 +283,26 @@ fn test_signatures_arch_8_whole_bus_exempts_the_composition_root() -> Result<()>
     // -- Setup & Fixtures
     let root = support::fixture_root("arch-8-root-field")?;
     support::write_source(&root, CRATE, ROOT_SOURCE, ROOT_FIELD)?;
+    support::write_source(&root, CRATE, SOURCE, BY_VALUE_PARAMETER)?;
+    let ws = Workspace::from_root(&root)?;
+
+    // -- Exec
+    let found = arch_8_whole_bus(&ws);
+
+    // -- Check
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert_eq!(found[0].site, "agnt-runtime/src/mod.rs:1");
+    Ok(())
+}
+
+/// WHEN the assembly builder's own file holds the bus in a field and takes it
+/// as a parameter, THEN the assertion SHALL report nothing there and SHALL still
+/// report the rogue file: the exemption is the file's, not the walk's.
+#[test]
+fn test_signatures_arch_8_whole_bus_exempts_the_assembly_builder() -> Result<()> {
+    // -- Setup & Fixtures
+    let root = support::fixture_root("arch-8-builder-input")?;
+    support::write_source(&root, CRATE, BUILDER_SOURCE, BUILDER_INPUT)?;
     support::write_source(&root, CRATE, SOURCE, BY_VALUE_PARAMETER)?;
     let ws = Workspace::from_root(&root)?;
 

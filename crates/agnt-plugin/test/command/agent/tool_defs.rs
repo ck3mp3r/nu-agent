@@ -62,8 +62,12 @@ fn peer_tools_absent_when_none_injected() -> Result<()> {
     let closure_registry = agnt_runtime::tools::closure::ClosureRegistry::default();
     let agents_config = agnt_runtime::config::AgentsConfig::default();
     let cwd = std::path::Path::new("/tmp");
-    let builder =
-        AgentRuntimeBuilder::new(&Config::default(), cwd.to_path_buf(), cwd.to_path_buf());
+    let builder = AgentRuntimeBuilder::new(
+        &Config::default(),
+        cwd.to_path_buf(),
+        cwd.to_path_buf(),
+        agnt_runtime::bus::Bus::default(),
+    );
     let mcp = builder.defer_mcp(&[], None);
 
     let assembly = builder.assemble(&mcp, &closure_registry, &agents_config, Vec::new())?;
@@ -118,8 +122,12 @@ fn peer_tools_present_when_injected() -> Result<()> {
     let closure_registry = agnt_runtime::tools::closure::ClosureRegistry::default();
     let agents_config = agnt_runtime::config::AgentsConfig::default();
     let cwd = std::path::Path::new("/tmp");
-    let builder =
-        AgentRuntimeBuilder::new(&Config::default(), cwd.to_path_buf(), cwd.to_path_buf());
+    let builder = AgentRuntimeBuilder::new(
+        &Config::default(),
+        cwd.to_path_buf(),
+        cwd.to_path_buf(),
+        agnt_runtime::bus::Bus::default(),
+    );
     let mcp = builder.defer_mcp(&[], None);
     let peer_definitions = peer_definitions(&["tasks_send", "tasks_get", "tasks_list"])?;
 

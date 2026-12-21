@@ -297,16 +297,17 @@ pub(crate) fn assemble_tool_definitions(
 /// Input required to register every tool group on the builder's tool server.
 ///
 /// All binary-level extraction (CLI flags, EvaluatedCall parsing) must be
-/// completed before constructing this struct. The builder operates entirely on
-/// pre-extracted values so that `nu_plugin::EvaluatedCall` never enters core.
-pub struct BuildInput<'a> {
+/// completed before the root hands the builder its inputs. The builder operates
+/// entirely on pre-extracted values so that `nu_plugin::EvaluatedCall` never
+/// enters core.
+pub(crate) struct BuildInput<'a> {
     pub closure_registry: &'a ClosureRegistry,
     pub engine: Arc<dyn ClosureEvaluator>,
     /// Span used for error labels (call.head in the binary).
     pub span: Span,
     pub tool_timeout: std::time::Duration,
-    pub session: Option<&'a mut crate::session::Session>,
-    /// Signal bus for tool cancellation and events.
+    /// Signal bus for tool cancellation and events: the one the builder holds,
+    /// handed to it by the composition root.
     pub bus: Bus,
     /// The resolved tool audit log file
     /// ([`Paths::audit_log_path`](crate::config::Paths::audit_log_path)).
@@ -361,19 +362,21 @@ pub enum McpConnectError {
 /// no `OrchestratorState` and calls no `adapt_closures`: the layer boundary
 /// holds at the builder.
 ///
-/// The session's signal bus is the root's own: the composition-root files are
-/// the only ones that hold the whole bus.
+/// The session's signal bus is the root's own: the root hands the one `Bus` it
+/// created to the builder, which holds it and spells the build input from it.
 pub struct AgentRuntimeBuilder {
     tool_server_handle: ToolServerHandle,
     max_tool_result_bytes: usize,
     cwd: PathBuf,
     agents_dir: PathBuf,
+    bus: Bus,
 }
 
 impl AgentRuntimeBuilder {
-    /// Create the one tool server every tool registers into, and take the
-    /// tool-result byte budget the config resolves to.
-    pub fn new(config: &Config, cwd: PathBuf, agents_dir: PathBuf) -> Self {
+    /// Create the one tool server every tool registers into, take the
+    /// tool-result byte budget the config resolves to, and hold the composition
+    /// root's signal bus.
+    pub fn new(config: &Config, cwd: PathBuf, agents_dir: PathBuf, bus: Bus) -> Self {
         Self {
             tool_server_handle: ToolServer::new().run(),
             max_tool_result_bytes: config
@@ -381,6 +384,7 @@ impl AgentRuntimeBuilder {
                 .unwrap_or(defaults::MAX_TOOL_RESULT_BYTES),
             cwd,
             agents_dir,
+            bus,
         }
     }
 
@@ -507,15 +511,35 @@ impl AgentRuntimeBuilder {
     }
 
     /// Register all tools and wire multi-agent infrastructure.
-    pub async fn build(&self, input: BuildInput<'_>) -> Result<(), LabeledError> {
+    ///
+    /// The root names the inputs it holds; the builder spells the `BuildInput`
+    /// from them and from the bus it holds.
+    pub async fn build(
+        &self,
+        closure_registry: &ClosureRegistry,
+        engine: Arc<dyn ClosureEvaluator>,
+        span: Span,
+        tool_timeout: std::time::Duration,
+        audit_log_path: PathBuf,
+        grammar_stores: Arc<GrammarStores>,
+    ) -> Result<(), LabeledError> {
         use crate::hook::adapter::closure::adapt_closures;
+
+        let input = BuildInput {
+            closure_registry,
+            engine,
+            span,
+            tool_timeout,
+            bus: self.bus.clone(),
+            audit_log_path,
+            grammar_stores,
+        };
 
         let BuildInput {
             closure_registry,
             engine,
             span,
             tool_timeout,
-            session: _,
             bus,
             audit_log_path,
             grammar_stores,

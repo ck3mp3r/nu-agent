@@ -14,7 +14,7 @@ use crate::command::logging;
 use crate::plugin::AgentPlugin;
 use agnt_runtime::agent_context::AgentContext;
 use agnt_runtime::conversation::{
-    builder::{AgentRuntimeBuilder, BuildInput, McpAssembly, McpConnectError},
+    builder::{AgentRuntimeBuilder, McpAssembly, McpConnectError},
     runtime_build::{RuntimeBuildParams, build_runtime},
 };
 use agnt_runtime::session::resolver::{
@@ -212,12 +212,16 @@ impl super::Agent {
             false,
         )?;
 
+        // Signal bus shared by tool registration and the runtime.
+        let bus = agnt_runtime::bus::Bus::default();
+
         // The shared assembly: one tool server every tool registers into, the
         // tool-result byte budget the config resolves to, and the MCP registry
         // path. This path connects its MCP servers before the session composes:
         // the piped turn starts at once, so a deferral would only move the wait
         // into it.
-        let builder = AgentRuntimeBuilder::new(&config, cwd.clone(), paths.agents_dir.clone());
+        let builder =
+            AgentRuntimeBuilder::new(&config, cwd.clone(), paths.agents_dir.clone(), bus.clone());
         let mcp: McpAssembly = builder
             .connect_mcp(&mcp_config.mcp, plugin_config.vault.as_ref())
             .await
@@ -240,7 +244,7 @@ impl super::Agent {
             .map_err(|e| LabeledError::new("Invalid tool name").with_label(e, call.head))?;
 
         let resolver = DefaultSessionResolver::new(rig.clone());
-        let mut session_resolution = resolver
+        let session_resolution = resolver
             .resolve(SessionResolutionInput {
                 // The plugin command is a single piped turn inside Nushell: it has
                 // no terminal mode, so it keeps the session-less default and
@@ -251,23 +255,16 @@ impl super::Agent {
             })
             .await?;
 
-        // Signal bus shared by tool registration and the runtime.
-        let bus = agnt_runtime::bus::Bus::default();
-
-        super::setup::register_tools(
-            &builder,
-            BuildInput {
-                closure_registry: &closure_registry,
-                engine: engine_arc.clone(),
-                span: call.head,
+        builder
+            .build(
+                &closure_registry,
+                engine_arc.clone(),
+                call.head,
                 tool_timeout,
-                session: session_resolution.session.as_mut(),
-                bus: bus.clone(),
-                audit_log_path: paths.audit_log_path.clone(),
-                grammar_stores: Arc::clone(&grammar_stores),
-            },
-        )
-        .await?;
+                paths.audit_log_path.clone(),
+                Arc::clone(&grammar_stores),
+            )
+            .await?;
 
         let mcp_caller_cwd = cwd.clone();
 

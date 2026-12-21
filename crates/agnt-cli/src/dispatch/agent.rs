@@ -5,9 +5,7 @@ use std::io::IsTerminal;
 use std::sync::Arc;
 
 use agnt_runtime::agent_context::AgentContext;
-use agnt_runtime::conversation::builder::{
-    AgentRuntimeBuilder, BuildInput, McpAssembly, ToolAssembly,
-};
+use agnt_runtime::conversation::builder::{AgentRuntimeBuilder, McpAssembly, ToolAssembly};
 use agnt_runtime::conversation::mode_logic::AgentMode;
 use agnt_runtime::conversation::runtime_build::{
     RuntimeBuildParams, apply_persona_config, apply_persona_model, build_runtime,
@@ -140,9 +138,13 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
         mode,
     );
 
+    // Signal bus shared by tool registration and the runtime.
+    let bus = agnt_runtime::bus::Bus::default();
+
     // The shared assembly: one tool server every tool registers into, the
     // tool-result byte budget the config resolves to, and the MCP registry path.
-    let builder = AgentRuntimeBuilder::new(&config, cwd.clone(), paths.agents_dir.clone());
+    let builder =
+        AgentRuntimeBuilder::new(&config, cwd.clone(), paths.agents_dir.clone(), bus.clone());
 
     // The MCP connect runs off the startup path. The session composes with no
     // MCP runtime, an empty registry, and a projection of connecting rows; the
@@ -160,7 +162,7 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
         .map_err(|e| Error::Custom(format!("Invalid tool name: {e}")))?;
 
     let resolver = DefaultSessionResolver::new(rig.clone());
-    let mut session_resolution = resolver
+    let session_resolution = resolver
         .resolve(SessionResolutionInput {
             resolves_session: mode.resolves_session(),
             session_id,
@@ -168,9 +170,6 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
         })
         .await
         .map_err(Error::from)?;
-
-    // Signal bus shared by tool registration and the runtime.
-    let bus = agnt_runtime::bus::Bus::default();
 
     // The session's own Nushell: plugin scripts run in it, in-process. The CLI
     // owns the engine, so nothing here reaches `nu_plugin_agent`. Its display
@@ -190,16 +189,14 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
     );
 
     let () = builder
-        .build(BuildInput {
-            closure_registry: &closure_registry,
-            engine: Arc::clone(&engine),
-            span: Span::unknown(),
+        .build(
+            &closure_registry,
+            Arc::clone(&engine),
+            Span::unknown(),
             tool_timeout,
-            session: session_resolution.session.as_mut(),
-            bus: bus.clone(),
-            audit_log_path: paths.audit_log_path.clone(),
-            grammar_stores: Arc::clone(&grammar_stores),
-        })
+            paths.audit_log_path.clone(),
+            Arc::clone(&grammar_stores),
+        )
         .await
         .map_err(Error::from)?;
 

@@ -79,9 +79,10 @@ pub const TYPES: &str = "TYPES";
 /// because the channel sets differ per drawer; a shared type would move one
 /// drawer's knowledge into the other, and cross-surface reuse is forbidden.
 ///
-/// ARCH-8's row is the 17-site ratchet: every production site outside the
-/// composition root that takes or hands out the whole bus is recorded, and the
-/// row only ever shrinks.
+/// ARCH-8's row is the ratchet of every production site outside the exempt
+/// assembly files that takes or hands out the whole bus, and the row only ever
+/// shrinks. Exempting a file removes its rows in the same change: an exempted
+/// site is not a violation, so its row no longer renders.
 ///
 /// ARCH-5's row holds the one rig test double a production source still names:
 /// the `CachedProviderClient::Mock` payload, which is how the fabric injects a
@@ -112,7 +113,6 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
         ARCH_8,
         &[
             "ARCH-8 agnt-acp/src/session/types.rs:67: `Bus` is a struct field",
-            "ARCH-8 agnt-runtime/src/conversation/builder.rs:310: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/conversation/compaction/compactor.rs:105: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/conversation/compaction/compactor.rs:130: `Bus` is a parameter",
             "ARCH-8 agnt-runtime/src/conversation/compaction/compactor.rs:146: `Bus` is a parameter",

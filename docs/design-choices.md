@@ -42,8 +42,9 @@ Forbidden edges:
 - `crates/agnt-runtime/src/conversation/runtime/mod.rs`
 - `crates/agnt-runtime/src/conversation/runtime_build.rs`
 - `crates/agnt-runtime/src/conversation/runtime_parts.rs`
+- `crates/agnt-runtime/src/conversation/builder.rs`
 
-The architecture walkers carry these same three paths, split between their two checks: the `ROOT_FILES` constants in `crates/agnt-testkit/src/architecture/assertions/` are what exempt the aggregate name and the whole bus from being counted there. The exception is therefore mechanical and already part of the design. It is recorded here once, so the question does not return at review.
+The architecture walkers carry these same four paths, split between their two checks: the `ROOT_FILES` constants in `crates/agnt-testkit/src/architecture/assertions/` are what exempt the aggregate name and the whole bus from being counted there. The ruling of 2026-12-21 admits the assembly builder into the bus exemption, so the four roots hand it the one bus each creates and it spells the build input; a caller outside the composition roots reaching that bus-holding file stays a review finding. The exception is therefore mechanical and already part of the design. It is recorded here once, so the question does not return at review.
 
 A genuine extraction is still the legitimate path, and it grows no baseline row: move behavior onto a non-aggregate type that owns it, re-cut to the channels it needs, so no extracted file has to name the aggregate and no signature hands out the whole bus. That is an extraction; a text-split of the façade is not.
 

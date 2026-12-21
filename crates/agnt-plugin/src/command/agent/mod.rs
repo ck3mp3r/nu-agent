@@ -5,7 +5,6 @@ mod permissions;
 mod persona;
 mod run_command;
 mod runtime_build;
-mod setup;
 pub(crate) mod tool_defs;
 
 pub use args::{extract_tool_timeout, extract_tools_from_call, session_flags};

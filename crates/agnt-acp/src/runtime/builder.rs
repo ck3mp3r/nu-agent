@@ -77,8 +77,9 @@ pub async fn build_acp_runtime(
     // -- Shared assembly: one tool server every tool registers into, and the
     // tool-result byte budget the config resolves to. ACP registers built-ins
     // only and has no closure tools.
-    let builder = AgentRuntimeBuilder::new(&config, cwd.clone(), paths.agents_dir.clone());
     let bus = agnt_runtime::bus::Bus::default();
+    let builder =
+        AgentRuntimeBuilder::new(&config, cwd.clone(), paths.agents_dir.clone(), bus.clone());
 
     // -- Built-in tools. When the client advertises both filesystem
     // capabilities, the `read` and `edit` tools route through the client's

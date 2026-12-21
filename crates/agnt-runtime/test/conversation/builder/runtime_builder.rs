@@ -8,7 +8,7 @@ use super::*;
 
 use crate::bus::Bus;
 use crate::config::Config;
-use crate::conversation::builder::{AgentRuntimeBuilder, BuildInput};
+use crate::conversation::builder::AgentRuntimeBuilder;
 use crate::tools::closure::{ClosureParameter, ClosureRegistry, NoopEvaluator, ResolvedClosure};
 use crate::tools::handler::tree_sitter::GrammarStores;
 use nu_protocol::engine::Closure;
@@ -88,18 +88,16 @@ async fn build_with(
     let temp = tempfile::tempdir()?;
     let guard = DataHomeGuard::apply(temp.path());
     let cwd = temp.path().to_path_buf();
-    let builder = AgentRuntimeBuilder::new(&Config::default(), cwd.clone(), cwd);
+    let builder = AgentRuntimeBuilder::new(&Config::default(), cwd.clone(), cwd, Bus::default());
     builder
-        .build(BuildInput {
-            closure_registry: registry,
-            engine: std::sync::Arc::new(NoopEvaluator),
-            span: Span::unknown(),
-            tool_timeout: Duration::from_secs(5),
-            session: None,
-            bus: Bus::default(),
-            audit_log_path: temp.path().join("tool_audit.log"),
-            grammar_stores: std::sync::Arc::new(GrammarStores::default()),
-        })
+        .build(
+            registry,
+            std::sync::Arc::new(NoopEvaluator),
+            Span::unknown(),
+            Duration::from_secs(5),
+            temp.path().join("tool_audit.log"),
+            std::sync::Arc::new(GrammarStores::default()),
+        )
         .await
         .map_err(|e| format!("build must succeed: {e}"))?;
     let handle = builder.tool_server_handle().clone();

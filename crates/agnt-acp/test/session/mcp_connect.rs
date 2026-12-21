@@ -29,7 +29,12 @@ fn unconnectable(name: &str) -> McpServerConfig {
 /// The batch an all-failing connect leaves: one failure row naming the server.
 async fn failed_batch(name: &str) -> Result<McpRuntime> {
     let cwd = std::env::temp_dir();
-    let builder = AgentRuntimeBuilder::new(&Config::default(), cwd.clone(), cwd);
+    let builder = AgentRuntimeBuilder::new(
+        &Config::default(),
+        cwd.clone(),
+        cwd,
+        agnt_runtime::bus::Bus::default(),
+    );
     let mcp = builder
         .connect_mcp(&[unconnectable(name)], None)
         .await
