@@ -19,7 +19,7 @@ use agnt_runtime::tools::handler::McpToolRegistry;
 use agnt_runtime::tools::handler::builtin_tool::register_builtin;
 use agnt_runtime::tools::mcp::config::McpConfig;
 use agnt_runtime::tools::mcp::runtime::{CONNECT_DEADLINE, connect_servers};
-use agnt_runtime::types::{Completion, DynModel, EmptyToolName, ToolDefinition};
+use agnt_runtime::types::{EmptyToolName, ToolDefinition};
 
 use crate::engine_stub::AcpEngineStub;
 use crate::error::{AcpError, Result};
@@ -214,13 +214,13 @@ pub async fn build_acp_runtime(params: AcpRuntimeParams) -> Result<AgentConversa
     let cached_available_skills =
         agnt_runtime::protocol::skills::render_available_skills_preamble(&cwd);
 
-    // -- Model and compactor share one erased model per consumer
-    let mut provider = ProviderState::new(config.clone(), Some(plugin_config.clone()));
-    let (compactor_model, _wire_vendor) = provider
-        .build_dyn_model()
-        .await
-        .map_err(|e| AcpError::Runtime(format!("failed to build compactor model: {e}")))?;
-    let compactor_model: Arc<Mutex<DynModel<Completion>>> = Arc::new(Mutex::new(compactor_model));
+    // -- Provider: the session composes with its model slot pending
+    //
+    // Nothing builds here: the shared slot starts empty, so `session/new` waits
+    // on no provider client (a Copilot OAuth round trip is one), and the first
+    // turn builds the model. ACP dispatches compaction only after a turn, so no
+    // consumer reads the slot before that build.
+    let provider = ProviderState::new(config.clone(), Some(plugin_config.clone()));
 
     let engine: Arc<dyn ClosureEvaluator> = Arc::new(AcpEngineStub);
 
@@ -288,7 +288,7 @@ pub async fn build_acp_runtime(params: AcpRuntimeParams) -> Result<AgentConversa
             paths,
             bus,
             agent_context,
-            compactor_model: Some(compactor_model),
+            compactor_model: None,
         },
     )
     .await

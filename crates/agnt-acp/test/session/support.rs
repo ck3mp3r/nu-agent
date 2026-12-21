@@ -198,7 +198,6 @@ impl RuntimeBuilder for MockRuntimeBuilder {
             Some(spec) => scripted.priced_as(spec),
             None => scripted,
         };
-        let compactor_model = model.clone();
         let config = Config {
             provider: "ollama".to_string(),
             // The session's block serves the ollama-cloud cache section, as a
@@ -284,7 +283,10 @@ impl RuntimeBuilder for MockRuntimeBuilder {
                 paths,
                 bus,
                 agent_context,
-                compactor_model: Some(Arc::new(Mutex::new(compactor_model.erase()))),
+                // No pre-seeded compactor: the compactor shares the runtime's
+                // own slot cell, which starts empty and fills at the first turn,
+                // exactly as the production builder composes it.
+                compactor_model: None,
             },
         )
         .await

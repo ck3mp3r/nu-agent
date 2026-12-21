@@ -182,7 +182,9 @@ async fn successful_run_compaction_clears_the_latch() -> Result<()> {
     let meter = crate::hook::AnchorMeter::default();
     let store_latch: crate::hook::StoreLatch = Default::default();
     store_latch.latch("dead");
-    let model = compaction.model();
+    let model = compaction
+        .model()
+        .ok_or("the compactor should hold its model")?;
 
     // -- Exec
     let _ = CompactionPath::new(memory.as_ref(), &compaction, &meter, &store_latch, &model)

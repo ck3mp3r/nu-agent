@@ -28,7 +28,11 @@ async fn compaction_model_and_spec_follow_the_switch_at_the_next_use() -> Result
     let mut fixture = fixture_with_two_limits()?;
     fixture.write_persona("large-agent", LARGE_PERSONA)?;
     let before_spec = fixture.runtime.compaction.spec();
-    let before_model_id = fixture.runtime.compaction.model().id().map(str::to_string);
+    let before_model_id = fixture
+        .runtime
+        .compaction
+        .model()
+        .map(|model| model.id().map(str::to_string));
 
     // -- Exec
     fixture
@@ -36,14 +40,22 @@ async fn compaction_model_and_spec_follow_the_switch_at_the_next_use() -> Result
         .switch_model("ollama/small")
         .await
         .map_err(|e| format!("the model switch should succeed: {e}"))?;
-    let stale_model_id = fixture.runtime.compaction.model().id().map(str::to_string);
+    let stale_model_id = fixture
+        .runtime
+        .compaction
+        .model()
+        .map(|model| model.id().map(str::to_string));
     let stale_spec = fixture.runtime.compaction.spec();
     fixture
         .runtime
         .ensure_active_model()
         .await
         .map_err(|e| format!("the next use should build the model: {e}"))?;
-    let after_model_switch_id = fixture.runtime.compaction.model().id().map(str::to_string);
+    let after_model_switch_id = fixture
+        .runtime
+        .compaction
+        .model()
+        .and_then(|model| model.id().map(str::to_string));
     let after_model_switch_spec = fixture.runtime.compaction.spec();
 
     // -- Check: nothing moves in the switch, both follow at the next use.
@@ -56,7 +68,8 @@ async fn compaction_model_and_spec_follow_the_switch_at_the_next_use() -> Result
         "a switch must not re-resolve the planning spec"
     );
     assert_ne!(
-        after_model_switch_id, before_model_id,
+        after_model_switch_id,
+        before_model_id.flatten(),
         "the compactor must not keep the startup wire past the next use"
     );
     assert_eq!(
@@ -84,7 +97,11 @@ async fn compaction_model_and_spec_follow_the_switch_at_the_next_use() -> Result
 
     // -- Check
     assert_eq!(
-        fixture.runtime.compaction.model().id().map(str::to_string),
+        fixture
+            .runtime
+            .compaction
+            .model()
+            .and_then(|model| model.id().map(str::to_string)),
         Some("large".to_string()),
         "a persona switch reaches the compactor's wire at its next use too"
     );

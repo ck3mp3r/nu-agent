@@ -167,7 +167,7 @@ where
     // summarized; the turn that message belongs to splits, which the scripted
     // summary model answers with its second turn.
     let compaction = NuCompactor::from_shared_model(
-        Arc::new(Mutex::new(summary_model().erase())),
+        Arc::new(Mutex::new(Some(summary_model().erase()))),
         bus.clone(),
         rig_memory::CompactionSettings {
             keep_recent_tokens: 1,

@@ -69,7 +69,7 @@ impl JourneyHarness {
         let bus = crate::bus::Bus::default();
         let compaction_config =
             crate::conversation::compaction::compactor::NuCompactor::from_shared_model(
-                test_utils::shared_mock_model(),
+                test_utils::shared_compactor_model(),
                 bus.clone(),
                 rig_memory::CompactionSettings::default(),
                 crate::conversation::compaction::compactor::resolve_model_spec(

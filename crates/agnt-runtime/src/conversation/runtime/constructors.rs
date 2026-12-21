@@ -34,7 +34,7 @@ impl AgentConversationRuntime {
         use rig::operation::Completion;
 
         let RuntimeParts {
-            mut provider,
+            provider,
             tools,
             session,
             persona,
@@ -86,18 +86,19 @@ impl AgentConversationRuntime {
             .unwrap_or_default();
 
         // The shared model is the single point of model identity: the agent is
-        // built from it on every turn. It is constructed eagerly at startup so it
-        // is ready for any operation (including `/compact` before the first turn),
-        // and a switch marks it stale for its next use to rebuild.
-        let (dyn_model, _wire_vendor) = provider
-            .build_dyn_model()
-            .await
-            .map_err(|e| LabeledError::new(format!("Failed to build model: {e}")))?;
-        let dyn_model = crate::conversation::state::provider::ModelSlot::from_model(dyn_model);
-
+        // built from it on every turn. The slot starts pending, so the startup
+        // path builds no model and creates no provider client: the first turn
+        // builds both ([`AgentRuntime::ensure_active_model`]), and a switch
+        // marks the slot stale for its next use to rebuild. Until that build
+        // the cell holds no model and `try_built` answers `None`, so a
+        // `/compact` before the first turn publishes its request and starts no
+        // sweep.
+        //
         // The planning spec follows the build: rig files a spec under the vendor
-        // its wire reports, so the resolution takes that name. A config spelling
-        // rig does not register therefore costs the session no compaction.
+        // its wire reports, so the resolution takes that name. No wire exists
+        // here, so the vendor is the config's own spelling
+        // ([`Config::rig_vendor_fallback`]) — the spec this compactor starts
+        // on. The first build re-resolves it from the wire, as a switch does.
         let compaction_spec = compaction_config.compaction_spec(
             config
                 .plugin_config
@@ -105,12 +106,15 @@ impl AgentConversationRuntime {
                 .and_then(|plugin_config| plugin_config.models_cache.as_ref()),
             provider.wire_vendor(),
         );
+        let dyn_model = crate::conversation::state::provider::ModelSlot::pending();
 
         // The compactor summarizes with the active model: the runtime's own
         // shared model cell, so every model rebuild reaches it, unless a
-        // composition root built the model itself. It is a standalone service
-        // invoked directly by the hook's compaction logic and by `/compact`.
-        let compactor_model: Arc<Mutex<DynModel<Completion>>> = match config.compactor_model {
+        // composition root built the model itself. That cell is empty until the
+        // slot's first build. It is a standalone service invoked directly by
+        // the hook's compaction logic and by `/compact`.
+        let compactor_model: Arc<Mutex<Option<DynModel<Completion>>>> = match config.compactor_model
+        {
             Some(compactor_model) => compactor_model,
             None => dyn_model.cell(),
         };

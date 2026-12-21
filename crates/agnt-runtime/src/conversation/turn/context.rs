@@ -27,9 +27,9 @@ pub struct TurnConversation<M: TurnMemory = MemoryOf> {
     /// session log is written for a stateless one-shot invocation. When `true`,
     /// the agent writes the run's delta to the session's rig-memory store.
     pub has_session: bool,
-    /// Shared runtime model. The agent is built from this model on every turn
-    /// and `switch_model()` swaps the inner value. It is constructed eagerly at
-    /// startup.
+    /// The model this turn's agent is built from. The runtime hands the turn
+    /// the model its slot holds, so a switch landing after this turn cannot
+    /// change the model the turn already read.
     pub dyn_model: std::sync::Arc<std::sync::Mutex<rig::DynModel<rig::operation::Completion>>>,
     /// Hook-driven compaction machinery: the compactor with rig's compaction
     /// settings and the spec its summaries are fitted to.

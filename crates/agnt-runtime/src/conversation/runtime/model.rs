@@ -380,3 +380,11 @@ where
         self.picker_catalog().list_agents()
     }
 }
+
+// region:    --- Tests
+
+#[cfg(test)]
+#[path = "../../../test/conversation/runtime/model.rs"]
+pub(crate) mod model_test;
+
+// endregion: --- Tests

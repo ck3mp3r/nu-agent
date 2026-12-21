@@ -133,9 +133,10 @@ where
     persona: Persona,
     multi_agent: Multi,
     /// Shared runtime model. The single point of model identity: the agent is
-    /// built from this model on every turn. It is constructed eagerly at
-    /// startup; a switch marks it stale and the model builds at the slot's next
-    /// use. The compactor shares this slot's cell by default.
+    /// built from this model on every turn. A composition root composes the
+    /// runtime with the slot pending, so no model builds on the startup path: a
+    /// switch marks it stale and the first use builds it. The compactor shares
+    /// this slot's cell by default.
     dyn_model: crate::conversation::state::provider::ModelSlot,
     /// Hook-driven compaction machinery: the compactor with rig's compaction
     /// settings and the spec its summaries are fitted to.

@@ -113,9 +113,9 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
         &[
             "ARCH-8 agnt-acp/src/session/types.rs:65: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/conversation/builder.rs:301: `Bus` is a struct field",
-            "ARCH-8 agnt-runtime/src/conversation/compaction/compactor.rs:102: `Bus` is a struct field",
-            "ARCH-8 agnt-runtime/src/conversation/compaction/compactor.rs:127: `Bus` is a parameter",
-            "ARCH-8 agnt-runtime/src/conversation/compaction/compactor.rs:148: `Bus` is a parameter",
+            "ARCH-8 agnt-runtime/src/conversation/compaction/compactor.rs:105: `Bus` is a struct field",
+            "ARCH-8 agnt-runtime/src/conversation/compaction/compactor.rs:130: `Bus` is a parameter",
+            "ARCH-8 agnt-runtime/src/conversation/compaction/compactor.rs:146: `Bus` is a parameter",
             "ARCH-8 agnt-runtime/src/conversation/contracts.rs:93: `Bus` is a return type",
             // The runtime split put the bus handle's getter and its trait
             // forwarder outside the exempt hub, where the old file-level

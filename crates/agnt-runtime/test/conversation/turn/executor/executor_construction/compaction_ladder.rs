@@ -29,7 +29,8 @@ async fn compaction_fires_when_conversation_exceeds_window() -> Result<()> {
         })
         .collect();
     let compactor_model = MockCompletionModel::from_stream_turns(compactor_turns);
-    let compactor_handle = std::sync::Arc::new(std::sync::Mutex::new(compactor_model.erase()));
+    let compactor_handle =
+        std::sync::Arc::new(std::sync::Mutex::new(Some(compactor_model.erase())));
     // The compactor plans against the rig-memory store of the session.
     let compactor = crate::conversation::compaction::compactor::NuCompactor::from_shared_model(
         compactor_handle,

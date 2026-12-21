@@ -445,3 +445,11 @@ async fn rig_session_facts(
 }
 
 // endregion: --- Support
+
+// region:    --- Tests
+
+#[cfg(test)]
+#[path = "../../../test/conversation/runtime/session.rs"]
+mod session_test;
+
+// endregion: --- Tests

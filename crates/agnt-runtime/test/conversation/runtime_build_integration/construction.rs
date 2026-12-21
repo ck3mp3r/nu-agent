@@ -96,8 +96,9 @@ async fn test_runtime_build_build_runtime_keeps_the_default_compaction_policy() 
 }
 
 #[tokio::test]
-async fn test_runtime_build_build_runtime_unsupported_provider_reports_model_error() -> Result<()> {
-    // -- Setup & Fixtures
+async fn test_runtime_build_build_runtime_defers_an_unsupported_provider() -> Result<()> {
+    // -- Setup & Fixtures: a provider no client can be built for, so a startup
+    // path that built the model would report this error before it composed.
     let temp = tempfile::tempdir()?;
     let store_type = StoreType::Memory;
     let config = Config {
@@ -107,19 +108,28 @@ async fn test_runtime_build_build_runtime_unsupported_provider_reports_model_err
     };
 
     // -- Exec
-    let error = build_runtime(make_params(
+    let mut runtime = build_runtime(make_params(
         temp.path().to_path_buf(),
         config,
         None,
         store_type,
     ))
     .await
-    .err()
-    .ok_or("an unsupported provider must fail")?;
+    .map_err(|e| format!("startup must build no model: {e:?}"))?;
 
-    // -- Check
+    // -- Check: composing built nothing, and the provider's failure reaches the
+    // model's first use instead of aborting startup.
     assert!(
-        error.to_string().contains("Failed to build model"),
+        runtime.compaction().spec().is_none(),
+        "a provider that resolves to no rig provider id leaves compaction disabled"
+    );
+    let error = runtime
+        .ensure_active_model()
+        .await
+        .err()
+        .ok_or("the first use must build the model and report the failure")?;
+    assert!(
+        error.to_string().contains("Unsupported provider"),
         "unexpected error: {error}"
     );
     Ok(())

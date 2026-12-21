@@ -52,7 +52,13 @@ async fn switch_model_rebuilds_the_shared_model_at_its_next_use() -> Result<()> 
 
     // -- Check
     assert_eq!(
-        fixture.runtime.compaction.model().id().map(str::to_string),
+        fixture
+            .runtime
+            .compaction
+            .model()
+            .ok_or("the next use should reach the compactor's wire")?
+            .id()
+            .map(str::to_string),
         Some("llama3".to_string()),
         "the rebuilt model is the one the switch resolved"
     );

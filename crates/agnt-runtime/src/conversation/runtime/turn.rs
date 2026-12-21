@@ -1,7 +1,7 @@
 //! The turn the runtime executes: the prompt composition, the executor it
 //! builds, and the end it classifies.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use nu_protocol::Span;
 
@@ -129,6 +129,15 @@ where
             // running, so the gate clears the flag only once that call is done:
             // the interrupt outlives its turn, never its consumers.
             let _tools_interrupt = self.plugin_host.tools_interrupt_guard();
+            // The turn runs on the model the slot holds: `ensure_active_model`
+            // built it above, so the slot serves it. The turn takes its own
+            // handle on it, so a switch landing after this turn cannot change
+            // the model this one already read.
+            let Some(turn_model) = self.dyn_model.try_built() else {
+                return TurnEnd::Failed(TurnFailure::from_error(nu_protocol::LabeledError::new(
+                    "the session has no model to run this turn on",
+                )));
+            };
             let mut executor = TurnExecutor::new(
                 self.provider.provider_config(),
                 &mut self.session,
@@ -149,7 +158,7 @@ where
                     bus: self.bus.clone(),
                     cwd: self.cwd.clone(),
                 },
-                self.dyn_model.cell(),
+                Arc::new(Mutex::new(turn_model)),
                 self.compaction.clone(),
             )
             .with_agent(self.agent_context.persona().unwrap_or_default())

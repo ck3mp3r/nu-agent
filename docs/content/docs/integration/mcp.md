@@ -95,7 +95,9 @@ stay absent until the agent restarts — the same rule that applies when a conne
 runtime.
 
 Fatal errors still remain for unrecoverable command-level failures (for example: invalid top-level
-agent config or LLM provider initialization failures).
+agent config). An LLM provider initialization failure is not one of them: the model and its provider
+client build at the first turn, so a provider that cannot initialize fails that turn instead of
+startup.
 
 ## Collision prevention
 

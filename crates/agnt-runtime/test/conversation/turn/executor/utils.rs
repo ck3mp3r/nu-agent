@@ -228,7 +228,7 @@ pub(super) fn test_compactor(bus: Bus) -> crate::conversation::compaction::compa
         .collect();
     let model = MockCompletionModel::from_stream_turns(turns);
     NuCompactor::from_shared_model(
-        Arc::new(std::sync::Mutex::new(model.erase())),
+        Arc::new(std::sync::Mutex::new(Some(model.erase()))),
         bus,
         rig_memory::CompactionSettings::default(),
         test_model_spec(),
@@ -262,6 +262,14 @@ pub(super) fn shared_mock_model() -> Arc<std::sync::Mutex<DynModel<Completion>>>
     Arc::new(std::sync::Mutex::new(
         MockCompletionModel::text("summary").erase(),
     ))
+}
+
+/// Build the empty-capable shared cell a compactor holds, holding a
+/// deterministic mock model.
+pub(super) fn shared_compactor_model() -> Arc<std::sync::Mutex<Option<DynModel<Completion>>>> {
+    Arc::new(std::sync::Mutex::new(Some(
+        MockCompletionModel::text("summary").erase(),
+    )))
 }
 
 /// Wrap a specific `MockCompletionModel` in a shared

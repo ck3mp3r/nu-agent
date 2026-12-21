@@ -5,6 +5,7 @@
 //! then holds only the consumer that started it.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use rig::test_utils::MockCompletionModel;
 
@@ -173,6 +174,140 @@ async fn ensure_installs_the_built_model() -> Result<()> {
         slot.try_built().is_some(),
         "the slot serves the built model"
     );
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Pending from start
+// ---------------------------------------------------------------------------
+
+/// A slot that starts pending, holding no model.
+fn pending_slot() -> ModelSlot {
+    ModelSlot::pending()
+}
+
+/// A slot that starts pending SHALL hold no model and answer `None` from
+/// `try_built`, so a reader yields before the first build instead of waiting on
+/// one.
+#[tokio::test]
+async fn pending_slot_holds_no_model_before_the_first_build() -> Result<()> {
+    // -- Setup & Fixtures
+    let slot = pending_slot();
+
+    // -- Exec
+    let served = slot.try_built();
+
+    // -- Check
+    assert!(
+        served.is_none(),
+        "a never-built slot asks its reader to yield"
+    );
+    assert!(slot.is_pending(), "a pending slot starts stale");
+    assert!(!slot.is_building(), "no consumer owns a build yet");
+    assert!(
+        slot.model().is_none(),
+        "nothing has built a model into the slot"
+    );
+    assert!(
+        slot.cell()
+            .lock()
+            .map_err(|_| "the model cell should not be poisoned")?
+            .is_none(),
+        "the shared cell a consumer holds is empty"
+    );
+    Ok(())
+}
+
+/// WHEN the pending slot installs a built model, THEN every reader SHALL be
+/// served it, and the model SHALL report the identity the build landed on.
+#[tokio::test]
+async fn pending_slot_serves_the_installed_model_to_every_reader() -> Result<()> {
+    // -- Setup & Fixtures
+    let slot = pending_slot();
+    let built = MockCompletionModel::default().erase();
+
+    // -- Exec
+    slot.install(built);
+    let served = slot.try_built();
+    let held = slot.model();
+
+    // -- Check
+    assert_eq!(
+        served.as_ref().map(|model| model.name()),
+        Some("mock"),
+        "a reader is served the model the install landed"
+    );
+    assert_eq!(
+        held.as_ref().map(|model| model.name()),
+        Some("mock"),
+        "the cell holds the installed model"
+    );
+    Ok(())
+}
+
+/// WHEN a pending slot's first use builds, THE ModelSlot SHALL call the build
+/// seam exactly once and then serve the model it installed.
+#[tokio::test]
+async fn pending_slot_builds_once_at_its_first_use() -> Result<()> {
+    // -- Setup & Fixtures
+    let slot = pending_slot();
+    let builds = AtomicUsize::new(0);
+    let build = || {
+        builds.fetch_add(1, Ordering::SeqCst);
+        async { Ok(MockCompletionModel::default().erase()) }
+    };
+
+    // -- Exec
+    assert_eq!(
+        builds.load(Ordering::SeqCst),
+        0,
+        "constructing a pending slot calls no build"
+    );
+    slot.ensure(build).await?;
+    slot.ensure(build).await?;
+
+    // -- Check
+    assert_eq!(
+        builds.load(Ordering::SeqCst),
+        1,
+        "the first use pays the build and every later use is served"
+    );
+    assert!(!slot.is_pending(), "the install answers the staleness");
+    assert!(slot.try_built().is_some(), "the built model is served");
+    Ok(())
+}
+
+/// IF a pending slot's build fails, THEN the error SHALL reach the caller and
+/// the slot SHALL stay pending, so the next use tries again.
+#[tokio::test]
+async fn pending_slot_failed_build_stays_pending_for_the_next_use() -> Result<()> {
+    // -- Setup & Fixtures
+    let slot = pending_slot();
+    let builds = AtomicUsize::new(0);
+    let failing = || {
+        builds.fetch_add(1, Ordering::SeqCst);
+        async { Err(nu_protocol::LabeledError::new("provider unreachable")) }
+    };
+
+    // -- Exec
+    let first = slot.ensure(failing).await;
+    let second = slot.ensure(failing).await;
+
+    // -- Check
+    assert!(
+        first.is_err(),
+        "the first build's failure reaches its caller"
+    );
+    assert!(
+        second.is_err(),
+        "the next use tries the build again and reports it"
+    );
+    assert_eq!(
+        builds.load(Ordering::SeqCst),
+        2,
+        "a failed build is not remembered as done"
+    );
+    assert!(slot.is_pending(), "a failed build leaves the slot stale");
     Ok(())
 }
 

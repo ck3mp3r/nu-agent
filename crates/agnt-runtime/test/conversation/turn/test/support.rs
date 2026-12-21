@@ -63,7 +63,7 @@ pub(super) fn test_compaction_config(bus: crate::bus::Bus) -> NuCompactor {
         .collect();
     let model = MockCompletionModel::from_stream_turns(turns);
     NuCompactor::from_shared_model(
-        std::sync::Arc::new(std::sync::Mutex::new(model.erase())),
+        std::sync::Arc::new(std::sync::Mutex::new(Some(model.erase()))),
         bus.clone(),
         rig_memory::CompactionSettings::default(),
         crate::conversation::compaction::compactor::resolve_model_spec(

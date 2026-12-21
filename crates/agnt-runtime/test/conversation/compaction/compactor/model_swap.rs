@@ -49,8 +49,8 @@ async fn the_slot_holds_the_switched_model_at_the_next_compaction_call() -> Resu
     seed(&*store)?;
     let bus = Bus::default();
     let old_model = stream_model(&["old summary"]);
-    let shared_arc: Arc<std::sync::Mutex<DynModel<Completion>>> =
-        Arc::new(std::sync::Mutex::new(old_model.erase()));
+    let shared_arc: Arc<std::sync::Mutex<Option<DynModel<Completion>>>> =
+        Arc::new(std::sync::Mutex::new(Some(old_model.erase())));
     let compactor = NuCompactor::from_shared_model(
         Arc::clone(&shared_arc),
         bus,
@@ -68,7 +68,7 @@ async fn the_slot_holds_the_switched_model_at_the_next_compaction_call() -> Resu
     let new_model = stream_model(&["new model summary"]);
     *shared_arc
         .lock()
-        .map_err(|_| "shared model mutex not poisoned")? = new_model.clone().erase();
+        .map_err(|_| "shared model mutex not poisoned")? = Some(new_model.clone().erase());
     let second = compactor
         .compact(Arc::clone(&store), CONV, false, CompactionSource::Auto)
         .await?
@@ -106,8 +106,8 @@ async fn from_shared_model_compactor_uses_model_swapped_on_the_shared_arc() -> R
     // The compactor is built from an external shared Arc; the old model is
     // scripted to produce a distinct summary that must NOT appear.
     let old_model = stream_model(&["old shared summary"]);
-    let shared_arc: Arc<std::sync::Mutex<DynModel<Completion>>> =
-        Arc::new(std::sync::Mutex::new(old_model.erase()));
+    let shared_arc: Arc<std::sync::Mutex<Option<DynModel<Completion>>>> =
+        Arc::new(std::sync::Mutex::new(Some(old_model.erase())));
     let compactor = NuCompactor::from_shared_model(
         Arc::clone(&shared_arc),
         bus,
@@ -120,7 +120,7 @@ async fn from_shared_model_compactor_uses_model_swapped_on_the_shared_arc() -> R
     let new_model = stream_model(&["new shared summary"]);
     *shared_arc
         .lock()
-        .map_err(|_| "shared model mutex not poisoned")? = new_model.clone().erase();
+        .map_err(|_| "shared model mutex not poisoned")? = Some(new_model.clone().erase());
 
     // -- Exec
     let outcome = compactor

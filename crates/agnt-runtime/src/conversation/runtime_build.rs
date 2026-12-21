@@ -64,10 +64,10 @@ pub struct RuntimeBuildParams {
     /// The compactor's erased model, when the composition root builds it itself.
     ///
     /// `None` shares the runtime's own model slot, so the compactor follows
-    /// every model switch. A caller that supplies one builds it from the active
-    /// model, so the compaction identity and its planning spec are the active
-    /// model's.
-    pub compactor_model: Option<Arc<Mutex<DynModel<Completion>>>>,
+    /// every model switch and starts empty until the slot's first build. A
+    /// caller that supplies one builds it from the active model, so the
+    /// compaction identity and its planning spec are the active model's.
+    pub compactor_model: Option<Arc<Mutex<Option<DynModel<Completion>>>>>,
 }
 
 pub async fn build_runtime(

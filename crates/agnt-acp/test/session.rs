@@ -32,6 +32,9 @@ mod lifecycle;
 #[path = "session/load_resume.rs"]
 mod load_resume;
 
+#[path = "session/model_slot.rs"]
+mod model_slot;
+
 #[path = "session/plugin_stop.rs"]
 mod plugin_stop;
 

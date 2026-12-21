@@ -85,11 +85,14 @@ pub(crate) fn normalize_vendor(vendor: &str) -> &str {
 /// A compactor that summarizes a conversation's older messages with the LLM and
 /// splices the summary in through rig-memory.
 ///
-/// The model is held as `Arc<Mutex<DynModel<Completion>>>` so it can be swapped
-/// at runtime via `set_model()` — `DynModel` is rig's erased, cloneable model
-/// handle, so the concrete type stays fixed regardless of provider. The model is
-/// constructed eagerly at startup and never empty; the runtime shares its own
-/// cell, so a model rebuilt after a switch reaches `compact()` as well.
+/// The model is held as `Arc<Mutex<Option<DynModel<Completion>>>>` so it can be
+/// swapped at runtime via `set_model()` — `DynModel` is rig's erased, cloneable
+/// model handle, so the concrete type stays fixed regardless of provider. The
+/// runtime shares its own cell, so a model rebuilt after a switch reaches
+/// `compact()` as well. The cell is empty until a model is installed in it: a
+/// runtime that composes with its model slot pending starts the compactor
+/// empty, and the first build fills it. `compact()` reports that emptiness as a
+/// failure rather than summarizing with a model no one built.
 ///
 /// The planning spec is held the same way, through `set_spec()`: it follows the
 /// active model, so a switched-to model is planned against its own window. A
@@ -98,7 +101,7 @@ pub(crate) fn normalize_vendor(vendor: &str) -> &str {
 /// `CompactionRecord::Failed` and returns `Err` rather than reporting a silent
 /// success.
 pub struct NuCompactor {
-    model: Arc<Mutex<DynModel<Completion>>>,
+    model: Arc<Mutex<Option<DynModel<Completion>>>>,
     bus: Bus,
     settings: CompactionSettings,
     spec: Arc<Mutex<Option<ModelSpec>>>,
@@ -128,23 +131,18 @@ impl NuCompactor {
         settings: CompactionSettings,
         spec: Option<ModelSpec>,
     ) -> Self {
-        Self {
-            model: Arc::new(Mutex::new(model)),
-            bus,
-            settings,
-            spec: Arc::new(Mutex::new(spec)),
-            overflowed: Arc::new(Mutex::new(false)),
-        }
+        Self::from_shared_model(Arc::new(Mutex::new(Some(model))), bus, settings, spec)
     }
 
     /// Construct a `NuCompactor` from an existing shared model.
     ///
-    /// Unlike `new()`, which creates its own internal `Arc<Mutex<DynModel<Completion>>>`,
-    /// this takes an external `Arc` so the same model can be shared with other
-    /// consumers (e.g. `HookChain`). A `set_model()` call through the shared
-    /// `Arc` from outside is visible to the next `compact()` call.
+    /// Unlike `new()`, which creates its own internal cell, this takes an
+    /// external `Arc` so the same model can be shared with other consumers
+    /// (e.g. `HookChain`). A `set_model()` call through the shared `Arc` from
+    /// outside is visible to the next `compact()` call — and so is an `install`
+    /// that fills a cell which started empty.
     pub fn from_shared_model(
-        model_arc: Arc<Mutex<DynModel<Completion>>>,
+        model_arc: Arc<Mutex<Option<DynModel<Completion>>>>,
         bus: Bus,
         settings: CompactionSettings,
         spec: Option<ModelSpec>,
@@ -164,7 +162,7 @@ impl NuCompactor {
     /// call keeps the model clone it already took, so it finishes with the old
     /// model; the next call uses the new one.
     pub fn set_model(&self, model: DynModel<Completion>) {
-        *self.lock_model() = model;
+        *self.lock_model() = Some(model);
     }
 
     /// Set the planning spec `compact()` sizes its summary against.
@@ -200,17 +198,18 @@ impl NuCompactor {
         self.lock_spec().clone()
     }
 
-    /// The model this compactor summarizes with, cloned from the shared slot.
+    /// The model this compactor summarizes with, cloned from the shared slot:
+    /// `None` while the slot holds no model, which is before its first build.
     ///
     /// Not the spec [`Self::spec`] returns: that one is built from our config
     /// and carries no pricing. This model's own `spec()` is the catalog-bound
     /// one, priced.
-    pub fn model(&self) -> DynModel<Completion> {
+    pub fn model(&self) -> Option<DynModel<Completion>> {
         self.lock_model().clone()
     }
 
     /// The shared model slot, recovered if a swap panicked mid-write.
-    fn lock_model(&self) -> MutexGuard<'_, DynModel<Completion>> {
+    fn lock_model(&self) -> MutexGuard<'_, Option<DynModel<Completion>>> {
         self.model.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -238,9 +237,10 @@ impl NuCompactor {
     ///
     /// # Errors
     ///
-    /// When compaction is disabled for the session, the store cannot be read or
-    /// written, or the summary cannot be produced. Every failure is also emitted
-    /// as `CompactionRecord::Failed`.
+    /// When compaction is disabled for the session, no model has been built
+    /// into the shared cell yet, the store cannot be read or written, or the
+    /// summary cannot be produced. Every failure is also emitted as
+    /// `CompactionRecord::Failed`.
     pub async fn compact(
         &self,
         store: std::sync::Arc<dyn rig_memory::Store>,
@@ -253,6 +253,12 @@ impl NuCompactor {
             let message =
                 "Compaction is disabled: the session's provider resolved to no rig provider id"
                     .to_string();
+            self.emit_failed(source, &message).await;
+            return Err(MemoryError::backend(message));
+        };
+        let Some(model) = self.model() else {
+            let message =
+                "Compaction is unavailable: the session's model has not been built yet".to_string();
             self.emit_failed(source, &message).await;
             return Err(MemoryError::backend(message));
         };
@@ -289,7 +295,6 @@ impl NuCompactor {
         // spinner turns on immediately.
         self.emit_started(source).await;
 
-        let model = self.model();
         let summary = self.summarize(&model, &preparation, spec, source).await?;
 
         let state = SummaryState {

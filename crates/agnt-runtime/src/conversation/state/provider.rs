@@ -247,8 +247,17 @@ impl ProviderState {
 /// Three states, one owner, two consumers (the turn executor and the compactor):
 ///
 /// - *built*: the slot holds the model the active config names.
-/// - *pending*: a switch left it stale, so its next use builds.
+/// - *pending*: a switch left it stale, or nothing has built it yet, so its
+///   next use builds.
 /// - *building*: a consumer owns the build, and the slot is being written.
+///
+/// A slot can start pending ([`Self::pending`]): a composition root then pays
+/// no provider client and no transport on the startup path. The never-built
+/// state is the pending state and the cell holds no model, so the reader
+/// contract below is the whole of it — a reader that cannot be served yields.
+/// Only [`Self::install`] fills the cell, and it clears the staleness in the
+/// same write, so a slot that serves a reader always holds the model the active
+/// config names.
 ///
 /// The build is the only slow step and only one consumer may own it, so a
 /// second consumer that finds the slot pending or building YIELDS
@@ -256,7 +265,7 @@ impl ProviderState {
 /// build then holds nobody but the consumer that started it.
 #[derive(Clone)]
 pub struct ModelSlot {
-    cell: Arc<Mutex<rig::DynModel<rig::operation::Completion>>>,
+    cell: Arc<Mutex<Option<rig::DynModel<rig::operation::Completion>>>>,
     pending: Arc<AtomicBool>,
     building: Arc<AtomicBool>,
 }
@@ -265,25 +274,44 @@ impl ModelSlot {
     /// A slot holding a built model, with nothing pending and nothing building.
     pub fn from_model(model: rig::DynModel<rig::operation::Completion>) -> Self {
         Self {
-            cell: Arc::new(Mutex::new(model)),
+            cell: Arc::new(Mutex::new(Some(model))),
             pending: Arc::new(AtomicBool::new(false)),
             building: Arc::new(AtomicBool::new(false)),
         }
     }
 
-    /// The model the slot holds now, cloned.
+    /// A slot nothing has built into yet.
+    ///
+    /// The cell holds no model, so a composition root builds no model and
+    /// creates no provider client on the startup path. The slot starts stale:
+    /// its first use builds and installs ([`Self::ensure`]), and every reader
+    /// that cannot be served yields — [`Self::try_built`] answers `None` —
+    /// instead of being handed an empty cell. The emptiness is the pending
+    /// state, so the first [`Self::install`] fills the cell and clears the
+    /// staleness in one write.
+    pub(crate) fn pending() -> Self {
+        Self {
+            cell: Arc::new(Mutex::new(None)),
+            pending: Arc::new(AtomicBool::new(true)),
+            building: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    /// The model the slot holds now, cloned: `None` for a slot nothing has
+    /// built into yet.
     ///
     /// After [`Self::mark_pending`] this is the model in use before the switch:
     /// an in-flight turn keeps it, and a reader that asks before the next use
-    /// sees the previous identity. Neither can be served from an empty slot,
-    /// which is why the cell keeps the superseded model rather than clearing.
-    pub fn model(&self) -> rig::DynModel<rig::operation::Completion> {
+    /// sees the previous identity. A switch keeps the superseded model rather
+    /// than clearing, so its readers are never served an empty cell; the only
+    /// empty cell is the one [`Self::pending`] started, whose readers yield.
+    pub fn model(&self) -> Option<rig::DynModel<rig::operation::Completion>> {
         self.lock().clone()
     }
 
     /// The shared model cell, for a consumer that holds the raw handle (the
-    /// turn executor and the compactor).
-    pub fn cell(&self) -> Arc<Mutex<rig::DynModel<rig::operation::Completion>>> {
+    /// compactor). Its value is `None` until the slot's first build.
+    pub fn cell(&self) -> Arc<Mutex<Option<rig::DynModel<rig::operation::Completion>>>> {
         Arc::clone(&self.cell)
     }
 
@@ -315,18 +343,23 @@ impl ModelSlot {
 
     /// The model the slot holds when it is built and fresh.
     ///
-    /// `None` while a switch left the slot stale or a consumer is building it:
-    /// a reader that cannot be served yields rather than waits, so a slow or
-    /// wedged build holds only the consumer that started it.
+    /// `None` while a switch left the slot stale, nothing has built it yet, or
+    /// a consumer is building it: a reader that cannot be served yields rather
+    /// than waits, so a slow or wedged build holds only the consumer that
+    /// started it.
     pub(crate) fn try_built(&self) -> Option<rig::DynModel<rig::operation::Completion>> {
-        (!self.is_pending() && !self.is_building()).then(|| self.model())
+        (!self.is_pending() && !self.is_building())
+            .then(|| self.model())
+            .flatten()
     }
 
     /// Install `model` and clear the staleness the build answered.
     ///
-    /// The install is the build's own write, so it releases the ownership too.
+    /// The install is the build's own write, so it fills the cell and releases
+    /// the ownership too. It is the only write that puts a model in a slot that
+    /// started empty.
     pub fn install(&self, model: rig::DynModel<rig::operation::Completion>) {
-        *self.lock() = model;
+        *self.lock() = Some(model);
         self.pending.store(false, Ordering::SeqCst);
         self.building.store(false, Ordering::SeqCst);
     }
@@ -348,8 +381,10 @@ impl ModelSlot {
                 Output = Result<rig::DynModel<rig::operation::Completion>, LabeledError>,
             >,
     {
-        if !self.is_pending() {
-            return Ok(self.model());
+        if !self.is_pending()
+            && let Some(model) = self.model()
+        {
+            return Ok(model);
         }
         self.mark_building();
         let model = match build().await {
@@ -369,7 +404,7 @@ impl ModelSlot {
     }
 
     /// The shared cell, recovered if a switch panicked mid-write.
-    fn lock(&self) -> std::sync::MutexGuard<'_, rig::DynModel<rig::operation::Completion>> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Option<rig::DynModel<rig::operation::Completion>>> {
         self.cell.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }

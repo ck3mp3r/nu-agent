@@ -169,9 +169,9 @@ pub struct TurnExecutor<'a, S: SessionManager> {
     pub config: &'a Config,
     pub memory_state: &'a mut S,
     pub tool_infra: ToolInfra,
-    /// Shared runtime model used to build each turn's agent. Cloned into every
-    /// `TurnConversation`. It is constructed eagerly at startup and swapped by
-    /// `switch_model()`.
+    /// The model this turn's agent is built from, taken from the runtime's
+    /// slot for this turn and cloned into `TurnConversation`. A switch rebuilds
+    /// the slot; the turn keeps the model it already took.
     pub dyn_model: Arc<Mutex<rig::DynModel<rig::operation::Completion>>>,
     /// Hook-driven compaction machinery: the compactor with rig's compaction
     /// settings and the spec its summaries are fitted to.

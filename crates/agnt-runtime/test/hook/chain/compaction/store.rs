@@ -26,7 +26,9 @@ async fn decide_compaction_surfaces_store_error_as_failed() -> Result<()> {
     let meter = crate::hook::AnchorMeter::default();
     let pending = crate::hook::chain::PendingSummary::default();
     let spec = spec_with_input_limit(60_000)?;
-    let model = compaction.model();
+    let model = compaction
+        .model()
+        .ok_or("the compactor should hold its model")?;
 
     // -- Exec
     decide_compaction(
@@ -89,7 +91,9 @@ async fn store_dead_latch_makes_one_clean_line_and_no_further_attempt() -> Resul
     let store_latch: crate::hook::StoreLatch = Default::default();
     let pending = crate::hook::chain::PendingSummary::default();
     let spec = spec_with_input_limit(60_000)?;
-    let model = compaction.model();
+    let model = compaction
+        .model()
+        .ok_or("the compactor should hold its model")?;
 
     // -- Exec: two decisions over the dead store.
     decide_compaction(
