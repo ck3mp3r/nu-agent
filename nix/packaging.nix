@@ -20,6 +20,17 @@
     doCheck = false;
   };
 
+  # The package set the derivations actually link against. rustnix builds every
+  # Linux target with a static musl cross set, so a library taken from the host
+  # set would pull the runner's glibc into the `-static` link. On darwin this
+  # resolves to the native set.
+  targetPkgs =
+    (inputs.rustnix.lib.rust.mkCrossPkgs {
+      inherit system overlays;
+      nixpkgs = inputs.nixpkgs;
+      target = system;
+    }).pkgs;
+
   # Arguments every derivation receives verbatim. Everything that decides how
   # dependencies compile belongs here: the `*-sys` flags, the pkg-config path,
   # and the inputs the dependency build scripts read. Cargo fingerprints the
@@ -28,10 +39,10 @@
   # Compile-affecting env goes in `args.env`; volatile env goes in
   # `finalArgs.env`.
   args = {
-    buildInputs = [pkgs.aws-lc];
-    nativeBuildInputs = [pkgs.pkg-config pkgs.libgit2 pkgs.gitMinimal pkgs.cacert];
+    buildInputs = [targetPkgs.aws-lc targetPkgs.libgit2];
+    nativeBuildInputs = [targetPkgs.pkg-config targetPkgs.gitMinimal targetPkgs.cacert];
     env = {
-      PKG_CONFIG_PATH = "${pkgs.libgit2.dev}/lib/pkgconfig:${pkgs.aws-lc.dev}/lib/pkgconfig";
+      PKG_CONFIG_PATH = "${targetPkgs.libgit2.dev}/lib/pkgconfig:${targetPkgs.aws-lc.dev}/lib/pkgconfig";
       AWS_LC_SYS_USE_SYSTEM = "1";
       LIBSQLITE3_SYS_USE_PKG_CONFIG = "0";
     };
