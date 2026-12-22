@@ -69,8 +69,18 @@ jobs:
           path: target/nextest/ci/junit.xml
 
   nix-build-cache:
-    name: Nix build & cache
-    runs-on: macos-latest
+    name: Nix build & cache (${{ matrix.nix_system }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            nix_system: x86_64-linux
+          - os: macos-latest
+            nix_system: aarch64-darwin
+          - os: ubuntu-24.04-arm
+            nix_system: aarch64-linux
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     steps:
       - name: Code checkout
@@ -97,6 +107,8 @@ jobs:
         run: |
           use ci *
 
+          let system = "${{ matrix.nix_system }}"
+
           # Build the package
           let results = ("." | ci nix build nu-agent)
 
@@ -120,6 +132,7 @@ jobs:
             let summary = [
               $"## 🏗️ Build & Cache Summary"
               ""
+              $"**System:** ($system)"
               $"**Store path:** ($store_path)"
               ""
               $"**Total paths:** ($total_paths)  **Pushed:** ($pushed_count)"
@@ -132,6 +145,7 @@ jobs:
             let summary = [
               $"## 🏗️ Build Summary"
               ""
+              $"**System:** ($system)"
               $"**Store path:** ($store_path)"
               ""
               "Cache push skipped (not main branch)."

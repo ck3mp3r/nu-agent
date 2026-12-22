@@ -13,22 +13,39 @@
   # instead. `dirtyRev` carries a `-dirty` suffix past the 8-char cut.
   gitSha = builtins.substring 0 8 (self.dirtyRev or self.rev or "unknown");
 
-  # Final-derivation arguments. Volatile values belong here only: anything
-  # passed as `depsExtraArgs` would key the deps derivation and defeat the cache.
-  buildArgs = {
+  # Final-derivation arguments. Volatile values belong here only: anything in
+  # `args` would key the deps derivation and defeat the cache.
+  finalArgs = {
     env.AGENT_GIT_SHA = gitSha;
-    buildInputs = [pkgs.aws-lc];
-    nativeBuildInputs = [pkgs.pkg-config pkgs.libgit2 pkgs.gitMinimal pkgs.cacert];
     doCheck = false;
   };
 
-  # `*-sys` flags and pkg-config paths: read by dependency build scripts while
-  # the deps derivation compiles them, so both derivations must see them
-  # identically (rustnix README, three-bucket model).
-  commonArgs = {
-    env.PKG_CONFIG_PATH = "${pkgs.libgit2.dev}/lib/pkgconfig:${pkgs.aws-lc.dev}/lib/pkgconfig";
-    env.AWS_LC_SYS_USE_SYSTEM = "1";
-    env.LIBSQLITE3_SYS_USE_PKG_CONFIG = "0";
+  # The package set the derivations actually link against. rustnix builds every
+  # Linux target with a static musl cross set, so a library taken from the host
+  # set would pull the runner's glibc into the `-static` link. On darwin this
+  # resolves to the native set.
+  targetPkgs =
+    (inputs.rustnix.lib.rust.mkCrossPkgs {
+      inherit system overlays;
+      nixpkgs = inputs.nixpkgs;
+      target = system;
+    }).pkgs;
+
+  # Arguments every derivation receives verbatim. Everything that decides how
+  # dependencies compile belongs here: the `*-sys` flags, the pkg-config path,
+  # and the inputs the dependency build scripts read. Cargo fingerprints the
+  # env that build scripts declare, so a value that differs between the deps
+  # and final builds reruns those scripts and recompiles the dependencies.
+  # Compile-affecting env goes in `args.env`; volatile env goes in
+  # `finalArgs.env`.
+  args = {
+    buildInputs = [targetPkgs.aws-lc targetPkgs.libgit2];
+    nativeBuildInputs = [targetPkgs.pkg-config targetPkgs.gitMinimal targetPkgs.cacert];
+    env = {
+      PKG_CONFIG_PATH = "${targetPkgs.libgit2.dev}/lib/pkgconfig:${targetPkgs.aws-lc.dev}/lib/pkgconfig";
+      AWS_LC_SYS_USE_SYSTEM = "1";
+      LIBSQLITE3_SYS_USE_PKG_CONFIG = "0";
+    };
   };
 
   # Check derivations opt-in. Each entry supplies the extra args for one
@@ -55,13 +72,12 @@
       overlays
       system
       ;
-    commonArgs = commonArgs;
+    inherit args finalArgs;
     nixpkgs = inputs.nixpkgs;
     src = ../.;
     pname = "nu-agent";
     checks = checkSpec;
     bundle = true;
-    extraArgs = buildArgs;
   };
 
   buildPackages = build.packages;
