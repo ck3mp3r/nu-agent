@@ -332,6 +332,10 @@
 <ul>
 <li>If <code>mcp</code> is missing or empty, agent runs without MCP.</li>
 <li>Tools are discovered from connected MCP servers at runtime.</li>
+<li>A session does not wait for the servers to answer: the TUI paints its first frame while the
+connect is still running, and each server's row reads <code>connecting</code> until its outcome lands. The
+mode that writes one transcript (<code>tty</code>) and a single-prompt run wait for the connect before the
+first turn, so their first turn already sees every tool of a server that came up.</li>
 <li>Exposed/callable MCP tool names are namespaced as <code>&lt;server_key&gt;__&lt;raw_tool_name&gt;</code>.
 <ul>
 <li><code>server_key</code> is the key under <code>[mcp.&lt;server_key&gt;]</code> in config.toml.</li>
@@ -383,11 +387,14 @@ a structured tool result payload that the LLM can consume for retry/replanning.<
 <li>LLM sees payload in tool-result stream and issues corrected tool call.</li>
 </ol>
 <p>Connect failures are not fatal either. Each server's startup handshake is bounded, so a server that
-exits, rejects the connection, or never completes its <code>initialize</code> handshake is skipped with a
-startup warning that names it, and the remaining servers still connect. Its tools stay absent until
-the agent restarts — the same rule that applies when a connected server drops at runtime.</p>
+exits, rejects the connection, or never completes its <code>initialize</code> handshake is skipped: its row
+names the reason, the remaining servers still connect, and the session keeps running. Its tools
+stay absent until the agent restarts — the same rule that applies when a connected server drops at
+runtime.</p>
 <p>Fatal errors still remain for unrecoverable command-level failures (for example: invalid top-level
-agent config or LLM provider initialization failures).</p>
+agent config). An LLM provider initialization failure is not one of them: the model and its provider
+client build at the first turn, so a provider that cannot initialize fails that turn instead of
+startup.</p>
 <h2 id="collision-prevention">Collision prevention</h2>
 <p>If two MCP servers expose the same raw tool name (for example both expose <code>list_prs</code>),
 the exposed names remain unique via server namespacing:</p>

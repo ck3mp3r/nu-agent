@@ -939,7 +939,15 @@ in milliseconds; unset, it is <code>10000</code> (ten seconds). See
 plugin directory elsewhere, name it:</p>
 <pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="toml"><span class="giallo-l"><span style="color: #9399B2;">[</span><span>plugins</span><span style="color: #9399B2;">]</span></span>
 <span class="giallo-l"><span>path</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;/srv/nu-agent/plugins&quot;</span><span style="color: #9399B2;font-style: italic;">   # a relative value joins the config directory</span></span></code></pre>
-<p>Start a session. The host loads the plugin before the first turn. The model then
+<p>Start a session. In the <code>tui</code> mode the first frame paints while the host loads
+the plugins, and the <code>/plugins</code> panel lists each plugin the directory declares
+with the state <code>loading</code> until the load resolves it. A prompt submitted while
+the load runs waits for it: the turn starts once the host has installed the
+plugins, so the model sees the same tools the awaited load gives it. The wait
+is bounded: 30 seconds after the first prompt the session says the plugins are
+still loading and runs that prompt without the plugins that have not landed. The
+other modes — <code>tty</code> and a one-shot prompt — wait for the load before their first
+turn. The model then
 sees a <code>greet</code> tool beside the builtin tools, and the model can call it with
 <code>{"name": "Ada"}</code>, which answers <code>hello, Ada!</code>. When the session ends, the host
 delivers <code>on_agent_stopped</code> and the instance log file gains the line
