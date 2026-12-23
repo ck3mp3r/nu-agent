@@ -20,6 +20,27 @@ def test_flowchart_ends_bidirectional_tb [] {
     assert_card_fits $card 80
 }
 
+# `A <-- B` names the reversed solid head alone: the source end draws the upward head
+# in the cell under the border's `┬` joint, and the target end carries no head — the
+# run's own line reaches the wall in its place.
+def test_flowchart_ends_source_head_tb [] {
+    let source = "flowchart TB\n  a <-- b"
+    let expected = "┌───┐\n│ a │\n└─┬─┘\n  ▲\n  │\n┌───┐\n│ b │\n└───┘"
+    let card = (render $source 80)
+    assert equal $card $expected
+    assert_card_fits $card 80
+}
+
+# The same reversed head takes a pipe label after it, the label riding the row the run
+# reaches the target on beside the line.
+def test_flowchart_ends_source_head_pipe_label_tb [] {
+    let source = "flowchart TB\n  a <--|go| b"
+    let expected = "┌───┐\n│ a │\n└─┬─┘\n  ▲\n  │ go\n┌───┐\n│ b │\n└───┘"
+    let card = (render $source 80)
+    assert equal $card $expected
+    assert_card_fits $card 80
+}
+
 # `A o--o B` names a circle at both ends: both head cells read `o`.
 def test_flowchart_ends_circles_tb [] {
     let source = "flowchart TB\n  A o--o B"

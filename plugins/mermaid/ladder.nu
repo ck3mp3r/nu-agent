@@ -90,7 +90,7 @@ def flow_label_budget [graph: record, width: int] {
 # cut to that same budget before the box is sized, so the wall never grows past
 # the width the level was given. The card rides the record the enclosing layout
 # embeds.
-def flow_cluster_cards [graph: record, width: int] {
+export def flow_cluster_cards [graph: record, width: int] {
     let clusters = ($graph | get -o clusters | default [])
     if ($clusters | is-empty) { return $graph }
     let budget = ([($width - 6) 2] | math max)
@@ -116,32 +116,41 @@ def flow_cluster_cards [graph: record, width: int] {
     $graph | upsert clusters $done
 }
 
-# A horizontal flow that cannot fit its card. The gutter between two columns is
-# the first thing to go (2 → 1 → 0 cells); when even the tight row is too wide the
-# whole block turns vertical, and a label that still cannot fit its box is cut
-# with `…`.
-def flow_rows_horizontal [graph: record, flip: bool, width: int] {
-    for gutter in [$FLOW_GUTTER 1 0] {
+# A horizontal flow that cannot fit its card. The channel between two columns is
+# the first thing to go — down the rungs from its own depth to two, one and none;
+# when even the tight row is too wide the whole block turns vertical, and a label
+# that still cannot fit its box is cut with `…`.
+def flow_rows_horizontal [graph: record, flip: bool, width: int, channel: int = $FLOW_GUTTER] {
+    for gutter in (flow_channel_rungs $channel) {
         let rows = (flow_rows_lr $graph $flip $gutter)
         if (flow_rows_fit $rows $width) { return $rows }
     }
-    flow_rows_vertical $graph false $width
+    flow_rows_vertical $graph false $width $channel
+}
+
+# The channel depths the fit ladder tries in turn: the depth the family asked for,
+# then the landed two, one and none. A channel already at the landed two falls
+# straight to one, so the default ladder reads 2 → 1 → 0 as it always has.
+def flow_channel_rungs [channel: int] {
+    if $channel == $FLOW_GUTTER { return [$FLOW_GUTTER 1 0] }
+    [$channel $FLOW_GUTTER 1 0]
 }
 
 # A vertical flow that cannot fit its card. A mirror keeps every width, so the
 # fit is measured on the rows drawn one way and answers both; a drawing too wide
 # for the card is refitted (see `flow_refit`), and a refitted drawing that still
-# does not fit closes the bands up: the gutter falls from two cells to one and
-# then to none. No rung fits only when the bands are wider than the card on their
-# own, so the tightest bands are answered and the card is clipped to the width.
-def flow_rows_vertical [graph: record, flip: bool, width: int] {
-    let rows = (flow_rows_tb $graph false)
+# does not fit closes the bands up: the channel falls down the rungs from its own
+# depth to two, one and none. No rung fits only when the bands are wider than the
+# card on their own, so the tightest bands are answered and the card is clipped to
+# the width.
+def flow_rows_vertical [graph: record, flip: bool, width: int, channel: int = $FLOW_GUTTER] {
+    let rows = (flow_rows_tb $graph false $channel)
     if (flow_rows_fit $rows $width) {
-        if $flip { return (flow_rows_tb $graph true) }
+        if $flip { return (flow_rows_tb $graph true $channel) }
         return $rows
     }
     let fitted = (flow_refit $graph $width)
-    for gutter in [$FLOW_GUTTER 1 0] {
+    for gutter in (flow_channel_rungs $channel) {
         let rows = (flow_rows_tb $fitted false $gutter)
         if (flow_rows_fit $rows $width) {
             if $flip { return (flow_rows_tb $fitted true $gutter) }
@@ -174,7 +183,7 @@ def flow_refit [graph: record, width: int] {
 # One card line as it prints: the blanks after the last drawn cell dropped, and the
 # line cut to the card's width when even the tightest drawing stands wider than
 # the card. A line that fits keeps every cell.
-def flow_line_fit [line: string, width: int] {
+export def flow_line_fit [line: string, width: int] {
     if $width < 1 { return "" }
     let drawn = ($line | str trim --right)
     if ($drawn | str length -g) <= $width { return $drawn }

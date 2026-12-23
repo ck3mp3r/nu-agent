@@ -16,6 +16,26 @@ def test_flowchart_dotted_tb [] {
     assert_card_fits $card 80
 }
 
+# The headless dotted separator: `A -.- B` names a dotted run that carries no end
+# form of its own, so the run reads `┆` to the target wall and draws no head.
+def test_flowchart_dotted_headless_tb [] {
+    let source = "flowchart TB\n  a -.- b"
+    let expected = "┌───┐\n│ a │\n└─┬─┘\n  ┆\n  ┆\n┌───┐\n│ b │\n└───┘"
+    let card = (render $source 80)
+    assert equal $card $expected
+    assert_card_fits $card 80
+}
+
+# The headless dotted separator takes a pipe label after it, the label riding the
+# row the run reaches the target on.
+def test_flowchart_dotted_headless_pipe_label_tb [] {
+    let source = "flowchart TB\n  a -.-|t| b"
+    let expected = "┌───┐\n│ a │\n└─┬─┘\n  ┆\n  ┆ t\n┌───┐\n│ b │\n└───┘"
+    let card = (render $source 80)
+    assert equal $card $expected
+    assert_card_fits $card 80
+}
+
 # The same edge read left to right: the run between the two columns reads `┄`,
 # and the arrowhead the gutter carries stays `▶`.
 def test_flowchart_dotted_lr [] {

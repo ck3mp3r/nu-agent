@@ -73,6 +73,9 @@ export def flow_graph_of [state: bool, family: string, scope: string, entries: l
             for pair in $pairs {
                 let from = ($pair | get from | into string)
                 let to = ($pair | get to | into string)
+                if (not $state) and $from == $to {
+                    error make { msg: $"  line ($line): ($statement)\n  why: the edge connects ($from) to itself" }
+                }
                 let label = (
                     if ($prepared | get split) {
                         $prepared | get label

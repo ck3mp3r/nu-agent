@@ -1,5 +1,7 @@
 # ─── layered layout ───────────────────────────────────────────────────────────
 
+use core.nu *
+
 # The narrowest box body: a one-cell label still reads as a box, not a stub.
 export const FLOW_BODY_MIN: int = 3
 
@@ -119,15 +121,77 @@ export def flow_styled [cell] {
     flow_dash $glyph
 }
 
-# The glyph one end of an edge draws: a circle end names `o` and a cross end names
-# `x`, and every other end draws the arrowhead the layout would have drawn there.
-# An end glyph is a solid cell, so an edge's dotted style never changes it.
+# The glyph one end of an edge draws: a circle end names `o`, a cross end `x`, a
+# triangle `△`, a filled diamond `◆` and an open one `◇`. A bar and a crow's foot
+# span the run, so their cell reads the axis the arrowhead names: the bar draws `━`
+# across a vertical run and `┃` across a horizontal one, and the foot — a one-cell
+# stand-in for mermaid's three-prong fan — draws `⌄` on a vertical run and `<` on a
+# horizontal one. An end naming no glyph (`none`) answers the empty string — the run's
+# own line reaches the box wall in its place — and any other end draws the arrowhead
+# the layout would have drawn there. An end glyph is a solid cell, so a dotted edge
+# never changes it.
 export def flow_end_glyph [end: string, arrow: string] {
+    let upright = ($arrow in ["▼" "▲"])
     match $end {
+        "none" => ""
         "circle" => "o"
         "cross" => "x"
+        "triangle-open" => "△"
+        "diamond-fill" => "◆"
+        "diamond-open" => "◇"
+        "bar" => (if $upright { "━" } else { "┃" })
+        "foot" => (if $upright { "⌄" } else { "<" })
+        "bar-bar" => (if $upright { "━" } else { "┃" })
+        "bar-circle" => (if $upright { "━" } else { "┃" })
+        "foot-circle" => (if $upright { "⌄" } else { "<" })
+        "foot-bar" => (if $upright { "⌄" } else { "<" })
         _ => $arrow
     }
+}
+
+# The tail cell of a composed end: the second glyph of the pair, which stands one cell
+# back along the run from the head the box wall carries. Every one-cell kind answers
+# the empty string, so a walker puts nothing past it. The tail reads the same axis and
+# the same flip maps the head does.
+export def flow_end_tail [end: string, arrow: string] {
+    let upright = ($arrow in ["▼" "▲"])
+    match $end {
+        "bar-bar" => (if $upright { "━" } else { "┃" })
+        "bar-circle" => "o"
+        "foot-circle" => "o"
+        "foot-bar" => (if $upright { "━" } else { "┃" })
+        _ => ""
+    }
+}
+
+# One end of an edge put into the grid: the head glyph at (x, y) and the tail cell one
+# step along the run where the end is a composed pair — the offsets `dx`/`dy` away from
+# the box wall. An end naming no glyph draws the run's own line there, in its style.
+export def flow_end_put [grid: list, x: int, y: int, end: string, arrow: string, dx: int, dy: int, flip: bool, full: int, dashed: bool = false, thick: bool = false] {
+    if (flow_end_glyph $end $arrow) == "" { return (flow_run_put $grid $x $y (if $arrow in ["▼" "▲"] { "│" } else { "─" }) $dashed $flip $full $thick) }
+    let out = (flow_put $grid $x $y (flow_end_glyph $end $arrow) $flip $full)
+    let tail = (flow_end_tail $end $arrow)
+    if $tail == "" { return $out }
+    flow_put $out ($x + $dx) ($y + $dy) $tail $flip $full
+}
+
+# The depth the walkers keep between two bands: the gutter a caller asks for, never
+# shallower than the landed `FLOW_GUTTER` two cells, so a fit rung that closes the
+# boxes up spends the horizontal gutter alone and every landed card stays as it was.
+export def flow_channel_depth [gutter: int] {
+    if $gutter > $FLOW_GUTTER { $gutter } else { $FLOW_GUTTER }
+}
+
+# The run down a channel past the elbow row to the head row, a cell in each arrow's own
+# style. At the landed depth of two the two rows stand together and nothing is put.
+export def flow_channel_run [grid: list, arrows: list, elbow: int, head_row: int, full: int] {
+    mut out = $grid
+    for arrow in $arrows {
+        for row in ($elbow + 1)..<$head_row {
+            $out = (flow_run_put $out ($arrow | get at) $row "│" ($arrow | get dashed) false $full ($arrow | get thick))
+        }
+    }
+    $out
 }
 
 # The arms a rail's cell carries, laid over whatever an earlier rail reserved
@@ -195,6 +259,8 @@ def flow_hflip [ch: string] {
         "╣" => "╠"
         "▶" => "◀"
         "◀" => "▶"
+        "<" => ">"
+        ">" => "<"
         _ => $ch
     }
 }
@@ -220,6 +286,8 @@ export def flow_vflip [ch: string] {
         "╝" => "╗"
         "▼" => "▲"
         "▲" => "▼"
+        "⌄" => "⌃"
+        "⌃" => "⌄"
         "┬" => "┴"
         "┴" => "┬"
         "╦" => "╩"
@@ -357,4 +425,76 @@ export def flow_box [grid: list, left: int, top: int, span: int, label: string, 
     }
     let label_at = (if $bar == "" { $left + 2 } else { $left + 3 })
     flow_text $out $label $label_at ($top + 1) $flip $full
+}
+
+# One box that carries member rows: the title row, then a row per member between the
+# walls, and the bottom border past the last of them. A `text` row draws its text
+# centred between the walls, cut with `…` to what the box holds; a `rule` row draws a
+# full-width `├───┤` divider, which carries its own centred text when it names one and
+# draws the bare rule when it does not. The walls and the title row paint the way
+# `flow_box` paints them, in the square glyph family, so a rows box and a plain box of
+# one layer share every wall stroke.
+export def flow_rows_box [grid: list, left: int, top: int, span: int, title: string, rows: list, flip: bool, full: int] {
+    let glyphs = (flow_shape_glyphs "square")
+    let last = ($left + $span - 1)
+    let bottom = ($top + 2 + ($rows | length))
+    let budget = ([($span - 4) 1] | math max)
+    mut out = $grid
+    for at in 1..<($span - 1) {
+        $out = (flow_put $out ($left + $at) $top "─" $flip $full)
+        $out = (flow_put $out ($left + $at) $bottom "─" $flip $full)
+    }
+    for at in 1..<($bottom - $top) {
+        $out = (flow_put $out $left ($top + $at) "│" $flip $full)
+        $out = (flow_put $out $last ($top + $at) "│" $flip $full)
+    }
+    $out = (flow_put $out $left $top ($glyphs | get top_left) $flip $full)
+    $out = (flow_put $out $last $top ($glyphs | get top_right) $flip $full)
+    $out = (flow_put $out $left $bottom ($glyphs | get bottom_left) $flip $full)
+    $out = (flow_put $out $last $bottom ($glyphs | get bottom_right) $flip $full)
+    let cut_title = (label_cut $title $budget)
+    $out = (flow_text $out $cut_title ($left + 2) ($top + 1) $flip $full)
+    mut at = ($top + 1)
+    for row in $rows {
+        $at = $at + 1
+        let text = (label_cut ($row | get -o text | default "") $budget)
+        if ($row | get -o kind | default "text") == "rule" {
+            for cell in ($left + 1)..<($last) {
+                $out = (flow_put $out $cell $at "─" $flip $full)
+            }
+            $out = (flow_put $out $left $at "├" $flip $full)
+            $out = (flow_put $out $last $at "┤" $flip $full)
+        }
+        if $text != "" {
+            let room = ([($span - 2 - ($text | str length -g)) 0] | math max)
+            $out = (flow_text $out $text ($left + 1 + ($room // 2)) $at $flip $full)
+        }
+    }
+    $out
+}
+
+# The box one plain node draws: the three-row box for a node that carries no member
+# rows, and the rows box for one that does, painted where the node's band stands.
+export def flow_node_box [grid: list, left: int, top: int, span: int, label: string, shape: string, rows: list, flip: bool, full: int] {
+    if ($rows | is-empty) { return (flow_box $grid $left $top $span $label $shape $flip $full) }
+    flow_rows_box $grid $left $top $span $label $rows $flip $full
+}
+
+# The width and height of one plain node's box: three rows for a node that carries
+# no member rows, and a row per member past the title row for one that does. A
+# subroutine stands a bar inside each wall and an asymmetric box a point of its own,
+# so each spends two cells more than the shapes that carry the label alone; the box
+# is as wide as its longest of title and member rows, never narrower than the
+# narrowest box body.
+export def flow_node_size [label: string, shape: string, rows: list] {
+    let extra = (flow_shape_extra $shape)
+    let longest = (
+        [$label ...($rows | each { |row| $row | get -o text | default "" })]
+        | each { |text| $text | str length -g }
+        | append 0
+        | math max
+    )
+    let span = ($longest + 2 + $extra)
+    let body = (if $span > $FLOW_BODY_MIN { $span } else { $FLOW_BODY_MIN })
+    {wide: ($body + 2), tall: (if ($rows | is-empty) { 3 } else { 3 + ($rows | length) })}
 }

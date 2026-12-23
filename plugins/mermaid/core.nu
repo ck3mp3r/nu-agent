@@ -18,6 +18,25 @@ export def fallback_card [content: string, width: int] {
     [$header ...$source] | str join "\n"
 }
 
+# The source without a leading YAML frontmatter block: an open `---` line, any body,
+# and the `---` line that closes it are dropped, so the block reads from the
+# statement after them. An open line with no closing line is not frontmatter: the
+# source comes back unchanged and the open line reads as an ordinary statement.
+export def strip_frontmatter [content: string] {
+    let lines = ($content | lines)
+    if ($lines | is-empty) { return $content }
+    if (($lines | first | str trim) != "---") { return $content }
+    let close = (
+        $lines
+        | enumerate
+        | skip 1
+        | where { |row| ($row.item | str trim) == "---" }
+        | first
+    )
+    if ($close | is-empty) { return $content }
+    $lines | skip ($close.index + 1) | str join "\n"
+}
+
 # A label cut to a budget of graphemes, the last cell of it being `…`. The budget is
 # the cells the label may occupy, and the cut is never empty: with two cells or
 # more one label character survives beside the `…`, so a narrow card still names

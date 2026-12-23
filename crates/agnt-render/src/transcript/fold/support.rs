@@ -36,7 +36,9 @@ impl TranscriptFold {
         index
     }
 
-    /// The entry at `index` is finished: no later record changes it.
+    /// Release `index` from the open set: a surface's frontier no longer stops at
+    /// it. The set is the frontier's record, not a write lock — a gate beat that
+    /// lands later still paints a settled tool row.
     pub(super) fn close(&mut self, index: usize) {
         self.open.remove(&index);
     }

@@ -145,3 +145,19 @@ def test_flowchart_lr_gutter_shrink [] {
     assert equal $card $expected
     assert_card_fits $card 19
 }
+
+# An edge whose two ends carry the same id rejects at parse naming the statement and
+# its physical line: a self-edge is never drawn, whichever flow family reads it.
+def test_flowchart_self_edge_rejects [] {
+    let source = "flowchart TB\n A --> A"
+    assert error { render_mermaid $source }
+    assert equal (rejection_of $source) "cannot render: flowchart TB\n  line 2: A --> A\n  why: the edge connects A to itself"
+}
+
+# A chain that turns back on itself rejects at the chain's physical line, naming the
+# node the chain joins to itself.
+def test_flowchart_self_edge_in_a_chain_rejects [] {
+    let source = "flowchart TB\n A --> B\n A --> A --> B"
+    assert error { render_mermaid $source }
+    assert equal (rejection_of $source) "cannot render: flowchart TB\n  line 3: A --> A --> B\n  why: the edge connects A to itself"
+}

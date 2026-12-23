@@ -119,7 +119,11 @@ impl TranscriptFold {
                 if *action != AutoResolution::Allow {
                     return FoldReport::NONE;
                 }
-                let Some(call) = call_id.as_ref().and_then(|id| self.call_of(list, id)) else {
+                let Some(id) = call_id.as_ref() else {
+                    return FoldReport::NONE;
+                };
+                let Some(call) = self.call_of(list, id) else {
+                    self.hold_card(id, *shows_preview, preview.as_deref());
                     return FoldReport::NONE;
                 };
                 self.card(list, &call, *shows_preview, preview.as_deref())
@@ -137,7 +141,9 @@ impl TranscriptFold {
     /// The beat is the producer's answer and outranks the door, in both
     /// directions: a beat that carries content is the card, and a beat that
     /// answers none clears the card the door had filled. A beat that arrives
-    /// before its call is held until that call starts.
+    /// before its call is held until that call starts, and one that arrives after
+    /// the call settled still paints that call's row — the entry's status is the
+    /// completion's, never the beat's.
     fn card<L>(
         &mut self,
         list: &mut L,
@@ -148,21 +154,28 @@ impl TranscriptFold {
     where
         L: TranscriptList + ?Sized,
     {
-        let content = if shows_preview { content } else { None };
         if !self.tools.contains_key(call.id()) {
-            if shows_preview {
-                self.pending_cards.insert(
-                    call.id().clone(),
-                    Card {
-                        content: content.map(str::to_string),
-                    },
-                );
-            }
+            self.hold_card(call.id(), shows_preview, content);
             return FoldReport::NONE;
         }
+        let content = if shows_preview { content } else { None };
         FoldReport {
             changed: self.attach_card(list, call, content),
             pushed: false,
+        }
+    }
+
+    /// Hold a beat's card for a call whose `Started` record this fold has not
+    /// taken yet: the gate lane and the stream lane publish independently, so a
+    /// beat can reach the fold ahead of the call it cards.
+    fn hold_card(&mut self, id: &ToolCallId, shows_preview: bool, content: Option<&str>) {
+        if shows_preview {
+            self.pending_cards.insert(
+                id.clone(),
+                Card {
+                    content: content.map(str::to_string),
+                },
+            );
         }
     }
 
@@ -190,20 +203,19 @@ impl TranscriptFold {
         false
     }
 
-    /// The call whose open entry the id names.
+    /// The call the id names, while the fold still holds its entry.
     ///
-    /// A settled call has no row a gate beat can paint: the card it shows is the
-    /// one its own completion left, and a re-rendered one is the surface's to
-    /// fold.
+    /// A gate beat that lands after the call has settled still paints that call's
+    /// row: the card is content only the producer can supply, and the row keeps
+    /// the status its own completion gave it. Only a call this fold never saw
+    /// answers `None`.
     fn call_of<L>(&self, list: &L, id: &ToolCallId) -> Option<ToolCall>
     where
         L: TranscriptList + ?Sized,
     {
         let index = self.tools.get(id).copied()?;
         match list.entry(index)? {
-            TranscriptEntry::Tool(entry) if entry.status == ItemStatus::InProgress => {
-                Some(entry.call.clone())
-            }
+            TranscriptEntry::Tool(entry) => Some(entry.call.clone()),
             _ => None,
         }
     }

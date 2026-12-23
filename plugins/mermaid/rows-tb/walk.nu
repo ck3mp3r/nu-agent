@@ -5,10 +5,8 @@ use rail.nu *
 use wall.nu *
 use note.nu *
 
-# The card's lines for a vertical flow. Layers become rows; the two rows under a
-# layer carry the elbows and the arrowheads into the next one. The gutter is the
-# room two boxes of a layer keep between them: the width ladder lowers it when a
-# band has to close up to fit its card.
+# The card's lines for a vertical flow. Layers become rows; the gutter is the channel's
+# depth between the rows under a layer, and the room two boxes of a layer keep.
 export def flow_rows_tb [graph: record, flip: bool, gutter: int = $FLOW_GUTTER] {
     let nodes = ($graph | get nodes)
     let edges = ($graph | get edges)
@@ -19,10 +17,12 @@ export def flow_rows_tb [graph: record, flip: bool, gutter: int = $FLOW_GUTTER] 
     mut label_of = {}
     mut shape_of = {}
     mut bar_of = {}
+    mut rows_of = {}
     for node in $nodes {
         $label_of = ($label_of | upsert ($node | get name) ($node | get label))
         $shape_of = ($shape_of | upsert ($node | get name) ($node | get -o shape | default ""))
         $bar_of = ($bar_of | upsert ($node | get name) ($node | get -o bar | default ""))
+        $rows_of = ($rows_of | upsert ($node | get name) ($node | get -o rows | default []))
     }
     let clusters = ($graph | get -o clusters | default [])
     mut cluster_of = {}
@@ -54,14 +54,11 @@ export def flow_rows_tb [graph: record, flip: bool, gutter: int = $FLOW_GUTTER] 
             $wide = $FLOW_BAR_SPAN
             $tall = 1
         } else {
-            # A subroutine stands a bar inside each wall and an asymmetric box a
-            # point of its own, so each spends two cells more than the shapes that
-            # carry the label alone.
-            let extra = (flow_shape_extra ($shape_of | get $name))
-            let span = (($label_of | get $name) | str length -g) + 2 + $extra
-            let body = (if $span > $FLOW_BODY_MIN { $span } else { $FLOW_BODY_MIN })
-            $wide = $body + 2
-            $tall = 3
+            # A box's size is the longest of its title and member rows, plus the walls
+            # and the cells its shape spends; a rows box is a row per member taller.
+            let size = (flow_node_size ($label_of | get $name) ($shape_of | get $name) ($rows_of | get $name))
+            $wide = ($size | get wide)
+            $tall = ($size | get tall)
         }
         $widths = ($widths | upsert $name $wide)
         $heights = (
@@ -84,6 +81,7 @@ export def flow_rows_tb [graph: record, flip: bool, gutter: int = $FLOW_GUTTER] 
         $band_width = ($band_width | append ($at - $gutter))
     }
     let across = ($band_width | math max)
+    let channel = (flow_channel_depth $gutter)
 
     # An edge that does not reach the next layer runs down a channel of its own
     # beside the boxes, so no box ever has a line through it. An edge that names a
@@ -167,7 +165,7 @@ export def flow_rows_tb [graph: record, flip: bool, gutter: int = $FLOW_GUTTER] 
     mut at = 0
     for index in 0..<($many) {
         $starts = ($starts | append $at)
-        $at = $at + ($band_heights | get $index) + 2
+        $at = $at + ($band_heights | get $index) + $channel
     }
     # The card ends where the last band's tallest box does. A band of plain boxes
     # is three rows; a lone empty container is two, so the card carries no blank
@@ -199,7 +197,7 @@ export def flow_rows_tb [graph: record, flip: bool, gutter: int = $FLOW_GUTTER] 
             } else if ($bar_of | get $name) != "" {
                 $grid = (flow_bar $grid ($left_of | get $name) $top $span false $full)
             } else {
-                $grid = (flow_box $grid ($left_of | get $name) $top $span ($label_of | get $name) ($shape_of | get $name) false $full)
+                $grid = (flow_node_box $grid ($left_of | get $name) $top $span ($label_of | get $name) ($shape_of | get $name) ($rows_of | get $name) false $full)
             }
             # A note stands under its state's box, inside the band its box stands in:
             # a transition leaves the box below the last of them.
@@ -216,7 +214,7 @@ export def flow_rows_tb [graph: record, flip: bool, gutter: int = $FLOW_GUTTER] 
 
     for index in 0..<($many - 1) {
         let elbow = ($starts | get $index) + ($band_heights | get $index)
-        let head_row = $elbow + 1
+        let head_row = ($elbow + $channel) - 1
         mut arms = (flow_arms_new $full)
         mut arrows = []
         for edge in $edges {
@@ -288,19 +286,20 @@ export def flow_rows_tb [graph: record, flip: bool, gutter: int = $FLOW_GUTTER] 
             # The source end stands in the first cell under the source's border, where
             # the edge runs straight through it: a cell it turns in keeps its junction.
             let origin = (if $from_end == "none" { null } else { {at: $drop, row: ($below + 1), end: $from_end} })
-            $arrows = ($arrows | append {at: $tip, label: ($edge | get label), end: $to_end, origin: $origin})
+            $arrows = ($arrows | append {at: $tip, label: ($edge | get label), end: $to_end, origin: $origin, dashed: $dashed, thick: $thick})
         }
         for at in 0..<($full) {
             let glyph = (flow_styled ($arms | get $at))
             if $glyph != "" { $grid = (grid_put $grid $at $elbow $glyph) }
         }
+        $grid = (flow_channel_run $grid $arrows $elbow $head_row $full)
         for arrow in $arrows {
-            $grid = (grid_put $grid ($arrow | get at) $head_row (flow_end_glyph ($arrow | get end) "▼"))
+            $grid = (flow_end_put $grid ($arrow | get at) $head_row ($arrow | get end) "▼" 0 -1 false $full ($arrow | get dashed) ($arrow | get thick))
             let origin = ($arrow | get origin)
             if $origin == null { continue }
             let cell = ($arms | get ($origin | get at))
             if ($cell | get l) or ($cell | get r) { continue }
-            $grid = (grid_put $grid ($origin | get at) ($origin | get row) (flow_end_glyph ($origin | get end) "▲"))
+            $grid = (flow_end_put $grid ($origin | get at) ($origin | get row) ($origin | get end) "▲" 0 1 false $full ($arrow | get dashed) ($arrow | get thick))
         }
         # A label takes the cells right of its arrowhead, up to whatever stands next
         # on that row: another arrowhead, a label placed before it, or the card's
@@ -483,10 +482,10 @@ export def flow_rows_tb [graph: record, flip: bool, gutter: int = $FLOW_GUTTER] 
         let meet_run = (rail_run $grid $owned $labels $meet ($channel) $there $dashed $thick)
         $grid = ($meet_run | get grid)
         $owned = ($meet_run | get owned)
-        $grid = (grid_put $grid ($back + 1) $there (flow_end_glyph $to_end "◀"))
+        $grid = (flow_end_put $grid ($back + 1) $there $to_end "◀" 1 0 false $full $dashed $thick)
         # The source end stands in the first cell past the source's border; a run that turns there keeps its corner.
         if $from_end != "none" and $turn != ($out + 1) {
-            $grid = (grid_put $grid ($out + 1) $here (flow_end_glyph $from_end "◀"))
+            $grid = (flow_end_put $grid ($out + 1) $here $from_end "◀" 1 0 false $full $dashed $thick)
         }
         if $text != "" {
             $grid = (flow_text $grid $text $text_at $text_row false $full)

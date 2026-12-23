@@ -346,6 +346,86 @@ async fn next_calls_chunk_pending_behind_a_tool_boundary_keeps_both_blocks() -> 
     Ok(())
 }
 
+/// WHEN a gate beat and a stream record are both readable at one wake, THEN the render
+/// loop's select SHALL fold the dispositions batch first: the beat opens the gate
+/// prompt before the stream record queued beside it closes it.
+#[tokio::test]
+async fn dispositions_beat_folds_before_a_stream_record_pending_on_the_same_wake() -> Result<()> {
+    // -- Setup & Fixtures: the gate opens the request on its own lane, and the record
+    // that ends it rides the stream beside it, so the arm the loop polls first decides
+    // which of the two lands first.
+    let mut driver = RenderLoopDriver::new(160, 40);
+    let request_id =
+        agnt_runtime::protocol::events::RequestId::from_minted("perm-00000000000000b1");
+
+    // -- Exec
+    driver
+        .advance_burst(&[
+            DriveEvent::Permission(Box::new(gate_requested(&request_id))),
+            DriveEvent::Record(Box::new(SessionRecord::Permission(
+                PermissionRecord::TimedOut {
+                    request_id: request_id.clone(),
+                },
+            ))),
+        ])
+        .await?;
+
+    // -- Check: only a dispositions-first fold leaves the settle behind the beat.
+    assert!(
+        !driver.state().permission.has_prompt(),
+        "the dispositions beat must fold before the stream record queued beside it"
+    );
+    Ok(())
+}
+
+/// WHEN a policy beat and its own call's start and settle are pending at one wake,
+/// THEN the render loop SHALL land the beat's card on the call's row: the
+/// dispositions lane folds first, so the card is held for a call the fold has not
+/// seen start yet and lands when that call's `Started` record folds.
+#[tokio::test]
+async fn auto_resolved_beat_pending_ahead_of_its_call_lands_the_card() -> Result<()> {
+    // -- Setup & Fixtures
+    let mut driver = RenderLoopDriver::new(160, 40);
+    let call = tool_call("auto");
+
+    // -- Exec
+    driver
+        .advance_burst(&[
+            DriveEvent::Permission(Box::new(PermissionRecord::AutoResolved {
+                rule_identity: "global:*".to_string(),
+                action: agnt_runtime::protocol::events::AutoResolution::Allow,
+                reason: None,
+                call_id: Some(call.id().clone()),
+                shows_preview: true,
+                preview: Some("ls | sort".to_string()),
+            })),
+            DriveEvent::Record(Box::new(SessionRecord::Tool(ToolRecord::Started {
+                call: call.clone(),
+            }))),
+            DriveEvent::Record(Box::new(SessionRecord::Tool(ToolRecord::Completed {
+                call,
+                outcome: ToolOutcome::Success {
+                    text: "ok".to_string(),
+                },
+                elapsed_millis: Some(3),
+            }))),
+        ])
+        .await?;
+
+    // -- Check: the beat outran the start and still carded the row it settled.
+    let carded = driver
+        .state()
+        .transcript
+        .entries()
+        .iter()
+        .any(|entry| matches!(entry, TranscriptEntry::Tool(tool) if tool.preview.is_some()));
+    assert!(
+        carded,
+        "a beat folded ahead of its call's start must land when the call starts"
+    );
+    Ok(())
+}
+
 // -- Test Support
 
 /// The call the tool-boundary pin dispatches: one named call with fixed

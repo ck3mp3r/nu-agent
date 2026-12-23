@@ -30,11 +30,31 @@ def test_flowchart_thick_lr [] {
     assert_card_fits $card 80
 }
 
-# The open thick link carries no arrow of its own, and the family still draws the
-# one head cell every accepted edge draws: the card reads as the `==>` one does.
+# The open thick link carries no head: the run reaches the target's wall as `║` in
+# every run row, the same ruling the thin `---` separator follows.
 def test_flowchart_thick_open_tb [] {
     let source = "flowchart TB\n  A === B"
-    let expected = "┌───┐\n│ A │\n└─╦─┘\n  ║\n  ▼\n┌───┐\n│ B │\n└───┘"
+    let expected = "┌───┐\n│ A │\n└─╦─┘\n  ║\n  ║\n┌───┐\n│ B │\n└───┘"
+    let card = (render $source 80)
+    assert equal $card $expected
+    assert_card_fits $card 80
+}
+
+# The open thick link read left to right: the gutter carries `═` alone, with no
+# arrowhead beside it.
+def test_flowchart_thick_open_lr [] {
+    let source = "flowchart LR\n  A === B"
+    let expected = "┌───┐  ┌───┐\n│ A │══│ B │\n└───┘  └───┘"
+    let card = (render $source 80)
+    assert equal $card $expected
+    assert_card_fits $card 80
+}
+
+# An arrowed and an open thick statement in one block each draw their own ruling:
+# the `==>` edge keeps its head and the `===` edge runs headless to its wall.
+def test_flowchart_thick_open_and_arrowed_in_one_block [] {
+    let source = "flowchart TB\n  A ==> B\n  A === C"
+    let expected = "┌───┐\n│ A │\n└─╦─┘\n  ╠══════╗\n  ▼      ║\n┌───┐  ┌───┐\n│ B │  │ C │\n└───┘  └───┘"
     let card = (render $source 80)
     assert equal $card $expected
     assert_card_fits $card 80

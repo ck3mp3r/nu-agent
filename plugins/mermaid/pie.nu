@@ -13,13 +13,16 @@ const PIE_ROW_FIXED = 4
 
 # The statements of a pie block: trimmed, the `%%` comments and the blanks dropped.
 # A pie row is one line, so nothing is split further, and each statement keeps the
-# 1-based physical line it was written on. The record shape is the one every family
+# 1-based physical line it was written on. A leading frontmatter block is dropped
+# first, and the lines it took still count. The record shape is the one every family
 # reads a block through.
 def pie_statements_of [content: string] {
-    $content
+    let body = (strip_frontmatter $content)
+    let dropped = (($content | lines | length) - ($body | lines | length))
+    $body
     | lines
     | enumerate
-    | each { |row| {line: ($row.index + 1), statement: ($row.item | str trim)} }
+    | each { |row| {line: ($row.index + 1 + $dropped), statement: ($row.item | str trim)} }
     | where { |entry|
         let statement = ($entry | get statement)
         $statement != "" and not ($statement | str starts-with "%%")

@@ -10,7 +10,9 @@ use ../endpoints.nu *
 # carrying `dashed` true, and a state diagram — which has no dotted transition —
 # reads the statement with none of them, so it rejects it. A thick separator is the
 # flowchart's own too: `A ==> B`, `A === B`, `A == t ==> B` and `A ==>|t| B` answer
-# one pair carrying `thick` true, and a state diagram rejects every one of them.
+# one pair carrying `thick` true, and a state diagram rejects every one of them. The
+# bare `={3,}` separator draws no head — its pair carries `to_end` none, as a `---`
+# separator does — and the arrowed forms keep the arrow their `>` names.
 # A thick statement is never a chain, so it does not reach the chain reader.
 #
 # A separator may name a glyph at either end in place of the plain head: `o` a
@@ -94,7 +96,7 @@ export def flow_edges_of [statement: string, state: bool = false] {
         if (not ($thick | is-empty)) {
             let a = ($thick.0 | get a)
             let b = ($thick.0 | get b)
-            return (flow_pair_of $a $b "" false "none" "arrow" true)
+            return (flow_pair_of $a $b "" false "none" "none" true)
         }
         let dotted_labelled = (
             $statement
@@ -168,6 +170,7 @@ def flow_end_pair [left: string, dash: string, arrow: string, right: string] {
     let accepted = (
         [
             {left: "<", dash: "--", arrow: ">", right: "", from: "arrow", to: "arrow", dashed: false}
+            {left: "<", dash: "--", arrow: "", right: "", from: "arrow", to: "none", dashed: false}
             {left: "o", dash: "--", arrow: "", right: "o", from: "circle", to: "circle", dashed: false}
             {left: "x", dash: "--", arrow: "", right: "x", from: "cross", to: "cross", dashed: false}
             {left: "", dash: "--", arrow: "", right: "o", from: "none", to: "circle", dashed: false}
@@ -176,6 +179,7 @@ def flow_end_pair [left: string, dash: string, arrow: string, right: string] {
             {left: "x", dash: "--", arrow: ">", right: "x", from: "cross", to: "cross", dashed: false}
             {left: "o", dash: "--", arrow: ">", right: "x", from: "circle", to: "cross", dashed: false}
             {left: "<", dash: "-.-", arrow: ">", right: "", from: "arrow", to: "arrow", dashed: true}
+            {left: "", dash: "-.-", arrow: "", right: "", from: "none", to: "none", dashed: true}
             {left: "o", dash: "-.", arrow: "", right: "o", from: "circle", to: "circle", dashed: true}
             {left: "x", dash: "-.", arrow: "", right: "x", from: "cross", to: "cross", dashed: true}
             {left: "o", dash: "-.-", arrow: ">", right: "", from: "circle", to: "arrow", dashed: true}
@@ -202,6 +206,14 @@ export def flow_chain_of [statement: string] {
         | split row "\u{1}"
         | each { |text| $text | str trim }
     )
+    # The `>` a separator writes names the head its target end draws: a chain whose
+    # separator carries none is arrowless there, so `A --- B` reaches the wall with the
+    # run's own line.
+    let arrowed = (
+        $statement
+        | parse --regex '\s*-{2,}(?<arrow>>?)\s*'
+        | each { |one| ($one | get arrow) != "" }
+    )
     mut ends = []
     for text in $texts {
         if $text == "" { return null }
@@ -227,7 +239,7 @@ export def flow_chain_of [statement: string] {
                 dashed: false
                 thick: false
                 from_end: "none"
-                to_end: "arrow"
+                to_end: (if ($arrowed | get $index) { "arrow" } else { "none" })
             }
         )
     }

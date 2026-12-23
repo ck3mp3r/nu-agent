@@ -21,12 +21,15 @@ export def parse_flowchart [content: string] {
     let header_line = ($statements | first | get line)
     let words = ($header | str replace --all --regex '\s+' " " | split row " ")
     let family = ($words | first)
-    let state = ($family == "stateDiagram-v2")
-    if (not $state) and ($family != "graph") and ($family != "flowchart") {
+    let state = (($family == "stateDiagram") or ($family == "stateDiagram-v2"))
+    let usecase = ($family == "usecase")
+    let architecture = (($family == "architecture-beta") or ($family == "architecture"))
+    let agentflow = (($family == "agentflow-beta") or ($family == "agentflow"))
+    if (not $state) and ($family != "graph") and ($family != "flowchart") and ($family != "swimlane") and (not $usecase) and (not $architecture) and (not $agentflow) {
         error make { msg: $"  line ($header_line): ($family)\n  why: unknown family" }
     }
     let written = (
-        if $state {
+        if $state or $architecture {
             "TB"
         } else if ($words | length) > 1 {
             $words.1 | str uppercase
@@ -38,7 +41,20 @@ export def parse_flowchart [content: string] {
     if not ($dir in $FLOW_DIRECTIONS) {
         error make { msg: $"  line ($header_line): ($header)\n  why: unknown direction ($written)" }
     }
-    let rest = (($statements | skip 1) | to json --raw | from json)
+    if $architecture and ($words | length) > 1 {
+        error make { msg: $"  line ($header_line): ($header)\n  why: unknown direction ($words.1 | str uppercase)" }
+    }
+    let rest = (
+        if $usecase {
+            usecase_of (($statements | skip 1) | to json --raw | from json)
+        } else if $architecture {
+            architecture_of (($statements | skip 1) | to json --raw | from json) $family
+        } else if $agentflow {
+            agentflow_of (($statements | skip 1) | to json --raw | from json) $family
+        } else {
+            ($statements | skip 1) | to json --raw | from json
+        }
+    )
 
     if $state {
         # A composite `state <id> { ... }` scope pairs its braces the way a

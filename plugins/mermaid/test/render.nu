@@ -28,6 +28,24 @@ source render/flowchart-shapes-pointed.nu
 source render/sequence-core.nu
 source render/sequence-life.nu
 source render/sequence-frames.nu
+source render/frontmatter.nu
+source render/swimlanes.nu
+source render/usecase.nu
+source render/architecture.nu
+source render/agentflow.nu
+source render/block.nu
+source render/rows.nu
+source render/glyphs.nu
+source render/class.nu
+source render/er.nu
+source render/ends-pairs.nu
+source render/requirement.nu
+source render/c4.nu
+source render/mindmap.nu
+source render/gitgraph.nu
+source render/timeline.nu
+source render/treeview.nu
+source render/kanban.nu
 
 # Every case below is listed here, so a case that stops being called is a visible
 # omission rather than a silent pass.
@@ -50,6 +68,9 @@ def main [] {
     test_render_mermaid_rejects_an_empty_source
     test_render_mermaid_rejects_a_rejected_flowchart_line
     test_render_mermaid_names_the_declared_family
+    test_state_diagram_header_renders_the_v2_card
+    test_render_mermaid_accepts_the_state_diagram_header
+    test_state_diagram_reject_names_the_declared_family
     test_render_mermaid_reports_the_physical_line
     test_flowchart_subgraph_never_closed_names_its_opener
     test_state_composite_never_closed_names_its_opener
@@ -95,6 +116,8 @@ def main [] {
     test_fan_floor_boundary
     test_flowchart_lr_split_chain
     test_flowchart_dotted_tb
+    test_flowchart_dotted_headless_tb
+    test_flowchart_dotted_headless_pipe_label_tb
     test_flowchart_dotted_lr
     test_flowchart_dotted_label
     test_flowchart_solid_run_outranks_dashed_stated_first
@@ -104,6 +127,8 @@ def main [] {
     test_flowchart_subgraph_exit_binds_the_joint
     test_flowchart_lr_dashed_rail_binds_the_joint
     test_flowchart_ends_bidirectional_tb
+    test_flowchart_ends_source_head_tb
+    test_flowchart_ends_source_head_pipe_label_tb
     test_flowchart_ends_circles_tb
     test_flowchart_ends_crosses_tb
     test_flowchart_ends_target_circle_tb
@@ -149,6 +174,8 @@ def main [] {
     test_flowchart_thick_tb
     test_flowchart_thick_lr
     test_flowchart_thick_open_tb
+    test_flowchart_thick_open_lr
+    test_flowchart_thick_open_and_arrowed_in_one_block
     test_flowchart_thick_label_tb
     test_flowchart_thick_pipe_lr
     test_flowchart_thick_shares_the_cell
@@ -307,7 +334,189 @@ def main [] {
     test_pie_every_width_fits
     test_pie_without_rows_falls_back
     test_unlisted_header_falls_back
-    print "ok: 275 cases"
+    test_frontmatter_flowchart_renders
+    test_frontmatter_sequence_renders
+    test_frontmatter_pie_renders
+    test_frontmatter_empty_block_drops
+    test_frontmatter_unclosed_open_line_is_a_statement
+    test_frontmatter_flowchart_line_reject_names_the_physical_line
+    test_frontmatter_pie_row_reject_names_the_physical_line
+    test_frontmatter_flowchart_card_matches_bare
+    test_frontmatter_sequence_card_matches_bare
+    test_frontmatter_pie_card_matches_bare
+    test_frontmatter_unrendered_falls_back_with_source
+    test_swimlane_two_lanes_matches_flowchart_card
+    test_swimlane_direction_matches_flowchart_card
+    test_render_mermaid_accepts_the_swimlane_header
+    test_swimlane_reject_names_the_declared_family
+    test_swimlane_unknown_direction_rejects
+    test_usecase_actor_ellipse_rect_inside_a_boundary
+    test_usecase_nested_boundaries_keep_the_walls_and_titles
+    test_usecase_actor_quoted_label
+    test_usecase_actor_bare_label
+    test_usecase_header_direction_defaults_to_tb
+    test_render_mermaid_accepts_the_usecase_header
+    test_usecase_unclosed_system_boundary_rejects
+    test_usecase_actor_empty_text_rejects
+    test_usecase_reject_names_the_declared_family
+    test_architecture_group_and_services
+    test_architecture_junction_draws_its_box
+    test_architecture_nested_groups_keep_their_titles
+    test_architecture_labelled_edge_carries_its_text
+    test_architecture_reversed_head_edge_draws_the_flowchart_card
+    test_render_mermaid_accepts_the_architecture_header
+    test_architecture_missing_group_rejects
+    test_architecture_group_declared_twice_rejects
+    test_architecture_group_cycle_rejects
+    test_architecture_missing_side_rejects
+    test_architecture_unclosed_declaration_rejects
+    test_agentflow_basic_aliases_tb
+    test_agentflow_nested_flows_keep_the_walls_and_titles
+    test_agentflow_every_alias_shape
+    test_agentflow_headless_dotted_edge
+    test_agentflow_failure_edge_cross_end
+    test_agentflow_labelled_edge_and_chain
+    test_agentflow_header_directions_and_default
+    test_render_mermaid_accepts_the_agentflow_header
+    test_agentflow_unknown_alias_rejects
+    test_agentflow_malformed_tail_rejects
+    test_agentflow_unclosed_flow_rejects
+    test_block_columns_three_with_spans
+    test_block_nested_composite_keeps_its_walls
+    test_block_space_cell_draws_nothing
+    test_block_aligned_connectors
+    test_block_diagonal_connector_draws_elbow
+    test_block_diagonal_connector_reads_upward
+    test_block_diagonal_connector_across_a_spanned_box
+    test_block_missing_columns_rejects
+    test_block_columns_auto_rejects
+    test_block_self_edge_rejects
+    test_block_columns_too_large_rejects
+    test_block_arrow_rejects
+    test_render_mermaid_accepts_the_block_header
+    test_rows_box_paints_title_rule_and_members
+    test_rows_box_rule_row_carries_its_text
+    test_rows_box_mixed_layer_aligns_the_walls
+    test_rows_box_edge_anchors_at_its_walls
+    test_rows_box_member_row_cuts_to_its_span
+    test_glyph_chain_arrow_and_diamond
+    test_glyph_triangle_open_end
+    test_glyph_diamond_open_ends
+    test_glyph_bar_ends
+    test_glyph_foot_mirrors_by_direction
+    test_glyph_dashed_edge_keeps_its_diamond
+    test_class_box_rows_and_stereotype
+    test_class_label_and_member_lines
+    test_class_relation_separators
+    test_class_cardinalities_fold_into_the_label
+    test_class_notes_attach_and_float
+    test_class_v2_header_and_direction_ignored
+    test_class_unclosed_body_rejects
+    test_class_member_line_outside_a_class_rejects
+    test_class_unknown_separator_rejects
+    test_render_mermaid_accepts_the_class_header
+    test_class_namespace_walls_hold_classes_and_relation
+    test_class_nested_namespace_walls
+    test_class_generic_title_and_member_rows
+    test_class_namespace_rejects
+    test_class_namespace_note_draws_inside_the_walls
+    test_er_entity_attribute_rows
+    test_er_bare_mentions_and_bar_circle_ends
+    test_er_crow_foot_ends_both_directions
+    test_er_both_ends_in_one_card_tb_and_lr
+    test_er_dotted_relation_with_label
+    test_er_relation_without_label
+    test_er_three_entity_chain
+    test_er_unmatched_brace_rejects
+    test_er_unknown_end_token_rejects
+    test_er_attribute_with_one_token_rejects
+    test_render_mermaid_accepts_the_er_header
+    test_ends_pair_bar_bar
+    test_ends_pair_bar_circle
+    test_ends_pair_foot_circle
+    test_ends_pair_foot_bar
+    test_ends_pair_both_ends_at_depth_four
+    test_ends_pair_mirrors_bt_and_rl
+    test_ends_pair_default_channel_keeps_one_cell_cards
+    test_ends_pair_in_er_relations
+    test_requirement_box_field_rows
+    test_requirement_element_box_and_satisfies_relation
+    test_requirement_two_relation_chain
+    test_requirement_unknown_kind_rejects
+    test_requirement_unknown_relation_verb_rejects
+    test_requirement_unpaired_brace_rejects
+    test_requirement_undeclared_id_rejects
+    test_requirement_self_relation_rejects
+    test_render_mermaid_accepts_the_requirement_header
+    test_c4_context_person_system_ext_and_rel
+    test_c4_nested_system_boundary
+    test_c4_container_tech_row_and_five_arg_rel
+    test_c4_missing_arg_and_title_line
+    test_render_mermaid_accepts_the_c4_headers
+    test_c4_enterprise_boundary_nests_system_boundary
+    test_c4_container_boundary_walls
+    test_c4_birel_arrows_both_ends
+    test_c4_directed_relations_carry_their_side
+    test_c4_unbalanced_brace_rejects
+    test_c4_undeclared_id_rejects
+    test_mindmap_root_children_alternate_sides
+    test_mindmap_three_levels_stack_under_their_parent
+    test_mindmap_node_forms_and_icon_suffix
+    test_mindmap_single_child_on_the_left
+    test_mindmap_frontmatter_keeps_physical_lines
+    test_mindmap_indent_jump_rejects
+    test_mindmap_unknown_shape_rejects
+    test_mindmap_empty_body_rejects
+    test_render_mermaid_accepts_the_mindmap_header
+    test_gitgraph_commits_on_main
+    test_gitgraph_branch_opens_an_elbow
+    test_gitgraph_checkout_and_merge
+    test_gitgraph_merged_rail_ends_at_the_merge
+    test_gitgraph_tag_draws_below_the_dot
+    test_gitgraph_type_and_order_attributes_ignored
+    test_render_mermaid_accepts_the_gitgraph_headers
+    test_gitgraph_cherry_pick_rejects
+    test_gitgraph_unknown_statement_rejects
+    test_gitgraph_merge_rejects_a_commit_only_attribute
+    test_gitgraph_merge_of_undeclared_branch_rejects
+    test_timeline_two_periods_columns
+    test_timeline_period_with_two_events
+    test_timeline_period_only_line
+    test_timeline_three_columns_keep_declaration_order
+    test_timeline_long_event_cut_at_width
+    test_timeline_title_and_section_draw_nothing
+    test_render_mermaid_accepts_the_timeline_header
+    test_timeline_colour_statement_rejects
+    test_timeline_event_line_starting_with_colon_rejects
+    test_timeline_empty_body_rejects
+    test_treeview_indented_rows_and_ancestor_rails
+    test_treeview_three_levels_keep_the_ancestor_rail
+    test_treeview_box_drawing_input_reads_depth_from_the_column
+    test_treeview_box_drawing_depth_reads_space_prefixed_columns
+    test_treeview_heavy_box_drawing_input_and_indented_block
+    test_treeview_directory_slash_and_quoted_label
+    test_treeview_description_draws_on_its_own_row
+    test_treeview_class_and_icon_suffixes_draw_nothing
+    test_treeview_root_with_one_child
+    test_treeview_long_label_cut_at_width
+    test_render_mermaid_accepts_the_treeview_headers
+    test_treeview_indent_jump_rejects
+    test_treeview_foreign_shape_rejects
+    test_treeview_empty_body_rejects
+    test_kanban_three_columns_carry_their_cards
+    test_kanban_quoted_and_labelled_cards
+    test_kanban_metadata_suffix_draws_nothing
+    test_kanban_empty_column
+    test_kanban_long_card_cut_at_width
+    test_render_mermaid_accepts_the_kanban_header
+    test_kanban_indent_jump_rejects
+    test_kanban_unknown_shape_rejects
+    test_kanban_empty_body_rejects
+    test_flowchart_self_edge_rejects
+    test_flowchart_self_edge_in_a_chain_rejects
+    test_class_self_relation_rejects
+    test_er_self_relation_rejects
+    print "ok: 466 cases"
 }
 
 # A card never draws past the column it is given.

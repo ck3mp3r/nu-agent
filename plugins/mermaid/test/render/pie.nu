@@ -178,10 +178,7 @@ def test_pie_without_rows_falls_back [] {
 # lands on the verbatim fallback, which names the source it did not draw.
 def test_unlisted_header_falls_back [] {
     let sources = [
-        "erDiagram\n  A ||--o{ B : has"
-        "classDiagram\n  Animal <|-- Duck"
         "gantt\n  title A plan"
-        "mindmap\n  root"
         "timeline\n  title History"
     ]
     for source in $sources {

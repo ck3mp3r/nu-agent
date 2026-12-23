@@ -108,9 +108,10 @@ def wall_edge [cluster_of: record, edge: record] {
 # between two columns holds the arrows that cross it, and an edge that skips a
 # column is carried below the boxes on a rail of its own. A container rides its
 # column as one slot of its own: the walls and title around the card its members
-# drew, as tall as that card and as wide as the column. `gutter` is the floor the
-# space between columns keeps: the ladder lowers it before it gives up on the
-# horizontal layout.
+# drew, as tall as that card and as wide as the column. `gutter` is the channel the
+# space between columns keeps — the depth of the run, which a two-cell end at either
+# side fills at four — and the floor it keeps: the ladder lowers it before it gives
+# up on the horizontal layout.
 export def flow_rows_lr [graph: record, flip: bool, gutter: int] {
     let nodes = ($graph | get nodes)
     let edges = ($graph | get edges)
@@ -338,12 +339,12 @@ export def flow_rows_lr [graph: record, flip: bool, gutter: int] {
                     $grid = (flow_run_put $grid $at $stop "─" $dashed $flip $full $thick)
                 }
             }
-            $heads = ($heads | append {row: $stop, end: $to_end})
+            $heads = ($heads | append {row: $stop, end: $to_end, dashed: $dashed, thick: $thick})
             # The source end takes the first cell the edge holds past the source's
             # border: the cell a straight crossing opens with. An edge that turns in
             # the gutter has no such cell, so its corner keeps both its arms.
             if $from_end != "none" and $start == $stop {
-                $origins = ($origins | append {row: $start, end: $from_end})
+                $origins = ($origins | append {row: $start, end: $from_end, dashed: $dashed, thick: $thick})
             }
             let row = ($rows | get $at)
             if $row >= 0 {
@@ -367,9 +368,7 @@ export def flow_rows_lr [graph: record, flip: bool, gutter: int] {
         if ($gutters | get $index) > 0 and $first < $last {
             for origin in $origins {
                 $grid = (
-                    flow_put $grid $first ($origin | get row) (
-                        flow_end_glyph ($origin | get end) "◀"
-                    ) $flip $full
+                    flow_end_put $grid $first ($origin | get row) ($origin | get end) "◀" 1 0 $flip $full ($origin | get dashed) ($origin | get thick)
                 )
             }
         }
@@ -377,7 +376,7 @@ export def flow_rows_lr [graph: record, flip: bool, gutter: int] {
         # carries rather than as the junction it shares the cell with.
         for head in $heads {
             $grid = (
-                flow_put $grid $last ($head | get row) (flow_end_glyph ($head | get end) "▶") $flip $full
+                flow_end_put $grid $last ($head | get row) ($head | get end) "▶" -1 0 $flip $full ($head | get dashed) ($head | get thick)
             )
         }
         for label in $labels {
@@ -434,7 +433,7 @@ export def flow_rows_lr [graph: record, flip: bool, gutter: int] {
             # The source end takes the first cell of that descent, under the `┬`
             # joint the source's own border carries.
             if $from_end != "none" {
-                $grid = (flow_put $grid $from ($below + 1) (flow_end_glyph $from_end "▲") $flip $full)
+                $grid = (flow_end_put $grid $from ($below + 1) $from_end "▲" 0 1 $flip $full $dashed $thick)
             }
             let leftward = ($into < $from)
             let run = (rail_run $grid $owned ($lo + 1) ($hi) $across $flip $full $dashed $thick)
@@ -484,7 +483,7 @@ export def flow_rows_lr [graph: record, flip: bool, gutter: int] {
             $owned = (rail_own $owned $into $row false false true true $dashed $thick)
             $grid = (flow_put $grid $into $row (rail_glyph $owned $into $row) $flip $full)
         }
-        $grid = (flow_put $grid $into ($above + 1) (flow_end_glyph $to_end "▲") $flip $full)
+        $grid = (flow_end_put $grid $into ($above + 1) $to_end "▲" 0 1 $flip $full $dashed $thick)
         let label = ($edge | get label)
         if $label != "" and ($hi - $lo) > (($label | str length -g) + 4) {
             $grid = (flow_text $grid $label ($lo + 2) $across $flip $full)
