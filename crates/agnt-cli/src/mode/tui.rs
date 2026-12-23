@@ -171,6 +171,7 @@ where
 
     let mut tui_ui = TuiInteractiveUi::new(runtime_renderer);
     tui_ui.set_theme(options.theme_name);
+    tui_ui.set_clipboard_mode(options.clipboard_mode);
     // Create the persistence channel: the render loop forwards picker theme
     // selections over this channel; the receiving task saves them fire-and-forget.
     let (theme_persist_tx, mut theme_persist_rx) = tokio::sync::mpsc::channel::<String>(8);

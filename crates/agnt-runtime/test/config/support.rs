@@ -85,6 +85,7 @@ pub(super) fn plugin_config_with_cache() -> PluginConfig {
         permissions: None,
         mcp: None,
         theme: None,
+        clipboard_mode: None,
         highlight_languages: None,
         plugins: PluginsConfig::default(),
         paths: None,

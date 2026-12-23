@@ -132,8 +132,24 @@ impl RuntimeCoordinator {
                 .paint_transcript_rows(&window, &mut self.row_cache, &mut canvas);
         blit(frame.buffer_mut(), &canvas, transcript_list_area);
 
+        // Post-render buffer manipulation: the mouse selection's cells, styled per
+        // cell. The selection anchors on content, so its rows are plan rows and the
+        // same [`PaintWindow`] places them; the chrome's own rows — which name no plan
+        // row — fall outside it and stay unpainted. The mouse selection is its own
+        // state, so it paints in every input mode (Q2).
+        if let Some(selection) = &self.state.scroll.cell_selection {
+            Self::apply_cell_selection_highlight(
+                frame.buffer_mut(),
+                transcript_list_area,
+                selection,
+                &window,
+                self.theme.selection_bg,
+            );
+        }
+
         // Post-render buffer manipulation: apply selection highlight to visual rows.
-        // The selection's rows are the scroll domain's; the window's are the plan's,
+        // The keyboard's Visual selection keeps its row highlight (Q4). The
+        // selection's rows are the scroll domain's; the window's are the plan's,
         // so the chrome's own rows — which name no plan row — are dropped here.
         if self.state.input.mode == InputMode::Visual
             && let Some(sel) = &self.state.scroll.selection

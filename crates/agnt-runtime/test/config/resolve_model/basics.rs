@@ -78,6 +78,7 @@ fn test_resolve_model_basic() -> Result<()> {
         permissions: None,
         mcp: None,
         theme: None,
+        clipboard_mode: None,
         highlight_languages: None,
         plugins: PluginsConfig::default(),
         paths: None,

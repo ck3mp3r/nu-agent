@@ -1149,6 +1149,17 @@ edit = "deny"
 - `--name <string>` — agent instance identity for multi-agent messaging
 - `--parent-name <string>` — parent agent name for sub-agent reporting (internal)
 - `--store <string>` — session store backend: `sqlite|memory`
+- `--theme <name>` — TUI theme: `catppuccin-mocha` (default), `catppuccin-latte`,
+  `catppuccin-frappe`, `catppuccin-macchiato`, `nord`, `gruvbox-dark`,
+  `gruvbox-light`, `solarized-dark`, `solarized-light`, `tokyo-night`,
+  `tokyo-night-storm`, `tokyo-night-day`, `dracula`, `one-dark`, or `one-light`.
+  Resolved `--theme` > `theme` in `config.toml` > the saved picker preference >
+  `catppuccin-mocha`; an unknown value is an error (see
+  [Theme](@/docs/user/configuration.md#theme))
+- `--clipboard <auto|native|osc52>` — clipboard backend a copy writes through:
+  `auto` (default), `native`, or `osc52`. Resolved `--clipboard` >
+  `clipboard_mode` in `config.toml` > `auto`; an unknown value is an error (see
+  [Clipboard](@/docs/user/configuration.md#clipboard))
 
 ## Log file
 
@@ -1485,3 +1496,129 @@ shows none, never a zero.
   - result payload follows on next line(s) as a separate block when meaningful
 - Concise levels print non-empty payloads verbatim (including `null`, `[]`, and `{}`).
 - In non-interactive stderr (non-TTY), spinner is disabled and only policy-driven persistent lines are shown.
+
+## Keyboard modes
+
+The TUI has three keyboard modes: insert, normal, and visual. A run starts in
+insert mode. The glyph at the left of the input box names the mode: `❯` is insert
+mode, and `❮` is normal or visual mode. The caret follows the mode too: insert
+mode paints a `▏` bar in the input text, and normal and visual mode reverse the
+character under the caret.
+
+`Ctrl-C` runs the quit guard in every mode (see [Ctrl-C quit guard](#ctrl-c-quit-guard)),
+and `Ctrl-P` opens the command palette in normal and visual mode.
+
+### Insert mode
+
+Typing edits the prompt.
+
+- `Enter` submits the prompt, or queues it while a turn runs. An empty `Enter`
+  during a running turn cancels that turn, while the queue holds at least one
+  prompt (see [Prompt queue and
+  cancel-on-empty-Enter](#prompt-queue-and-cancel-on-empty-enter)).
+- `Esc` leaves insert mode for normal mode. With a turn running, the press also
+  runs the busy `Esc` behavior: it folds an expanded thinking rail, one rail per
+  press, and a press with no expanded rail arms the turn-cancel confirmation.
+- The `j` then `j` or `k` chord leaves insert mode for normal mode. The second
+  key must follow within 500 ms, and the two characters never reach the draft.
+- While a turn runs, the editing keys are dropped, so the running turn cannot
+  take edits. The normal and visual keymaps stay reachable.
+- `Tab` cycles the loaded agent personas, when a run has more than one.
+- `Ctrl-t` expands or folds the current thinking rail (see [Reasoning rail and
+  inline thinking](#reasoning-rail-and-inline-thinking)).
+
+### Normal mode
+
+Normal mode is the navigation keymap over the transcript, and entering it focuses
+the transcript pane.
+
+- `i` returns to insert mode.
+- `v` enters visual mode at the transcript cursor. `v` needs the transcript pane
+  focused: a press while the input pane is focused sets a status message and
+  selects nothing.
+- `j` and `k` scroll the transcript one row down and up. `PageDown`/`Ctrl-D` and
+  `PageUp`/`Ctrl-U` scroll one page.
+- `g` `g` jumps to the top of the transcript, and `G` to the bottom.
+- `h`, `Tab`, `l`, and `Shift-Tab` move the pane focus between the transcript and
+  the input box.
+- `Esc` does nothing in normal mode while the session is idle. With a turn
+  running it keeps the busy behavior.
+- Any other character does nothing.
+
+### Visual mode
+
+Visual mode selects whole rows and extends the selection as it moves. The
+normal-mode `v` key starts it at the transcript cursor. The mouse has its own
+selection and never enters visual mode; see [Mouse and
+clipboard](#mouse-and-clipboard).
+
+- `j` and `k` move the selection cursor one row down and up and extend the
+  selection with it. `g` `g` and `G` extend the selection to the top and the
+  bottom, and the paging keys extend it one page.
+- `y` copies the rows the selection covers and returns to normal mode. The copy
+  takes each row as the transcript shows it: lane markers, wrapped rows, and
+  separator blanks included.
+- `Esc` clears the selection and returns to normal mode.
+- Any other key does nothing while the session is idle, except `Ctrl-p`, which
+  opens the command palette, and `Ctrl-t`, which reaches the thinking rail. With a
+  turn running, the keys go to the shared keys instead.
+
+One selection is active at a time: `v` clears a mouse selection, and a mouse
+press clears the rows a `v` selection covered.
+
+`Ctrl-t` is not a mode key: it reaches the current thinking rail from insert,
+normal, and visual mode alike.
+
+## Mouse and clipboard
+
+The TUI captures the mouse while it runs, so the terminal's own text selection
+never sees the pointer. The mouse selects cells in the transcript instead, and it
+never changes the input mode: the composer keeps its mode and its draft, so a
+gesture while you type leaves the text you were writing where it was.
+
+- A left press on a transcript cell anchors a selection on that cell and gives
+  the transcript the pane focus. Move while you hold the button and the selection
+  follows the pointer cell by cell, in either direction. The selected cells paint
+  as a highlight, and a sweep repaints at most once every 16 ms, so a fast sweep
+  follows the pointer smoothly.
+- A single press that releases on the same cell without moving is a click, and it
+  leaves no selection. On a thinking row it toggles that rail, as the reasoning
+  section above describes. A drag that starts on a thinking row selects and never
+  toggles the rail.
+- A second press on the same cell within 350 ms widens the press to the word under
+  the pointer, and a third press widens it to the whole row. A word is a run of
+  letters, digits, or any of `_ - . / @ : ~ ? & = % + #`, and a press on a blank
+  cell takes the run of blanks around it, lane gutter included. Release in place to
+  copy the word or the row, or hold that press and move to extend word by word or
+  row by row. A row selection takes the gutter and the markers with it.
+- A double- or triple-click on a thinking row selects its word or its row and leaves
+  the rail as it found it: only a single click toggles a rail. The first click of
+  the gesture toggles the rail and the next press puts it back.
+- Add `Shift` to a press to extend the selection you already have: the anchor
+  stays where it is and the other end moves to the cell under the pointer.
+- Release the left button to copy the selection — the release of a drag and the
+  release of a double- or triple-click alike. The copy is the highlighted cells as
+  the transcript shows them: trailing blank padding is dropped, leading cells stay,
+  rows that one line wraps into join without a newline, and a newline separates two
+  displayed rows. The selection stays highlighted until the next press, `Esc`, or
+  any other key.
+- Drag above the transcript's first row or below its last row and the transcript
+  scrolls for you. While the button stays held — over the input box or the status
+  bar too — the pane scrolls every 30 ms and the selection reaches the edge row
+  under the pointer's column. The further outside the edge the pointer rests, the
+  faster it scrolls: one row per tick just outside, up to five rows per tick five
+  rows out or more. The scrolling stops when you release the button or move the
+  pointer back into the transcript, and the drag then carries on as before.
+- `Esc` clears the mouse selection and does nothing else. Any other key clears the
+  highlight too and still does its own work.
+- A press or a drag over the transcript does nothing while an info panel, a
+  picker, or a permission card is open, or while a turn runs. The inline slash
+  list belongs to the composer and passes the gesture through. A press outside
+  the transcript — on the input box, the status bar, or the session banner —
+  selects nothing.
+- The copy goes through the clipboard backend the run resolved: `auto` (the
+  default), `native`, or `osc52`. `auto` uses the OS pasteboard on a local
+  session, and OSC 52 through the terminal when the session is remote or runs
+  inside tmux or screen. The `--clipboard` flag and the `clipboard_mode` config
+  key pin the backend; the flag outranks the key. See
+  [Clipboard](@/docs/user/configuration.md#clipboard).

@@ -12,6 +12,7 @@ use agnt_runtime::session::RigStoreConfig;
 use agnt_runtime::utils::process_env;
 use agnt_tty::policy::{UiPolicy, Verbosity};
 use agnt_tty::{LogFormat, LogSurface};
+use agnt_tui::ClipboardMode;
 
 use crate::error::{Error, Result};
 use crate::{AgentArgs, UiArgs};
@@ -221,6 +222,30 @@ impl UiArgs {
 
         Ok(ThemeName::default())
     }
+
+    /// Resolve the clipboard backend with precedence:
+    /// 1. `--clipboard` CLI flag (validated; unknown value = error)
+    /// 2. `clipboard_mode` in config.toml (unknown value = ignored with a log warning)
+    /// 3. `auto`: the environment selects the backend
+    pub(crate) fn clipboard_mode(&self, plugin_config: &PluginConfig) -> Result<ClipboardMode> {
+        if let Some(flag) = self.clipboard.as_deref() {
+            return ClipboardMode::from_name(flag).ok_or_else(|| {
+                Error::Custom(format!(
+                    "Unknown clipboard mode: '{flag}'. Valid values: {}",
+                    valid_clipboard_values()
+                ))
+            });
+        }
+
+        if let Some(raw) = plugin_config.clipboard_mode.as_deref() {
+            if let Some(mode) = ClipboardMode::from_name(raw) {
+                return Ok(mode);
+            }
+            log::warn!("Unknown clipboard mode in config.toml: '{raw}'; using auto");
+        }
+
+        Ok(ClipboardMode::Auto)
+    }
 }
 
 // endregion: --- UiArgs: Impls
@@ -283,6 +308,15 @@ pub(crate) fn valid_theme_values() -> String {
         .join(", ")
 }
 
+/// Every valid `--clipboard` value, joined with `, `.
+pub(crate) fn valid_clipboard_values() -> String {
+    ClipboardMode::all()
+        .iter()
+        .map(|mode| mode.as_name())
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 /// Install the configured highlight-language set.
 ///
 /// The renderer keeps one process-wide syntax set and the first install wins,
@@ -331,6 +365,10 @@ fn parse_duration(input: &str) -> std::result::Result<Duration, String> {
 #[cfg(test)]
 #[path = "../../test/dispatch/config/cli_flags.rs"]
 mod config_cli_flags_test;
+
+#[cfg(test)]
+#[path = "../../test/dispatch/config/clipboard.rs"]
+mod config_clipboard_test;
 
 #[cfg(test)]
 #[path = "../../test/dispatch/config/config_errors.rs"]

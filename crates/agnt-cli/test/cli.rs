@@ -49,6 +49,17 @@ fn test_cli_a2a_defaults() -> Result<()> {
 }
 
 #[test]
+fn test_cli_parses_the_clipboard_flag() -> Result<()> {
+    // -- Exec
+    let cli = Cli::try_parse_from(["agent", "--clipboard", "osc52"])?;
+
+    // -- Check
+    assert_eq!(cli.ui.clipboard.as_deref(), Some("osc52"));
+    assert!(cli.ui.theme.is_none());
+    Ok(())
+}
+
+#[test]
 fn test_cli_parses_global_flags_with_prompt() -> Result<()> {
     // -- Exec
     let cli = Cli::try_parse_from([

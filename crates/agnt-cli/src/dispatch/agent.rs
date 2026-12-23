@@ -258,6 +258,7 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
     match mode {
         AgentMode::Tui => {
             let theme_name = ui.theme_name(&plugin_config, &theme_path)?;
+            let clipboard_mode = ui.clipboard_mode(&plugin_config)?;
             run_tui_mode(
                 runtime,
                 prompt,
@@ -270,6 +271,7 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
                 TuiModeOptions {
                     a2a: A2aContext::default(),
                     theme_name,
+                    clipboard_mode,
                     mcp_connect: mcp.connect,
                 },
             )

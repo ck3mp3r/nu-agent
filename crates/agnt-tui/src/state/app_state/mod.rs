@@ -38,9 +38,10 @@ use super::boot_chrome::BootChrome;
 use super::compaction::CompactionState;
 use super::input::InputState;
 use super::llm::LlmState;
+use super::mouse::{MouseGesture, PointerCell};
 use super::permission::PermissionState;
 use super::picker::{PickerContainer, SwitchRequest};
-use super::scroll::ScrollState;
+use super::scroll::{AutoscrollStep, ScrollState};
 use super::status::StatusState;
 use super::tool::ToolState;
 use super::transcript_store::TranscriptStore;
@@ -61,6 +62,9 @@ pub struct AppState {
     pub(crate) boot_chrome: BootChrome,
     pub input: InputState,
     pub scroll: ScrollState,
+    /// The mouse gesture in flight: the press a drag extends and the click streak
+    /// a double or triple click counts. Beside the mode, never part of it (Q2).
+    pub(crate) mouse: MouseGesture,
     pub quit_requested: bool,
     /// When the Ctrl-C quit confirmation was armed, if it is armed.
     pub quit_confirm_since: Option<Instant>,
@@ -124,6 +128,7 @@ impl Default for AppState {
             boot_chrome: BootChrome::default(),
             input: InputState::default(),
             scroll: ScrollState::default(),
+            mouse: MouseGesture::default(),
             quit_requested: false,
             quit_confirm_since: None,
             quit_confirm_window: QUIT_CONFIRM_WINDOW,
@@ -315,6 +320,36 @@ impl AppState {
         folded | self.drain_launch_requests()
     }
 
+    /// Dismisses the mouse selection and the gesture it belongs to (Q14). Returns
+    /// whether there was anything to dismiss.
+    pub(crate) fn dismiss_mouse_selection(&mut self) -> bool {
+        let cleared = self.scroll.clear_cell_selection();
+        self.mouse.clear();
+        cleared
+    }
+
+    /// The autoscroll a held pointer asks for: the terminal cell the pointer rests
+    /// on and the step one tick would take, or `None` when no gesture is held or the
+    /// pointer sits inside the transcript's rows (Q15, Q17, Q18).
+    pub(crate) fn autoscroll_request(&self) -> Option<(PointerCell, AutoscrollStep)> {
+        let pointer = self.mouse.pointer()?;
+        let step = self.scroll.autoscroll_step(pointer)?;
+        Some((pointer, step))
+    }
+
+    /// Applies one autoscroll tick: the pane scrolls by the held pointer's step and
+    /// the selection extends to the pane's edge row in the pointer's column, by the
+    /// unit the gesture matched (Q17, Q20). Returns whether anything moved.
+    pub(crate) fn apply_autoscroll(&mut self) -> bool {
+        let Some(pointer) = self.mouse.pointer() else {
+            return false;
+        };
+        let Some(unit) = self.mouse.held_unit() else {
+            return false;
+        };
+        self.scroll.tick_autoscroll(&self.transcript, pointer, unit)
+    }
+
     /// Shift tool-call `block_index` bookkeeping after transcript-cap
     /// eviction: tool calls store indices into the transcript entry list, and
     /// eviction moves every surviving entry down by the evicted count. An index
@@ -337,5 +372,8 @@ impl AppState {
             call.block_index = shift(call.block_index);
         }
         self.record_fold.shift(evicted_count);
+        // The mouse's selection anchors on content: the rows an evicted entry held
+        // belong to another entry now, so the selection clears with it (Q7).
+        self.scroll.cell_selection = None;
     }
 }

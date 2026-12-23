@@ -5,6 +5,7 @@
 
 // region:    --- Modules
 
+mod clipboard;
 mod cmd_refs;
 mod discovery;
 mod load;

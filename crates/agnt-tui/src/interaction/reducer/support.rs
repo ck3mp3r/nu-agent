@@ -43,7 +43,7 @@ impl AppState {
                 return true;
             }
             if self.input.mode == InputMode::Visual {
-                self.scroll.selection = None;
+                self.scroll.clear_selection();
                 self.enter_normal_mode();
                 return true;
             }
@@ -141,6 +141,21 @@ impl AppState {
             self.input.set_clipboard_request(payload);
         }
         self.enter_normal_mode();
+        true
+    }
+
+    /// Stages the mouse selection's text for the clipboard writer (Q3): the release
+    /// of a drag copies what it selected, through the same offscreen paint the
+    /// keyboard yank reads (Q11).
+    ///
+    /// The payload is built here, in the fold, so it names the cells the selection
+    /// held at release whatever frame paints next; the highlight stays where it is
+    /// until the next press or Esc (Q8). Returns whether a request was staged.
+    pub(super) fn handle_copy_cell_selection(&mut self) -> bool {
+        let Some(payload) = self.cell_selection_text() else {
+            return false;
+        };
+        self.input.set_clipboard_request(payload);
         true
     }
 

@@ -11,6 +11,7 @@ use crate::runtime::render::clock_cells::{ClockCell, PaintedFrame};
 use crate::runtime::render::transcript::PaintWindow;
 use crate::runtime::status::status_right_content;
 use crate::state::PickerRenderKind;
+use crate::state::selection::CellSelection;
 use ratatui::layout::{Constraint, Direction, Layout, Margin, Rect};
 use ratatui::style::Style;
 use ratatui::text::Line;
@@ -44,6 +45,55 @@ impl RuntimeCoordinator {
                 if let Some(cell) =
                     buffer.cell_mut(ratatui::layout::Position { x, y: row_screen_y })
                 {
+                    cell.set_style(selection_style);
+                }
+            }
+        }
+    }
+
+    /// Apply the mouse selection's highlight cell by cell: on every plan row the
+    /// selection touches, the columns it covers there, clipped to the transcript's
+    /// column width and to the rows the [`PaintWindow`] shows.
+    ///
+    /// The rows come from the same window the paint used, so the highlight lands
+    /// where the paint put them — the window's `top` padding included — and the
+    /// chrome's own rows, which name no plan row, stay unpainted. The selection
+    /// anchors on content and paints in every input mode (Q2, Q7).
+    pub(crate) fn apply_cell_selection_highlight(
+        buffer: &mut ratatui::buffer::Buffer,
+        area: ratatui::layout::Rect,
+        selection: &CellSelection,
+        window: &PaintWindow<'_>,
+        selection_style: ratatui::style::Style,
+    ) {
+        let (start, end) = selection.normalized_ends();
+        let width = window.width.min(usize::from(area.width));
+        let visible_last = window
+            .first_row
+            .saturating_add(window.height)
+            .saturating_sub(1);
+        let first = start.plan_row.max(window.first_row);
+        let last = end.plan_row.min(visible_last);
+        for row in first..=last {
+            if !window.contains(row) {
+                continue;
+            }
+            let Some((column_start, column_end)) = selection.columns_on_row(row, width) else {
+                continue;
+            };
+            let Ok(buffer_row) = u16::try_from(window.buffer_row(row)) else {
+                continue;
+            };
+            let y = area.y.saturating_add(buffer_row);
+            let x_start = area
+                .x
+                .saturating_add(u16::try_from(column_start).unwrap_or(u16::MAX));
+            let x_end = area
+                .x
+                .saturating_add(u16::try_from(column_end).unwrap_or(u16::MAX))
+                .min(area.right().saturating_sub(1));
+            for x in x_start..=x_end {
+                if let Some(cell) = buffer.cell_mut(ratatui::layout::Position { x, y }) {
                     cell.set_style(selection_style);
                 }
             }

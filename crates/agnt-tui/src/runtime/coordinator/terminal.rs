@@ -25,11 +25,21 @@ impl RuntimeCoordinator {
             TerminalEvent::Key(_)
                 | TerminalEvent::Paste(_)
                 | TerminalEvent::Resize(_)
-                | TerminalEvent::Click { .. }
+                | TerminalEvent::Press { .. }
         ));
 
         if self.handle_ctrl_c_guard(&event) {
             return;
+        }
+
+        // Q14: a key dismisses the mouse selection. Esc ends the press there and does
+        // nothing else on it; any other key still performs its own action — including
+        // the insert-mode textarea path, which folds no key through the reducer.
+        if matches!(event, TerminalEvent::Key(_)) && self.state.dismiss_mouse_selection() {
+            self.mark_render_needed();
+            if matches!(event, TerminalEvent::Key(TerminalKey::Esc)) {
+                return;
+            }
         }
 
         if let TerminalEvent::Resize(resize) = event {
@@ -95,8 +105,23 @@ impl RuntimeCoordinator {
         };
 
         if changed {
-            self.mark_render_needed();
+            if matches!(
+                event,
+                TerminalEvent::Press { .. } | TerminalEvent::Drag { .. }
+            ) {
+                // The mouse gesture's press and its motion are the one state change
+                // the frame pacing holds back: a sweep reports a position per step,
+                // and a recomposition per step outruns the interval. The release
+                // ends the gesture and takes the deferral with it.
+                self.mark_drag_frame_needed();
+            } else {
+                self.mark_render_needed();
+            }
         }
+        // The held pointer may have moved outside the transcript's rows (or back in,
+        // or been released): the autoscroll timer follows it, whether or not the
+        // pointer step itself changed the selection (Q15, Q17, Q18).
+        self.sync_autoscroll();
         // Only a key or a paste can write the draft from here: a resize
         // re-wrapped it at the new content width above, and a wheel notch
         // scrolls the transcript without touching the draft. Re-wrapping an
@@ -133,7 +158,10 @@ impl RuntimeCoordinator {
                 }
                 false
             }
-            TerminalEvent::Mouse(_) | TerminalEvent::Click { .. } => {
+            TerminalEvent::Mouse(_)
+            | TerminalEvent::Press { .. }
+            | TerminalEvent::Drag { .. }
+            | TerminalEvent::Release { .. } => {
                 if self.state.disarm_quit_confirmation() {
                     self.mark_render_needed();
                 }

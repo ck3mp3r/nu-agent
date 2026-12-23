@@ -37,7 +37,9 @@ impl Fold for UiInput {
         match self {
             UiInput::KeyPressed { key } => state.reduce_key(key, cancel_controller),
             UiInput::WheelScrolled { up, column, row } => state.reduce_wheel_event(up, column, row),
-            UiInput::Clicked { column, row } => state.reduce_click(column, row),
+            UiInput::Pressed { column, row, shift } => state.reduce_mouse_press(column, row, shift),
+            UiInput::Dragged { column, row } => state.reduce_mouse_drag(column, row),
+            UiInput::Released { column, row } => state.reduce_mouse_release(column, row),
             // A resize performs no state mutation; the coordinator owns the
             // layout.
             UiInput::Resized { .. } => false,

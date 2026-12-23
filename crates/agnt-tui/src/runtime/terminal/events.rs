@@ -218,7 +218,16 @@ pub(crate) fn map_crossterm_event(event: crossterm::event::Event) -> Option<Term
                 column: mouse_event.column,
                 row: mouse_event.row,
             })),
-            MouseEventKind::Down(MouseButton::Left) => Some(TerminalEvent::Click {
+            MouseEventKind::Down(MouseButton::Left) => Some(TerminalEvent::Press {
+                column: mouse_event.column,
+                row: mouse_event.row,
+                shift: mouse_event.modifiers.contains(KeyModifiers::SHIFT),
+            }),
+            MouseEventKind::Drag(MouseButton::Left) => Some(TerminalEvent::Drag {
+                column: mouse_event.column,
+                row: mouse_event.row,
+            }),
+            MouseEventKind::Up(MouseButton::Left) => Some(TerminalEvent::Release {
                 column: mouse_event.column,
                 row: mouse_event.row,
             }),

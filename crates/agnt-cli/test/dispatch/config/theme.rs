@@ -13,6 +13,7 @@ fn test_dispatch_config_theme_flag_takes_precedence() -> Result<()> {
     // -- Exec
     let ui = UiArgs {
         theme: Some("catppuccin-frappe".to_string()),
+        clipboard: None,
     };
     let name = ui.theme_name(
         &plugin_config,
@@ -32,6 +33,7 @@ fn test_dispatch_config_theme_unknown_flag_errors() -> Result<()> {
     // -- Exec
     let ui = UiArgs {
         theme: Some("solarized".to_string()),
+        clipboard: None,
     };
     let err = ui
         .theme_name(
@@ -64,7 +66,11 @@ fn test_dispatch_config_theme_from_config() -> Result<()> {
     };
 
     // -- Exec
-    let name = UiArgs { theme: None }.theme_name(
+    let name = UiArgs {
+        theme: None,
+        clipboard: None,
+    }
+    .theme_name(
         &plugin_config,
         std::path::Path::new("/nonexistent/theme.json"),
     )?;

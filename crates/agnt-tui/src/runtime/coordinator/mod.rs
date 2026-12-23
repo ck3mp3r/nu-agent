@@ -18,7 +18,9 @@ use agnt_render::{LaneKind, ThemeName};
 use agnt_runtime::plugin::{DisplayContext, PreviewRefresher};
 use agnt_runtime::protocol::events::SessionRecord;
 
-use clipboard::write_clipboard_text;
+use clipboard::default_clipboard_target;
+
+pub use clipboard::ClipboardMode;
 
 // region:    --- Modules
 
@@ -67,6 +69,14 @@ pub struct RuntimeCoordinator {
     /// A clock-only frame restores these bytes instead of composing them.
     pub(crate) last_painted: Option<PaintedFrame>,
     pub(crate) last_render_at: Instant,
+    /// When a frame whose only cause is a transcript drag fold may paint, on the
+    /// loop's clock. `None` when no drag frame is deferred, or another change has
+    /// preempted the deferral.
+    pub(crate) drag_frame_due: Option<tokio::time::Instant>,
+    /// When the next autoscroll tick is due while a held pointer rests outside the
+    /// transcript's rows, on the loop's clock. `None` while the pointer asks for
+    /// none (Q15, Q18).
+    pub(crate) autoscroll_due: Option<tokio::time::Instant>,
     /// Draft re-wraps the input path has paid for. An event that cannot write
     /// the draft must not move it.
     layout_recomputes: u64,
@@ -88,10 +98,11 @@ pub struct RuntimeCoordinator {
     /// changed nothing blits them instead of re-projecting every entry.
     pub(crate) row_cache: RowCache,
     pub(crate) textarea: ratatui_textarea::TextArea<'static>,
-    /// The blocking pasteboard write, injected so a test can substitute it. A fn
-    /// pointer, not a trait object: the workspace bans dynamic dispatch, and the
-    /// seam needs nothing but the text.
-    clipboard_writer: fn(&str) -> Result<(), String>,
+    /// Where the yank's copy goes: the pasteboard writer, injected so a test can
+    /// substitute it, or the OSC 52 escape the environment selects. A fn pointer,
+    /// not a trait object: the workspace bans dynamic dispatch, and the seam needs
+    /// nothing but the text.
+    clipboard_target: clipboard::ClipboardTarget,
     /// The copy the loop owes the pasteboard, running on the blocking pool. A
     /// pasteboard call is blocking OS IPC and must never run on the loop task.
     clipboard_copy: Option<tokio::task::JoinHandle<Result<(), String>>>,
@@ -108,6 +119,10 @@ pub struct RuntimeCoordinator {
 
 impl RuntimeCoordinator {
     const MIN_FRAME_INTERVAL: Duration = Duration::from_millis(16);
+
+    /// How long one autoscroll tick carries a held pointer outside the transcript's
+    /// edge: the speed is the rows a tick scrolls, not the cadence (Q17, Q20).
+    pub(crate) const AUTOSCROLL_TICK: Duration = Duration::from_millis(30);
 
     /// How long a blocked quit or fatal delivery keeps retrying before the loop
     /// gives up: the orchestrator is wedged, so exiting is the only recovery.
@@ -156,6 +171,8 @@ impl RuntimeCoordinator {
             frame_clock_millis: 0,
             last_painted: None,
             last_render_at: Instant::now() - Duration::from_millis(100),
+            drag_frame_due: None,
+            autoscroll_due: None,
             layout_recomputes: 0,
             last_spinner_step: None,
             frame_timing: FrameTiming::default(),
@@ -163,7 +180,7 @@ impl RuntimeCoordinator {
             stream_arm_timing: StreamArmTiming::default(),
             row_cache: RowCache::default(),
             textarea: Self::new_textarea(Vec::new()),
-            clipboard_writer: write_clipboard_text,
+            clipboard_target: default_clipboard_target(),
             clipboard_copy: None,
             display,
             preview_refresher,
@@ -270,6 +287,10 @@ impl RuntimeCoordinator {
 mod cancel_fold_test;
 
 #[cfg(test)]
+#[path = "../../../test/runtime/coordinator/clipboard.rs"]
+mod clipboard_test;
+
+#[cfg(test)]
 #[path = "../../../test/runtime/coordinator/test.rs"]
 mod coordinator_test;
 
@@ -284,6 +305,10 @@ mod display_context_test;
 #[cfg(test)]
 #[path = "../../../test/runtime/coordinator/frame_pacing.rs"]
 mod frame_pacing_test;
+
+#[cfg(test)]
+#[path = "../../../test/runtime/coordinator/mouse_dismiss.rs"]
+mod mouse_dismiss_test;
 
 #[cfg(test)]
 #[path = "../../../test/runtime/coordinator/preview_refresh.rs"]

@@ -1,3 +1,14 @@
+//! The selection highlight suite: the keyboard's row highlight and the mouse's
+//! per-cell highlight. The topical sub-files pull the shared fixtures in with
+//! `use super::*;`.
+
+// region:    --- Modules
+
+#[path = "selection_render/cell.rs"]
+mod cell;
+
+// endregion: --- Modules
+
 use super::super::RuntimeCoordinator;
 use crate::rendering::theme::TuiTheme;
 use crate::runtime::render::transcript::PaintWindow;

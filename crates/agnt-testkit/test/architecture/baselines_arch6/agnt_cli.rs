@@ -2,7 +2,7 @@
 
 pub const ROWS: &[&str] = &[
     "ARCH-6 agnt-cli/src/args.rs:18: `UiArgs` has no consumer outside `agnt-cli`",
-    "ARCH-6 agnt-cli/src/args.rs:25: `AgentArgs` has no consumer outside `agnt-cli`",
+    "ARCH-6 agnt-cli/src/args.rs:29: `AgentArgs` has no consumer outside `agnt-cli`",
     "ARCH-6 agnt-cli/src/dispatch/a2a.rs:49: `run_a2a` has no consumer outside `agnt-cli`",
     "ARCH-6 agnt-cli/src/dispatch/acp.rs:11: `run_acp` has no consumer outside `agnt-cli`",
     "ARCH-6 agnt-cli/src/dispatch/agent.rs:48: `run_agent` has no consumer outside `agnt-cli`",
@@ -33,9 +33,9 @@ pub const ROWS: &[&str] = &[
     "ARCH-6 agnt-cli/src/mode/mod.rs:67: `TuiHydrationInput` has no consumer outside `agnt-cli`",
     "ARCH-6 agnt-cli/src/mode/mod.rs:78: `A2aContext` has no consumer outside `agnt-cli`",
     "ARCH-6 agnt-cli/src/mode/mod.rs:114: `TuiModeOptions` has no consumer outside `agnt-cli`",
-    "ARCH-6 agnt-cli/src/mode/mod.rs:152: `shutdown_reason` has no consumer outside `agnt-cli`",
-    "ARCH-6 agnt-cli/src/mode/mod.rs:164: `run_with_agent_lifecycle` has no consumer outside `agnt-cli`",
-    "ARCH-6 agnt-cli/src/mode/mod.rs:188: `attach_a2a_context_session` has no consumer outside `agnt-cli`",
+    "ARCH-6 agnt-cli/src/mode/mod.rs:155: `shutdown_reason` has no consumer outside `agnt-cli`",
+    "ARCH-6 agnt-cli/src/mode/mod.rs:167: `run_with_agent_lifecycle` has no consumer outside `agnt-cli`",
+    "ARCH-6 agnt-cli/src/mode/mod.rs:191: `attach_a2a_context_session` has no consumer outside `agnt-cli`",
     "ARCH-6 agnt-cli/src/mode/tui.rs:87: `run_tui_mode` has no consumer outside `agnt-cli`",
     "ARCH-6 agnt-cli/src/mode/turn_terminal.rs:20: `TaskTerminal` has no consumer outside `agnt-cli`",
 ];

@@ -17,6 +17,7 @@ pub use a2a::run_a2a;
 pub use acp::run_acp;
 pub use agent::run_agent;
 
+pub(crate) use config::valid_clipboard_values;
 pub(crate) use config::valid_theme_values;
 
 // endregion: --- Modules

@@ -73,6 +73,8 @@ Top-level sections:
   (default: `false`); the key switches nothing on, see [A2A](#a2a)
 - `mode` — execution mode the run starts in (optional, see [Execution mode](#execution-mode))
 - `theme` — default TUI theme (optional, see [Theme](#theme))
+- `clipboard_mode` — clipboard backend the transcript copy writes through
+  (optional, see [Clipboard](#clipboard))
 - `highlight_languages` — languages the transcript renderer highlights (optional,
   see [Highlight languages](#highlight-languages))
 - `[plugins]` — the directory the session discovers its plugins in, and the
@@ -207,6 +209,42 @@ Resolution order (highest first):
 2. `theme` in config.toml
 3. Saved preference file (written by the TUI picker)
 4. Default: `catppuccin-mocha`
+
+### Clipboard
+
+The `clipboard_mode` key sets the backend a transcript copy writes through. Two
+gestures copy: the keyboard `y` yank in visual mode, and the mouse selection's
+copy when the left button comes up. Both write through the same backend; see
+[Mouse and clipboard](@/docs/user/usage.md#mouse-and-clipboard) and [Keyboard
+modes](@/docs/user/usage.md#keyboard-modes).
+
+```toml
+clipboard_mode = "auto"
+```
+
+Valid values:
+
+- `auto` (default) — the environment selects the backend: OSC 52 when the
+  session is remote or runs inside tmux or screen, the OS pasteboard otherwise
+- `native` — the OS pasteboard, even over SSH or inside a multiplexer
+- `osc52` — OSC 52 through the terminal, even on a local session
+
+`auto` detects a remote session from three markers: a non-empty
+`SSH_CONNECTION`, `SSH_TTY`, or `VSCODE_IPC_HOOK_CLI` selects OSC 52. A
+multiplexer selects OSC 52 too, framed for that multiplexer: a non-empty `TMUX`
+asks for a `tmux;` passthrough, and a non-empty `STY` for a bare DCS.
+
+The copy can also be set per-launch with the `--clipboard` CLI flag, which
+overrides the config value; an unknown `--clipboard` value is an error.
+
+Resolution order (highest first):
+
+1. `--clipboard` CLI flag
+2. `clipboard_mode` in config.toml
+3. Default: `auto`
+
+An unknown `clipboard_mode` value is ignored with a log warning, and the
+default `auto` applies.
 
 ### Highlight languages
 

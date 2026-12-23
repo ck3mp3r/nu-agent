@@ -138,7 +138,7 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
             // retention, not new composition-root authority.
             "ARCH-8 agnt-runtime/src/plugin/loader/construct.rs:31: `Bus` is a parameter",
             "ARCH-8 agnt-runtime/src/plugin/loader/mod.rs:109: `Bus` is a struct field",
-            "ARCH-8 agnt-tui/src/interactive.rs:224: `Bus` is a parameter",
+            "ARCH-8 agnt-tui/src/interactive.rs:230: `Bus` is a parameter",
         ],
     ),
     (ARCH_11A, &[]),

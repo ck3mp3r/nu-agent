@@ -18,6 +18,10 @@ use crate::error::{Error, Result};
 pub struct UiArgs {
     #[arg(long, help = crate::dispatch::valid_theme_values())]
     pub theme: Option<String>,
+
+    /// Clipboard backend: `auto` (the default), `native`, or `osc52`.
+    #[arg(long, help = crate::dispatch::valid_clipboard_values())]
+    pub clipboard: Option<String>,
 }
 
 /// Flags shared by every runtime mode.

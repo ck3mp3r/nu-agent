@@ -1,10 +1,14 @@
-//! The key lane: the input-boundary lens, the vim keymaps, the shared keys, and
-//! the wheel gates.
+//! The key lane: the input-boundary lens, the vim keymaps, the shared keys, the
+//! mouse gesture arms, and the wheel gates.
+
+use std::time::Instant;
 
 use crate::interaction::cancel::CancelController;
 use crate::interaction::dispatch::KeyLens;
 use crate::interaction::input::Key;
-use crate::state::{ActivePicker, AppState, InputMode, ScrollAction, UiPhase};
+use crate::state::{
+    ActivePicker, AppState, InputMode, PointerCell, Release, ScrollAction, UiPhase,
+};
 use agnt_runtime::protocol::event::PermissionDecision;
 
 // region:    --- Key arms
@@ -13,7 +17,23 @@ impl AppState {
     /// Fold one key: the input-boundary lens runs first (open panel, open picker,
     /// the permission card, the agent chord); what it leaves behind is the vim
     /// keymap, the insert-exit chords, and the pending `gg` key.
+    ///
+    /// A mouse selection is dismissed by the key that follows it (Q14): Esc ends
+    /// the press there and does nothing else, while any other key still performs
+    /// its own action. The draft is never touched by the dismissal.
     pub(super) fn reduce_key(
+        &mut self,
+        key: Key,
+        cancel_controller: Option<&CancelController>,
+    ) -> bool {
+        let dismissed = self.dismiss_mouse_selection();
+        if dismissed && key == Key::Esc {
+            return true;
+        }
+        dismissed | self.reduce_key_action(key, cancel_controller)
+    }
+
+    fn reduce_key_action(
         &mut self,
         key: Key,
         cancel_controller: Option<&CancelController>,
@@ -328,34 +348,109 @@ impl AppState {
         }
     }
 
-    /// A click's rail arm: the entry covering the clicked cell toggles inline.
+    /// The modal surfaces a mouse gesture yields to: an open info panel, a modal
+    /// picker (the inline slash list belongs to the composer and passes through),
+    /// a permission card, and a busy turn. They are the click's gates, and a
+    /// gesture the gates drop changes nothing at all — not the scroll, not the
+    /// draft, not the mode.
+    fn gesture_gated(&self) -> bool {
+        self.info_panel.is_some()
+            || (self.picker.active().is_some()
+                && self.picker.active() != Some(ActivePicker::InlineSlash))
+            || self.permission.has_prompt()
+            || self.phase != UiPhase::Idle
+    }
+
+    /// The left button goes down at a frame cell: the press anchors a provisional
+    /// selection over the unit its press count matched — the cell for one press,
+    /// the word or blank run for two, the row for three (Q1, Q12) — or extends the
+    /// one already anchored when Shift is held (Q21).
     ///
-    /// Only a reasoning rail responds. A click on any other row, outside the
-    /// transcript, or under an open surface changes nothing at all — it is not a
-    /// fallback selection gesture, so it must not disturb the scroll, the draft, or
-    /// the mode.
-    pub(super) fn reduce_click(&mut self, column: u16, row: u16) -> bool {
-        if self.info_panel.is_some() {
+    /// A press that continues a click streak folds back the rail toggle the streak's
+    /// first click made, so a multi-click selects a word or a row and leaves the rail
+    /// as it found it (Q23). Folding it back re-measures the plan, so the anchor is
+    /// taken on the hit the retracted layout answers.
+    ///
+    /// A press clears the keyboard's row selection (Q6) and never changes the input
+    /// mode (Q2), so a composer stays a composer.
+    pub(super) fn reduce_mouse_press(&mut self, column: u16, row: u16, shift: bool) -> bool {
+        if self.gesture_gated() {
             return false;
         }
-        if self.picker.active().is_some() && self.picker.active() != Some(ActivePicker::InlineSlash)
-        {
-            return false;
-        }
-        if self.permission.has_prompt() {
-            return false;
-        }
-        if !self.scroll.contains_transcript_point(column, row) {
-            return false;
-        }
-        let Some(index) = self
-            .scroll
-            .transcript_visual_row(row)
-            .and_then(|visual| self.transcript.entry_at_visual_row(visual))
-        else {
+        let Some(hit) = self.scroll.hit_test(&self.transcript, column, row) else {
             return false;
         };
-        self.transcript.toggle_reasoning_at(index)
+        let unit = self
+            .mouse
+            .press(&hit, Instant::now(), PointerCell { column, row });
+        let retracted = match self.mouse.take_rail_retraction() {
+            Some(entry) => {
+                self.transcript.toggle_reasoning_at(entry);
+                true
+            }
+            None => false,
+        };
+        let hit = if retracted {
+            self.scroll
+                .hit_test(&self.transcript, column, row)
+                .unwrap_or(hit)
+        } else {
+            hit
+        };
+        let dismissed = self.scroll.selection.take().is_some();
+        self.scroll.press_cell_at(&hit, unit, shift) || dismissed || retracted
+    }
+
+    /// The pointer moves with the left button held: the selection extends to the
+    /// cells of the unit the press matched (Q13). A pointer outside the pane extends
+    /// nothing and only records where it rests, for the autoscroll to carry it
+    /// (Q15, Q17).
+    pub(super) fn reduce_mouse_drag(&mut self, column: u16, row: u16) -> bool {
+        if self.gesture_gated() {
+            return false;
+        }
+        let pointer = PointerCell { column, row };
+        let hit = self.scroll.hit_test(&self.transcript, column, row);
+        let Some(unit) = self.mouse.drag(pointer, hit.as_ref()) else {
+            return false;
+        };
+        let Some(hit) = hit else {
+            return false;
+        };
+        self.scroll.drag_cell_at(&hit, unit)
+    }
+
+    /// The left button comes up. A single press released on its own cell without
+    /// motion is a click: a thinking row toggles its rail (Q10) and any other row
+    /// clears the selection. Every other release — after motion (Q1), or the release
+    /// of a stationary multi-click (Q23) — keeps the unit selection the gesture
+    /// built and copies its cells to the clipboard (Q3).
+    pub(super) fn reduce_mouse_release(&mut self, column: u16, row: u16) -> bool {
+        let hit = self.scroll.hit_test(&self.transcript, column, row);
+        let Some(release) = self.mouse.release(hit.as_ref()) else {
+            return false;
+        };
+        if self.gesture_gated() {
+            return false;
+        }
+        match release {
+            Release::Selection { unit } => {
+                let moved = match hit {
+                    Some(hit) => self.scroll.drag_cell_at(&hit, unit),
+                    None => false,
+                };
+                let copied = self.handle_copy_cell_selection();
+                moved || copied
+            }
+            Release::Click { entry } => {
+                let toggled = self.transcript.toggle_reasoning_at(entry);
+                if toggled {
+                    self.mouse.note_rail_toggle(entry);
+                }
+                let cleared = self.scroll.clear_cell_selection();
+                toggled || cleared
+            }
+        }
     }
 
     /// A wheel notch goes through the same modal gates as a key: an open info

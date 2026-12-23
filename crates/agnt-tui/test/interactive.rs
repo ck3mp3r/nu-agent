@@ -20,11 +20,17 @@ type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
 // region:    --- Modules
 
+#[path = "interactive/autoscroll.rs"]
+mod autoscroll;
+
 #[path = "interactive/drain_bound.rs"]
 mod drain_bound;
 
 #[path = "interactive/delivery.rs"]
 mod delivery;
+
+#[path = "interactive/drag_deadline.rs"]
+mod drag_deadline;
 
 // endregion: --- Modules
 

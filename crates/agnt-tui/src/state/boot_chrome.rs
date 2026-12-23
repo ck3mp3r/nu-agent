@@ -47,6 +47,7 @@ impl BootChrome {
             lane: None,
             head: RowHead::none(),
             line: ContentLine::default(),
+            wrapped: false,
         });
         rows
     }

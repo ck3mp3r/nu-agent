@@ -1,6 +1,13 @@
 use super::*;
 use crate::state::selection::TranscriptSelection;
 
+// region:    --- Modules
+
+#[path = "visual/drag.rs"]
+mod drag;
+
+// endregion: --- Modules
+
 #[test]
 fn visual_mode_entry_table() -> Result<()> {
     // Selects the first visible entry, not the scroll offset.

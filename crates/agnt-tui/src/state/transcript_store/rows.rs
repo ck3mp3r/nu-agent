@@ -6,8 +6,10 @@
 
 use agnt_render::planner::FramePlan;
 use agnt_render::transcript::entry::TranscriptEntry;
+use agnt_render::transcript::render::{FamilyRender, RowContext};
 
 use super::TranscriptStore;
+use crate::state::selection::RowCells;
 
 // region:    --- TranscriptStore
 
@@ -45,6 +47,75 @@ impl TranscriptStore {
     /// rules owe, at the rows the frame paints.
     pub(crate) fn frame_plan(&self) -> &FramePlan {
         &self.frame_plan
+    }
+
+    /// The cells of plan row `row`, laid out in terminal columns as the pane paints
+    /// them: the row's lane head, its spans and the blank columns to the right
+    /// edge. A spacer row paints no word, so its cells are blank.
+    ///
+    /// `None` for a row the plan does not cover, and for a store that has not
+    /// measured at a width yet: with no plan there is no row to name.
+    pub(crate) fn row_cells(&self, row: usize) -> Option<RowCells> {
+        let width = self.memo_width?;
+        let item = self
+            .frame_plan
+            .items
+            .iter()
+            .find(|item| row >= item.rect.row && row < item.rect.end())?;
+        if item.entry.is_none() {
+            return Some(RowCells::blank(width));
+        }
+        let entry = self.entries.get(item.index)?;
+        // The rows are the ones the memo measured this entry with: the same family
+        // stream, at the same width and rail state, with the frame clock's value
+        // the measure reads.
+        let rows = entry.rows(&RowContext::new(
+            width,
+            self.is_reasoning_expanded(item.index),
+            0,
+        ));
+        Some(RowCells::from_row(rows.get(row - item.rect.row)?, width))
+    }
+
+    /// Whether each plan row in `start..=end` soft-wraps the row above it: the same
+    /// content line, broken at the wrap budget. One entry projection per block the
+    /// range covers, never one per row; a spacer row and a row the plan does not
+    /// cover carry `false`.
+    pub(crate) fn wrapped_rows(&self, start: usize, end: usize) -> Vec<bool> {
+        if start > end {
+            return Vec::new();
+        }
+        let mut wrapped = vec![false; end - start + 1];
+        let Some(width) = self.memo_width else {
+            return wrapped;
+        };
+        for item in &self.frame_plan.items {
+            if item.entry.is_none() {
+                continue;
+            }
+            let from = item.rect.row.max(start);
+            let to = item.rect.end().saturating_sub(1).min(end);
+            if from > to {
+                continue;
+            }
+            let Some(entry) = self.entries.get(item.index) else {
+                continue;
+            };
+            let rows = entry.rows(&RowContext::new(
+                width,
+                self.is_reasoning_expanded(item.index),
+                0,
+            ));
+            for row in from..=to {
+                let offset = row - item.rect.row;
+                if let Some(row_ir) = rows.get(offset)
+                    && let Some(slot) = wrapped.get_mut(row - start)
+                {
+                    *slot = row_ir.wrapped;
+                }
+            }
+        }
+        wrapped
     }
 
     // region:    --- Accessors

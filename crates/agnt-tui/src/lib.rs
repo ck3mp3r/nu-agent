@@ -32,6 +32,6 @@ pub use widgets::RatatuiBackend;
 // Re-export the runtime pieces the CLI's TUI mode drives (terminal backend and
 // runtime renderer)
 pub use runtime::{
-    AnsiTerminalBackend, HybridTerminalEvents, RuntimeRunError, TuiRuntimeRenderer,
+    AnsiTerminalBackend, ClipboardMode, HybridTerminalEvents, RuntimeRunError, TuiRuntimeRenderer,
     run_with_terminal_restore,
 };

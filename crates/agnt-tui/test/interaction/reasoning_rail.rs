@@ -47,8 +47,9 @@ fn measured_state() -> AppState {
     state
 }
 
-/// A click at the first row of entry `index`.
-fn click_on(state: &AppState, index: usize) -> TerminalEvent {
+/// A press and release at the first row of entry `index`: a click that never moved
+/// (Q10).
+fn click_on(state: &AppState, index: usize) -> (TerminalEvent, TerminalEvent) {
     let row = state
         .transcript
         .frame_plan()
@@ -57,16 +58,29 @@ fn click_on(state: &AppState, index: usize) -> TerminalEvent {
         .filter(|item| item.rows.is_empty())
         .find(|item| item.index == index)
         .map_or(0, |item| item.rect.row);
-    TerminalEvent::Click {
-        column: 1,
-        row: u16::try_from(row).unwrap_or(u16::MAX),
-    }
+    let row = u16::try_from(row).unwrap_or(u16::MAX);
+    (
+        TerminalEvent::Press {
+            column: 1,
+            row,
+            shift: false,
+        },
+        TerminalEvent::Release { column: 1, row },
+    )
+}
+
+/// Fold one click through the reducer: the press, then the release.
+fn fold_click(state: &mut AppState, click: &(TerminalEvent, TerminalEvent)) -> bool {
+    let (press, release) = click;
+    let pressed = state.reduce_terminal_event(press, None);
+    let released = state.reduce_terminal_event(release, None);
+    pressed | released
 }
 
 // endregion: --- Test Support
 
 /// WHEN a click lands on a rail row, THE rail TOGGLES inline; a click on any
-/// other row, or outside the pane, changes nothing at all.
+/// other row, or outside the pane, leaves no selection and touches no rail.
 #[test]
 fn test_reasoning_rail_click_toggles_only_the_clicked_rail() -> Result<()> {
     // -- Setup & Fixtures: one message row, then a rail.
@@ -77,29 +91,52 @@ fn test_reasoning_rail_click_toggles_only_the_clicked_rail() -> Result<()> {
 
     // -- Exec: a click on the message row above the rail.
     let on_message = click_on(&state, 0);
-    let changed = state.reduce_terminal_event(&on_message, None);
+    fold_click(&mut state, &on_message);
 
-    // -- Check: an ordinary row is inert.
-    assert!(!changed, "a click on a message row does nothing");
+    // -- Check: an ordinary row leaves no selection and toggles nothing.
+    assert!(state.scroll.cell_selection.is_none());
     assert!(!state.transcript.is_reasoning_expanded(rail));
 
-    // -- Exec: a click outside the transcript pane.
-    let outside = TerminalEvent::Click { column: 1, row: 40 };
-    let changed = state.reduce_terminal_event(&outside, None);
+    // -- Exec: a press outside the transcript pane, and its release.
+    let outside_press = TerminalEvent::Press {
+        column: 1,
+        row: 40,
+        shift: false,
+    };
+    let outside_release = TerminalEvent::Release { column: 1, row: 40 };
+    assert!(!state.reduce_terminal_event(&outside_press, None));
+    assert!(!state.reduce_terminal_event(&outside_release, None));
 
     // -- Check
-    assert!(!changed, "a click outside the pane does nothing");
+    assert!(state.scroll.cell_selection.is_none());
     assert!(!state.transcript.is_reasoning_expanded(rail));
 
     // -- Exec: a click on the rail.
     let on_rail = click_on(&state, rail);
-    let changed = state.reduce_terminal_event(&on_rail, None);
+    let changed = fold_click(&mut state, &on_rail);
 
-    // -- Check: it opens, and a second click closes it.
+    // -- Check: it opens and leaves no selection.
     assert!(changed, "a click on a rail repaints");
     assert!(state.transcript.is_reasoning_expanded(rail));
-    state.reduce_terminal_event(&on_rail, None);
-    assert!(!state.transcript.is_reasoning_expanded(rail));
+    assert!(
+        state.scroll.cell_selection.is_none(),
+        "a click leaves no selection"
+    );
+
+    // -- Exec & Check: a second click inside the double-click window is a
+    // multi-click, so it selects the word under the pointer and folds the rail back
+    // to where it found it (Q23).
+    fold_click(&mut state, &on_rail);
+    assert!(
+        !state.transcript.is_reasoning_expanded(rail),
+        "a multi-click leaves the rail as it found it"
+    );
+
+    // -- Exec & Check: with the click streak over, the next click opens the rail
+    // again. A key press or a pause past the window drops the streak the same way.
+    state.mouse.clear();
+    fold_click(&mut state, &on_rail);
+    assert!(state.transcript.is_reasoning_expanded(rail));
     Ok(())
 }
 
@@ -126,7 +163,7 @@ fn test_reasoning_rail_state_is_independent_per_rail() -> Result<()> {
 
     // -- Exec: a click on the first rail opens it too, leaving the second open.
     let on_first = click_on(&state, first);
-    state.reduce_terminal_event(&on_first, None);
+    fold_click(&mut state, &on_first);
 
     // -- Check
     assert!(state.transcript.is_reasoning_expanded(first));

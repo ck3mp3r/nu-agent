@@ -1,9 +1,19 @@
 //! Unit tests for [`ScrollState`]: viewport sync, scroll actions, selection
 //! hand-off, and pane focus.
+//!
+//! The suite is split into topical sub-files; the drag's selection entry lives
+//! in `scroll/selection.rs` and pulls the shared imports in with `use super::*;`.
 
 use super::*;
 use crate::interaction::reducer::VISUAL_REQUIRES_TRANSCRIPT_FOCUS_STATUS;
 use crate::state::selection::TranscriptSelection;
+
+// region:    --- Modules
+
+#[path = "scroll/selection.rs"]
+mod selection;
+
+// endregion: --- Modules
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 

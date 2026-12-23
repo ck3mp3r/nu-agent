@@ -82,6 +82,12 @@ impl TuiInteractiveUi {
         self.renderer.coordinator.set_theme(name);
     }
 
+    /// Pin the clipboard backend before the render loop starts, outranking the
+    /// environment's auto selection.
+    pub fn set_clipboard_mode(&mut self, mode: crate::runtime::ClipboardMode) {
+        self.renderer.coordinator.set_clipboard_mode(mode);
+    }
+
     /// Seed the active model the status line shows, before the render loop
     /// starts. The runtime publishes the same value on the facts channel.
     pub fn set_active_model(&mut self, active_model: agnt_kernel::ActiveModel) {

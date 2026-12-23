@@ -29,6 +29,7 @@ pub(super) fn content_rows(
                 lane: Some(lane),
                 head: head(continuation),
                 line: line.wrapped_row(spans),
+                wrapped: row_index > 0,
             });
         }
     }
@@ -65,6 +66,7 @@ pub(super) fn footer_rows(entry: &MessageEntry, budget: usize) -> Vec<RowIR> {
             lane: Some(LaneKind::User),
             head: head.clone(),
             line: blank_line(RowSurface::User),
+            wrapped: false,
         },
         RowIR {
             lane: Some(LaneKind::User),
@@ -73,6 +75,7 @@ pub(super) fn footer_rows(entry: &MessageEntry, budget: usize) -> Vec<RowIR> {
                 surface: Some(RowSurface::User),
                 ..ContentLine::from_spans(vec![Span::new(footer, StyleHint::Muted)])
             },
+            wrapped: false,
         },
     ]
 }
@@ -86,6 +89,7 @@ pub(super) fn user_margin_row() -> RowIR {
         lane: Some(lane),
         head: LaneLine::new(lane).head(None, true),
         line: blank_line(RowSurface::User),
+        wrapped: false,
     }
 }
 
@@ -96,6 +100,7 @@ pub(super) fn surface_row(lane: LaneKind, surface: RowSurface) -> RowIR {
         lane: Some(lane),
         head: RowHead::none(),
         line: blank_line(surface),
+        wrapped: false,
     }
 }
 

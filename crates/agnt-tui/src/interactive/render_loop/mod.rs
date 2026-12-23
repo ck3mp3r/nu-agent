@@ -365,6 +365,21 @@ pub(crate) async fn run_render_loop<
                 coordinator.refresh_repo_branch().await;
                 let _ = coordinator.render_if_needed(live_terminal);
             }
+            _ = sleep_until_drag(coordinator.drag_frame_due) => {
+                // The frame a drag fold deferred is due: it composes from the state
+                // the sweep has reached so far, so the newest cursor row paints.
+                let _ = coordinator.render_if_needed(live_terminal);
+            }
+            _ = sleep_until_autoscroll(coordinator.autoscroll_due) => {
+                // The held pointer rests outside the transcript's rows: one tick
+                // scrolls the pane a step and extends the selection to the edge row
+                // (Q15, Q17, Q18, Q20). The frame is raised at once — a tick is slower
+                // than the frame interval, so there is nothing to defer it for.
+                if coordinator.apply_autoscroll_tick() {
+                    coordinator.mark_render_needed();
+                }
+                let _ = coordinator.render_if_needed(live_terminal);
+            }
             _ = render_timer.tick() => {
                 // The lateness is this wake minus the deadline it was due at. The
                 // tracked deadline then advances by whole periods, so a stall
@@ -423,6 +438,29 @@ pub(crate) async fn run_render_loop<
 }
 
 // region:    --- Support
+
+/// Resolves when the deferred drag frame's deadline passes, or forever when no
+/// drag frame is deferred. The arm that awaits this carries no guard: with no
+/// deadline the arm never resolves, so it cannot starve the arms above it.
+///
+/// The deadline is shorter than [`RENDER_TICK`], so the tick cannot be the wake
+/// that paints the frame: the loop waits on the deadline itself.
+async fn sleep_until_drag(due: Option<tokio::time::Instant>) {
+    match due {
+        Some(due) => tokio::time::sleep_until(due).await,
+        None => std::future::pending::<()>().await,
+    }
+}
+
+/// Resolves when the autoscroll tick is due, or forever when the held pointer asks
+/// for none — the same shape as [`sleep_until_drag`], so a pointer inside the pane
+/// cannot starve the arms above it.
+async fn sleep_until_autoscroll(due: Option<tokio::time::Instant>) {
+    match due {
+        Some(due) => tokio::time::sleep_until(due).await,
+        None => std::future::pending::<()>().await,
+    }
+}
 
 /// Resolves on the next branch-watcher signal. The arm that awaits this is
 /// guarded on a live lane, so the no-lane case never polls; it still awaits

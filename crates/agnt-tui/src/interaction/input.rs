@@ -47,9 +47,21 @@ pub enum UiInput {
         column: u16,
         row: u16,
     },
-    /// A left click at a frame cell: the surface resolves the row to the entry it
-    /// covers, and only a rail responds to it.
-    Clicked {
+    /// The left button goes down at a frame cell: the press anchors a provisional
+    /// selection, and `shift` extends the selection already anchored (Q21).
+    Pressed {
+        column: u16,
+        row: u16,
+        shift: bool,
+    },
+    /// The pointer moves with the left button held, at a frame cell.
+    Dragged {
+        column: u16,
+        row: u16,
+    },
+    /// The left button comes up at a frame cell: a release that never moved is a
+    /// click (Q10).
+    Released {
         column: u16,
         row: u16,
     },
@@ -107,8 +119,20 @@ pub enum TerminalEvent {
     Resize(TerminalResize),
     Paste(String),
     Mouse(TerminalMouse),
-    /// A left click, in frame cells: a press, never a drag or a release.
-    Click {
+    /// The left button goes down at a frame cell: a press, never a drag or a
+    /// release. `shift` is the modifier state the terminal reported (Q21).
+    Press {
+        column: u16,
+        row: u16,
+        shift: bool,
+    },
+    /// The pointer moves with the left button held, at a frame cell.
+    Drag {
+        column: u16,
+        row: u16,
+    },
+    /// The left button comes up at a frame cell.
+    Release {
         column: u16,
         row: u16,
     },
@@ -147,9 +171,18 @@ pub fn map_terminal_event(event: &TerminalEvent) -> Option<UiInput> {
             column: mouse.column,
             row: mouse.row,
         }),
-        // A left click names a frame cell: the row→entry walk is the reducer's,
+        // A left press names a frame cell: the row→cell walk is the reducer's,
         // because it owns the scroll offset and the height index.
-        TerminalEvent::Click { column, row } => Some(UiInput::Clicked {
+        TerminalEvent::Press { column, row, shift } => Some(UiInput::Pressed {
+            column: *column,
+            row: *row,
+            shift: *shift,
+        }),
+        TerminalEvent::Drag { column, row } => Some(UiInput::Dragged {
+            column: *column,
+            row: *row,
+        }),
+        TerminalEvent::Release { column, row } => Some(UiInput::Released {
             column: *column,
             row: *row,
         }),

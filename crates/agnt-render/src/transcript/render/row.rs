@@ -19,6 +19,10 @@ pub struct RowIR {
     pub lane: Option<LaneKind>,
     pub head: RowHead,
     pub line: ContentLine,
+    /// Whether this row is a soft-wrapped continuation of the row above it: the same
+    /// content line, broken at the row's wrap budget. A row a source line or a block
+    /// opens carries `false`, so the wrapper is the one place the break is decided.
+    pub wrapped: bool,
 }
 
 impl RowIR {

@@ -41,6 +41,7 @@ impl Spacer {
             lane: None,
             head: RowHead::none(),
             line: ContentLine::empty(),
+            wrapped: false,
         }
     }
 }

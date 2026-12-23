@@ -129,6 +129,56 @@ fn test_map_terminal_event_resize_maps_to_resized_dimensions() {
 }
 
 #[test]
+fn test_map_terminal_event_drag_maps_to_dragged() {
+    // -- Setup & Fixtures
+    let event = TerminalEvent::Drag { column: 6, row: 11 };
+
+    // -- Exec
+    let actual = map_terminal_event(&event);
+
+    // -- Check
+    assert_eq!(actual, Some(UiInput::Dragged { column: 6, row: 11 }));
+}
+
+#[test]
+fn test_map_terminal_event_press_and_release_keep_the_shift_flag() {
+    // -- Setup & Fixtures: a plain press, a Shift press, and a release.
+    let plain = TerminalEvent::Press {
+        column: 6,
+        row: 11,
+        shift: false,
+    };
+    let shifted = TerminalEvent::Press {
+        column: 6,
+        row: 11,
+        shift: true,
+    };
+    let release = TerminalEvent::Release { column: 8, row: 13 };
+
+    // -- Exec & Check
+    assert_eq!(
+        map_terminal_event(&plain),
+        Some(UiInput::Pressed {
+            column: 6,
+            row: 11,
+            shift: false,
+        })
+    );
+    assert_eq!(
+        map_terminal_event(&shifted),
+        Some(UiInput::Pressed {
+            column: 6,
+            row: 11,
+            shift: true,
+        })
+    );
+    assert_eq!(
+        map_terminal_event(&release),
+        Some(UiInput::Released { column: 8, row: 13 })
+    );
+}
+
+#[test]
 fn test_map_terminal_event_mouse_wheel_maps_to_wheel_scrolled() {
     // -- Setup & Fixtures
     let wheel_up = TerminalEvent::Mouse(TerminalMouse {

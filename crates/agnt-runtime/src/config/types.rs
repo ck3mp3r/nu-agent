@@ -184,6 +184,10 @@ pub struct PluginConfig {
     /// Unknown values are kept as `Some(raw)` and ignored at resolve time.
     pub theme: Option<String>,
 
+    /// Clipboard backend the yank writes through: `auto`, `native`, or `osc52`.
+    /// `None` = `auto`: the environment decides. `--clipboard` outranks it.
+    pub clipboard_mode: Option<String>,
+
     /// Languages the transcript renderer highlights. `None` or an empty list
     /// keeps the built-in default list; the single entry `all` highlights every
     /// syntax syntect carries. Unknown entries are logged and skipped.

@@ -150,6 +150,7 @@ impl FamilyRender for BannerEntry {
                     lane: Some(lane),
                     head: lane_line.centered_head(None, continuation, chars, ctx.width),
                     line: line.wrapped_row(spans),
+                    wrapped: row_index > 0,
                 });
             }
         }

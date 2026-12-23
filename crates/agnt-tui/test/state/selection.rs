@@ -1,4 +1,28 @@
-use super::selection::TranscriptSelection;
+//! Tests for the transcript selection models: the keyboard's row selection, the
+//! mouse's cell-anchored selection, the row-cell geometry a pointer resolves
+//! against, and the eviction that clears it.
+//!
+//! The suite is split into topical sub-files; each pulls the shared imports in
+//! with `use super::*;`.
+
+use super::selection::{
+    CellAnchor, CellHit, CellSelection, CellUnit, RowCells, TranscriptSelection,
+};
+
+// region:    --- Modules
+
+#[path = "selection/cells.rs"]
+mod cells;
+
+#[path = "selection/eviction.rs"]
+mod eviction;
+
+#[path = "selection/hit_test.rs"]
+mod hit_test;
+
+// endregion: --- Modules
+
+type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
 #[test]
 fn transcript_selection_tracks_anchor_cursor_and_normalized_range() {

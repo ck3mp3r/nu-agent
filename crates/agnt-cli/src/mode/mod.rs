@@ -114,6 +114,9 @@ pub(crate) struct A2aExternalTaskGate(Arc<InMemoryTaskStore>);
 pub struct TuiModeOptions {
     pub a2a: A2aContext,
     pub theme_name: agnt_render::ThemeName,
+    /// The clipboard backend the run resolved: the flag, then config.toml, then
+    /// the environment's own choice.
+    pub clipboard_mode: agnt_tui::ClipboardMode,
     /// The connect batch a background MCP connect leaves, when the session
     /// spawned one. The loop folds it in while it runs.
     pub mcp_connect:
