@@ -135,3 +135,84 @@ fn fold_tool_card_beat_ahead_of_its_call_is_held_until_the_call_starts() -> Resu
     );
     Ok(())
 }
+
+/// WHEN a gate beat folds between two identical calls, THEN it SHALL paint the
+/// settled twin and stay held for the call that starts next, so both entries
+/// carry the card.
+#[test]
+fn test_fold_tool_card_requested_beat_before_a_repeated_started_cards_both_entries() -> Result<()> {
+    // -- Setup & Fixtures: two identical calls share one id, and the beat folds
+    // between them, while the map still names the settled first entry.
+    let call = nu_call();
+    let started = SessionRecord::Tool(ToolRecord::Started { call: call.clone() });
+    let completed = SessionRecord::Tool(ToolRecord::Completed {
+        call: call.clone(),
+        outcome: ToolOutcome::Success {
+            text: "done".to_string(),
+        },
+        elapsed_millis: Some(9),
+    });
+    let records = [
+        started.clone(),
+        completed.clone(),
+        beat(call.clone(), true, Some("ls | sort")),
+        started,
+        completed,
+    ];
+
+    // -- Exec
+    let (_fold, list) = fold_records(&records);
+
+    // -- Check
+    let [TranscriptEntry::Tool(first), TranscriptEntry::Tool(second)] = list.entries.as_slice()
+    else {
+        return Err("exactly two tool entries".into());
+    };
+    assert!(first.preview.is_some(), "the beat paints the settled twin");
+    assert!(
+        second.preview.is_some(),
+        "the held card lands on the call that starts next"
+    );
+    Ok(())
+}
+
+/// WHEN an auto-resolved beat folds between two identical calls, THEN it SHALL
+/// paint the settled twin and stay held for the call that starts next, so both
+/// entries carry the card.
+#[test]
+fn test_fold_tool_card_auto_resolved_beat_before_a_repeated_started_cards_both_entries()
+-> Result<()> {
+    // -- Setup & Fixtures: the policy record carries the same id the settled
+    // entry answers to, and the same call folds again after it.
+    let call = nu_call();
+    let started = SessionRecord::Tool(ToolRecord::Started { call: call.clone() });
+    let completed = SessionRecord::Tool(ToolRecord::Completed {
+        call,
+        outcome: ToolOutcome::Success {
+            text: "done".to_string(),
+        },
+        elapsed_millis: Some(9),
+    });
+    let records = [
+        started.clone(),
+        completed.clone(),
+        auto_resolved(&nu_call(), true, Some("ls | sort")),
+        started,
+        completed,
+    ];
+
+    // -- Exec
+    let (_fold, list) = fold_records(&records);
+
+    // -- Check
+    let [TranscriptEntry::Tool(first), TranscriptEntry::Tool(second)] = list.entries.as_slice()
+    else {
+        return Err("exactly two tool entries".into());
+    };
+    assert!(first.preview.is_some(), "the beat paints the settled twin");
+    assert!(
+        second.preview.is_some(),
+        "the held card lands on the call that starts next"
+    );
+    Ok(())
+}

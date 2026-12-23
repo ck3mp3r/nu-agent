@@ -267,6 +267,19 @@ fn test_interaction_auto_resolved_card_no_call_id_renders_nothing() -> Result<()
     Ok(())
 }
 
+/// Whether each tool entry in the transcript carries a preview, in order.
+fn tool_preview_flags(state: &AppState) -> Vec<bool> {
+    state
+        .transcript
+        .entries()
+        .iter()
+        .filter_map(|entry| match entry {
+            TranscriptEntry::Tool(tool) => Some(tool.preview.is_some()),
+            _ => None,
+        })
+        .collect()
+}
+
 /// The attach no-ops when nothing is in progress under the key: the call has
 /// already settled, so there is no pending row to paint.
 #[test]
@@ -297,6 +310,91 @@ fn test_interaction_auto_resolved_card_settled_call_renders_nothing() -> Result<
     assert!(
         only_tool_preview(&state)?.is_none(),
         "the settled call keeps no card"
+    );
+    Ok(())
+}
+
+/// Two identical nu calls share one key: a policy beat that folds between them
+/// paints the settled twin and stays held for the call that starts next, so both
+/// rows carry the preview.
+#[test]
+fn test_interaction_repeated_identical_nu_call_cards_both_gate_resolutions() -> Result<()> {
+    // -- Setup & Fixtures: the first call runs and settles before the policy
+    // record folds, then the same call runs again.
+    let mut state = AppState::default();
+    let call = nu_call();
+    fold_record(&mut state, tool_started(call.clone()));
+    fold_record(
+        &mut state,
+        tool_completed(
+            call.clone(),
+            ToolOutcome::Success {
+                text: "out".to_string(),
+            },
+        ),
+    );
+
+    // -- Exec
+    fold_record(
+        &mut state,
+        auto_resolved(AutoResolution::Allow, Some(nu_key()), true, Some("ls")),
+    );
+    fold_record(&mut state, tool_started(call.clone()));
+    fold_record(
+        &mut state,
+        tool_completed(
+            call,
+            ToolOutcome::Success {
+                text: "out".to_string(),
+            },
+        ),
+    );
+
+    // -- Check
+    assert_eq!(
+        tool_preview_flags(&state),
+        vec![true, true],
+        "both identical calls carry the preview the policy record supplied"
+    );
+    Ok(())
+}
+
+/// The gate record answers the same race as the policy record: a repeated
+/// identical nu call cards both rows.
+#[test]
+fn test_interaction_repeated_identical_nu_call_cards_both_requested_beats() -> Result<()> {
+    // -- Setup & Fixtures
+    let mut state = AppState::default();
+    let call = nu_call();
+    fold_record(&mut state, tool_started(call.clone()));
+    fold_record(
+        &mut state,
+        tool_completed(
+            call.clone(),
+            ToolOutcome::Success {
+                text: "out".to_string(),
+            },
+        ),
+    );
+
+    // -- Exec
+    let _ = state.reduce(RenderInput::Record(&gate_record(true, Some("ls"))), None);
+    fold_record(&mut state, tool_started(call.clone()));
+    fold_record(
+        &mut state,
+        tool_completed(
+            call,
+            ToolOutcome::Success {
+                text: "out".to_string(),
+            },
+        ),
+    );
+
+    // -- Check
+    assert_eq!(
+        tool_preview_flags(&state),
+        vec![true, true],
+        "both identical calls carry the preview the gate record supplied"
     );
     Ok(())
 }

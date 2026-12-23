@@ -144,6 +144,10 @@ impl TranscriptFold {
     /// before its call is held until that call starts, and one that arrives after
     /// the call settled still paints that call's row — the entry's status is the
     /// completion's, never the beat's.
+    ///
+    /// Two identical calls share one id, so a beat whose id names only a settled
+    /// entry may be the card of the call that starts next: the card lands on that
+    /// entry and stays held for the next `Started` record to take.
     fn card<L>(
         &mut self,
         list: &mut L,
@@ -154,20 +158,25 @@ impl TranscriptFold {
     where
         L: TranscriptList + ?Sized,
     {
-        if !self.tools.contains_key(call.id()) {
+        let Some(index) = self.tools.get(call.id()).copied() else {
             self.hold_card(call.id(), shows_preview, content);
             return FoldReport::NONE;
-        }
+        };
         let content = if shows_preview { content } else { None };
+        let changed = self.attach_card(list, call, content);
+        if settled_tool(list, index) {
+            self.hold_card(call.id(), shows_preview, content);
+        }
         FoldReport {
-            changed: self.attach_card(list, call, content),
+            changed,
             pushed: false,
         }
     }
 
     /// Hold a beat's card for a call whose `Started` record this fold has not
     /// taken yet: the gate lane and the stream lane publish independently, so a
-    /// beat can reach the fold ahead of the call it cards.
+    /// beat can reach the fold ahead of the call it cards, or after the call that
+    /// shares its id settled.
     fn hold_card(&mut self, id: &ToolCallId, shows_preview: bool, content: Option<&str>) {
         if shows_preview {
             self.pending_cards.insert(
@@ -222,3 +231,25 @@ impl TranscriptFold {
 }
 
 // endregion: --- Tools
+
+// region:    --- Support
+
+/// Whether the entry at `index` is a tool call that has already settled.
+///
+/// A settled call's id still names its row, so a beat on that id may be the card
+/// of the next identical call rather than a late card for this one.
+fn settled_tool<L>(list: &L, index: usize) -> bool
+where
+    L: TranscriptList + ?Sized,
+{
+    matches!(
+        list.entry(index),
+        Some(TranscriptEntry::Tool(entry))
+            if matches!(
+                entry.status,
+                ItemStatus::Done | ItemStatus::Failed | ItemStatus::Cancelled
+            )
+    )
+}
+
+// endregion: --- Support
