@@ -447,6 +447,22 @@
   									</ul>
   							
   							
+  							<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#keyboard-modes">Keyboard modes</a></li>
+  							
+  									<ul>
+  											
+  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#insert-mode">Insert mode</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#normal-mode">Normal mode</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#visual-mode">Visual mode</a></li>
+  											
+  									</ul>
+  							
+  							
+  							<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#mouse-and-clipboard">Mouse and clipboard</a></li>
+  							
+  							
   					</ul>
   			</nav>
   	</div>
@@ -1405,6 +1421,17 @@ should never be available:</p>
 <li><code>--name &lt;string&gt;</code> — agent instance identity for multi-agent messaging</li>
 <li><code>--parent-name &lt;string&gt;</code> — parent agent name for sub-agent reporting (internal)</li>
 <li><code>--store &lt;string&gt;</code> — session store backend: <code>sqlite|memory</code></li>
+<li><code>--theme &lt;name&gt;</code> — TUI theme: <code>catppuccin-mocha</code> (default), <code>catppuccin-latte</code>,
+<code>catppuccin-frappe</code>, <code>catppuccin-macchiato</code>, <code>nord</code>, <code>gruvbox-dark</code>,
+<code>gruvbox-light</code>, <code>solarized-dark</code>, <code>solarized-light</code>, <code>tokyo-night</code>,
+<code>tokyo-night-storm</code>, <code>tokyo-night-day</code>, <code>dracula</code>, <code>one-dark</code>, or <code>one-light</code>.
+Resolved <code>--theme</code> &gt; <code>theme</code> in <code>config.toml</code> &gt; the saved picker preference &gt;
+<code>catppuccin-mocha</code>; an unknown value is an error (see
+<a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#theme">Theme</a>)</li>
+<li><code>--clipboard &lt;auto|native|osc52&gt;</code> — clipboard backend a copy writes through:
+<code>auto</code> (default), <code>native</code>, or <code>osc52</code>. Resolved <code>--clipboard</code> &gt;
+<code>clipboard_mode</code> in <code>config.toml</code> &gt; <code>auto</code>; an unknown value is an error (see
+<a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#clipboard">Clipboard</a>)</li>
 </ul>
 <h2 id="log-file">Log file</h2>
 <p>The agent logs to a file only; it never writes log output to the terminal.</p>
@@ -1668,6 +1695,123 @@ shows none, never a zero.</p>
 </li>
 <li>Concise levels print non-empty payloads verbatim (including <code>null</code>, <code>[]</code>, and <code>{}</code>).</li>
 <li>In non-interactive stderr (non-TTY), spinner is disabled and only policy-driven persistent lines are shown.</li>
+</ul>
+<h2 id="keyboard-modes">Keyboard modes</h2>
+<p>The TUI has three keyboard modes: insert, normal, and visual. A run starts in
+insert mode. The glyph at the left of the input box names the mode: <code>❯</code> is insert
+mode, and <code>❮</code> is normal or visual mode. The caret follows the mode too: insert
+mode paints a <code>▏</code> bar in the input text, and normal and visual mode reverse the
+character under the caret.</p>
+<p><code>Ctrl-C</code> runs the quit guard in every mode (see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#ctrl-c-quit-guard">Ctrl-C quit guard</a>),
+and <code>Ctrl-P</code> opens the command palette in normal and visual mode.</p>
+<h3 id="insert-mode">Insert mode</h3>
+<p>Typing edits the prompt.</p>
+<ul>
+<li><code>Enter</code> submits the prompt, or queues it while a turn runs. An empty <code>Enter</code>
+during a running turn cancels that turn, while the queue holds at least one
+prompt (see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#prompt-queue-and-cancel-on-empty-enter">Prompt queue and
+cancel-on-empty-Enter</a>).</li>
+<li><code>Esc</code> leaves insert mode for normal mode. With a turn running, the press also
+runs the busy <code>Esc</code> behavior: it folds an expanded thinking rail, one rail per
+press, and a press with no expanded rail arms the turn-cancel confirmation.</li>
+<li>The <code>j</code> then <code>j</code> or <code>k</code> chord leaves insert mode for normal mode. The second
+key must follow within 500 ms, and the two characters never reach the draft.</li>
+<li>While a turn runs, the editing keys are dropped, so the running turn cannot
+take edits. The normal and visual keymaps stay reachable.</li>
+<li><code>Tab</code> cycles the loaded agent personas, when a run has more than one.</li>
+<li><code>Ctrl-t</code> expands or folds the current thinking rail (see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#reasoning-rail-and-inline-thinking">Reasoning rail and
+inline thinking</a>).</li>
+</ul>
+<h3 id="normal-mode">Normal mode</h3>
+<p>Normal mode is the navigation keymap over the transcript, and entering it focuses
+the transcript pane.</p>
+<ul>
+<li><code>i</code> returns to insert mode.</li>
+<li><code>v</code> enters visual mode at the transcript cursor. <code>v</code> needs the transcript pane
+focused: a press while the input pane is focused sets a status message and
+selects nothing.</li>
+<li><code>j</code> and <code>k</code> scroll the transcript one row down and up. <code>PageDown</code>/<code>Ctrl-D</code> and
+<code>PageUp</code>/<code>Ctrl-U</code> scroll one page.</li>
+<li><code>g</code> <code>g</code> jumps to the top of the transcript, and <code>G</code> to the bottom.</li>
+<li><code>h</code>, <code>Tab</code>, <code>l</code>, and <code>Shift-Tab</code> move the pane focus between the transcript and
+the input box.</li>
+<li><code>Esc</code> does nothing in normal mode while the session is idle. With a turn
+running it keeps the busy behavior.</li>
+<li>Any other character does nothing.</li>
+</ul>
+<h3 id="visual-mode">Visual mode</h3>
+<p>Visual mode selects whole rows and extends the selection as it moves. The
+normal-mode <code>v</code> key starts it at the transcript cursor. The mouse has its own
+selection and never enters visual mode; see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#mouse-and-clipboard">Mouse and
+clipboard</a>.</p>
+<ul>
+<li><code>j</code> and <code>k</code> move the selection cursor one row down and up and extend the
+selection with it. <code>g</code> <code>g</code> and <code>G</code> extend the selection to the top and the
+bottom, and the paging keys extend it one page.</li>
+<li><code>y</code> copies the rows the selection covers and returns to normal mode. The copy
+takes each row as the transcript shows it: lane markers, wrapped rows, and
+separator blanks included.</li>
+<li><code>Esc</code> clears the selection and returns to normal mode.</li>
+<li>Any other key does nothing while the session is idle, except <code>Ctrl-p</code>, which
+opens the command palette, and <code>Ctrl-t</code>, which reaches the thinking rail. With a
+turn running, the keys go to the shared keys instead.</li>
+</ul>
+<p>One selection is active at a time: <code>v</code> clears a mouse selection, and a mouse
+press clears the rows a <code>v</code> selection covered.</p>
+<p><code>Ctrl-t</code> is not a mode key: it reaches the current thinking rail from insert,
+normal, and visual mode alike.</p>
+<h2 id="mouse-and-clipboard">Mouse and clipboard</h2>
+<p>The TUI captures the mouse while it runs, so the terminal's own text selection
+never sees the pointer. The mouse selects cells in the transcript instead, and it
+never changes the input mode: the composer keeps its mode and its draft, so a
+gesture while you type leaves the text you were writing where it was.</p>
+<ul>
+<li>A left press on a transcript cell anchors a selection on that cell and gives
+the transcript the pane focus. Move while you hold the button and the selection
+follows the pointer cell by cell, in either direction. The selected cells paint
+as a highlight, and a sweep repaints at most once every 16 ms, so a fast sweep
+follows the pointer smoothly.</li>
+<li>A single press that releases on the same cell without moving is a click, and it
+leaves no selection. On a thinking row it toggles that rail, as the reasoning
+section above describes. A drag that starts on a thinking row selects and never
+toggles the rail.</li>
+<li>A second press on the same cell within 350 ms widens the press to the word under
+the pointer, and a third press widens it to the whole row. A word is a run of
+letters, digits, or any of <code>_ - . / @ : ~ ? &amp; = % + #</code>, and a press on a blank
+cell takes the run of blanks around it, lane gutter included. Release in place to
+copy the word or the row, or hold that press and move to extend word by word or
+row by row. A row selection takes the gutter and the markers with it.</li>
+<li>A double- or triple-click on a thinking row selects its word or its row and leaves
+the rail as it found it: only a single click toggles a rail. The first click of
+the gesture toggles the rail and the next press puts it back.</li>
+<li>Add <code>Shift</code> to a press to extend the selection you already have: the anchor
+stays where it is and the other end moves to the cell under the pointer.</li>
+<li>Release the left button to copy the selection — the release of a drag and the
+release of a double- or triple-click alike. The copy is the highlighted cells as
+the transcript shows them: trailing blank padding is dropped, leading cells stay,
+rows that one line wraps into join without a newline, and a newline separates two
+displayed rows. The selection stays highlighted until the next press, <code>Esc</code>, or
+any other key.</li>
+<li>Drag above the transcript's first row or below its last row and the transcript
+scrolls for you. While the button stays held — over the input box or the status
+bar too — the pane scrolls every 30 ms and the selection reaches the edge row
+under the pointer's column. The further outside the edge the pointer rests, the
+faster it scrolls: one row per tick just outside, up to five rows per tick five
+rows out or more. The scrolling stops when you release the button or move the
+pointer back into the transcript, and the drag then carries on as before.</li>
+<li><code>Esc</code> clears the mouse selection and does nothing else. Any other key clears the
+highlight too and still does its own work.</li>
+<li>A press or a drag over the transcript does nothing while an info panel, a
+picker, or a permission card is open, or while a turn runs. The inline slash
+list belongs to the composer and passes the gesture through. A press outside
+the transcript — on the input box, the status bar, or the session banner —
+selects nothing.</li>
+<li>The copy goes through the clipboard backend the run resolved: <code>auto</code> (the
+default), <code>native</code>, or <code>osc52</code>. <code>auto</code> uses the OS pasteboard on a local
+session, and OSC 52 through the terminal when the session is remote or runs
+inside tmux or screen. The <code>--clipboard</code> flag and the <code>clipboard_mode</code> config
+key pin the backend; the flag outranks the key. See
+<a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#clipboard">Clipboard</a>.</li>
 </ul>
 
         

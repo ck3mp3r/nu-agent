@@ -270,6 +270,8 @@
   											
   											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#theme">Theme</a></li>
   											
+  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#clipboard">Clipboard</a></li>
+  											
   											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#highlight-languages">Highlight languages</a></li>
   											
   											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#model-roles">Model roles</a></li>
@@ -497,6 +499,8 @@
 (default: <code>false</code>); the key switches nothing on, see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#a2a">A2A</a></li>
 <li><code>mode</code> — execution mode the run starts in (optional, see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#execution-mode">Execution mode</a>)</li>
 <li><code>theme</code> — default TUI theme (optional, see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#theme">Theme</a>)</li>
+<li><code>clipboard_mode</code> — clipboard backend the transcript copy writes through
+(optional, see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#clipboard">Clipboard</a>)</li>
 <li><code>highlight_languages</code> — languages the transcript renderer highlights (optional,
 see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#highlight-languages">Highlight languages</a>)</li>
 <li><code>[plugins]</code> — the directory the session discovers its plugins in, and the
@@ -605,6 +609,34 @@ it.</li>
 <li>Saved preference file (written by the TUI picker)</li>
 <li>Default: <code>catppuccin-mocha</code></li>
 </ol>
+<h3 id="clipboard">Clipboard</h3>
+<p>The <code>clipboard_mode</code> key sets the backend a transcript copy writes through. Two
+gestures copy: the keyboard <code>y</code> yank in visual mode, and the mouse selection's
+copy when the left button comes up. Both write through the same backend; see
+<a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#mouse-and-clipboard">Mouse and clipboard</a> and <a href="https://ck3mp3r.github.io/nu-agent/docs/user/usage/#keyboard-modes">Keyboard
+modes</a>.</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="toml"><span class="giallo-l"><span>clipboard_mode</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;auto&quot;</span></span></code></pre>
+<p>Valid values:</p>
+<ul>
+<li><code>auto</code> (default) — the environment selects the backend: OSC 52 when the
+session is remote or runs inside tmux or screen, the OS pasteboard otherwise</li>
+<li><code>native</code> — the OS pasteboard, even over SSH or inside a multiplexer</li>
+<li><code>osc52</code> — OSC 52 through the terminal, even on a local session</li>
+</ul>
+<p><code>auto</code> detects a remote session from three markers: a non-empty
+<code>SSH_CONNECTION</code>, <code>SSH_TTY</code>, or <code>VSCODE_IPC_HOOK_CLI</code> selects OSC 52. A
+multiplexer selects OSC 52 too, framed for that multiplexer: a non-empty <code>TMUX</code>
+asks for a <code>tmux;</code> passthrough, and a non-empty <code>STY</code> for a bare DCS.</p>
+<p>The copy can also be set per-launch with the <code>--clipboard</code> CLI flag, which
+overrides the config value; an unknown <code>--clipboard</code> value is an error.</p>
+<p>Resolution order (highest first):</p>
+<ol>
+<li><code>--clipboard</code> CLI flag</li>
+<li><code>clipboard_mode</code> in config.toml</li>
+<li>Default: <code>auto</code></li>
+</ol>
+<p>An unknown <code>clipboard_mode</code> value is ignored with a log warning, and the
+default <code>auto</code> applies.</p>
 <h3 id="highlight-languages">Highlight languages</h3>
 <p>The <code>highlight_languages</code> key sets the languages the transcript renderer
 highlights. Code fences, edit diffs, and code cards render token channels for a
