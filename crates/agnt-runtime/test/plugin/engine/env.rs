@@ -5,7 +5,7 @@
 
 use std::ffi::{OsStr, OsString};
 
-use nu_protocol::{Signals, Value};
+use nu_protocol::Value;
 
 use crate::plugin::HostServices;
 
@@ -30,7 +30,7 @@ async fn test_plugin_engine_hands_over_the_host_env() -> Result<()> {
     // -- Setup & Fixtures
     let _probe = EnvGuard::set(PROBE, "handed-over");
     let temp = tempfile::tempdir()?;
-    let engine = EmbeddedEngine::new(temp.path(), Signals::empty(), HostServices::default())?;
+    let engine = EmbeddedEngine::new(temp.path(), HostServices::default())?;
 
     // -- Exec
     let read = engine.eval_script(&format!("$env.{PROBE}?")).await?;
@@ -51,7 +51,7 @@ async fn test_plugin_engine_leaves_an_unnamed_var_unset() -> Result<()> {
     // -- Setup & Fixtures: the guard removes the name, so the host names it not.
     let _absent = EnvGuard::remove(ABSENT);
     let temp = tempfile::tempdir()?;
-    let engine = EmbeddedEngine::new(temp.path(), Signals::empty(), HostServices::default())?;
+    let engine = EmbeddedEngine::new(temp.path(), HostServices::default())?;
 
     // -- Exec
     let read = engine.eval_script(&format!("$env.{ABSENT}?")).await?;
@@ -73,11 +73,7 @@ async fn test_plugin_engine_keeps_the_cwd_as_pwd() -> Result<()> {
     let host_dir = tempfile::tempdir()?;
     let _pwd = EnvGuard::set("PWD", host_dir.path());
     let session_dir = tempfile::tempdir()?;
-    let engine = EmbeddedEngine::new(
-        session_dir.path(),
-        Signals::empty(),
-        HostServices::default(),
-    )?;
+    let engine = EmbeddedEngine::new(session_dir.path(), HostServices::default())?;
 
     // -- Exec
     let read = engine.eval_script("$env.PWD?").await?;
@@ -100,7 +96,7 @@ async fn test_plugin_engine_seeds_the_state_cwd() -> Result<()> {
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
     std::fs::write(temp.path().join("probe.txt"), "probe")?;
-    let engine = EmbeddedEngine::new(temp.path(), Signals::empty(), HostServices::default())?;
+    let engine = EmbeddedEngine::new(temp.path(), HostServices::default())?;
 
     // -- Exec
     let read = engine
@@ -126,7 +122,7 @@ async fn test_plugin_engine_lossifies_a_value_that_is_not_utf8() -> Result<()> {
 
     let _probe = EnvGuard::set(BYTES, OsString::from_vec(vec![b'p', 0x80, b'e']));
     let temp = tempfile::tempdir()?;
-    let engine = EmbeddedEngine::new(temp.path(), Signals::empty(), HostServices::default())?;
+    let engine = EmbeddedEngine::new(temp.path(), HostServices::default())?;
 
     // -- Exec
     let read = engine.eval_script(&format!("$env.{BYTES}?")).await?;
@@ -147,7 +143,7 @@ async fn test_plugin_engine_leaves_the_host_env_untouched() -> Result<()> {
     // -- Setup & Fixtures
     let _probe = EnvGuard::set(MUTATED, "host");
     let temp = tempfile::tempdir()?;
-    let engine = EmbeddedEngine::new(temp.path(), Signals::empty(), HostServices::default())?;
+    let engine = EmbeddedEngine::new(temp.path(), HostServices::default())?;
 
     // -- Exec
     engine
@@ -178,7 +174,7 @@ async fn test_plugin_engine_handler_answers_on_a_host_marker() -> Result<()> {
     // -- Setup & Fixtures
     let _marker = EnvGuard::set(MARKER, "pane-7");
     let temp = tempfile::tempdir()?;
-    let engine = EmbeddedEngine::new(temp.path(), Signals::empty(), HostServices::default())?;
+    let engine = EmbeddedEngine::new(temp.path(), HostServices::default())?;
     engine
         .eval_script(&format!(
             "def pane-report [] {{\n    if $env.{MARKER}? == null {{ null }} else {{ $env.{MARKER} }}\n}}"
@@ -206,7 +202,7 @@ async fn test_plugin_engine_handler_answers_on_a_host_marker() -> Result<()> {
 async fn test_plugin_engine_seeds_the_host_path() -> Result<()> {
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
-    let engine = EmbeddedEngine::new(temp.path(), Signals::empty(), HostServices::default())?;
+    let engine = EmbeddedEngine::new(temp.path(), HostServices::default())?;
 
     // -- Exec & Check
     assert_seeded(&engine, "PATH").await
@@ -218,10 +214,38 @@ async fn test_plugin_engine_seeds_the_host_path() -> Result<()> {
 async fn test_plugin_engine_seeds_the_host_home() -> Result<()> {
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
-    let engine = EmbeddedEngine::new(temp.path(), Signals::empty(), HostServices::default())?;
+    let engine = EmbeddedEngine::new(temp.path(), HostServices::default())?;
 
     // -- Exec & Check
     assert_seeded(&engine, "HOME").await
+}
+
+/// The session's env is its own: a script that writes `$env` lands on the
+/// session's stack, and the host process environment never gains it.
+#[tokio::test]
+async fn test_plugin_engine_env_writes_stay_in_the_session() -> Result<()> {
+    // -- Setup & Fixtures
+    let temp = tempfile::tempdir()?;
+    let engine = EmbeddedEngine::new(temp.path(), HostServices::default())?;
+    let probe = "NU_AGENT_ENGINE_ENV_PROBE";
+
+    // -- Exec
+    engine
+        .eval_script(&format!("$env.{probe} = 'session-only'"))
+        .await?;
+    let read = engine.eval_script(&format!("$env.{probe}")).await?;
+
+    // -- Check
+    assert!(
+        std::env::var(probe).is_err(),
+        "the host process environment must not gain the session's variable"
+    );
+    assert_eq!(
+        read.as_str()?,
+        "session-only",
+        "the session's own stack must keep it"
+    );
+    Ok(())
 }
 
 // region:    --- Test Support

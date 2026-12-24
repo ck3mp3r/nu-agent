@@ -10,8 +10,6 @@
 
 use std::sync::{Arc, Mutex};
 
-use nu_protocol::Signals;
-
 use super::{
     Augmentation, ON_PROMPT_BUDGET_TOKENS, PromptBudget, PromptContext, PromptError, PromptFilters,
     PromptHandler, ScriptPromptHandler,
@@ -246,7 +244,7 @@ fn test_on_prompt_budget_defaults_to_the_builtin() -> Result<()> {
 async fn test_on_prompt_script_handler_answers_the_script_text() -> Result<()> {
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
-    let engine = EmbeddedEngine::new(temp.path(), Signals::empty(), HostServices::default())?;
+    let engine = EmbeddedEngine::new(temp.path(), HostServices::default())?;
     engine
         .eval_script("def on_prompt [context] { $\"RECALL[($context.prompt)]\" }")
         .await?;

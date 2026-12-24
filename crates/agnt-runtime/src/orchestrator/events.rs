@@ -1,7 +1,6 @@
 //! Event and result types flowing through the orchestrator.
 
 use agnt_kernel::{ActiveModel, CompactionSource, SessionRecord};
-use nu_protocol::LabeledError;
 use tokio::sync::mpsc;
 
 use crate::protocol::event::PermissionDecisionSubmission;
@@ -55,7 +54,9 @@ pub enum OrchestratorEvent {
     // ── Signals ──
     CancelRequested,
     Quit,
-    FatalError(LabeledError),
+    /// A condition the surface cannot continue past, in the surface's own words.
+    /// The orchestrator answers it as its own error at the loop boundary.
+    FatalError(String),
 }
 
 /// A request a surface makes of the runtime, answered without a turn.

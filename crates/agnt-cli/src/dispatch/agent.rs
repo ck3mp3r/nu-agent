@@ -18,7 +18,7 @@ use agnt_runtime::tools::closure::{ClosureEvaluator, ClosureRegistry};
 use agnt_runtime::tools::mcp::config::McpConfig;
 use agnt_runtime::tools::mcp::runtime::settle_mcp_connect;
 use agnt_runtime::utils::process_env;
-use nu_protocol::{Signals, Span};
+use nu_protocol::Span;
 
 use crate::AgentArgs;
 use crate::UiArgs;
@@ -178,7 +178,6 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
     let engine: Arc<dyn ClosureEvaluator> = Arc::new(
         EmbeddedEngine::new(
             cwd.clone(),
-            Signals::empty(),
             HostServices::new(
                 plugin_config.clone(),
                 DisplayContext::default(),

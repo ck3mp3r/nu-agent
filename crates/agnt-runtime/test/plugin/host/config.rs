@@ -7,7 +7,7 @@
 
 use std::path::Path;
 
-use nu_protocol::{Signals, Value};
+use nu_protocol::Value;
 
 use crate::config::PluginConfig;
 use crate::plugin::{DisplayContext, EmbeddedEngine, HostServices};
@@ -77,7 +77,6 @@ async fn test_plugin_host_agent_config_personas_answers_empty_without_a_dir() ->
 fn engine_over(cwd: &Path, agents_dir: &Path) -> Result<EmbeddedEngine> {
     Ok(EmbeddedEngine::new(
         cwd,
-        Signals::empty(),
         HostServices::new(
             PluginConfig::default(),
             DisplayContext::default(),

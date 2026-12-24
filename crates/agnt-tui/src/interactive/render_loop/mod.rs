@@ -487,3 +487,11 @@ async fn recv_fact(
 }
 
 // endregion: --- Support
+
+// region:    --- Tests
+
+#[cfg(test)]
+#[path = "../../../test/interactive/render_loop/delivery.rs"]
+mod delivery_test;
+
+// endregion: --- Tests

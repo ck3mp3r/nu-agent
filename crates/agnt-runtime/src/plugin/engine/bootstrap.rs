@@ -27,8 +27,12 @@ const CWD_VAR: &str = "PWD";
 // region:    --- EmbeddedEngine: Constructors
 
 impl EmbeddedEngine {
-    /// Build a session's engine in `cwd`, with `signals` as its interrupt source
-    /// and `host` as the services its host Decls read.
+    /// Build a session's engine in `cwd`, with `host` as the services its host
+    /// Decls read.
+    ///
+    /// The engine carries no interrupt source of its own: every evaluation reads a
+    /// signal nothing sets, so no turn cancels one. The host's own engines carry
+    /// the turn's gate instead.
     ///
     /// The session's env starts as a copy of the host process environment, with
     /// the cwd as `$env.PWD` on the stack and on the engine state alike. The
@@ -45,8 +49,8 @@ impl EmbeddedEngine {
     ///
     /// Returns [`EngineError::Surface`] when the registered command surface
     /// cannot be committed to the session's state.
-    pub fn new(cwd: impl Into<PathBuf>, signals: Signals, host: HostServices) -> Result<Self> {
-        Self::with_log_sink(cwd, signals, host, HostLog, None)
+    pub fn new(cwd: impl Into<PathBuf>, host: HostServices) -> Result<Self> {
+        Self::with_log_sink(cwd, Signals::empty(), host, HostLog, None)
     }
 
     /// Build an engine whose tool evaluations take `gate`.

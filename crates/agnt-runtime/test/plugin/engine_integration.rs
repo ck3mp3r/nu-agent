@@ -4,8 +4,8 @@
 //! feature. It mirrors `test/plugin/host/exec.rs`, which is Unix-assumed for the
 //! same reason.
 
+use nu_protocol::ShellError;
 use nu_protocol::shell_error::io::ErrorKind;
-use nu_protocol::{ShellError, Signals};
 
 use crate::plugin::{EmbeddedEngine, HostServices};
 
@@ -26,7 +26,7 @@ type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 async fn test_plugin_engine_integration_run_external_captures_its_output() -> Result<()> {
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
-    let engine = EmbeddedEngine::new(temp.path(), Signals::empty(), HostServices::default())?;
+    let engine = EmbeddedEngine::new(temp.path(), HostServices::default())?;
 
     // -- Exec
     let value = engine
@@ -59,7 +59,7 @@ async fn test_plugin_engine_integration_http_get_reaches_the_connection() -> Res
         listener.local_addr()?.port()
     };
     let temp = tempfile::tempdir()?;
-    let engine = EmbeddedEngine::new(temp.path(), Signals::empty(), HostServices::default())?;
+    let engine = EmbeddedEngine::new(temp.path(), HostServices::default())?;
     engine
         .eval_script(&format!(
             "def probe [] {{\n    http get --max-time 5sec 'http://127.0.0.1:{port}/probe'\n}}"

@@ -2,16 +2,23 @@
 //!
 //! Each reader answers the kernel data the field carries, or the
 //! [`DeclarationError`] the manifest cannot use: a missing field where the
-//! manifest needs one, and a field of the wrong shape.
+//! manifest needs one, and a field of the wrong shape. The record is JSON: the
+//! engine converted it once, at extraction, so no reader knows the engine.
 
 use std::str::FromStr;
 
 use agnt_kernel::plugin::{PluginCapability, PluginCommand, PluginTool};
-use nu_protocol::{Record, Value};
+use serde_json::{Map, Value};
 
-use super::super::json::json_of;
 use super::check::ensure_command_name;
 use super::error::DeclarationError;
+
+// region:    --- Types
+
+/// One declared record, as JSON: the fields a reader reads by name.
+pub(super) type Record = Map<String, Value>;
+
+// endregion: --- Types
 
 // region:    --- Support
 
@@ -22,7 +29,7 @@ pub(super) fn declared_text(
 ) -> Result<String, DeclarationError> {
     record
         .get(field)
-        .and_then(|value| value.as_str().ok())
+        .and_then(|value| value.as_str())
         .map(str::to_string)
         .ok_or(DeclarationError::Field {
             field,
@@ -37,7 +44,7 @@ pub(super) fn declared_capabilities(
     declared_list(record, "capabilities")?
         .iter()
         .map(|item| {
-            let name = item.as_str().map_err(|_| DeclarationError::Field {
+            let name = item.as_str().ok_or(DeclarationError::Field {
                 field: "capabilities",
                 expected: "list of capability names",
             })?;
@@ -56,7 +63,7 @@ pub(super) fn declared_tools(record: &Record) -> Result<Vec<PluginTool>, Declara
 
 /// The tool `entry` declares.
 fn declared_tool(entry: &Value) -> Result<PluginTool, DeclarationError> {
-    let record = entry.as_record().map_err(|_| DeclarationError::Field {
+    let record = entry.as_object().ok_or(DeclarationError::Field {
         field: "tools",
         expected: "list of tool records",
     })?;
@@ -66,7 +73,7 @@ fn declared_tool(entry: &Value) -> Result<PluginTool, DeclarationError> {
     let redraw = declared_bool(record, "redraw")?;
     let parameters = record
         .get("parameters")
-        .and_then(json_of)
+        .cloned()
         .ok_or_else(|| DeclarationError::Parameters { tool: name.clone() })?;
     Ok(PluginTool {
         name,
@@ -89,7 +96,7 @@ fn declared_preview(record: &Record) -> Result<Option<String>, DeclarationError>
     entry
         .as_str()
         .map(|command| Some(command.to_string()))
-        .map_err(|_| DeclarationError::Field {
+        .ok_or(DeclarationError::Field {
             field: "preview",
             expected: "string",
         })
@@ -105,7 +112,7 @@ fn declared_bool(record: &Record, field: &'static str) -> Result<bool, Declarati
     let Some(entry) = record.get(field) else {
         return Ok(false);
     };
-    entry.as_bool().map_err(|_| DeclarationError::Field {
+    entry.as_bool().ok_or(DeclarationError::Field {
         field,
         expected: "bool",
     })
@@ -121,7 +128,7 @@ pub(super) fn declared_commands(record: &Record) -> Result<Vec<PluginCommand>, D
     let Some(entry) = record.get("commands") else {
         return Ok(Vec::new());
     };
-    let list = entry.as_list().map_err(|_| DeclarationError::Field {
+    let list = entry.as_array().ok_or(DeclarationError::Field {
         field: "commands",
         expected: "list of command records",
     })?;
@@ -130,7 +137,7 @@ pub(super) fn declared_commands(record: &Record) -> Result<Vec<PluginCommand>, D
 
 /// The command `entry` declares.
 fn declared_command(entry: &Value) -> Result<PluginCommand, DeclarationError> {
-    let record = entry.as_record().map_err(|_| DeclarationError::Field {
+    let record = entry.as_object().ok_or(DeclarationError::Field {
         field: "commands",
         expected: "list of command records",
     })?;
@@ -151,7 +158,7 @@ fn declared_list<'a>(
 ) -> Result<&'a [Value], DeclarationError> {
     record
         .get(field)
-        .and_then(|value| value.as_list().ok())
+        .and_then(|value| value.as_array().map(Vec::as_slice))
         .ok_or(DeclarationError::Field {
             field,
             expected: "list",
@@ -165,7 +172,7 @@ fn declared_texts(record: &Record, field: &'static str) -> Result<Vec<String>, D
         .map(|item| {
             item.as_str()
                 .map(str::to_string)
-                .map_err(|_| DeclarationError::Field {
+                .ok_or(DeclarationError::Field {
                     field,
                     expected: "list of strings",
                 })

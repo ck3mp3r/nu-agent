@@ -8,8 +8,6 @@
 
 use std::path::{Path, PathBuf};
 
-use nu_protocol::Signals;
-
 use crate::plugin::HostServices;
 use crate::plugin::declaration::PluginDeclaration;
 use crate::plugin::engine::{EmbeddedEngine, EvalClass};
@@ -24,7 +22,7 @@ type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 fn test_plugin_engine_preview_fixture_declares_its_preview_command() -> Result<()> {
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
-    let engine = EmbeddedEngine::new(temp.path(), Signals::empty(), HostServices::default())?;
+    let engine = EmbeddedEngine::new(temp.path(), HostServices::default())?;
 
     // -- Exec
     let declaration = PluginDeclaration::load(&engine, &script())?;
@@ -221,7 +219,7 @@ fn script() -> PathBuf {
 /// An engine over `workdir` that has evaluated the mermaid fixture's script, so
 /// every command it declares is callable.
 async fn fixture_engine(workdir: &Path) -> Result<EmbeddedEngine> {
-    let engine = EmbeddedEngine::new(workdir, Signals::empty(), HostServices::default())?;
+    let engine = EmbeddedEngine::new(workdir, HostServices::default())?;
     let source = std::fs::read_to_string(script())?;
     engine.eval_script(&source).await?;
     Ok(engine)

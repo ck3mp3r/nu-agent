@@ -12,6 +12,7 @@ use nu_protocol::{
 };
 
 use crate::config::{PluginConfig, StoreType};
+use crate::plugin::json::value_of;
 
 use super::DisplayContext;
 use super::failure;
@@ -61,7 +62,7 @@ impl AgentConfigDecl {
             "terminal-width",
             Value::int(i64::from(self.display.width()), span),
         );
-        readable.push("palette", self.display.palette());
+        readable.push("palette", self.palette(span));
 
         match field {
             None => Ok(readable),
@@ -128,6 +129,16 @@ impl AgentConfigDecl {
             StoreType::Sqlite => "sqlite",
             StoreType::Memory => "memory",
         }
+    }
+
+    /// The palette the surface last published, as the record a plugin reads.
+    ///
+    /// The surface serializes its palette as JSON and a plugin reads engine data,
+    /// so this bridge is the one place the palette crosses between the two shapes.
+    /// A palette no surface published is JSON null, which reads as nothing: the
+    /// `palette` key keeps its shape before the session's first theme commit.
+    fn palette(&self, span: Span) -> Value {
+        value_of(&self.display.palette(), span).unwrap_or_else(|| Value::nothing(span))
     }
 
     /// The languages the transcript renderer highlights, when the config sets

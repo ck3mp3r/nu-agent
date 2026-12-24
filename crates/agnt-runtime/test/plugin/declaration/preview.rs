@@ -4,7 +4,7 @@
 //! The declaration source and the record builders are the ones `declaration.rs`
 //! uses, so these cases read the same manifest the host reads.
 
-use nu_protocol::{Value, record};
+use serde_json::{Value, json};
 
 use crate::plugin::declaration::{DeclarationError, PluginDeclaration};
 
@@ -20,21 +20,22 @@ const PREVIEW_COMMANDS: &[&str] = &["plugin_manifest", "diagram", "diagram_previ
 
 /// The tool record the preview fixtures declare.
 fn diagram_tool(preview: Option<Value>) -> Value {
-    let parameters = Value::test_record(record! { "type" => Value::test_string("object") });
-    let mut fields = record! {
-        "name" => Value::test_string("diagram"),
-        "description" => Value::test_string("Write a diagram."),
-        "parameters" => parameters,
-    };
-    if let Some(preview) = preview {
-        fields.push("preview", preview);
+    let mut fields = json!({
+        "name": "diagram",
+        "description": "Write a diagram.",
+        "parameters": { "type": "object" },
+    });
+    if let Some(preview) = preview
+        && let Some(record) = fields.as_object_mut()
+    {
+        record.insert("preview".to_string(), preview);
     }
-    Value::test_record(fields)
+    fields
 }
 
 /// A declaration record carrying one `diagram` tool that declares `preview`.
 fn preview_declaration(preview: Option<Value>) -> Value {
-    declaration(&[], Value::test_list(vec![diagram_tool(preview)]))
+    declaration(&[], json!([diagram_tool(preview)]))
 }
 
 // endregion: --- Fixtures
@@ -47,7 +48,7 @@ fn preview_declaration(preview: Option<Value>) -> Value {
 fn test_plugin_declaration_declares_a_tool_preview() -> Result<()> {
     // -- Setup & Fixtures
     let source = FixedSource::new(
-        preview_declaration(Some(Value::test_string("diagram_preview"))),
+        preview_declaration(Some(json!("diagram_preview"))),
         PREVIEW_COMMANDS,
     );
 
@@ -99,7 +100,7 @@ fn test_plugin_declaration_absent_preview_parses_to_none() -> Result<()> {
 fn test_plugin_declaration_rejects_a_preview_without_its_command() -> Result<()> {
     // -- Setup & Fixtures: the tool's own command is defined, only the preview is not.
     let source = FixedSource::new(
-        preview_declaration(Some(Value::test_string("diagram_preview"))),
+        preview_declaration(Some(json!("diagram_preview"))),
         &["plugin_manifest", "diagram"],
     );
 
@@ -126,10 +127,7 @@ fn test_plugin_declaration_rejects_a_preview_without_its_command() -> Result<()>
 #[test]
 fn test_plugin_declaration_rejects_a_preview_that_is_not_a_string() -> Result<()> {
     // -- Setup & Fixtures: a `preview` carrying a number.
-    let source = FixedSource::new(
-        preview_declaration(Some(Value::test_int(42))),
-        PREVIEW_COMMANDS,
-    );
+    let source = FixedSource::new(preview_declaration(Some(json!(42))), PREVIEW_COMMANDS);
 
     // -- Exec
     let error = PluginDeclaration::load(&source, &script())

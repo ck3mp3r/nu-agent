@@ -14,7 +14,6 @@ use std::time::Duration;
 
 use agnt_kernel::bus::{LifecycleEvent as SessionEvent, PromptStamps};
 use agnt_kernel::plugin::PluginCapability;
-use nu_protocol::Signals;
 use serde_json::{Value, json};
 
 use super::{
@@ -182,7 +181,7 @@ async fn test_plugin_events_every_handler_of_the_event_still_runs() -> Result<()
 async fn test_plugin_events_script_handler_runs_the_declared_command() -> Result<()> {
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
-    let engine = EmbeddedEngine::new(temp.path(), Signals::empty(), HostServices::default())?;
+    let engine = EmbeddedEngine::new(temp.path(), HostServices::default())?;
     engine
         .eval_script("def on_agent_started [context] { 'started' | save --force ($context.cwd | path join 'agent-start.txt') }")
         .await?;
@@ -220,7 +219,7 @@ async fn test_plugin_events_script_handler_runs_the_declared_command() -> Result
 async fn test_plugin_events_script_handler_stops_at_its_deadline() -> Result<()> {
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
-    let engine = EmbeddedEngine::new(temp.path(), Signals::empty(), HostServices::default())?;
+    let engine = EmbeddedEngine::new(temp.path(), HostServices::default())?;
     engine
         .eval_script("def on_agent_started [context] { sleep 300ms; null }")
         .await?;

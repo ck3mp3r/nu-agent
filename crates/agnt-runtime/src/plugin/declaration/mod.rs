@@ -18,10 +18,10 @@
 //! The boot sequence is: the host reads the script, parses it once, evaluates
 //! `plugin_manifest`, lists the commands the script defines, and converts what it
 //! got into a [`PluginManifest`](agnt_kernel::plugin::PluginManifest). The engine
-//! owns the first four steps and hands them over through `DeclarationSource`;
-//! this module owns the conversion and the check, and it runs exactly once per
-//! script. The engine's own types never leave this module — what the host keeps is
-//! `agnt-kernel` data.
+//! owns the first four steps and hands them over through `DeclarationSource` as
+//! JSON; this module owns the conversion and the check, and it runs exactly once
+//! per script. The engine's own types never leave this module — what the host
+//! keeps is `agnt-kernel` data.
 
 // region:    --- Modules
 

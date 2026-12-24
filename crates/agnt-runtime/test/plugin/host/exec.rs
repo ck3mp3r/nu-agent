@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 use nu_protocol::{ShellError, Signals};
 
 use crate::plugin::engine::{EngineError, EvalClass};
+use crate::plugin::host::HostLog;
 use crate::plugin::{EmbeddedEngine, HostServices};
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
@@ -33,7 +34,7 @@ const EVAL_WINDOW: Duration = Duration::from_secs(10);
 async fn test_plugin_host_exec_child_leads_its_own_process_group() -> Result<()> {
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
-    let engine = EmbeddedEngine::new(temp.path(), Signals::empty(), HostServices::default())?;
+    let engine = EmbeddedEngine::new(temp.path(), HostServices::default())?;
     let report = temp.path().join("process-group.txt");
     let script = format!("exec \"ps -o pid= -o pgid= -p $$ > {}\"", report.display());
 
@@ -66,10 +67,12 @@ async fn test_plugin_host_exec_cancel_kills_the_process_group() -> Result<()> {
     let temp = tempfile::tempdir()?;
     let pid_file = temp.path().join("child.pid");
     let flag = Arc::new(AtomicBool::new(false));
-    let engine = EmbeddedEngine::new(
+    let engine = EmbeddedEngine::with_log_sink(
         temp.path(),
         Signals::new(Arc::clone(&flag)),
         HostServices::default(),
+        HostLog,
+        None,
     )?;
     let script = format!(
         "exec \"sh -c 'sleep 30 & echo $! > {}; wait'\"",
@@ -104,10 +107,12 @@ async fn test_plugin_host_exec_serves_the_shell_out_fixture() -> Result<()> {
     let temp = tempfile::tempdir()?;
     let pid_file = temp.path().join("fixture-child.pid");
     let flag = Arc::new(AtomicBool::new(false));
-    let engine = EmbeddedEngine::new(
+    let engine = EmbeddedEngine::with_log_sink(
         temp.path(),
         Signals::new(Arc::clone(&flag)),
         HostServices::default(),
+        HostLog,
+        None,
     )?;
     engine.eval_script(&shell_out_script()?).await?;
     let call = engine.clone();
@@ -140,7 +145,7 @@ async fn test_plugin_host_exec_serves_the_shell_out_fixture() -> Result<()> {
 async fn test_plugin_host_exec_enforces_the_wall_clock() -> Result<()> {
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
-    let engine = EmbeddedEngine::new(temp.path(), Signals::empty(), HostServices::default())?;
+    let engine = EmbeddedEngine::new(temp.path(), HostServices::default())?;
     let started = Instant::now();
 
     // -- Exec

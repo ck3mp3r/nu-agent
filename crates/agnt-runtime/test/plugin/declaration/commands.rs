@@ -5,7 +5,7 @@
 //! uses, so these cases read the same manifest the host reads.
 
 use agnt_kernel::plugin::PluginCommand;
-use nu_protocol::{Value, record};
+use serde_json::{Value, json};
 
 use crate::plugin::declaration::{DeclarationError, PluginDeclaration};
 
@@ -20,31 +20,31 @@ const TEAM_COMMANDS: &[&str] = &["plugin_manifest", "roster"];
 
 /// A declaration record carrying `tools` and `commands`.
 fn command_declaration(tools: Value, commands: Value) -> Value {
-    Value::test_record(record! {
-        "name" => Value::test_string("team"),
-        "version" => Value::test_string("0.1.0"),
-        "capabilities" => Value::test_list(vec![]),
-        "tools" => tools,
-        "commands" => commands,
+    json!({
+        "name": "team",
+        "version": "0.1.0",
+        "capabilities": [],
+        "tools": tools,
+        "commands": commands,
     })
 }
 
 /// The tool the declared commands name.
 fn roster_tool() -> Value {
-    Value::test_record(record! {
-        "name" => Value::test_string("roster"),
-        "description" => Value::test_string("List the team roster."),
-        "parameters" => Value::test_record(record! { "type" => Value::test_string("object") }),
+    json!({
+        "name": "roster",
+        "description": "List the team roster.",
+        "parameters": { "type": "object" },
     })
 }
 
 /// One declared command named `name`, naming `tools`.
 fn command(name: &str, tools: &[&str]) -> Value {
-    Value::test_record(record! {
-        "name" => Value::test_string(name),
-        "description" => Value::test_string("Show the team roster."),
-        "instruction" => Value::test_string("List the team roster and summarize it."),
-        "tools" => Value::test_list(tools.iter().map(|tool| Value::test_string(*tool)).collect()),
+    json!({
+        "name": name,
+        "description": "Show the team roster.",
+        "instruction": "List the team roster and summarize it.",
+        "tools": tools,
     })
 }
 
@@ -59,11 +59,8 @@ fn command(name: &str, tools: &[&str]) -> Value {
 fn test_plugin_declaration_declares_its_commands() -> Result<()> {
     // -- Setup & Fixtures
     let manifest = command_declaration(
-        Value::test_list(vec![roster_tool()]),
-        Value::test_list(vec![
-            command("team", &["roster"]),
-            command("team-roster", &[]),
-        ]),
+        json!([roster_tool()]),
+        json!([command("team", &["roster"]), command("team-roster", &[])]),
     );
     let source = FixedSource::new(manifest, TEAM_COMMANDS);
 
@@ -98,7 +95,7 @@ fn test_plugin_declaration_declares_its_commands() -> Result<()> {
 #[test]
 fn test_plugin_declaration_absent_commands_parse_to_none() -> Result<()> {
     // -- Setup & Fixtures: the record a pre-commands plugin returns.
-    let source = FixedSource::new(declaration(&[], Value::test_list(vec![])), TEAM_COMMANDS);
+    let source = FixedSource::new(declaration(&[], json!([])), TEAM_COMMANDS);
 
     // -- Exec
     let declaration = PluginDeclaration::load(&source, &script())?;
@@ -117,10 +114,7 @@ fn test_plugin_declaration_absent_commands_parse_to_none() -> Result<()> {
 fn test_plugin_declaration_rejects_commands_that_are_not_a_list() -> Result<()> {
     // -- Setup & Fixtures
     let source = FixedSource::new(
-        command_declaration(
-            Value::test_list(vec![roster_tool()]),
-            Value::test_string("team"),
-        ),
+        command_declaration(json!([roster_tool()]), json!("team")),
         TEAM_COMMANDS,
     );
 
@@ -144,8 +138,8 @@ fn test_plugin_declaration_rejects_a_duplicate_command() -> Result<()> {
     // -- Setup & Fixtures
     let source = FixedSource::new(
         command_declaration(
-            Value::test_list(vec![roster_tool()]),
-            Value::test_list(vec![command("team", &[]), command("team", &[])]),
+            json!([roster_tool()]),
+            json!([command("team", &[]), command("team", &[])]),
         ),
         TEAM_COMMANDS,
     );
@@ -170,10 +164,7 @@ fn test_plugin_declaration_rejects_a_duplicate_command() -> Result<()> {
 fn test_plugin_declaration_rejects_a_command_naming_an_undeclared_tool() -> Result<()> {
     // -- Setup & Fixtures: the command names `roster`, the manifest declares none.
     let source = FixedSource::new(
-        command_declaration(
-            Value::test_list(vec![]),
-            Value::test_list(vec![command("team", &["roster"])]),
-        ),
+        command_declaration(json!([]), json!([command("team", &["roster"])])),
         TEAM_COMMANDS,
     );
 
@@ -204,10 +195,7 @@ fn test_plugin_declaration_rejects_a_name_the_surface_cannot_render() -> Result<
     // -- Exec & Check
     for name in names {
         let source = FixedSource::new(
-            command_declaration(
-                Value::test_list(vec![roster_tool()]),
-                Value::test_list(vec![command(name, &[])]),
-            ),
+            command_declaration(json!([roster_tool()]), json!([command(name, &[])])),
             TEAM_COMMANDS,
         );
         let error = PluginDeclaration::load(&source, &script())
@@ -232,10 +220,7 @@ fn test_plugin_declaration_rejects_a_name_carrying_whitespace() -> Result<()> {
     // -- Exec & Check
     for name in names {
         let source = FixedSource::new(
-            command_declaration(
-                Value::test_list(vec![roster_tool()]),
-                Value::test_list(vec![command(name, &[])]),
-            ),
+            command_declaration(json!([roster_tool()]), json!([command(name, &[])])),
             TEAM_COMMANDS,
         );
         let error = PluginDeclaration::load(&source, &script())

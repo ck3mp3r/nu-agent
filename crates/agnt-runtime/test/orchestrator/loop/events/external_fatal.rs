@@ -131,7 +131,7 @@ async fn fatal_error_returns_err() -> Result<()> {
     );
 
     event_tx
-        .send(OrchestratorEvent::FatalError(LabeledError::new("fatal")))
+        .send(OrchestratorEvent::FatalError("fatal".to_string()))
         .await
         .map_err(|e| format!("{e:?}"))?;
 

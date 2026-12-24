@@ -6,7 +6,6 @@
 //! one ends the loop.
 
 use agnt_runtime::orchestrator::events::OrchestratorEvent;
-use nu_protocol::LabeledError;
 use tokio::sync::mpsc;
 
 use super::RenderLoopChannels;
@@ -100,7 +99,7 @@ pub(super) fn retry_pending_delivery(
         );
     }
     if let Some(msg) = coordinator.fatal_error() {
-        let event = OrchestratorEvent::FatalError(LabeledError::new(msg.to_string()));
+        let event = OrchestratorEvent::FatalError(msg.to_string());
         return deliver_stop_event(coordinator, event_tx, event, "tui-fatal-blocked");
     }
     false

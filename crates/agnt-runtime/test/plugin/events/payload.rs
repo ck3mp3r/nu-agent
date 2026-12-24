@@ -15,7 +15,6 @@ use agnt_kernel::bus::LifecycleEvent as SessionEvent;
 use agnt_kernel::records::{
     CompactionSource, InferenceRecord, SessionRecord, ToolCall, ToolRecord, ToolSource, Usage,
 };
-use nu_protocol::Signals;
 use serde_json::{Value, json};
 
 use super::{LifecycleContext, LifecycleEvent, LifecycleHandlers, ScriptLifecycleHandler};
@@ -35,7 +34,7 @@ type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 async fn test_plugin_events_payload_carries_the_tool_and_turn_data() -> Result<()> {
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
-    let engine = EmbeddedEngine::new(temp.path(), Signals::empty(), HostServices::default())?;
+    let engine = EmbeddedEngine::new(temp.path(), HostServices::default())?;
     engine
         .eval_script(
             "def on_tool_started [context] { $context.payload | to json | save --force ($context.cwd | path join 'tool.json') }\n\

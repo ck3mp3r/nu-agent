@@ -237,8 +237,8 @@ where
                             QuitStep::Exit => break,
                         }
                     }
-                    OrchestratorEvent::FatalError(e) => {
-                        return Err(e);
+                    OrchestratorEvent::FatalError(message) => {
+                        return Err(LabeledError::new(message));
                     }
                 }
             }

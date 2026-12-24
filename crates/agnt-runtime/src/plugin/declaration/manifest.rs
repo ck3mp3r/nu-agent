@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use agnt_kernel::plugin::PluginManifest;
-use nu_protocol::Value;
+use serde_json::Value;
 
 use super::check::{
     ensure_command_tools, ensure_handlers, ensure_unique_capabilities, ensure_unique_commands,
@@ -14,8 +14,8 @@ use super::source::DeclarationSource;
 
 // region:    --- Types
 
-/// A plugin's declaration: its manifest, converted from the record its script
-/// returned and checked against the commands the script defines.
+/// A plugin's declaration: its manifest, converted from the JSON record its
+/// script returned and checked against the commands the script defines.
 #[derive(Debug, Clone)]
 pub(crate) struct PluginDeclaration {
     manifest: PluginManifest,
@@ -68,9 +68,7 @@ fn checked_manifest(
     record: &Value,
     commands: &[String],
 ) -> Result<PluginManifest, DeclarationError> {
-    let record = record
-        .as_record()
-        .map_err(|_| DeclarationError::NotARecord)?;
+    let record = record.as_object().ok_or(DeclarationError::NotARecord)?;
     let manifest = PluginManifest {
         name: declared_text(record, "name")?,
         version: declared_text(record, "version")?,

@@ -109,7 +109,6 @@ async fn test_plugin_host_agent_config_reads_a_resolved_setting() -> Result<()> 
     };
     let engine = EmbeddedEngine::new(
         temp.path(),
-        Signals::empty(),
         HostServices::new(
             config,
             DisplayContext::default(),
@@ -151,7 +150,7 @@ async fn test_plugin_host_agent_config_reads_a_resolved_setting() -> Result<()> 
 async fn test_plugin_host_agent_config_exposes_no_write() -> Result<()> {
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
-    let engine = EmbeddedEngine::new(temp.path(), Signals::empty(), HostServices::default())?;
+    let engine = EmbeddedEngine::new(temp.path(), HostServices::default())?;
 
     // -- Exec
     let readable = engine.eval_script("agent-config").await?;
@@ -178,7 +177,7 @@ async fn test_plugin_host_agent_config_exposes_no_write() -> Result<()> {
 async fn test_plugin_host_declared_tool_registers_through_add_dynamic_tool() -> Result<()> {
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
-    let engine = EmbeddedEngine::new(temp.path(), Signals::empty(), HostServices::default())?;
+    let engine = EmbeddedEngine::new(temp.path(), HostServices::default())?;
     engine.eval_script(&tools_script()?).await?;
 
     let call = engine.clone();

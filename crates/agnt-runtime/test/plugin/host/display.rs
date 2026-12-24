@@ -1,10 +1,11 @@
 //! The display context: the viewport width and the resolved palette a plugin's
 //! render reads, and the two `agent-config` settings relayed from it.
 //!
-//! The palette is opaque data here: the context stores the `Value` a surface
-//! serialized, so these cases hand it one and read the same one back.
+//! The palette is opaque data here: the context stores the JSON a surface
+//! serialized, and `agent-config` relays it as the record a plugin reads.
 
-use nu_protocol::{Signals, Span, Value, record};
+use nu_protocol::{Value, record};
+use serde_json::{Value as JsonValue, json};
 
 use crate::config::PluginConfig;
 use crate::plugin::{DisplayContext, EmbeddedEngine, HostServices};
@@ -14,20 +15,34 @@ type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 // region:    --- Fixtures
 
 /// The palette record a surface serializes: two semantic slots, each as RGB.
-fn palette() -> Value {
-    Value::test_record(record! {
-        "bg" => rgb(24, 24, 37),
-        "fg" => rgb(205, 214, 244),
+fn palette() -> JsonValue {
+    json!({
+        "bg": rgb(24, 24, 37),
+        "fg": rgb(205, 214, 244),
     })
 }
 
 /// A palette record distinct from [`palette`].
-fn other_palette() -> Value {
-    Value::test_record(record! { "bg" => rgb(255, 255, 255) })
+fn other_palette() -> JsonValue {
+    json!({ "bg": rgb(255, 255, 255) })
 }
 
-/// One rgb triple.
-fn rgb(r: i64, g: i64, b: i64) -> Value {
+/// One rgb triple, as the surface serializes it.
+fn rgb(r: i64, g: i64, b: i64) -> JsonValue {
+    json!([r, g, b])
+}
+
+/// The palette record [`palette`] becomes for a plugin: the same slots, as
+/// engine data.
+fn palette_read() -> Value {
+    Value::test_record(record! {
+        "bg" => rgb_read(24, 24, 37),
+        "fg" => rgb_read(205, 214, 244),
+    })
+}
+
+/// One rgb triple, as a plugin reads it.
+fn rgb_read(r: i64, g: i64, b: i64) -> Value {
     Value::test_list(vec![
         Value::test_int(r),
         Value::test_int(g),
@@ -82,8 +97,8 @@ fn test_plugin_host_display_context_defaults_to_nothing_published() -> Result<()
     assert_eq!(width, 0, "an unpublished width must read as zero");
     assert_eq!(
         palette,
-        Value::nothing(Span::unknown()),
-        "an unpublished palette must read as nothing"
+        JsonValue::Null,
+        "an unpublished palette must read as no palette"
     );
     Ok(())
 }
@@ -98,7 +113,6 @@ async fn test_plugin_host_agent_config_reads_the_display_context() -> Result<()>
     let display = DisplayContext::new(132, palette());
     let engine = EmbeddedEngine::new(
         temp.path(),
-        Signals::empty(),
         HostServices::new(
             PluginConfig::default(),
             display.clone(),
@@ -121,7 +135,7 @@ async fn test_plugin_host_agent_config_reads_the_display_context() -> Result<()>
     );
     assert_eq!(
         all.get("palette"),
-        Some(&palette()),
+        Some(&palette_read()),
         "the whole read must relay the palette verbatim"
     );
     assert_eq!(
@@ -134,8 +148,38 @@ async fn test_plugin_host_agent_config_reads_the_display_context() -> Result<()>
     );
     assert_eq!(
         read_palette.as_record()?.get("palette"),
-        Some(&palette()),
+        Some(&palette_read()),
         "a field read must relay the palette verbatim"
+    );
+    Ok(())
+}
+
+/// IF no surface has published a palette, THEN `agent-config` SHALL answer
+/// nothing for the `palette` key: the key keeps its shape before the session's
+/// first theme commit.
+#[tokio::test]
+async fn test_plugin_host_agent_config_reads_no_palette_before_a_publish() -> Result<()> {
+    // -- Setup & Fixtures
+    let temp = tempfile::tempdir()?;
+    let engine = EmbeddedEngine::new(
+        temp.path(),
+        HostServices::new(
+            PluginConfig::default(),
+            DisplayContext::default(),
+            temp.path().join("agents"),
+        ),
+    )?;
+
+    // -- Exec
+    let read = engine.eval_script("agent-config palette").await?;
+
+    // -- Check
+    assert!(
+        matches!(
+            read.as_record()?.get("palette"),
+            Some(Value::Nothing { .. })
+        ),
+        "a palette no surface published must read as nothing"
     );
     Ok(())
 }

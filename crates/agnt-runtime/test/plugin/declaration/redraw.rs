@@ -4,7 +4,7 @@
 //! The declaration source and the record builders are the ones `declaration.rs`
 //! uses, so these cases read the same manifest the host reads.
 
-use nu_protocol::{Value, record};
+use serde_json::{Value, json};
 
 use crate::plugin::declaration::{DeclarationError, PluginDeclaration};
 
@@ -21,22 +21,23 @@ const REDRAW_COMMANDS: &[&str] = &["plugin_manifest", "diagram", "diagram_previe
 /// The tool record the redraw fixtures declare: a `diagram` tool whose preview
 /// exists, with the `redraw` entry when the case declares one.
 fn diagram_tool(redraw: Option<Value>) -> Value {
-    let parameters = Value::test_record(record! { "type" => Value::test_string("object") });
-    let mut fields = record! {
-        "name" => Value::test_string("diagram"),
-        "description" => Value::test_string("Write a diagram."),
-        "parameters" => parameters,
-        "preview" => Value::test_string("diagram_preview"),
-    };
-    if let Some(redraw) = redraw {
-        fields.push("redraw", redraw);
+    let mut fields = json!({
+        "name": "diagram",
+        "description": "Write a diagram.",
+        "parameters": { "type": "object" },
+        "preview": "diagram_preview",
+    });
+    if let Some(redraw) = redraw
+        && let Some(record) = fields.as_object_mut()
+    {
+        record.insert("redraw".to_string(), redraw);
     }
-    Value::test_record(fields)
+    fields
 }
 
 /// A declaration record carrying one `diagram` tool that declares `redraw`.
 fn redraw_declaration(redraw: Option<Value>) -> Value {
-    declaration(&[], Value::test_list(vec![diagram_tool(redraw)]))
+    declaration(&[], json!([diagram_tool(redraw)]))
 }
 
 // endregion: --- Fixtures
@@ -48,10 +49,7 @@ fn redraw_declaration(redraw: Option<Value>) -> Value {
 #[test]
 fn test_plugin_declaration_declares_a_redrawing_tool() -> Result<()> {
     // -- Setup & Fixtures
-    let source = FixedSource::new(
-        redraw_declaration(Some(Value::test_bool(true))),
-        REDRAW_COMMANDS,
-    );
+    let source = FixedSource::new(redraw_declaration(Some(json!(true))), REDRAW_COMMANDS);
 
     // -- Exec
     let declaration = PluginDeclaration::load(&source, &script())?;
@@ -104,10 +102,7 @@ fn test_plugin_declaration_absent_redraw_parses_to_false() -> Result<()> {
 #[test]
 fn test_plugin_declaration_rejects_a_redraw_that_is_not_a_bool() -> Result<()> {
     // -- Setup & Fixtures: a `redraw` carrying a number.
-    let source = FixedSource::new(
-        redraw_declaration(Some(Value::test_int(1))),
-        REDRAW_COMMANDS,
-    );
+    let source = FixedSource::new(redraw_declaration(Some(json!(1))), REDRAW_COMMANDS);
 
     // -- Exec
     let error = PluginDeclaration::load(&source, &script())

@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use nu_protocol::engine::Closure;
-use nu_protocol::{Span, Spanned, Value};
+use nu_protocol::{ShellError, Span, Spanned, Value};
 
 use super::EmbeddedEngine;
 use super::error::{EngineError, Result};
@@ -13,6 +13,7 @@ use super::session::{call_command, run_script};
 use super::support::lock;
 use crate::plugin::declaration::{MANIFEST_COMMAND, ScriptDeclarations};
 use crate::tools::closure::ClosureEvaluator;
+use crate::tools::handler::nu_value_to_json;
 
 // endregion: --- Modules
 
@@ -20,8 +21,12 @@ use crate::tools::closure::ClosureEvaluator;
 
 impl EmbeddedEngine {
     /// Read the plugin script at `script` and answer the declarations it makes:
-    /// the record its `plugin_manifest` command returns, and the name of every
-    /// command it defines.
+    /// the record its `plugin_manifest` command returns, as engine-neutral JSON,
+    /// and the name of every command it defines.
+    ///
+    /// The record is converted here, once: the declaration layer and the manifest
+    /// the host keeps carry JSON, so no engine type leaves this module. A record
+    /// JSON has no form for fails the conversion and the load with it.
     ///
     /// The script is loaded from its own path, not from a bare string: the parser
     /// keeps that path as the base its `use` statements resolve against, so a
@@ -34,7 +39,8 @@ impl EmbeddedEngine {
     /// # Errors
     ///
     /// Returns [`EngineError::Read`] when the script cannot be read, any
-    /// [`EngineError`] when the script does not parse or does not evaluate, and
+    /// [`EngineError`] when the script does not parse or does not evaluate, an
+    /// [`EngineError::Eval`] when the declared record has no JSON form, and
     /// [`EngineError::MissingCommand`] when the script defines no
     /// `plugin_manifest` command.
     pub(crate) fn declarations(&self, script: &Path) -> Result<ScriptDeclarations> {
@@ -51,7 +57,9 @@ impl EmbeddedEngine {
         let manifest = {
             let state = lock(&self.session.state);
             let stack = lock(&self.session.stack);
-            call_command(&state, &stack, MANIFEST_COMMAND, &serde_json::json!({}))?
+            let record = call_command(&state, &stack, MANIFEST_COMMAND, &serde_json::json!({}))?;
+            nu_value_to_json(&record)
+                .map_err(|error| EngineError::eval(ShellError::from(*error)))?
         };
         Ok(ScriptDeclarations { manifest, commands })
     }

@@ -7,13 +7,13 @@
 //! sees the width and the palette the surface is painting with right now.
 //!
 //! The palette crosses this boundary as opaque data. The surface resolves its own
-//! theme and serializes it into a `Value`, so this crate never learns a theme or a
+//! theme and serializes it as JSON, so this crate never learns a theme or a
 //! palette type — it stores what it was handed and relays it verbatim.
 
 use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::{Arc, RwLock};
 
-use nu_protocol::{Span, Value};
+use serde_json::Value;
 
 // region:    --- Types
 
@@ -47,7 +47,7 @@ impl Default for DisplayContext {
     /// A context a surface has published nothing to: no width, no palette. A
     /// surface fills it as its session starts.
     fn default() -> Self {
-        Self::new(0, Value::nothing(Span::unknown()))
+        Self::new(0, Value::Null)
     }
 }
 
@@ -64,7 +64,7 @@ impl DisplayContext {
         self.width.load(Ordering::Relaxed)
     }
 
-    /// The palette the surface last published, as the value it serialized.
+    /// The palette the surface last published, as the JSON it serialized.
     ///
     /// Read inside this crate, for the reason [`Self::width`] states.
     pub(crate) fn palette(&self) -> Value {

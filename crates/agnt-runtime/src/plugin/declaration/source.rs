@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use nu_protocol::Value;
+use serde_json::Value;
 
 use super::error::DeclarationError;
 
@@ -16,11 +16,13 @@ pub(crate) const MANIFEST_COMMAND: &str = "plugin_manifest";
 // region:    --- Types
 
 /// What a plugin script declares, as the host reads it from the parsed script:
-/// the record `plugin_manifest` returned, and the names of the commands the script
-/// defines.
+/// the record `plugin_manifest` returned as engine-neutral JSON, and the names of
+/// the commands the script defines.
 #[derive(Debug, Clone)]
 pub(crate) struct ScriptDeclarations {
-    /// The record the script's `plugin_manifest` command returned.
+    /// The record the script's `plugin_manifest` command returned, as JSON. The
+    /// engine converts it once, at extraction, so the declaration readers see no
+    /// engine type.
     pub manifest: Value,
     /// Every command the script defines, by name. A declared capability whose
     /// command is absent here is a load failure, not a capability that runs

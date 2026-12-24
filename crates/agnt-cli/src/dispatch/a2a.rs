@@ -25,7 +25,7 @@ use agnt_runtime::tools::mcp::config::McpConfig;
 use agnt_runtime::tools::mcp::runtime::settle_mcp_connect;
 use agnt_runtime::types::{ToolAnnotations, ToolDefinition, ToolName};
 use agnt_runtime::utils::process_env;
-use nu_protocol::{Signals, Span};
+use nu_protocol::Span;
 
 use crate::A2aArgs;
 use crate::AgentArgs;
@@ -247,7 +247,6 @@ pub async fn run_a2a(args: &AgentArgs, a2a: &A2aArgs) -> Result<()> {
     let engine: Arc<dyn ClosureEvaluator> = Arc::new(
         EmbeddedEngine::new(
             cwd.clone(),
-            Signals::empty(),
             HostServices::new(
                 plugin_config.clone(),
                 DisplayContext::default(),

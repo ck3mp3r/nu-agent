@@ -2,7 +2,7 @@
 //! semantic slots, in the shape a plugin's `agent-config` answers.
 
 use agnt_render::{Color, Palette, ThemeName};
-use nu_protocol::{Span, Value};
+use serde_json::{Value, json};
 
 use crate::rendering::theme::palette_value;
 
@@ -22,7 +22,7 @@ fn test_rendering_theme_record_names_every_palette_slot() -> Result<()> {
     let record = palette_value(&palette);
 
     // -- Check
-    let record = record.as_record()?;
+    let record = record.as_object().ok_or("the palette must be a record")?;
     let names: Vec<&str> = record.iter().map(|(name, _)| name.as_str()).collect();
     assert_eq!(
         names,
@@ -56,7 +56,7 @@ fn test_rendering_theme_record_names_every_palette_slot() -> Result<()> {
     );
     assert_eq!(
         record.get("diff_context"),
-        Some(&Value::nothing(Span::unknown())),
+        Some(&Value::Null),
         "a palette with no context surface must serialize no color"
     );
     Ok(())
@@ -75,7 +75,10 @@ fn test_rendering_theme_record_carries_the_optional_context_surface() -> Result<
 
     // -- Check
     assert_eq!(
-        record.as_record()?.get("diff_context"),
+        record
+            .as_object()
+            .ok_or("the palette must be a record")?
+            .get("diff_context"),
         Some(&rgb(Color { r: 1, g: 2, b: 3 })),
         "a set context surface must serialize its color"
     );
@@ -88,11 +91,7 @@ fn test_rendering_theme_record_carries_the_optional_context_surface() -> Result<
 
 /// One canonical color as the rgb triple a plugin reads.
 fn rgb(color: Color) -> Value {
-    Value::test_list(vec![
-        Value::test_int(i64::from(color.r)),
-        Value::test_int(i64::from(color.g)),
-        Value::test_int(i64::from(color.b)),
-    ])
+    json!([color.r, color.g, color.b])
 }
 
 // endregion: --- Test Support

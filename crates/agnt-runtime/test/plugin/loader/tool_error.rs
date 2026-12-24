@@ -14,7 +14,7 @@ use agnt_kernel::plugin::PluginTool;
 use agnt_kernel::{ErrorRecord, ToolErrorKind};
 use nu_protocol::LabeledError;
 use nu_protocol::shell_error::generic::GenericError;
-use nu_protocol::{CompileError, ShellError, Signals};
+use nu_protocol::{CompileError, ShellError};
 use serde_json::json;
 
 use crate::plugin::HostServices;
@@ -93,7 +93,7 @@ async fn test_plugin_loader_declared_tool_with_no_command_fails_through_the_reco
     // -- Setup & Fixtures: the script defines a command, so the session state is a
     // real one and the declared tool's own command is the only thing missing.
     let temp = tempfile::tempdir()?;
-    let engine = EmbeddedEngine::new(temp.path(), Signals::empty(), HostServices::default())?;
+    let engine = EmbeddedEngine::new(temp.path(), HostServices::default())?;
     engine
         .eval_script("def greet-friend [] { 'hello' }")
         .await?;
@@ -135,7 +135,7 @@ async fn test_plugin_loader_script_raised_failure_keeps_its_own_sentence() -> Re
     // -- Setup & Fixtures
     let sentence = "cannot render: stateDiagram-v2";
     let temp = tempfile::tempdir()?;
-    let engine = EmbeddedEngine::new(temp.path(), Signals::empty(), HostServices::default())?;
+    let engine = EmbeddedEngine::new(temp.path(), HostServices::default())?;
     engine
         .eval_script(&format!(
             "def render [] {{ error make {{ msg: '{sentence}' }} }}"

@@ -73,20 +73,48 @@ pub struct EmbeddedEngine {
 // region:    --- Tests
 
 #[cfg(test)]
-#[path = "../../../test/plugin/engine.rs"]
-mod engine_test;
+#[path = "../../../test/plugin/engine/support.rs"]
+mod engine_test_support;
 
 #[cfg(test)]
-#[path = "../../../test/plugin/engine/env.rs"]
-mod env_test;
+#[path = "../../../test/plugin/engine/cancel.rs"]
+mod cancel_test;
+
+#[cfg(test)]
+#[path = "../../../test/plugin/engine/closure.rs"]
+mod closure_test;
 
 #[cfg(test)]
 #[path = "../../../test/plugin/engine/complete.rs"]
 mod complete_test;
 
 #[cfg(test)]
+#[path = "../../../test/plugin/engine/declarations.rs"]
+mod declarations_test;
+
+#[cfg(test)]
+#[path = "../../../test/plugin/engine/env.rs"]
+mod env_test;
+
+#[cfg(test)]
+#[path = "../../../test/plugin/engine/load.rs"]
+mod load_test;
+
+#[cfg(test)]
+#[path = "../../../test/plugin/engine/pool.rs"]
+mod pool_test;
+
+#[cfg(test)]
 #[path = "../../../test/plugin/engine/preview.rs"]
 mod preview_test;
+
+#[cfg(test)]
+#[path = "../../../test/plugin/engine/run_external.rs"]
+mod run_external_test;
+
+#[cfg(test)]
+#[path = "../../../test/plugin/engine/surface.rs"]
+mod surface_test;
 
 #[cfg(all(test, feature = "integration"))]
 #[path = "../../../test/plugin/engine_integration.rs"]

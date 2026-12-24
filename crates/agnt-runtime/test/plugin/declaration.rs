@@ -6,7 +6,7 @@ use std::cell::Cell;
 use std::path::{Path, PathBuf};
 
 use agnt_kernel::plugin::PluginCapability;
-use nu_protocol::{Value, record};
+use serde_json::{Value, json};
 
 use crate::plugin::declaration::{
     DeclarationError, DeclarationSource, PluginDeclaration, ScriptDeclarations,
@@ -28,57 +28,49 @@ pub(super) fn script() -> PathBuf {
     PathBuf::from("test/plugin/fixtures/plugins/tools/greeter/mod.nu")
 }
 
-/// The record `tools.nu`'s `plugin_manifest` returns.
+/// The record `tools.nu`'s `plugin_manifest` returns, as JSON.
 fn tools_declaration() -> Value {
-    let greet = Value::test_record(record! {
-        "name" => Value::test_string("greet"),
-        "description" => Value::test_string("Greet someone by name."),
-        "parameters" => Value::test_record(record! {
-            "type" => Value::test_string("object"),
-            "properties" => Value::test_record(record! {
-                "name" => Value::test_record(record! {
-                    "type" => Value::test_string("string"),
-                    "description" => Value::test_string("The name to greet."),
-                }),
-            }),
-            "required" => Value::test_list(vec![Value::test_string("name")]),
-        }),
+    let greet = json!({
+        "name": "greet",
+        "description": "Greet someone by name.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "description": "The name to greet.",
+                },
+            },
+            "required": ["name"],
+        },
     });
-    let add = Value::test_record(record! {
-        "name" => Value::test_string("add"),
-        "description" => Value::test_string("Add two integers."),
-        "parameters" => Value::test_record(record! {
-            "type" => Value::test_string("object"),
-            "properties" => Value::test_record(record! {
-                "x" => Value::test_record(record! { "type" => Value::test_string("integer") }),
-                "y" => Value::test_record(record! { "type" => Value::test_string("integer") }),
-            }),
-            "required" => Value::test_list(vec![
-                Value::test_string("x"),
-                Value::test_string("y"),
-            ]),
-        }),
+    let add = json!({
+        "name": "add",
+        "description": "Add two integers.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "x": { "type": "integer" },
+                "y": { "type": "integer" },
+            },
+            "required": ["x", "y"],
+        },
     });
-    declaration(&[], Value::test_list(vec![greet, add]))
+    declaration(&[], json!([greet, add]))
 }
 
-/// The record `on-prompt.nu`'s `plugin_manifest` returns.
+/// The record `on-prompt.nu`'s `plugin_manifest` returns, as JSON.
 fn on_prompt_declaration() -> Value {
-    declaration(&["on_prompt"], Value::test_list(vec![]))
+    declaration(&["on_prompt"], json!([]))
 }
 
 /// A declaration record carrying `capabilities` and `tools`.
 pub(super) fn declaration(capabilities: &[&str], tools: Value) -> Value {
-    Value::test_record(record! {
-        "name" => Value::test_string("greeter"),
-        "version" => Value::test_string("0.1.0"),
-        "capabilities" => Value::test_list(
-            capabilities
-                .iter()
-                .map(|name| Value::test_string(*name))
-                .collect(),
-        ),
-        "tools" => tools,
+    json!({
+        "name": "greeter",
+        "version": "0.1.0",
+        "capabilities": capabilities,
+        "tools": tools,
     })
 }
 
@@ -237,10 +229,7 @@ fn test_plugin_declaration_reads_the_script_once() -> Result<()> {
 #[test]
 fn test_plugin_declaration_rejects_an_unknown_capability() -> Result<()> {
     // -- Setup & Fixtures
-    let source = FixedSource::new(
-        declaration(&["telepathy"], Value::test_list(vec![])),
-        &["plugin_manifest"],
-    );
+    let source = FixedSource::new(declaration(&["telepathy"], json!([])), &["plugin_manifest"]);
 
     // -- Exec
     let error = PluginDeclaration::load(&source, &script())
@@ -260,10 +249,7 @@ fn test_plugin_declaration_rejects_an_unknown_capability() -> Result<()> {
 #[test]
 fn test_plugin_declaration_rejects_a_capability_without_its_handler() -> Result<()> {
     // -- Setup & Fixtures
-    let source = FixedSource::new(
-        declaration(&["on_prompt"], Value::test_list(vec![])),
-        &["plugin_manifest"],
-    );
+    let source = FixedSource::new(declaration(&["on_prompt"], json!([])), &["plugin_manifest"]);
 
     // -- Exec
     let error = PluginDeclaration::load(&source, &script())
@@ -286,15 +272,12 @@ fn test_plugin_declaration_rejects_a_capability_without_its_handler() -> Result<
 #[test]
 fn test_plugin_declaration_rejects_a_tool_without_its_command() -> Result<()> {
     // -- Setup & Fixtures
-    let tool = Value::test_record(record! {
-        "name" => Value::test_string("add"),
-        "description" => Value::test_string("Add two integers."),
-        "parameters" => Value::test_record(record! { "type" => Value::test_string("object") }),
+    let tool = json!({
+        "name": "add",
+        "description": "Add two integers.",
+        "parameters": { "type": "object" },
     });
-    let source = FixedSource::new(
-        declaration(&[], Value::test_list(vec![tool])),
-        &["plugin_manifest"],
-    );
+    let source = FixedSource::new(declaration(&[], json!([tool])), &["plugin_manifest"]);
 
     // -- Exec
     let error = PluginDeclaration::load(&source, &script())
@@ -315,7 +298,7 @@ fn test_plugin_declaration_rejects_a_tool_without_its_command() -> Result<()> {
 fn test_plugin_declaration_rejects_a_duplicate_capability() -> Result<()> {
     // -- Setup & Fixtures: the handler is defined, so only the repetition can fail.
     let source = FixedSource::new(
-        declaration(&["on_prompt", "on_prompt"], Value::test_list(vec![])),
+        declaration(&["on_prompt", "on_prompt"], json!([])),
         ON_PROMPT_COMMANDS,
     );
 
@@ -340,7 +323,7 @@ fn test_plugin_declaration_rejects_a_duplicate_capability() -> Result<()> {
 #[test]
 fn test_plugin_declaration_rejects_a_manifest_that_is_not_a_record() -> Result<()> {
     // -- Setup & Fixtures
-    let source = FixedSource::new(Value::test_string("greeter"), &["plugin_manifest"]);
+    let source = FixedSource::new(json!("greeter"), &["plugin_manifest"]);
 
     // -- Exec
     let error = PluginDeclaration::load(&source, &script())
@@ -360,10 +343,10 @@ fn test_plugin_declaration_rejects_a_manifest_that_is_not_a_record() -> Result<(
 #[test]
 fn test_plugin_declaration_rejects_a_missing_field() -> Result<()> {
     // -- Setup & Fixtures: a declaration with no `version`.
-    let manifest = Value::test_record(record! {
-        "name" => Value::test_string("greeter"),
-        "capabilities" => Value::test_list(vec![]),
-        "tools" => Value::test_list(vec![]),
+    let manifest = json!({
+        "name": "greeter",
+        "capabilities": [],
+        "tools": [],
     });
     let source = FixedSource::new(manifest, &["plugin_manifest"]);
 
@@ -380,25 +363,21 @@ fn test_plugin_declaration_rejects_a_missing_field() -> Result<()> {
     Ok(())
 }
 
-/// A declared tool whose parameters have no JSON form is a load failure naming the
-/// tool: the catalog cannot hand the model a schema that does not serialize.
+/// A declared tool that carries no `parameters` key is a load failure naming the
+/// tool: the catalog cannot hand the model a schema the manifest never declared.
 #[test]
-fn test_plugin_declaration_rejects_parameters_without_a_json_form() -> Result<()> {
-    // -- Setup & Fixtures: a `binary` parameter value, which JSON has no form for.
-    let tool = Value::test_record(record! {
-        "name" => Value::test_string("add"),
-        "description" => Value::test_string("Add two integers."),
-        "parameters" => Value::test_binary(vec![0x00, 0x01]),
+fn test_plugin_declaration_rejects_a_tool_without_parameters() -> Result<()> {
+    // -- Setup & Fixtures: a tool record with no `parameters` key.
+    let tool = json!({
+        "name": "add",
+        "description": "Add two integers.",
     });
-    let source = FixedSource::new(
-        declaration(&[], Value::test_list(vec![tool])),
-        TOOLS_COMMANDS,
-    );
+    let source = FixedSource::new(declaration(&[], json!([tool])), TOOLS_COMMANDS);
 
     // -- Exec
     let error = PluginDeclaration::load(&source, &script())
         .err()
-        .ok_or("a tool whose parameters are not JSON must not load")?;
+        .ok_or("a tool with no `parameters` must not load")?;
 
     // -- Check
     assert!(
