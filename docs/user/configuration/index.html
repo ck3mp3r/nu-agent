@@ -855,10 +855,11 @@ follow the session mode, and <code>agent a2a</code> marks its session a2a-capabl
 or not the key is set. Other entry points start no A2A server.</p>
 <h3 id="plugins">Plugins</h3>
 <p>A plugin is a subdirectory of the plugin directory, holding the plugin's own
-<code>mod.nu</code>. That script declares tools, a prompt supplement, and lifecycle
-notifications, and the host installs each declared part when the session starts.
-Discovery needs no entry: every subdirectory that holds a <code>mod.nu</code> is one plugin,
-and the plugin's manifest declares its own name.</p>
+entry script: <code>mod.nu</code> in a build with the Nushell backend, <code>init.lua</code> in a build
+with the Lua backend. That script declares tools, a prompt supplement, and
+lifecycle notifications, and the host installs each declared part when the session
+starts. Discovery needs no entry: every subdirectory that holds the entry script is
+one plugin, and the plugin's manifest declares its own name.</p>
 <pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="toml"><span class="giallo-l"><span style="color: #9399B2;">[</span><span>plugins</span><span style="color: #9399B2;">]</span></span>
 <span class="giallo-l"><span>path</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;plugins&quot;</span></span>
 <span class="giallo-l"><span>exec_timeout</span><span style="color: #94E2D5;"> =</span><span style="color: #FAB387;"> 10000</span></span></code></pre>
@@ -880,9 +881,9 @@ misspelled key never sits there overriding nothing.</p>
 <li><code>path</code> in the <code>[plugins]</code> table</li>
 <li>the config directory's own <code>plugins</code> subdirectory</li>
 </ol>
-<p>Discovery is fail-open. A subdirectory without a <code>mod.nu</code> is not a plugin and is
-skipped silently, an absent plugin directory holds no plugins, and a plugin whose
-script does not load is logged and skipped while the remaining plugins load.</p>
+<p>Discovery is fail-open. A subdirectory without the entry script is not a plugin
+and is skipped silently, an absent plugin directory holds no plugins, and a plugin
+whose script does not load is logged and skipped while the remaining plugins load.</p>
 <p>A plugin that declares <code>on_prompt</code> composes a turn-scoped section of the turn's
 user message under the <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#on-prompt-budget"><code>on_prompt</code> budget</a>. See
 <a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/">Plugins</a> for the script shape, the handler commands,

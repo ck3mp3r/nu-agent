@@ -260,6 +260,9 @@
   			<nav id="TableOfContents">
   					<ul>
   							
+  							<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/#build-variants">Build variants</a></li>
+  							
+  							
   							<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/#discovery">Discovery</a></li>
   							
   							
@@ -304,6 +307,8 @@
   											
   											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/#agent-config">agent-config</a></li>
   											
+  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/#ui">ui</a></li>
+  											
   											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/#exec">exec</a></li>
   											
   									</ul>
@@ -312,6 +317,10 @@
   							<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/#what-a-script-can-call">What a script can call</a></li>
   							
   									<ul>
+  											
+  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/#the-lua-state">The Lua state</a></li>
+  											
+  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/#the-nushell-engine">The Nushell engine</a></li>
   											
   											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/#session-environment-variables">Session environment variables</a></li>
   											
@@ -332,6 +341,15 @@
   							<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/#worked-example">Worked example</a></li>
   							
   							
+  							<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/#migration-from-mod-nu-to-init-lua">Migration from mod.nu to init.lua</a></li>
+  							
+  									<ul>
+  											
+  											<li><a href="https://ck3mp3r.github.io/nu-agent/docs/user/plugins/#what-the-lua-backend-does-not-carry">What the Lua backend does not carry</a></li>
+  											
+  									</ul>
+  							
+  							
   					</ul>
   			</nav>
   	</div>
@@ -341,24 +359,43 @@
       <main class="docs-content col-lg-11 col-xl-9">
         <h1>Plugins</h1>
         
-        <p>A plugin is a directory that holds one Nushell script, <code>mod.nu</code>. The script
+        <p>A plugin is a directory that holds one script: <code>mod.nu</code> in a build with the
+Nushell backend, and <code>init.lua</code> in a build with the Lua backend. The script
 declares what the plugin brings: tools, slash commands, a prompt supplement, and
 lifecycle notifications. The host reads the declaration once and installs each
 declared part on the seam that serves it.</p>
-<p>A plugin runs in-process, in a Nushell engine the session builds for it. It
+<p>A plugin runs in-process, in a script engine the session builds for it. It
 reaches no new capability: the host decides what a script can call, and the
 permission gate still covers every tool call.</p>
+<h2 id="build-variants">Build variants</h2>
+<p>A build carries exactly one scripting backend. The backend is chosen when the
+application is built, and no configuration key selects it or changes it. A build
+with the Nushell backend loads <code>mod.nu</code>; a build with the Lua backend loads
+<code>init.lua</code>.</p>
+<p>Release build sizes:</p>
+<table><thead><tr><th>Variant</th><th>Binary</th><th>Size</th></tr></thead><tbody>
+<tr><td>Nushell backend (default)</td><td><code>agent</code></td><td>21.8 MiB</td></tr>
+<tr><td>Nushell backend (default)</td><td><code>nu_plugin_agent</code></td><td>19.6 MiB</td></tr>
+<tr><td>Lua backend</td><td><code>agent</code></td><td>13.5 MiB</td></tr>
+<tr><td>Lua backend</td><td><code>nu_plugin_agent</code></td><td>11.5 MiB</td></tr>
+</tbody></table>
+<p>The Lua variant is a release build of the workspace with the Nushell backend
+disabled and the Lua backend enabled.</p>
 <h2 id="discovery">Discovery</h2>
 <p>The plugin directory holds one subdirectory per plugin. That subdirectory holds
-the plugin's <code>mod.nu</code>, and any sibling file that <code>mod.nu</code> uses:</p>
+the plugin's entry script: <code>mod.nu</code> in a build with the Nushell backend, and
+<code>init.lua</code> in a build with the Lua backend. A Nushell plugin may also hold
+sibling files that <code>mod.nu</code> uses:</p>
 <pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="plain"><span class="giallo-l"><span>plugins/</span></span>
 <span class="giallo-l"><span>  greeter/</span></span>
-<span class="giallo-l"><span>    mod.nu</span></span>
-<span class="giallo-l"><span>    helpers.nu</span></span></code></pre>
-<p>The host scans one directory. Every subdirectory that holds a <code>mod.nu</code> is one
-plugin; a subdirectory without one is not a plugin and is skipped silently, and a
-directory that does not exist holds no plugins. Neither case is an error. The
-plugins load in directory-name order.</p>
+<span class="giallo-l"><span>    mod.nu        # entry script of a Nushell build</span></span>
+<span class="giallo-l"><span>    helpers.nu    # a sibling file a Nushell entry script may use</span></span>
+<span class="giallo-l"><span>  scribble/</span></span>
+<span class="giallo-l"><span>    init.lua      # entry script of a Lua build</span></span></code></pre>
+<p>The host scans one directory. Every subdirectory that holds the entry script of
+its backend is one plugin; a subdirectory without one is not a plugin and is
+skipped silently, and a directory that does not exist holds no plugins. Neither
+case is an error. The plugins load in directory-name order.</p>
 <p>Nothing in <code>config.toml</code> names a plugin: the plugin's own manifest declares its
 name, version, capabilities and tools.</p>
 <p>The plugin directory resolves in this order, highest first:</p>
@@ -373,8 +410,8 @@ directory. <code>PluginsConfig::resolve_dir</code> (<code>crates/agnt-runtime/sr
 picks it.</p>
 <p>See <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#plugins"><code>[plugins]</code></a> for the table reference.</p>
 <h2 id="the-plugin-script">The plugin script</h2>
-<p>The plugin's <code>mod.nu</code> declares itself with the <code>plugin_manifest</code> command. That
-command returns one record:</p>
+<p>The plugin declares itself with a manifest. In a Nushell plugin the <code>mod.nu</code>
+declares that manifest with a <code>plugin_manifest</code> command that returns one record:</p>
 <pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">def</span><span style="color: #F9E2AF;font-style: italic;"> plugin_manifest</span><span style="color: #EBA0AC;font-style: italic;"> []</span><span style="color: #9399B2;"> {</span></span>
 <span class="giallo-l"><span style="color: #9399B2;">    {</span></span>
 <span class="giallo-l"><span>        name</span><span style="color: #CBA6F7;">:</span><span style="color: #A6E3A1;"> &quot;greeter&quot;</span></span>
@@ -395,28 +432,54 @@ command returns one record:</p>
 <span class="giallo-l"><span>        ]</span></span>
 <span class="giallo-l"><span style="color: #9399B2;">    }</span></span>
 <span class="giallo-l"><span style="color: #9399B2;">}</span></span></code></pre>
-<p>A tool declares no capability: its own name is the command the host calls.</p>
+<p>In a Lua plugin the <code>init.lua</code> calls the host function <code>plugin_manifest</code> once
+with the manifest table:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="lua"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">plugin_manifest</span><span>({</span></span>
+<span class="giallo-l"><span>    name</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;greeter&quot;</span><span>,</span></span>
+<span class="giallo-l"><span>    version</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;0.1.0&quot;</span><span>,</span></span>
+<span class="giallo-l"><span>    capabilities</span><span style="color: #94E2D5;"> =</span><span> { </span><span style="color: #A6E3A1;">&quot;on_agent_stopped&quot; </span><span>},</span></span>
+<span class="giallo-l"><span>    tools</span><span style="color: #94E2D5;"> =</span><span> {</span></span>
+<span class="giallo-l"><span>        {</span></span>
+<span class="giallo-l"><span>            name</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;greet&quot;</span><span>,</span></span>
+<span class="giallo-l"><span>            description</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;Greet one person by name.&quot;</span><span>,</span></span>
+<span class="giallo-l"><span>            parameters</span><span style="color: #94E2D5;"> =</span><span> {</span></span>
+<span class="giallo-l"><span>                type</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;object&quot;</span><span>,</span></span>
+<span class="giallo-l"><span>                properties</span><span style="color: #94E2D5;"> =</span><span> {</span></span>
+<span class="giallo-l"><span>                    name</span><span style="color: #94E2D5;"> =</span><span> { type</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;string&quot;</span><span>, description</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;The name to greet.&quot; </span><span>},</span></span>
+<span class="giallo-l"><span>                },</span></span>
+<span class="giallo-l"><span>                required</span><span style="color: #94E2D5;"> =</span><span> { </span><span style="color: #A6E3A1;">&quot;name&quot; </span><span>},</span></span>
+<span class="giallo-l"><span>            },</span></span>
+<span class="giallo-l"><span>        },</span></span>
+<span class="giallo-l"><span>    },</span></span>
+<span class="giallo-l"><span>})</span></span></code></pre>
+<p>A Lua script that never calls <code>plugin_manifest</code> fails the load. Lua draws no line
+between a list and a record, so every empty table becomes an empty list: both
+<code>capabilities = {}</code> and a nested <code>properties = {}</code> reach the host as <code>[]</code>.</p>
+<p>Both forms declare the same record. A tool declares no capability: its own name is
+the handler the host calls.</p>
 <table><thead><tr><th>Field</th><th>Type</th><th>Meaning</th></tr></thead><tbody>
 <tr><td><code>name</code></td><td>string</td><td>The plugin's name, as its handler failures report it.</td></tr>
 <tr><td><code>version</code></td><td>string</td><td>The plugin's own version. The host carries it and does not read it.</td></tr>
 <tr><td><code>capabilities</code></td><td>list of capability names</td><td>The seams this plugin feeds. Each name occurs once.</td></tr>
-<tr><td><code>tools</code></td><td>list of tool records</td><td>Each tool has <code>name</code>, <code>description</code>, a JSON Schema <code>parameters</code> record, an optional <code>preview</code> command name, and the optional <code>redraw</code> flag that re-renders that preview on a resize or a theme change.</td></tr>
+<tr><td><code>tools</code></td><td>list of tool records</td><td>Each tool has <code>name</code>, <code>description</code>, a JSON Schema <code>parameters</code> record, an optional <code>preview</code> handler name, and the optional <code>redraw</code> flag that re-renders that preview on a resize or a theme change.</td></tr>
 <tr><td><code>commands</code></td><td>list of command records</td><td>Each command has <code>name</code>, <code>description</code>, <code>instruction</code>, and a <code>tools</code> list. A plugin that declares no command omits the key.</td></tr>
 </tbody></table>
 <p>The host parses the script once, at load time, and keeps the converted manifest.
 No seam reads the script again.</p>
-<p>The script is the plugin's <code>mod.nu</code>. The host reads it from its own path, so a
-<code>use</code> statement resolves against the plugin's directory and not the session's
-working directory: <code>use helpers.nu *</code> finds the <code>helpers.nu</code> that sits beside the
-<code>mod.nu</code>.</p>
+<p>Under the Nushell backend the script is the plugin's <code>mod.nu</code>. The host reads it
+from its own path, so a <code>use</code> statement resolves against the plugin's directory
+and not the session's working directory: <code>use helpers.nu *</code> finds the
+<code>helpers.nu</code> that sits beside the <code>mod.nu</code>.</p>
 <p><code>MANIFEST_COMMAND</code> in <code>crates/agnt-runtime/src/plugin/declaration/mod.rs</code> names the
 command. <code>crates/agnt-runtime/src/plugin/declaration/convert.rs</code> converts the
-record, and <code>crates/agnt-runtime/src/plugin/declaration/check.rs</code> checks it.</p>
+record, and <code>crates/agnt-runtime/src/plugin/declaration/check.rs</code> checks it. Under
+the Lua backend <code>crates/agnt-runtime/src/plugin/lua/declarations.rs</code> reads the
+table the script handed <code>plugin_manifest</code>.</p>
 <h3 id="capability-names">Capability names</h3>
 <p>The capability name is the wire name of a <code>PluginCapability</code> variant
 (<code>crates/agnt-kernel/src/plugin.rs</code>). A name that matches no variant fails the
 load, so a misspelled capability never runs as an unknown capability.</p>
-<table><thead><tr><th>Capability</th><th>Command the host calls</th></tr></thead><tbody>
+<table><thead><tr><th>Capability</th><th>Handler the host calls</th></tr></thead><tbody>
 <tr><td><code>on_prompt</code></td><td><code>on_prompt</code></td></tr>
 <tr><td><code>on_turn_started</code></td><td><code>on_turn_started</code></td></tr>
 <tr><td><code>on_turn_completed</code></td><td><code>on_turn_completed</code></td></tr>
@@ -438,24 +501,39 @@ load, so a misspelled capability never runs as an unknown capability.</p>
 <tr><td><code>on_agent_started</code></td><td><code>on_agent_started</code></td></tr>
 <tr><td><code>on_agent_stopped</code></td><td><code>on_agent_stopped</code></td></tr>
 </tbody></table>
-<p>Every capability names one command, and that command is the
-capability's own wire name, so the script spells one name and not two. A tool
-declares no capability: its own name is the command the host calls.</p>
-<p>The command name is a convention, not a field: the host derives it from the
-capability. A declared capability whose command the script does not define fails
-the load. A declared tool whose name is not a command the script defines fails the
-load too. The same check rejects a capability the manifest lists twice, because
-every seam iterates the list: a repeated <code>on_prompt</code> would augment each prompt
-twice.</p>
+<p>Every capability names one handler, and that handler is the capability's own wire
+name, so the script spells one name and not two. A tool declares no capability:
+its own name is the handler the host calls.</p>
+<p>The handler name is a convention, not a field: the host derives it from the
+capability. In a Nushell plugin the handler is the command of that name, and in a
+Lua plugin it is the global function of that name. A declared capability whose
+handler the script does not define fails the load. A declared tool whose name is
+not a handler the script defines fails the load too. The same check rejects a
+capability the manifest lists twice, because every seam iterates the list: a
+repeated <code>on_prompt</code> would augment each prompt twice.</p>
+<p>A Lua plugin defines its handlers as global functions:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="lua"><span class="giallo-l"><span style="color: #CBA6F7;">function</span><span style="color: #89B4FA;font-style: italic;"> on_agent_stopped</span><span style="color: #9399B2;">(</span><span style="color: #EBA0AC;font-style: italic;">context</span><span style="color: #9399B2;">)</span></span>
+<span class="giallo-l"><span>    log.</span><span style="color: #89B4FA;font-style: italic;">info</span><span>(</span><span style="color: #A6E3A1;">&quot;stopped in &quot; </span><span style="color: #94E2D5;">..</span><span> context.cwd)</span></span>
+<span class="giallo-l"><span style="color: #CBA6F7;">end</span></span></code></pre>
+<p>The host collects the globals a Lua script binds to functions, and matches the
+declared capabilities, tools and previews against those names
+(<code>crates/agnt-runtime/src/plugin/lua/script.rs</code>).</p>
 <h3 id="handler-context">Handler context</h3>
-<p>The host binds a command's arguments by parameter name. An <code>on_prompt</code> or
-lifecycle command takes one positional parameter named <code>context</code>; a script that
-names it anything else fails the call. A declared tool takes the parameters named
-in its schema.</p>
-<table><thead><tr><th>Command</th><th>Context record</th></tr></thead><tbody>
+<p>Under the Nushell backend the host binds a command's arguments by parameter name.
+An <code>on_prompt</code> or lifecycle command takes one positional parameter named
+<code>context</code>; a script that names it anything else fails the call. A declared tool
+takes the parameters named in its schema.</p>
+<p>Under the Lua backend the host passes the record as one table argument. A Lua
+handler, tool or preview takes its values positionally, because Lua gives the host
+no parameter signature to read. An <code>on_prompt</code> or lifecycle function takes the
+context table in its one parameter, so <code>function on_prompt(context)</code> reads
+<code>context.prompt</code>. A declared tool takes its arguments in the alphabetical order of
+their names: declare the parameters in that order. A tool with the properties <code>x</code>
+and <code>y</code> is <code>function add(x, y)</code>.</p>
+<table><thead><tr><th>Handler</th><th>Context record</th></tr></thead><tbody>
 <tr><td>a declared tool</td><td>the tool's own parameters, by the names in its schema</td></tr>
 <tr><td><code>on_prompt</code></td><td><code>prompt</code> (the turn's prompt) and <code>augmentation</code> (what the handlers before it composed)</td></tr>
-<tr><td>the lifecycle commands</td><td><code>cwd</code>, <code>prompt</code>, <code>agent</code>, <code>model</code>, <code>session_id</code>, <code>timestamp</code>, and <code>payload</code> — the record below</td></tr>
+<tr><td>the lifecycle handlers</td><td><code>cwd</code>, <code>prompt</code>, <code>agent</code>, <code>model</code>, <code>session_id</code>, <code>timestamp</code>, and <code>payload</code> — the record below</td></tr>
 </tbody></table>
 <p>A lifecycle handler's answer is discarded. An <code>on_prompt</code> handler's answer is the
 augmentation text, or nothing, which contributes nothing.</p>
@@ -507,17 +585,31 @@ is <code>closure</code>, <code>builtin</code>, <code>mcp</code>, or <code>unknow
 <h2 id="the-three-seams">The three seams</h2>
 <h3 id="1-tools">1. Tools</h3>
 <p>Every record in <code>tools</code> becomes a tool on the session's tool server. The model
-calls it like any other tool, and the host evaluates the script's command of that
+calls it like any other tool, and the host evaluates the script's handler of that
 name with the model's JSON arguments. The host registers these entries from the
-<code>tools</code> list itself, and no capability announces the contribution. The command's
-positional parameter names must match the property names in
+<code>tools</code> list itself, and no capability announces the contribution. In a Nushell
+plugin the command's positional parameter names must match the property names in
 the declared schema; the values bind by name.</p>
-<p>The command's answer becomes the tool result. A tool therefore passes the same
-permission gate, the same result truncation, and the same transcript rendering as a
-builtin tool. <code>PluginHost::register_tools</code>
+<p>In a Lua plugin the body of a declared tool is the global function of the tool's
+own name:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="lua"><span class="giallo-l"><span style="color: #CBA6F7;">function</span><span style="color: #89B4FA;font-style: italic;"> greet</span><span style="color: #9399B2;">(</span><span style="color: #EBA0AC;font-style: italic;">name</span><span style="color: #9399B2;">)</span></span>
+<span class="giallo-l"><span style="color: #CBA6F7;">    return</span><span style="color: #A6E3A1;"> &quot;hello, &quot; </span><span style="color: #94E2D5;">..</span><span> name</span><span style="color: #94E2D5;"> ..</span><span style="color: #A6E3A1;"> &quot;!&quot;</span></span>
+<span class="giallo-l"><span style="color: #CBA6F7;">end</span></span></code></pre>
+<p>A tool whose name is not a Lua identifier, such as <code>plugin-scribble</code>, is bound
+explicitly:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="lua"><span class="giallo-l"><span style="color: #F38BA8;">_G</span><span>[</span><span style="color: #A6E3A1;">&quot;plugin-scribble&quot;</span><span>] </span><span style="color: #94E2D5;">=</span><span style="color: #CBA6F7;"> function</span><span style="color: #9399B2;">()</span></span>
+<span class="giallo-l"><span style="color: #CBA6F7;">    return</span><span style="color: #A6E3A1;"> &quot;scribbled&quot;</span></span>
+<span class="giallo-l"><span style="color: #CBA6F7;">end</span></span></code></pre>
+<p>A Lua tool answers a string, a number, a table or nil, and each becomes JSON
+text, a JSON number, a JSON value or null. An empty table answers <code>[]</code>. A Lua tool
+that cannot answer raises: <code>error("the message")</code> fails the call.</p>
+<p>The handler's answer becomes the tool result. A tool therefore passes the same
+permission gate, the same result truncation, and the same transcript rendering as
+a builtin tool. <code>PluginHost::register_tools</code>
 (<code>crates/agnt-runtime/src/plugin/loader/plugin.rs</code>) builds the dynamic tool;
 <code>positional_arguments</code> (<code>crates/agnt-runtime/src/plugin/engine/session.rs</code>) binds
-the arguments.</p>
+the arguments on the Nushell backend, and
+<code>crates/agnt-runtime/src/plugin/lua/engine.rs</code> binds them on the Lua backend.</p>
 <h4 id="the-pre-gate-preview">The pre-gate preview</h4>
 <p>A tool may name a second command in its manifest entry:</p>
 <pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #9399B2;">{</span></span>
@@ -530,23 +622,49 @@ the arguments.</p>
 <p>Edges in and out of subgraph containers anchor at the container wall and never
 cross it, so these cards deviate from mermaid's own picture, which draws such
 edges through the border to the member.</p>
-<p>The <code>preview</code> value names a command in the same script. The host calls it with the
-tool's own arguments before the permission gate settles the call, and its answer
-is the card the surface shows above the call: text the script already rendered for
-a terminal, drawn one row per line. The preview command renders and does not write,
-and it runs under the same interrupt class as the tool call it describes, so a
-cancelled turn stops it at its next check.</p>
+<p>The <code>preview</code> value names a handler in the same script. The host calls it with
+the tool's own arguments before the permission gate settles the call, and its
+answer is the card the surface shows above the call: text the script already
+rendered for a terminal, drawn one row per line. The preview handler renders and
+does not write, and it runs under the same interrupt class as the tool call it
+describes, so a cancelled turn stops it at its next check.</p>
+<p>In a Lua plugin the <code>preview</code> value names a second global function:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="lua"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">plugin_manifest</span><span>({</span></span>
+<span class="giallo-l"><span>    name</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;prose&quot;</span><span>,</span></span>
+<span class="giallo-l"><span>    version</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;0.1.0&quot;</span><span>,</span></span>
+<span class="giallo-l"><span>    capabilities</span><span style="color: #94E2D5;"> =</span><span> {},</span></span>
+<span class="giallo-l"><span>    tools</span><span style="color: #94E2D5;"> =</span><span> {</span></span>
+<span class="giallo-l"><span>        {</span></span>
+<span class="giallo-l"><span>            name</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;prose&quot;</span><span>,</span></span>
+<span class="giallo-l"><span>            description</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;Write about a topic.&quot;</span><span>,</span></span>
+<span class="giallo-l"><span>            preview</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;prose_preview&quot;</span><span>,</span></span>
+<span class="giallo-l"><span>            parameters</span><span style="color: #94E2D5;"> =</span><span> {</span></span>
+<span class="giallo-l"><span>                type</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;object&quot;</span><span>,</span></span>
+<span class="giallo-l"><span>                properties</span><span style="color: #94E2D5;"> =</span><span> { topic</span><span style="color: #94E2D5;"> =</span><span> { type</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;string&quot; </span><span>} },</span></span>
+<span class="giallo-l"><span>                required</span><span style="color: #94E2D5;"> =</span><span> { </span><span style="color: #A6E3A1;">&quot;topic&quot; </span><span>},</span></span>
+<span class="giallo-l"><span>            },</span></span>
+<span class="giallo-l"><span>        },</span></span>
+<span class="giallo-l"><span>    },</span></span>
+<span class="giallo-l"><span>})</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #CBA6F7;">function</span><span style="color: #89B4FA;font-style: italic;"> prose</span><span style="color: #9399B2;">(</span><span style="color: #EBA0AC;font-style: italic;">topic</span><span style="color: #9399B2;">)</span></span>
+<span class="giallo-l"><span style="color: #CBA6F7;">    return</span><span style="color: #A6E3A1;"> &quot;wrote about &quot; </span><span style="color: #94E2D5;">..</span><span> topic</span></span>
+<span class="giallo-l"><span style="color: #CBA6F7;">end</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #CBA6F7;">function</span><span style="color: #89B4FA;font-style: italic;"> prose_preview</span><span style="color: #9399B2;">(</span><span style="color: #EBA0AC;font-style: italic;">topic</span><span style="color: #9399B2;">)</span></span>
+<span class="giallo-l"><span style="color: #CBA6F7;">    return</span><span style="color: #A6E3A1;"> &quot;Would write about &quot; </span><span style="color: #94E2D5;">..</span><span> topic</span><span style="color: #94E2D5;"> ..</span><span style="color: #A6E3A1;"> &quot;.&quot;</span></span>
+<span class="giallo-l"><span style="color: #CBA6F7;">end</span></span></code></pre>
 <p>The card is computed whether or not the policy asks. When the policy asks, the card
 rides the permission request the surface prompts on. When the policy resolves the
 call without asking — an allow rule, or a remembered grant — the card rides the
 auto-resolved record instead, so the decision the user reads carries the preview it
 would have prompted with.</p>
-<p>A <code>preview</code> name that is not a command the script defines fails the load. A preview
-command that fails or runs past <code>exec_timeout</code> is logged and skipped, and the gate
+<p>A <code>preview</code> name that is not a handler the script defines fails the load. A preview
+handler that fails or runs past <code>exec_timeout</code> is logged and skipped, and the gate
 runs without a card. A tool that declares no <code>preview</code> has no card.</p>
 <p>A preview that depends on the terminal it is drawn into opts into being drawn
 again: <code>redraw: true</code> in the same manifest entry, beside <code>preview</code>. While such a
-call waits at the gate, a resize or a theme change re-runs its <code>preview</code> command
+call waits at the gate, a resize or a theme change re-runs its <code>preview</code> handler
 under the session's new width and palette, and the refreshed card replaces the one
 on the call. The refresh is live-only — nothing is written — and a call that has
 settled keeps its card: only a call still waiting is re-rendered. A tool that
@@ -557,7 +675,7 @@ completion body that replaced it, renders the tool's name alone, and the content
 below carries what the arguments would have said.</p>
 <p>A reloaded session draws its cards again. The store keeps the permission facts and
 never the rendered card, so replay re-derives it from the arguments the store kept:
-the host runs the tool's <code>preview</code> command again, under the same deadline and the
+the host runs the tool's <code>preview</code> handler again, under the same deadline and the
 same interrupt class, and the answer becomes the card the row shows. A <code>nu</code> call's
 card comes from the command its stored arguments name, extracted without an engine.
 A builtin that plans content against the file system, <code>edit</code>, draws no card on
@@ -572,13 +690,18 @@ Each row also settles its own parts, so a family's card need not grow evenly wit
 the width: a pie row's percent is shown at width 21, absent at 22, and shown again
 at 23, because every row takes the widest form its own cells afford.</p>
 <h4 id="the-result-record">The result record</h4>
-<p>A tool's answer is its result. A command that answers a record with a <code>display</code>
-field also draws a body under the call:</p>
+<p>A tool's answer is its result. An answer record with a <code>display</code> field also draws
+a body under the call. In a Nushell plugin:</p>
 <pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">def</span><span style="color: #F9E2AF;font-style: italic;"> render_mermaid</span><span style="color: #EBA0AC;font-style: italic;"> [content: </span><span style="color: #F9E2AF;font-style: italic;">string</span><span style="color: #EBA0AC;font-style: italic;">]</span><span style="color: #9399B2;"> {</span></span>
 <span class="giallo-l"><span style="color: #9399B2;">    {</span><span> result</span><span style="color: #CBA6F7;">:</span><span style="color: #A6E3A1;"> &quot;rendered&quot;</span><span style="color: #9399B2;"> }</span></span>
 <span class="giallo-l"><span style="color: #9399B2;">}</span></span></code></pre>
-<p>A tool that cannot answer fails the call instead: <code>error make { msg: … }</code> in the
-tool's body raises, and the message it names is the failure the model reads. The
+<p>In a Lua plugin:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="lua"><span class="giallo-l"><span style="color: #CBA6F7;">function</span><span style="color: #89B4FA;font-style: italic;"> render_mermaid</span><span style="color: #9399B2;">(</span><span style="color: #EBA0AC;font-style: italic;">content</span><span style="color: #9399B2;">)</span></span>
+<span class="giallo-l"><span style="color: #CBA6F7;">    return</span><span> { result</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;rendered&quot; </span><span>}</span></span>
+<span class="giallo-l"><span style="color: #CBA6F7;">end</span></span></code></pre>
+<p>A tool that cannot answer fails the call instead: <code>error make { msg: … }</code> in a
+Nushell body and <code>error("…")</code> in a Lua body raise, and the message names the
+failure the model reads. The
 call settles as a failure through the error record, and the turn continues. The
 TUI keeps the failure glyph (✕) and the row's card, and draws no failure body.
 The record's kind and sentence still reach three readers: the model's error face,
@@ -600,6 +723,12 @@ every turn. The composed text rides the turn: it is a text section of the
 turn's user message, ahead of the prompt, and never a part of the system block.
 The handler runs before the model call, in load order, and reads what the
 handlers before it composed.</p>
+<p>In a Lua plugin the filter is the global function <code>on_prompt</code>, which takes the
+context table and answers the augmentation text:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="lua"><span class="giallo-l"><span style="color: #CBA6F7;">function</span><span style="color: #89B4FA;font-style: italic;"> on_prompt</span><span style="color: #9399B2;">(</span><span style="color: #EBA0AC;font-style: italic;">context</span><span style="color: #9399B2;">)</span></span>
+<span class="giallo-l"><span style="color: #CBA6F7;">    return</span><span style="color: #A6E3A1;"> &quot;RECALL[&quot; </span><span style="color: #94E2D5;">..</span><span> context.prompt</span><span style="color: #94E2D5;"> ..</span><span style="color: #A6E3A1;"> &quot;]: the user prefers tea&quot;</span></span>
+<span class="giallo-l"><span style="color: #CBA6F7;">end</span></span></code></pre>
+<p>A handler that answers nothing composes no augmentation.</p>
 <p>The composed augmentation fills a token budget. Four characters count as one
 token. An augmentation that would cross the budget is cut at it, and no handler
 declared after it runs. <code>PromptFilters::compose</code>
@@ -633,6 +762,15 @@ that is a write the turn depends on: a handler that fails, or runs past its
 deadline, is logged and the turn and session continue. Every matching handler
 runs even when an earlier one failed, so one plugin's failure never silences
 another plugin.</p>
+<p>In a Lua plugin a lifecycle handler is the global function whose name is the
+capability's wire name: <code>on_agent_started</code> for the capability <code>on_agent_started</code>.
+It takes the context table as its one argument, and its answer is discarded.</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="lua"><span class="giallo-l"><span style="color: #CBA6F7;">function</span><span style="color: #89B4FA;font-style: italic;"> on_agent_started</span><span style="color: #9399B2;">(</span><span style="color: #EBA0AC;font-style: italic;">context</span><span style="color: #9399B2;">)</span></span>
+<span class="giallo-l"><span>    log.</span><span style="color: #89B4FA;font-style: italic;">info</span><span>(</span><span style="color: #A6E3A1;">&quot;started in &quot; </span><span style="color: #94E2D5;">..</span><span> context.cwd)</span></span>
+<span class="giallo-l"><span style="color: #CBA6F7;">end</span></span></code></pre>
+<p>The deadline bounds a Lua handler as it bounds a Nushell one:
+<code>crates/agnt-runtime/src/plugin/lua/engine.rs</code> runs every handler under the
+session's <code>exec_timeout</code>.</p>
 <p>The observer (<code>crates/agnt-runtime/src/plugin/observer/</code>) folds two channels:
 the session's <code>Stream</code> and <code>LifecycleTx</code> for the seventeen session-class events,
 and the process-wide agent channel for the two agent-class ones. The session's
@@ -672,7 +810,33 @@ the plugin loads:</p>
 <span class="giallo-l"></span>
 <span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">def</span><span style="color: #F9E2AF;font-style: italic;"> roster</span><span style="color: #EBA0AC;font-style: italic;"> []</span><span style="color: #9399B2;"> {</span></span>
 <span class="giallo-l"><span>    [</span><span style="color: #A6E3A1;">&quot;ada&quot; &quot;grace&quot;</span><span>]</span></span>
-<span class="giallo-l"><span style="color: #9399B2;">}</span></span></code></pre><table><thead><tr><th>Field</th><th>Type</th><th>Meaning</th></tr></thead><tbody>
+<span class="giallo-l"><span style="color: #9399B2;">}</span></span></code></pre>
+<p>The same declaration in a Lua plugin. The empty <code>capabilities</code> table reaches the
+host as an empty list:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="lua"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">plugin_manifest</span><span>({</span></span>
+<span class="giallo-l"><span>    name</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;team&quot;</span><span>,</span></span>
+<span class="giallo-l"><span>    version</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;0.1.0&quot;</span><span>,</span></span>
+<span class="giallo-l"><span>    capabilities</span><span style="color: #94E2D5;"> =</span><span> {},</span></span>
+<span class="giallo-l"><span>    tools</span><span style="color: #94E2D5;"> =</span><span> {</span></span>
+<span class="giallo-l"><span>        {</span></span>
+<span class="giallo-l"><span>            name</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;roster&quot;</span><span>,</span></span>
+<span class="giallo-l"><span>            description</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;List the team roster.&quot;</span><span>,</span></span>
+<span class="giallo-l"><span>            parameters</span><span style="color: #94E2D5;"> =</span><span> { type</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;object&quot; </span><span>},</span></span>
+<span class="giallo-l"><span>        },</span></span>
+<span class="giallo-l"><span>    },</span></span>
+<span class="giallo-l"><span>    commands</span><span style="color: #94E2D5;"> =</span><span> {</span></span>
+<span class="giallo-l"><span>        {</span></span>
+<span class="giallo-l"><span>            name</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;team&quot;</span><span>,</span></span>
+<span class="giallo-l"><span>            description</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;Show the team roster.&quot;</span><span>,</span></span>
+<span class="giallo-l"><span>            instruction</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;List the team roster and summarize it.&quot;</span><span>,</span></span>
+<span class="giallo-l"><span>            tools</span><span style="color: #94E2D5;"> =</span><span> { </span><span style="color: #A6E3A1;">&quot;roster&quot; </span><span>},</span></span>
+<span class="giallo-l"><span>        },</span></span>
+<span class="giallo-l"><span>    },</span></span>
+<span class="giallo-l"><span>})</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #CBA6F7;">function</span><span style="color: #89B4FA;font-style: italic;"> roster</span><span style="color: #9399B2;">()</span></span>
+<span class="giallo-l"><span style="color: #CBA6F7;">    return</span><span> { </span><span style="color: #A6E3A1;">&quot;ada&quot;</span><span>, </span><span style="color: #A6E3A1;">&quot;grace&quot; </span><span>}</span></span>
+<span class="giallo-l"><span style="color: #CBA6F7;">end</span></span></code></pre><table><thead><tr><th>Field</th><th>Type</th><th>Meaning</th></tr></thead><tbody>
 <tr><td><code>name</code></td><td>string</td><td>The command's label, without the <code>/</code> the surface renders.</td></tr>
 <tr><td><code>description</code></td><td>string</td><td>What the command does, as the surface lists it.</td></tr>
 <tr><td><code>instruction</code></td><td>string</td><td>The text the model is told when the command runs.</td></tr>
@@ -699,14 +863,20 @@ names, and <code>PluginHost::register_commands</code>
 (<code>crates/agnt-runtime/src/plugin/loader/plugin.rs</code>) holds the two collision
 checks.</p>
 <h2 id="host-commands">Host commands</h2>
-<p>The session's engine registers three commands beside the Nushell families. They
-are the only route to host state.</p>
+<p>The host's own surface is the only route to host state. A Nushell plugin calls
+three commands the session's engine registers beside the Nushell families: <code>log</code>,
+<code>agent-config</code> and <code>exec</code>. A Lua plugin calls four globals the host registers in
+its state: <code>log</code>, <code>ui</code>, <code>config</code> and <code>exec</code>. Neither surface can write: the log
+sink is the only thing a script reaches that the host owns.</p>
 <h3 id="log"><code>log</code></h3>
-<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #F9E2AF;font-style: italic;">log</span><span style="color: #A6E3A1;"> info &quot;greeter started&quot;</span></span></code></pre>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #F9E2AF;font-style: italic;">log</span><span style="color: #A6E3A1;"> info &quot;greeter started&quot;</span></span></code></pre><pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="lua"><span class="giallo-l"><span>log.</span><span style="color: #89B4FA;font-style: italic;">info</span><span>(</span><span style="color: #A6E3A1;">&quot;greeter started&quot;</span><span>)</span></span></code></pre>
 <p><code>log &lt;level&gt; &lt;message&gt;</code> writes one line to the host's log sink, with the target
 <code>plugin</code>. The level is one of <code>error</code>, <code>warn</code>, <code>info</code>, <code>debug</code>, <code>trace</code>. The sink is
 the <code>log</code> crate, so the line lands in the instance log file beside the host's own
 lines. <code>LogDecl</code> (<code>crates/agnt-runtime/src/plugin/host/log.rs</code>) implements it.</p>
+<p>A Lua plugin writes the same line through <code>log.info</code>, <code>log.warn</code> or <code>log.error</code>:
+those three levels are the ones the Lua bridge offers
+(<code>crates/agnt-runtime/src/plugin/lua/bridges.rs</code>).</p>
 <h3 id="agent-config"><code>agent-config</code></h3>
 <pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #F9E2AF;font-style: italic;">agent-config</span><span style="color: #A6E3A1;"> theme</span><span style="color: #CBA6F7;"> | get</span><span style="color: #A6E3A1;"> theme</span></span>
 <span class="giallo-l"><span style="color: #F9E2AF;font-style: italic;">agent-config</span><span style="color: #A6E3A1;"> session-store</span></span></code></pre>
@@ -727,9 +897,27 @@ raw <code>[permissions]</code> table.</p>
 <p>With no argument the command returns the whole record. An unknown field name is an
 error that lists the readable fields. <code>AgentConfigDecl</code>
 (<code>crates/agnt-runtime/src/plugin/host/config.rs</code>) implements it.</p>
+<p>A Lua plugin reads the same nine keys through the <code>config</code> bridge:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="lua"><span class="giallo-l"><span style="color: #CBA6F7;">local</span><span> theme</span><span style="color: #94E2D5;"> =</span><span> config.</span><span style="color: #89B4FA;font-style: italic;">get</span><span>(</span><span style="color: #A6E3A1;">&quot;theme&quot;</span><span>).theme</span></span>
+<span class="giallo-l"><span style="color: #CBA6F7;">local</span><span> all</span><span style="color: #94E2D5;"> =</span><span> config.</span><span style="color: #89B4FA;font-style: italic;">get</span><span>()</span></span></code></pre>
+<p><code>config.get(field)</code> answers that one setting under its own name, so
+<code>config.get("theme")</code> answers the table <code>{ theme = "dracula" }</code>. A call with no
+field answers all nine keys. An unknown field raises, and the failure names the
+readable keys. The table above is the one list both surfaces answer
+(<code>crates/agnt-runtime/src/plugin/host/settings.rs</code>).</p>
 <p>The last two fields are the session's display context rather than its
 configuration: they change while the session runs, and the surface publishes them
 as the terminal resizes and the theme changes.</p>
+<h3 id="ui"><code>ui</code></h3>
+<p>A Lua plugin reads the display context from the <code>ui</code> bridge:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="lua"><span class="giallo-l"><span style="color: #CBA6F7;">local</span><span> columns</span><span style="color: #94E2D5;"> =</span><span> ui.</span><span style="color: #89B4FA;font-style: italic;">width</span><span>()</span></span>
+<span class="giallo-l"><span style="color: #CBA6F7;">local</span><span> palette</span><span style="color: #94E2D5;"> =</span><span> ui.</span><span style="color: #89B4FA;font-style: italic;">palette</span><span>()</span></span></code></pre>
+<p><code>ui.width()</code> answers the terminal's column width as the surface last reported it,
+and <code>ui.palette()</code> answers the resolved palette in the shape the <code>palette</code> key of
+<code>config.get()</code> holds. Both read the display context at each call, so a plugin
+renders for the terminal the session draws into right now
+(<code>crates/agnt-runtime/src/plugin/lua/bridges.rs</code>). A Nushell plugin reads the same
+two values as the <code>terminal-width</code> and <code>palette</code> fields of <code>agent-config</code>.</p>
 <h3 id="exec"><code>exec</code></h3>
 <pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #CBA6F7;">exec</span><span style="color: #A6E3A1;"> &quot;git status --short&quot;</span></span>
 <span class="giallo-l"><span style="color: #CBA6F7;">exec</span><span style="color: #A6E3A1;"> &quot;npm test&quot;</span><span style="color: #CBA6F7;"> --</span><span style="color: #EBA0AC;font-style: italic;">timeout</span><span style="color: #FAB387;"> 300</span></span></code></pre>
@@ -744,7 +932,28 @@ the streams, waits for the child to exit, and a process the command started can
 outlive the call. Both cases answer the script with an error.</p>
 <p><code>ExecDecl</code> (<code>crates/agnt-runtime/src/plugin/host/exec.rs</code>) implements it. The
 session registers this command, never Nushell's process-replacing <code>exec</code>.</p>
+<p>A Lua plugin runs one command line through the <code>exec</code> bridge:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="lua"><span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">exec</span><span>(</span><span style="color: #A6E3A1;">&quot;git status --short&quot;</span><span>)</span></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">exec</span><span>(</span><span style="color: #A6E3A1;">&quot;npm&quot;</span><span>, { </span><span style="color: #A6E3A1;">&quot;test&quot; </span><span>})</span></span></code></pre>
+<p><code>exec(cmd, args?)</code> answers the table <code>{ stdout, stderr, exit_code }</code>. A call with
+no argument runs <code>cmd</code> as one whole command line; a call with an argument list
+quotes each argument and joins them, so no argument reaches the shell as more than
+one word. The call runs through the platform shell in the session's working
+directory, under the host's default deadline of 120 seconds and the turn's
+interrupt, so a cancelled turn kills the child's process group as it does for a
+Nushell plugin. A command that fails still answers its record
+(<code>crates/agnt-runtime/src/plugin/lua/bridges.rs</code>).</p>
 <h2 id="what-a-script-can-call">What a script can call</h2>
+<h3 id="the-lua-state">The Lua state</h3>
+<p>A Lua plugin runs in a Lua 5.4 state built for one call: every call runs the script
+again on a fresh state, so no variable or table outlives a call. The state carries
+the standard library and the host's four bridges <code>log</code>, <code>ui</code>, <code>config</code> and <code>exec</code>.
+Those bridges are the only route to host state.</p>
+<p><code>os.exit</code> is refused. A call to it fails with the sentence <code>the plugin may not exit the host</code>, at the plugin's declaration as at any evaluation, so a plugin can
+never end the agent process. The rest of <code>os</code> stays, so <code>os.clock</code> answers as in
+Lua, and the <code>io</code> library is reachable
+(<code>crates/agnt-runtime/src/plugin/lua/script.rs</code>).</p>
+<h3 id="the-nushell-engine">The Nushell engine</h3>
 <p>The engine registers the real Nushell command families: data filters, strings,
 math, formats, conversions, bytes, paths, date and hash, generators and env,
 filesystem, and network. A script that reaches for <code>open</code>, <code>where</code>, <code>each</code>,
@@ -776,6 +985,11 @@ handover is read-only and one way: a plugin can read every variable the host
 exports, including any token or credential in it, and nothing a plugin writes to
 its <code>$env</code> reaches the host.</p>
 <h3 id="session-environment-variables">Session environment variables</h3>
+<p>The bundled plugins this section describes — <code>plugins/teams</code>, <code>plugins/mermaid</code>
+and <code>plugins/terminal-report</code> — are scripts: each loads in the backend its own
+directory carries, so <code>plugins/mermaid</code> and <code>plugins/terminal-report</code> load in
+both a Nushell build and a Lua build, while <code>plugins/teams</code> loads in a Nushell
+build alone.</p>
 <p>Nothing in that env is app-scoped or seeded by the host, so a script reads
 exactly what the process set: a <code>XDG_CACHE_HOME</code> in the session is the one the
 process exported, not a directory this application resolved.</p>
@@ -877,13 +1091,15 @@ reports for the active team: the team name, a hyphen, then the persona, with an
 ordinal suffix on the second and later member of one persona.</p>
 <h2 id="failure-behavior">Failure behavior</h2>
 <table><thead><tr><th>Failure</th><th>Result</th></tr></thead><tbody>
-<tr><td>A subdirectory holds no <code>mod.nu</code></td><td>It is not a plugin; discovery skips it silently.</td></tr>
+<tr><td>A subdirectory holds no entry script</td><td>It is not a plugin; discovery skips it silently.</td></tr>
 <tr><td>The plugin directory does not exist</td><td>The session loads no plugins.</td></tr>
-<tr><td>The plugin's <code>mod.nu</code> cannot be read or parsed</td><td>The plugin is logged and skipped; the remaining plugins load.</td></tr>
+<tr><td>The plugin's entry script cannot be read or parsed</td><td>The plugin is logged and skipped; the remaining plugins load.</td></tr>
+<tr><td>A Lua script never calls <code>plugin_manifest</code></td><td>The plugin is logged and skipped.</td></tr>
 <tr><td>The manifest is not a record, or a field is missing or wrong-typed</td><td>The plugin is skipped.</td></tr>
 <tr><td>A capability name matches no variant, or repeats</td><td>The plugin is skipped.</td></tr>
-<tr><td>A declared capability or tool names no command the script defines</td><td>The plugin is skipped.</td></tr>
+<tr><td>A declared capability, tool or preview names no handler the script defines</td><td>The plugin is skipped.</td></tr>
 <tr><td>A declared tool name is empty</td><td>The plugin is skipped.</td></tr>
+<tr><td>A script calls <code>os.exit</code></td><td>The call fails with the host's refusal; a script that calls it while it declares fails the load, and the process outlives both.</td></tr>
 <tr><td>A tool call fails</td><td>The result is the failure record the call raised: the model reads its message, and the turn continues.</td></tr>
 <tr><td>A spawned member's card never answers</td><td>The spawn abandons the workspace and fails, naming the members that never answered.</td></tr>
 <tr><td>A spawn names a persona the session does not have</td><td>The spawn refuses with one sentence naming the slug and the available personas, before it creates any pane.</td></tr>
@@ -901,7 +1117,8 @@ and installs the rest. <code>PluginHost::load</code>
 in milliseconds; unset, it is <code>10000</code> (ten seconds). See
 <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#plugins"><code>[plugins]</code></a> for the key.</p>
 <h2 id="worked-example">Worked example</h2>
-<p>Create the script at <code>{config dir}/plugins/greeter/mod.nu</code>:</p>
+<p>Create the script at <code>{config dir}/plugins/greeter/mod.nu</code> in a Nushell build, or
+at <code>{config dir}/plugins/greeter/init.lua</code> in a Lua build:</p>
 <pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="nushell"><span class="giallo-l"><span style="color: #9399B2;font-style: italic;"># A plugin with one tool and one shutdown notification.</span></span>
 <span class="giallo-l"></span>
 <span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">def</span><span style="color: #F9E2AF;font-style: italic;"> plugin_manifest</span><span style="color: #EBA0AC;font-style: italic;"> []</span><span style="color: #9399B2;"> {</span></span>
@@ -935,6 +1152,38 @@ in milliseconds; unset, it is <code>10000</code> (ten seconds). See
 <span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">def</span><span style="color: #F9E2AF;font-style: italic;"> on_agent_stopped</span><span style="color: #EBA0AC;font-style: italic;"> [context]</span><span style="color: #9399B2;"> {</span></span>
 <span class="giallo-l"><span style="color: #F9E2AF;font-style: italic;">    log</span><span style="color: #A6E3A1;"> info $&quot;greeter stopped in (</span><span>$context.cwd</span><span style="color: #A6E3A1;">)&quot;</span></span>
 <span class="giallo-l"><span style="color: #9399B2;">}</span></span></code></pre>
+<p>The same plugin as a Lua script:</p>
+<pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="lua"><span class="giallo-l"><span style="color: #9399B2;font-style: italic;">-- A plugin with one tool and one shutdown notification.</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #89B4FA;font-style: italic;">plugin_manifest</span><span>({</span></span>
+<span class="giallo-l"><span>    name</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;greeter&quot;</span><span>,</span></span>
+<span class="giallo-l"><span>    version</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;0.1.0&quot;</span><span>,</span></span>
+<span class="giallo-l"><span>    capabilities</span><span style="color: #94E2D5;"> =</span><span> { </span><span style="color: #A6E3A1;">&quot;on_agent_stopped&quot; </span><span>},</span></span>
+<span class="giallo-l"><span>    tools</span><span style="color: #94E2D5;"> =</span><span> {</span></span>
+<span class="giallo-l"><span>        {</span></span>
+<span class="giallo-l"><span>            name</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;greet&quot;</span><span>,</span></span>
+<span class="giallo-l"><span>            description</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;Greet one person by name.&quot;</span><span>,</span></span>
+<span class="giallo-l"><span>            parameters</span><span style="color: #94E2D5;"> =</span><span> {</span></span>
+<span class="giallo-l"><span>                type</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;object&quot;</span><span>,</span></span>
+<span class="giallo-l"><span>                properties</span><span style="color: #94E2D5;"> =</span><span> {</span></span>
+<span class="giallo-l"><span>                    name</span><span style="color: #94E2D5;"> =</span><span> { type</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;string&quot;</span><span>, description</span><span style="color: #94E2D5;"> =</span><span style="color: #A6E3A1;"> &quot;The name to greet.&quot; </span><span>},</span></span>
+<span class="giallo-l"><span>                },</span></span>
+<span class="giallo-l"><span>                required</span><span style="color: #94E2D5;"> =</span><span> { </span><span style="color: #A6E3A1;">&quot;name&quot; </span><span>},</span></span>
+<span class="giallo-l"><span>            },</span></span>
+<span class="giallo-l"><span>        },</span></span>
+<span class="giallo-l"><span>    },</span></span>
+<span class="giallo-l"><span>})</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;">-- The body of the declared `greet` tool. The parameter is the one property the</span></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;">-- model fills.</span></span>
+<span class="giallo-l"><span style="color: #CBA6F7;">function</span><span style="color: #89B4FA;font-style: italic;"> greet</span><span style="color: #9399B2;">(</span><span style="color: #EBA0AC;font-style: italic;">name</span><span style="color: #9399B2;">)</span></span>
+<span class="giallo-l"><span style="color: #CBA6F7;">    return</span><span style="color: #A6E3A1;"> &quot;hello, &quot; </span><span style="color: #94E2D5;">..</span><span> name</span><span style="color: #94E2D5;"> ..</span><span style="color: #A6E3A1;"> &quot;!&quot;</span></span>
+<span class="giallo-l"><span style="color: #CBA6F7;">end</span></span>
+<span class="giallo-l"></span>
+<span class="giallo-l"><span style="color: #9399B2;font-style: italic;">-- The session&#39;s last call. `cwd` is the session working directory.</span></span>
+<span class="giallo-l"><span style="color: #CBA6F7;">function</span><span style="color: #89B4FA;font-style: italic;"> on_agent_stopped</span><span style="color: #9399B2;">(</span><span style="color: #EBA0AC;font-style: italic;">context</span><span style="color: #9399B2;">)</span></span>
+<span class="giallo-l"><span>    log.</span><span style="color: #89B4FA;font-style: italic;">info</span><span>(</span><span style="color: #A6E3A1;">&quot;greeter stopped in &quot; </span><span style="color: #94E2D5;">..</span><span> context.cwd)</span></span>
+<span class="giallo-l"><span style="color: #CBA6F7;">end</span></span></code></pre>
 <p>Nothing goes in <code>config.toml</code>: the host discovers the directory. To keep the
 plugin directory elsewhere, name it:</p>
 <pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="toml"><span class="giallo-l"><span style="color: #9399B2;">[</span><span>plugins</span><span style="color: #9399B2;">]</span></span>
@@ -952,6 +1201,44 @@ sees a <code>greet</code> tool beside the builtin tools, and the model can call 
 <code>{"name": "Ada"}</code>, which answers <code>hello, Ada!</code>. When the session ends, the host
 delivers <code>on_agent_stopped</code> and the instance log file gains the line
 <code>greeter stopped in &lt;cwd&gt;</code>.</p>
+<h2 id="migration-from-mod-nu-to-init-lua">Migration from <code>mod.nu</code> to <code>init.lua</code></h2>
+<p>A build with the Lua backend loads <code>init.lua</code> from each plugin directory. To move
+a plugin to that build, rename the script and translate each part of it:</p>
+<table><thead><tr><th>Nushell plugin</th><th>Lua plugin</th></tr></thead><tbody>
+<tr><td><code>mod.nu</code>, the entry script of the plugin directory</td><td><code>init.lua</code>, the entry script of the plugin directory</td></tr>
+<tr><td>a <code>def plugin_manifest [] { ... }</code> command that returns the record</td><td>one <code>plugin_manifest({ ... })</code> call in the script</td></tr>
+<tr><td>the body of a tool as its own command: <code>def greet [name: string] { ... }</code></td><td>the body of a tool as the global function of the tool's name: <code>function greet(name) ... end</code></td></tr>
+<tr><td>a hyphenated tool or command name as its own <code>def</code>: <code>def plugin-scribble [] { ... }</code></td><td><code>_G["plugin-scribble"] = function() ... end</code></td></tr>
+<tr><td>a handler as <code>def on_prompt [context] { ... }</code></td><td>a global function of the same name: <code>function on_prompt(context) ... end</code></td></tr>
+<tr><td>a tool's arguments, bound by parameter name</td><td>a tool's arguments, bound positionally in the alphabetical order of their names</td></tr>
+<tr><td>the <code>log</code>, <code>agent-config</code> and <code>exec</code> host commands</td><td>the <code>log</code>, <code>ui</code>, <code>config</code> and <code>exec</code> host bridges</td></tr>
+<tr><td><code>use helpers.nu *</code> to load a sibling file</td><td>not part of the Lua surface</td></tr>
+</tbody></table>
+<p>Four points to settle while the script moves:</p>
+<ul>
+<li>Handler names do not change. <code>on_prompt</code> stays <code>on_prompt</code>, and every lifecycle
+handler keeps its capability's wire name. The one difference is the argument:
+a Nushell handler takes named parameters, and a Lua handler takes the context
+record as one table in its one parameter.</li>
+<li>The positional binding is stated once: a Lua function has no parameter names the
+host can read, so a tool's values arrive in the alphabetical order of their
+names. Declare the parameters in that order, or the values land in the wrong
+ones.</li>
+<li>Every empty table becomes an empty list. Declare <code>capabilities = {}</code> where the
+Nushell script declared <code>capabilities: []</code>, and read a nested <code>properties = {}</code>
+back as <code>[]</code>.</li>
+<li><code>os.exit</code> is refused in a Lua plugin: the call fails with <code>the plugin may not exit the host</code> and the process outlives it.</li>
+</ul>
+<h3 id="what-the-lua-backend-does-not-carry">What the Lua backend does not carry</h3>
+<p>A Nushell plugin keeps these four faces, and each needs another form in Lua:</p>
+<table><thead><tr><th>Nushell face</th><th>Under the Lua backend</th></tr></thead><tbody>
+<tr><td>the Nushell command surface: <code>open</code>, <code>where</code>, <code>each</code>, <code>from json</code>, <code>http get</code>, <code>^binary</code></td><td>the Lua standard library and the four host bridges; <code>exec</code> runs a command line</td></tr>
+<tr><td>the Nushell pipeline and its pipe operator</td><td>Lua expression composition</td></tr>
+<tr><td><code>use</code> of a sibling <code>.nu</code> file</td><td>not part of the Lua surface</td></tr>
+<tr><td>script-closure tools: the script tools the Nushell engine registers</td><td>the closure seam answers <code>script tools are not available for this engine</code> (<code>crates/agnt-runtime/src/plugin/lua/engine.rs</code>)</td></tr>
+</tbody></table>
+<p>A plugin's declared tools, commands, prompt filter and lifecycle handlers all
+remain: they ride the declaration face, which both backends share.</p>
 
         
         
