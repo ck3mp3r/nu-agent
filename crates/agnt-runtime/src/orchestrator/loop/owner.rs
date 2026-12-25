@@ -3,10 +3,10 @@
 
 use std::sync::Arc;
 
-use nu_protocol::{LabeledError, Span, Value};
 use tokio::sync::mpsc;
 
 use crate::catalog::PickerCatalogSource;
+use crate::error::RuntimeError;
 use crate::orchestrator::config::LoopParts;
 use crate::orchestrator::engine::{WORKER_CMD_CAPACITY, run_orchestrator_loop};
 use crate::orchestrator::events::{OrchestratorEvent, UiRequestResponse, WorkerCommand};
@@ -49,7 +49,6 @@ pub struct Loop<
     config: LoopParts<F, H, S>,
     sources: LoopSources,
     ctx: LoopContext,
-    span: Span,
 }
 
 /// Where the runtime lives while the loop runs.
@@ -91,7 +90,6 @@ impl<R, F, H, S> Loop<R, F, H, S> {
             config: parts,
             sources,
             ctx: LoopContext::new(blocking_response_tx, concurrent_response_tx),
-            span: Span::unknown(),
         }
     }
 }
@@ -120,7 +118,7 @@ where
     ///
     /// The runtime comes back as `None` when the worker task failed: its frame
     /// held the runtime, so a failed join leaves nothing to hand back.
-    pub async fn run(mut self) -> (Option<R>, Result<Value, LabeledError>) {
+    pub async fn run(mut self) -> (Option<R>, Result<serde_json::Value, RuntimeError>) {
         self.hydrate().await;
         self.announce_facts().await;
         self = self.spawn_worker();
@@ -288,14 +286,16 @@ where
     }
 
     /// Phase 4: select over the sources and dispatch each event to its stage.
-    pub(crate) async fn select(&mut self) -> Result<(), LabeledError> {
+    pub(crate) async fn select(&mut self) -> Result<(), RuntimeError> {
         let RuntimeSlot::Running {
             worker_tx,
             result_rx,
             ..
         } = &mut self.runtime
         else {
-            return Err(LabeledError::new("the orchestrator loop has no worker"));
+            return Err(RuntimeError::Custom(
+                "the orchestrator loop has no worker".to_string(),
+            ));
         };
 
         let (event_tx, event_rx) = mpsc::channel::<OrchestratorEvent>(EVENT_CAPACITY);
@@ -320,7 +320,6 @@ where
             plugin_commands: &mut plugin_commands,
             plugin_gate: &mut self.ctx.plugin_gate,
             mcp_connect_gate: &mut self.ctx.mcp_connect_gate,
-            span: self.span,
             stream: self.config.bus.stream(),
             control: self.config.bus.control(),
             cancel: self.config.bus.cancel(),
@@ -359,26 +358,27 @@ where
     /// instead of panicking mid-close.
     pub(crate) async fn teardown(
         self,
-        outcome: Result<(), LabeledError>,
-    ) -> (Option<R>, Result<Value, LabeledError>) {
-        let span = self.span;
+        outcome: Result<(), RuntimeError>,
+    ) -> (Option<R>, Result<serde_json::Value, RuntimeError>) {
         let (runtime, result) = match self.runtime {
             RuntimeSlot::Running {
                 worker_tx, handle, ..
             } => {
                 let _ = worker_tx.send(WorkerCommand::Shutdown).await;
                 match handle.await {
-                    Ok(runtime) => (Some(runtime), outcome.map(|()| Value::nothing(span))),
+                    Ok(runtime) => (Some(runtime), outcome.map(|()| serde_json::Value::Null)),
                     Err(join_err) => {
                         let message = worker_failure_message(join_err);
                         log::error!("{message}");
-                        (None, Err(LabeledError::new(message)))
+                        (None, Err(RuntimeError::Custom(message)))
                     }
                 }
             }
             RuntimeSlot::Ready(runtime) => (
                 Some(runtime),
-                Err(LabeledError::new("the orchestrator loop never ran")),
+                Err(RuntimeError::Custom(
+                    "the orchestrator loop never ran".to_string(),
+                )),
             ),
         };
 
@@ -446,7 +446,7 @@ fn panic_payload_text(payload: &(dyn std::any::Any + Send)) -> &str {
 pub async fn run<R, F, H, S>(
     runtime: R,
     config: LoopConfig<F, H, S>,
-) -> (Option<R>, Result<Value, LabeledError>)
+) -> (Option<R>, Result<serde_json::Value, RuntimeError>)
 where
     R: CoreRuntime
         + McpManagement

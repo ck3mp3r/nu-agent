@@ -39,7 +39,7 @@ async fn session_usage_accumulates_across_turns() -> Result<()> {
         expect_completed(
             fixture
                 .runtime
-                .execute_turn("hi".to_string(), None, Span::test_data(), None)
+                .execute_turn("hi".to_string(), None, None)
                 .await,
         )?;
     }
@@ -69,7 +69,7 @@ async fn session_usage_resets_when_the_runtime_switches_sessions() -> Result<()>
     expect_completed(
         fixture
             .runtime
-            .execute_turn("hi".to_string(), None, Span::test_data(), None)
+            .execute_turn("hi".to_string(), None, None)
             .await,
     )?;
     assert_eq!(
@@ -104,7 +104,7 @@ async fn session_usage_resets_when_a_session_is_loaded() -> Result<()> {
     expect_completed(
         fixture
             .runtime
-            .execute_turn("hi".to_string(), None, Span::test_data(), None)
+            .execute_turn("hi".to_string(), None, None)
             .await,
     )?;
     let session_id = fixture
@@ -144,7 +144,7 @@ async fn session_usage_resets_on_a_new_session() -> Result<()> {
     expect_completed(
         fixture
             .runtime
-            .execute_turn("hi".to_string(), None, Span::test_data(), None)
+            .execute_turn("hi".to_string(), None, None)
             .await,
     )?;
 
@@ -178,7 +178,7 @@ async fn session_usage_survives_a_compaction() -> Result<()> {
     expect_completed(
         fixture
             .runtime
-            .execute_turn("hi".to_string(), None, Span::test_data(), None)
+            .execute_turn("hi".to_string(), None, None)
             .await,
     )?;
     let before = fixture.runtime.session_usage();

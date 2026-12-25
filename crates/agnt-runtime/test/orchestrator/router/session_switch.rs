@@ -152,11 +152,11 @@ async fn on_agent_switch_callback_invoked_after_successful_switch()
         .with_event_sink(spawner);
 
     // -- Exec
-    let (_runtime, result) = drive_loop(runtime, config, Span::test_data()).await;
+    let (_runtime, result) = drive_loop(runtime, config).await;
 
     // -- Check
     let value = result.map_err(|e| format!("interactive loop: {e:?}"))?;
-    assert!(value.is_nothing());
+    assert!(value.is_null());
 
     // Verify the hook was invoked with the correct values
     let calls = hook_calls.lock().unwrap_or_else(|e| e.into_inner());

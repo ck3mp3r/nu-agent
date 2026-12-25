@@ -27,7 +27,7 @@ use serde_json::{Value, json};
 
 use agnt_kernel::plugin::PluginCapability;
 
-use super::engine::EmbeddedEngine;
+use super::PluginEngine;
 
 // endregion: --- Modules
 
@@ -119,7 +119,7 @@ pub(crate) struct ScriptLifecycleHandler {
     /// The plugin whose handler this is.
     pub(crate) plugin: String,
     /// The session's engine, the one the handler is evaluated on.
-    pub(crate) engine: EmbeddedEngine,
+    pub(crate) engine: PluginEngine,
     /// The wall-clock bound one evaluation may take.
     pub(crate) timeout: Duration,
 }
@@ -327,11 +327,11 @@ impl LifecycleHandler for ScriptLifecycleHandler {
 
 // region:    --- Tests
 
-#[cfg(test)]
+#[cfg(all(test, feature = "plugin-nu"))]
 #[path = "../../test/plugin/events.rs"]
 mod events_test;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "plugin-nu"))]
 #[path = "../../test/plugin/events/payload.rs"]
 mod events_payload_test;
 

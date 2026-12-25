@@ -17,7 +17,7 @@ use agnt_runtime::orchestrator::external::{CompletionPrompt, ExternalCompletion,
 use agnt_runtime::orchestrator::run_single_turn;
 use agnt_runtime::protocol::contracts::CoreRuntime;
 use agnt_runtime::session::management::SessionPersistence;
-use nu_protocol::{Span, Value};
+use serde_json::Value;
 
 use agnt_tty::UiPolicy;
 
@@ -162,7 +162,6 @@ async fn serve_datum<R>(
                 Some(task.task_id.clone()),
                 task.prompt.clone(),
                 None,
-                Span::unknown(),
             )
             .await
             .map_err(Error::from);
@@ -183,7 +182,6 @@ async fn serve_datum<R>(
                         None,
                         record.prompt_text(),
                         completion.payload_json(),
-                        Span::unknown(),
                     )
                     .await
                     .map_err(Error::from);

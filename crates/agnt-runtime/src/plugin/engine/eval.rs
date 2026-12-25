@@ -5,8 +5,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use nu_protocol::Value;
-
 use super::EmbeddedEngine;
 use super::error::{EngineError, Result};
 use super::gate::EvalClass;
@@ -17,22 +15,6 @@ use crate::session::blocking::on_pool;
 // region:    --- EmbeddedEngine: Evaluation
 
 impl EmbeddedEngine {
-    /// Run `source` as a plugin script and answer what it produced.
-    ///
-    /// The eval itself is synchronous, because nushell's is; this face hands it
-    /// to the blocking pool, so no runtime thread ever parks inside a plugin.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`EngineError`] when the script does not parse, when a pipeline
-    /// does not compile, when the script does not evaluate, when the session's
-    /// cancel flag is set, or when the blocking pool does not answer.
-    pub async fn eval_script(&self, source: &str) -> Result<Value> {
-        let session = Arc::clone(&self.session);
-        let source = source.to_string();
-        on_pool(move || session.evaluate_script(&source)).await?
-    }
-
     /// Call the plugin's own command `command` with `arguments`, and answer what
     /// it produced.
     ///
@@ -55,7 +37,7 @@ impl EmbeddedEngine {
     /// a cancelled turn still kills the process group its call started; a
     /// handler reads a flag nothing sets, so a turn cancel never takes a beat of
     /// its own with it.
-    pub(crate) async fn eval_tool(
+    pub(crate) async fn eval_command(
         &self,
         command: &str,
         arguments: serde_json::Value,
@@ -85,7 +67,7 @@ impl EmbeddedEngine {
     ) -> Result<serde_json::Value> {
         match tokio::time::timeout(
             timeout,
-            self.eval_tool(command, arguments, EvalClass::Lifecycle),
+            self.eval_command(command, arguments, EvalClass::Lifecycle),
         )
         .await
         {

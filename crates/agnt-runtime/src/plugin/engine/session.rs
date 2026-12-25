@@ -11,7 +11,11 @@ use nu_protocol::ast::{Block, Pipeline};
 use nu_protocol::debugger::WithoutDebug;
 use nu_protocol::engine::{Closure, EngineState, Stack, StateWorkingSet};
 use nu_protocol::shell_error::generic::GenericError;
-use nu_protocol::{DeclId, PipelineData, ShellError, Signals, Signature, Span, Spanned, Value};
+use nu_protocol::{DeclId, PipelineData, ShellError, Signals, Signature, Span, Value};
+
+/// The value a plugin script's pipeline answers with, under the name the
+/// engine's own seams use for it.
+pub(super) use nu_protocol::Value as ScriptValue;
 
 use crate::plugin::json;
 
@@ -51,38 +55,6 @@ pub(super) struct SessionEngine {
 // region:    --- SessionEngine
 
 impl SessionEngine {
-    /// Run `source` as a plugin script and answer what it produced.
-    pub(super) fn evaluate_script(&self, source: &str) -> Result<Value> {
-        let mut state = lock(&self.state);
-        let mut stack = lock(&self.stack);
-        let (answer, _commands) = run_script(&mut state, &mut stack, source, None)?;
-        Ok(answer)
-    }
-
-    /// Run `closure` with `positional` bound to its parameters.
-    pub(super) fn evaluate_closure(
-        &self,
-        closure: &Spanned<Closure>,
-        positional: Vec<Value>,
-        input: Option<Value>,
-    ) -> Result<Value> {
-        let state = lock(&self.state);
-        let stack = lock(&self.stack);
-        let input = input.map_or_else(PipelineData::empty, |value| {
-            PipelineData::value(value, None)
-        });
-        let execution =
-            nu_engine::ClosureEvalOnce::try_new(&state, &stack, closure.item.clone(), closure.span)
-                .map_err(EngineError::eval)?
-                .add_args(positional)
-                .map_err(EngineError::eval)?
-                .run_with_input(input)
-                .map_err(EngineError::eval)?;
-        execution
-            .into_value(closure.span)
-            .map_err(EngineError::eval)
-    }
-
     /// Call the script's own command `command` with `arguments` bound to its
     /// positional parameters, in signature order, under the interrupt source
     /// `class` names.
@@ -161,11 +133,11 @@ pub(super) fn run_script(
     stack: &mut Stack,
     source: &str,
     script: Option<&Path>,
-) -> Result<(Value, Vec<String>)> {
+) -> Result<(ScriptValue, Vec<String>)> {
     let defined_from = state.num_decls();
     let block = script_block(state, source, script)?;
     let span = block.span.unwrap_or_else(Span::unknown);
-    let mut answer = Value::nothing(span);
+    let mut answer = ScriptValue::nothing(span);
 
     for pipeline in &block.pipelines {
         state.signals().check(&span).map_err(EngineError::eval)?;

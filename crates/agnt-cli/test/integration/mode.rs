@@ -5,7 +5,7 @@
 
 use agnt_a2a::InMemoryTaskStore;
 use agnt_runtime::bus::{Bus, LifecycleEvent};
-use nu_protocol::{Span, Value};
+use serde_json::Value;
 
 use crate::mode::{TaskTerminal, TaskTerminalRow};
 
@@ -16,7 +16,7 @@ fn test_integration_mode_write_terminal_unknown_task_is_non_fatal() {
     // -- Setup & Fixtures
     let store = InMemoryTaskStore::default();
     let bus = Bus::default();
-    let ok: crate::error::Result<Value> = Ok(Value::string("done", Span::unknown()));
+    let ok: crate::error::Result<Value> = Ok(Value::String("done".to_string()));
     let err: crate::error::Result<Value> = Err(crate::error::Error::Custom("boom".to_string()));
 
     // -- Exec

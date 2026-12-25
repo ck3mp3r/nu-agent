@@ -19,7 +19,6 @@ impl CoreRuntime for PanickingWorkerRuntime {
         &mut self,
         _prompt: String,
         _context: Option<String>,
-        _span: Span,
         _task_id: Option<String>,
     ) -> TurnEnd {
         panic!("the test runtime panics mid-turn");
@@ -58,7 +57,6 @@ async fn loop_teardown_reports_the_worker_panic_as_the_loop_outcome() -> TResult
     let (runtime, result) = drive_loop(
         PanickingWorkerRuntime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
 
@@ -68,15 +66,14 @@ async fn loop_teardown_reports_the_worker_panic_as_the_loop_outcome() -> TResult
         "a failed worker leaves no runtime to hand back"
     );
     let error = result.err().ok_or("the failed worker must fail the loop")?;
+    let message = error.to_string();
     assert!(
-        error.msg.contains("panicked"),
-        "the outcome must name the failed join, got {:?}",
-        error.msg
+        message.contains("panicked"),
+        "the outcome must name the failed join, got {message:?}"
     );
     assert!(
-        error.msg.contains("the test runtime panics mid-turn"),
-        "the outcome must carry the panic payload, got {:?}",
-        error.msg
+        message.contains("the test runtime panics mid-turn"),
+        "the outcome must carry the panic payload, got {message:?}"
     );
     Ok(())
 }

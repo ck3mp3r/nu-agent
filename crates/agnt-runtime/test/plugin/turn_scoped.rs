@@ -6,7 +6,6 @@
 //! with a per-turn filter loaded as without one, and the filter's answer must
 //! be a part of the turn's own user message.
 
-use nu_protocol::Span;
 use rig::test_utils::{MockCompletionModel, MockStreamEvent};
 
 use super::Result;
@@ -37,7 +36,7 @@ async fn test_plugin_turn_scoped_augmentation_keeps_the_system_block_byte_identi
         for harness in [&mut with_plugin, &mut without_plugin] {
             let end = harness
                 .runtime
-                .execute_turn(prompt.to_string(), None, Span::test_data(), None)
+                .execute_turn(prompt.to_string(), None, None)
                 .await;
             assert!(
                 matches!(end, TurnEnd::Completed { .. }),

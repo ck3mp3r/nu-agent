@@ -18,16 +18,13 @@ impl CoreRuntime for McpToggleRuntime {
         &mut self,
         _prompt: String,
         _context: Option<String>,
-        span: Span,
         _task_id: Option<String>,
     ) -> TurnEnd {
         let _ = self.bus.lifecycle().publish(LifecycleEvent::TurnCompleted {
             task_id: None,
             duration_ms: 0,
         });
-        TurnEnd::Completed {
-            value: Value::nothing(span),
-        }
+        TurnEnd::Completed { value: Value::Null }
     }
 }
 
@@ -90,16 +87,13 @@ impl CoreRuntime for FailingMcpToggleRuntime {
         &mut self,
         _prompt: String,
         _context: Option<String>,
-        span: Span,
         _task_id: Option<String>,
     ) -> TurnEnd {
         let _ = self.bus.lifecycle().publish(LifecycleEvent::TurnCompleted {
             task_id: None,
             duration_ms: 0,
         });
-        TurnEnd::Completed {
-            value: Value::nothing(span),
-        }
+        TurnEnd::Completed { value: Value::Null }
     }
 }
 
@@ -166,16 +160,13 @@ impl CoreRuntime for SequencedMcpToggleRuntime {
         &mut self,
         _prompt: String,
         _context: Option<String>,
-        span: Span,
         _task_id: Option<String>,
     ) -> TurnEnd {
         let _ = self.bus.lifecycle().publish(LifecycleEvent::TurnCompleted {
             task_id: None,
             duration_ms: 0,
         });
-        TurnEnd::Completed {
-            value: Value::nothing(span),
-        }
+        TurnEnd::Completed { value: Value::Null }
     }
 }
 

@@ -77,7 +77,7 @@ async fn test_plugin_engine_tool_handler_spawns_through_the_seeded_path() -> Res
 
     // -- Exec
     let answer = engine
-        .eval_tool("path-echo", serde_json::json!({}), EvalClass::Tool)
+        .eval_command("path-echo", serde_json::json!({}), EvalClass::Tool)
         .await?;
 
     // -- Check

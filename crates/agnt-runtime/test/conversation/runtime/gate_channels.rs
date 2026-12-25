@@ -11,7 +11,6 @@ use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 
 use agnt_kernel::{PermissionDecision as AnswerDecision, PermissionRecord};
-use nu_protocol::Span;
 use rig::test_utils::{MockCompletionModel, MockStreamEvent};
 
 use super::harness::*;
@@ -147,10 +146,9 @@ async fn execute_turn_gates_an_ask_through_the_surface_channels() -> Result<()> 
     let mut permission_rx = fixture.runtime.bus.dispositions().subscribe();
 
     // -- Exec
-    let turn =
-        fixture
-            .runtime
-            .execute_turn("probe the gate".to_string(), None, Span::test_data(), None);
+    let turn = fixture
+        .runtime
+        .execute_turn("probe the gate".to_string(), None, None);
     tokio::pin!(turn);
     let (end, answered) = tokio::join!(turn, answer_once(ask_rx, answer_tx));
     let card = answered?;
@@ -201,7 +199,7 @@ async fn execute_turn_publishes_the_timeout_on_the_surface_ask_channel() -> Resu
     // -- Exec
     let end = fixture
         .runtime
-        .execute_turn("probe the gate".to_string(), None, Span::test_data(), None)
+        .execute_turn("probe the gate".to_string(), None, None)
         .await;
     let card = next_surfaced(&asks).await?;
     let ended = next_surfaced(&asks).await?;
@@ -229,10 +227,9 @@ async fn execute_turn_publishes_the_cancel_on_the_surface_ask_channel() -> Resul
     let cancel = fixture.runtime.bus.cancel().clone();
 
     // -- Exec
-    let turn =
-        fixture
-            .runtime
-            .execute_turn("probe the gate".to_string(), None, Span::test_data(), None);
+    let turn = fixture
+        .runtime
+        .execute_turn("probe the gate".to_string(), None, None);
     let (end, surfaced) = tokio::join!(turn, cancelled_once(asks, cancel));
     let (card, ended) = surfaced?;
 

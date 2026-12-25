@@ -10,7 +10,7 @@ use agnt_runtime::conversation::mode_logic::AgentMode;
 use agnt_runtime::conversation::runtime_build::{
     RuntimeBuildParams, apply_persona_config, apply_persona_model, build_runtime,
 };
-use agnt_runtime::plugin::{DisplayContext, EmbeddedEngine, HostServices};
+use agnt_runtime::plugin::{DisplayContext, HostServices, default_engine};
 use agnt_runtime::session::resolver::{
     DefaultSessionResolver, SessionResolutionInput, SessionResolver,
 };
@@ -18,7 +18,6 @@ use agnt_runtime::tools::closure::{ClosureEvaluator, ClosureRegistry};
 use agnt_runtime::tools::mcp::config::McpConfig;
 use agnt_runtime::tools::mcp::runtime::settle_mcp_connect;
 use agnt_runtime::utils::process_env;
-use nu_protocol::Span;
 
 use crate::AgentArgs;
 use crate::UiArgs;
@@ -171,27 +170,25 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
         .await
         .map_err(Error::from)?;
 
-    // The session's own Nushell: plugin scripts run in it, in-process. The CLI
-    // owns the engine, so nothing here reaches `nu_plugin_agent`. Its display
+    // The session's own script engine: plugin scripts run in it, in-process. The
+    // CLI owns the engine, so nothing here reaches `nu_plugin_agent`, and the
+    // runtime's backend feature set decides which engine it is. Its display
     // context stays empty: the plugin engines the runtime's host builds carry the
     // session's own, which the surface keeps current.
-    let engine: Arc<dyn ClosureEvaluator> = Arc::new(
-        EmbeddedEngine::new(
-            cwd.clone(),
-            HostServices::new(
-                plugin_config.clone(),
-                DisplayContext::default(),
-                paths.agents_dir.clone(),
-            ),
-        )
-        .map_err(|e| Error::Custom(format!("Failed to build the plugin engine: {e}")))?,
-    );
+    let engine: Arc<dyn ClosureEvaluator> = default_engine(
+        cwd.clone(),
+        HostServices::new(
+            plugin_config.clone(),
+            DisplayContext::default(),
+            paths.agents_dir.clone(),
+        ),
+    )
+    .map_err(|e| Error::Custom(format!("Failed to build the plugin engine: {e}")))?;
 
     let () = builder
         .build(
             &closure_registry,
             Arc::clone(&engine),
-            Span::unknown(),
             tool_timeout,
             paths.audit_log_path.clone(),
             Arc::clone(&grammar_stores),

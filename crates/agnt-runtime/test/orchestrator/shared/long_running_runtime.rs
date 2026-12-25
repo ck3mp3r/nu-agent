@@ -56,7 +56,6 @@ impl CoreRuntime for LongRunningRuntime {
         &mut self,
         prompt: String,
         _context: Option<String>,
-        span: Span,
         _task_id: Option<String>,
     ) -> TurnEnd {
         self.active.store(true, Ordering::SeqCst);
@@ -81,9 +80,7 @@ impl CoreRuntime for LongRunningRuntime {
                         | Err(crate::bus::TryRecvError::Lagged(_))
                 ) {
                     self.active.store(false, Ordering::SeqCst);
-                    return TurnEnd::Cancelled {
-                        value: Value::nothing(span),
-                    };
+                    return TurnEnd::Cancelled { value: Value::Null };
                 }
                 tokio::time::sleep(Duration::from_millis(2)).await;
             }
@@ -96,9 +93,7 @@ impl CoreRuntime for LongRunningRuntime {
             duration_ms: 0,
         });
         self.active.store(false, Ordering::SeqCst);
-        TurnEnd::Completed {
-            value: Value::nothing(span),
-        }
+        TurnEnd::Completed { value: Value::Null }
     }
 }
 

@@ -127,13 +127,12 @@ async fn permission_flow_reaches_bus_through_worker_bridge() -> TResult {
             .with_bus(bus)
             .with_interactive_pending(Some(pending))
             .with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let runtime = handed_back(runtime)?;
     let value = result.map_err(|e| format!("interactive loop: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert_eq!(runtime.side_effects.load(Ordering::SeqCst), 1);
 
     let events = ui.events.lock().unwrap_or_else(|e| e.into_inner());
@@ -162,7 +161,6 @@ impl CoreRuntime for PermissionTimeoutIgnoredRuntime {
         &mut self,
         _prompt: String,
         _context: Option<String>,
-        span: Span,
         _task_id: Option<String>,
     ) -> TurnEnd {
         let _ = self.bus.dispositions().publish(PermissionRecord::TimedOut {
@@ -178,9 +176,7 @@ impl CoreRuntime for PermissionTimeoutIgnoredRuntime {
             task_id: None,
             duration_ms: 0,
         });
-        TurnEnd::Completed {
-            value: Value::nothing(span),
-        }
+        TurnEnd::Completed { value: Value::Null }
     }
 }
 
@@ -239,12 +235,11 @@ async fn permission_timeout_and_ignored_reach_bus_through_worker_bridge() -> TRe
     let (_runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let _runtime = handed_back(_runtime)?;
     let value = result.map_err(|e| format!("interactive loop: {e}"))?;
-    assert!(value.is_nothing());
+    assert!(value.is_null());
 
     let events = ui.events.lock().unwrap_or_else(|e| e.into_inner());
     assert!(
@@ -283,14 +278,13 @@ async fn models_launcher_opens_picker_while_worker_active() -> TResult {
     let (_runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let _runtime = handed_back(_runtime)?;
     let value = result
         .map_err(|e| format!("interactive loop should process model launcher while active: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert_eq!(
         ui.shared_actions
             .lock()
@@ -328,14 +322,13 @@ async fn models_slash_opens_picker_while_worker_active() -> TResult {
     let (_runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let _runtime = handed_back(_runtime)?;
     let value =
         result.map_err(|e| format!("interactive loop should process /models while active: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert_eq!(
         ui.shared_actions
             .lock()

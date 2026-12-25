@@ -158,6 +158,6 @@ async fn fatal_error_returns_err() -> Result<()> {
     let Err(err) = result else {
         return Err("run_orchestrator_loop should fail with fatal error".into());
     };
-    assert_eq!(err.msg, "fatal");
+    assert_eq!(err.to_string(), "fatal");
     Ok(())
 }

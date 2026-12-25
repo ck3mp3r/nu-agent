@@ -142,7 +142,7 @@ async fn run_compaction_queued_when_worker_busy_then_dispatched_on_idle() -> Res
     // Worker finishes; the queued compaction must be dispatched.
     worker_result_tx
         .send(TurnResult::from_end(TurnEnd::Completed {
-            value: Value::nothing(Span::test_data()),
+            value: Value::Null,
         }))
         .await?;
 

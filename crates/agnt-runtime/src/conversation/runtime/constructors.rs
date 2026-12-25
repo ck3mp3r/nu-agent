@@ -3,9 +3,8 @@
 
 use std::sync::{Arc, Mutex};
 
-use nu_protocol::LabeledError;
-
 use super::AgentConversationRuntime;
+use crate::error::RuntimeError;
 use crate::tools::mcp::circuit_breaker::McpCircuitBreaker;
 
 // region:    --- Constructors
@@ -25,7 +24,7 @@ impl AgentConversationRuntime {
     pub async fn compose(
         parts: RuntimeParts,
         config: RuntimeBuildParams,
-    ) -> Result<Self, LabeledError> {
+    ) -> Result<Self, RuntimeError> {
         use super::super::state::mcp::McpState;
         use super::super::state::permission::PermissionState;
         use crate::config::defaults;

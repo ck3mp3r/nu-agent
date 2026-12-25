@@ -56,7 +56,6 @@ async fn prompt_wrapped_empty_output_length_reaches_feedback_retry() -> Result<(
                 preamble: None,
                 augmentation: None,
                 context: None,
-                span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
             MockResolver,
@@ -67,14 +66,14 @@ async fn prompt_wrapped_empty_output_length_reaches_feedback_retry() -> Result<(
     // -- Check
     let err = result.expect_err("empty-output Length must fail the turn");
     assert!(
-        err.error.msg.contains("max_output_tokens"),
+        err.error.to_string().contains("max_output_tokens"),
         "user message must mention max_output_tokens; got: {}",
-        err.error.msg
+        err.error
     );
     assert!(
-        err.error.msg.contains("--max-output-tokens"),
+        err.error.to_string().contains("--max-output-tokens"),
         "user message must mention --max-output-tokens; got: {}",
-        err.error.msg
+        err.error
     );
     Ok(())
 }

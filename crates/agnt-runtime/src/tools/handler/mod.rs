@@ -1,6 +1,5 @@
 mod authz_gate;
 pub mod builtin_tool;
-mod conversion;
 mod dispatch;
 pub mod edit;
 pub mod glob;
@@ -19,7 +18,6 @@ mod types;
 mod http_test;
 
 pub(crate) use agnt_kernel::ErrorRecord;
-pub use conversion::{json_to_nu_value, nu_value_to_json};
 pub(crate) use dispatch::LlmVisibleTools;
 pub use pre_authorize::PreAuthorizeOutput;
 pub use pre_authorize::pre_authorize_from_call_arguments;

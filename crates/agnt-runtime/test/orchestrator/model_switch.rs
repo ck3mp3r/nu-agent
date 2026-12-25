@@ -13,13 +13,12 @@ async fn palette_models_does_not_bypass_shared_models_action_path() -> TResult {
     let (runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let runtime = handed_back(runtime)?;
     let value = result.map_err(|e| format!("interactive loop: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert_eq!(
         ui.shared_actions
             .lock()
@@ -50,13 +49,12 @@ async fn inline_model_picker_enter_switches_active_model_and_provider() -> TResu
     let (runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let runtime = handed_back(runtime)?;
     let value = result.map_err(|e| format!("interactive loop: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert_eq!(
         runtime.switched_models,
         vec!["openai/gpt-4o-mini".to_string()]
@@ -87,13 +85,12 @@ async fn model_switch_failure_keeps_previous_model_and_warns() -> TResult {
     let (runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let runtime = handed_back(runtime)?;
     let value = result.map_err(|e| format!("interactive loop: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert_eq!(
         runtime.switched_models,
         vec!["openai/gpt-4o-mini".to_string()]
@@ -133,13 +130,12 @@ async fn model_switch_uses_cached_startup_plugin_config() -> TResult {
     let (runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let runtime = handed_back(runtime)?;
     let value = result.map_err(|e| format!("interactive loop: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert_eq!(
         runtime.switched_models,
         vec!["openai/gpt-4o-mini".to_string()]
@@ -164,13 +160,12 @@ async fn model_switch_updates_footer_active_model_identity_immediately() -> TRes
     let (_runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let _runtime = handed_back(_runtime)?;
     let value = result.map_err(|e| format!("interactive loop: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert_eq!(
         *ui.active_model_identity
             .lock()
@@ -197,13 +192,12 @@ async fn model_switch_result_artifact_is_rendered() -> TResult {
     let (_runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let _runtime = handed_back(_runtime)?;
     let value = result.map_err(|e| format!("interactive loop: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert!(
         !ui.warnings
             .lock()
@@ -231,13 +225,12 @@ async fn next_turn_uses_newly_selected_model() -> TResult {
     let (runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let runtime = handed_back(runtime)?;
     let value = result.map_err(|e| format!("interactive loop: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert_eq!(
         runtime.switched_models,
         vec!["openai/gpt-4o-mini".to_string()]
@@ -278,13 +271,12 @@ async fn model_switch_while_worker_active_is_queued_for_next_turn() -> TResult {
     let (_runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let _runtime = handed_back(_runtime)?;
     let value = result.map_err(|e| format!("interactive loop: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert_eq!(
         _runtime
             .prompts
@@ -336,13 +328,12 @@ async fn queued_model_switch_applies_after_current_turn_before_next_dispatch() -
     let (_runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let _runtime = handed_back(_runtime)?;
     let value = result.map_err(|e| format!("interactive loop: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     // The switch applies at the turn boundary, before the prompt the loop held
     // for that boundary is dispatched: the queued switch belongs to the turn
     // that just ended, not to the one the held prompt starts.
@@ -389,13 +380,12 @@ async fn queued_model_switch_last_write_wins() -> TResult {
     let (_runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let _runtime = handed_back(_runtime)?;
     let value = result.map_err(|e| format!("interactive loop: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert_eq!(
         _runtime
             .switched_models
@@ -441,13 +431,12 @@ async fn queued_model_switch_failure_keeps_previous_model_and_warns() -> TResult
     let (_runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let _runtime = handed_back(_runtime)?;
     let value = result.map_err(|e| format!("interactive loop: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert_eq!(
         _runtime.active_model_identity(),
         "openai/gpt-4o-mini",

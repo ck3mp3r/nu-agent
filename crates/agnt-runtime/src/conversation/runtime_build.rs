@@ -1,12 +1,11 @@
 use std::sync::{Arc, Mutex};
 
-use nu_protocol::LabeledError;
-
 use crate::agent_context::AgentContext;
 use crate::bus::Bus;
 use crate::config::{AgentsConfig, Config, ModelRoleConfig, PluginConfig, vault::Vault};
 use crate::conversation::runtime::AgentConversationRuntime;
 use crate::conversation::runtime_parts::RuntimeParts;
+use crate::error::RuntimeError;
 use crate::protocol::persona::PersonaSummary;
 use crate::tools::authz::{PermissionsConfig, PermissionsOverlay};
 use crate::tools::closure::{ClosureEvaluator, ClosureRegistry};
@@ -72,7 +71,7 @@ pub struct RuntimeBuildParams {
 
 pub async fn build_runtime(
     params: RuntimeBuildParams,
-) -> Result<AgentConversationRuntime, LabeledError> {
+) -> Result<AgentConversationRuntime, RuntimeError> {
     use crate::conversation::state::memory::MemoryState;
     use crate::conversation::state::{
         multi_agent::MultiAgentState, persona::PersonaState, provider::ProviderState,
@@ -122,7 +121,7 @@ pub fn apply_persona_model(
     plugin_config: Option<&PluginConfig>,
     persona_model: Option<&str>,
     cli_model_provided: bool,
-) -> Result<bool, LabeledError> {
+) -> Result<bool, RuntimeError> {
     if cli_model_provided {
         return Ok(false);
     }
@@ -139,7 +138,7 @@ pub fn apply_persona_model(
     } else {
         // Role label — resolve through plugin_config.models
         let pc = plugin_config.ok_or_else(|| {
-            LabeledError::new(format!(
+            RuntimeError::Custom(format!(
                 "Unknown model role: '{m}'. No plugin config available — role labels require a plugin config with a models map."
             ))
         })?;
@@ -148,7 +147,7 @@ pub fn apply_persona_model(
             .ok_or_else(|| {
                 let mut available: Vec<&str> = pc.models.keys().map(|s| s.as_str()).collect();
                 available.sort();
-                LabeledError::new(format!(
+                RuntimeError::Custom(format!(
                     "Unknown model role: '{m}'. Available roles: {}",
                     available.join(", ")
                 ))
@@ -158,11 +157,12 @@ pub fn apply_persona_model(
 
     // Re-resolve the full config using resolve_model with the role config.
     // This replaces provider, model, provider_kind, and all role-level overrides.
-    let pc = plugin_config
-        .ok_or_else(|| LabeledError::new("Plugin config required for persona model resolution"))?;
+    let pc = plugin_config.ok_or_else(|| {
+        RuntimeError::Custom("Plugin config required for persona model resolution".to_string())
+    })?;
     *config = pc
         .resolve_model(&role_config)
-        .map_err(|msg| LabeledError::new(format!("Failed to resolve persona model: {msg}")))?;
+        .map_err(|msg| RuntimeError::Custom(format!("Failed to resolve persona model: {msg}")))?;
 
     // Re-resolve preamble for the new model. The key is the resolved bare
     // model: the spec's level suffix is parsed once, in `resolve_model`, and

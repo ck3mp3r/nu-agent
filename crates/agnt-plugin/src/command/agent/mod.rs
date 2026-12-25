@@ -1,4 +1,6 @@
 mod args;
+mod closure_evaluator;
+mod closure_support;
 pub mod command;
 pub(crate) mod input;
 mod permissions;

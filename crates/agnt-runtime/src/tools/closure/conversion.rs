@@ -1,78 +1,50 @@
+use crate::error::RuntimeError;
 use crate::types::{EmptyToolName, ToolAnnotations, ToolDefinition, ToolName};
-use nu_plugin::EngineInterface;
-use nu_protocol::{Span, Spanned, Value, engine::Closure};
 use serde_json::json;
 
-/// The closure contract the tool runtime depends on: read a closure's source
-/// span, then evaluate the closure with values.
-pub trait ClosureEvaluator: Send + Sync {
-    fn get_span_contents(&self, span: Span) -> Result<Vec<u8>, String>;
-
-    /// Evaluate a Nushell closure. Optional: only engines that can run
-    /// closures need to override it; the real nu_plugin::EngineInterface does.
-    fn eval_closure(
-        &self,
-        _closure: &Spanned<Closure>,
-        _positional: Vec<Value>,
-        _input: Option<Value>,
-    ) -> Result<Value, String> {
-        Err("eval_closure not available for this engine implementation".to_string())
-    }
-
-    /// Resolve closure parameters eagerly using the engine's span contents.
-    ///
-    /// This must be called with the original EngineInterface before cloning,
-    /// as cloned engines produce dead contexts where `get_span_contents` fails.
-    fn resolve_closure_params(&self, closure: &Spanned<Closure>) -> Vec<ClosureParameter> {
-        match self.get_span_contents(closure.span) {
-            Ok(bytes) => {
-                let source = String::from_utf8_lossy(&bytes).to_string();
-                ClosureParameter::parse(&source)
-            }
-            Err(e) => {
-                log::warn!(
-                    "Failed to extract closure source for parameter resolution: {}. \
-                     Tool will have no parameters.",
-                    e
-                );
-                vec![]
-            }
-        }
-    }
-}
-
-/// Implementation for nu_plugin::EngineInterface
-impl ClosureEvaluator for EngineInterface {
-    fn get_span_contents(&self, span: Span) -> Result<Vec<u8>, String> {
-        self.get_span_contents(span)
-            .map_err(|e| format!("Failed to get span contents: {e}"))
-    }
-
-    fn eval_closure(
-        &self,
-        closure: &Spanned<Closure>,
-        positional: Vec<Value>,
-        input: Option<Value>,
-    ) -> Result<Value, String> {
-        nu_plugin::EngineInterface::eval_closure(self, closure, positional, input)
-            .map_err(|e| format!("Closure execution failed: {e}"))
-    }
-}
-
-/// Engine stand-in for hosts without a Nushell engine (ACP, CLI).
+/// Evaluate a registered script tool by name. JSON in, JSON out.
 ///
-/// Such hosts have no span source and no closure evaluation, so the stub
-/// reports every capability as unavailable.
+/// Each backend implements this by converting at its own edge: the plugin host
+/// adapter evaluates the closure its engine holds under that name, and a host
+/// with no script engine answers the unavailable failure.
+///
+/// Under the plugin-lua feature [`NoopEvaluator`] is the only impl: script tools
+/// declared through a Lua plugin manifest run through the plugin tool seam, not
+/// this trait.
+pub trait ClosureEvaluator: Send + Sync {
+    /// Run the registered script tool `name` with `args` and answer its result.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RuntimeError`] when no tool is registered under `name`, when
+    /// the arguments do not fit its parameters, or when its evaluation fails.
+    fn eval_tool(
+        &self,
+        name: &str,
+        args: &serde_json::Value,
+    ) -> Result<serde_json::Value, RuntimeError>;
+}
+
+/// Engine stand-in for hosts without a script engine (ACP, CLI, the Lua build).
+///
+/// Such hosts register no script tool, so every call answers the unavailable
+/// failure.
 #[derive(Default)]
 pub struct NoopEvaluator;
 
 impl ClosureEvaluator for NoopEvaluator {
-    fn get_span_contents(&self, _span: Span) -> Result<Vec<u8>, String> {
-        Err("span contents are not available for this engine".to_string())
+    fn eval_tool(
+        &self,
+        _name: &str,
+        _args: &serde_json::Value,
+    ) -> Result<serde_json::Value, RuntimeError> {
+        Err(RuntimeError::Custom(
+            "script tools are not available for this engine".to_string(),
+        ))
     }
 }
 
-/// The resolved closure a [`ToolDefinition`] is derived from: its name, its
+/// The script tool a [`ToolDefinition`] is derived from: its name, its
 /// pre-resolved parameters, and an optional description.
 ///
 /// The spec is the local half of the conversion: `ToolDefinition` and `TryFrom`

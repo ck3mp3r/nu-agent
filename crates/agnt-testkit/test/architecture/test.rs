@@ -10,6 +10,7 @@
 mod baselines_arch6;
 mod composition;
 mod construction;
+mod engine_boundary;
 mod enums;
 mod graph;
 mod identity;

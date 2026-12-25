@@ -15,16 +15,13 @@ impl CoreRuntime for StartupHydrationRuntime {
         &mut self,
         _prompt: String,
         _context: Option<String>,
-        span: Span,
         _task_id: Option<String>,
     ) -> TurnEnd {
         let _ = self.bus.lifecycle().publish(LifecycleEvent::TurnCompleted {
             task_id: None,
             duration_ms: 0,
         });
-        TurnEnd::Completed {
-            value: Value::nothing(span),
-        }
+        TurnEnd::Completed { value: Value::Null }
     }
 }
 
@@ -105,13 +102,12 @@ async fn interactive_loop_processes_input_while_first_turn_is_running() -> TResu
     let (_runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let _runtime = handed_back(_runtime)?;
     let value = result.map_err(|e| format!("interactive loop should stay responsive: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert_eq!(
         _runtime
             .prompts
@@ -162,7 +158,6 @@ async fn interactive_loop_runs_a_prompt_submitted_during_a_turn_after_it() -> TR
     let (_runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let _runtime = handed_back(_runtime)?;
@@ -200,14 +195,13 @@ async fn interactive_loop_global_abort_cancels_active_and_does_not_run_queued_pr
     let (rt, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let rt = handed_back(rt)?;
     let value = result
         .map_err(|e| format!("interactive loop should treat cancellation as non-fatal: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert_eq!(
         rt.prompts
             .lock()
@@ -238,13 +232,12 @@ async fn interactive_loop_startup_hydration_initializes_per_server_visible_count
     let (_runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let _runtime = handed_back(_runtime)?;
     let value = result.map_err(|e| format!("interactive loop: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert_eq!(
         ui.mcp_visible_tool_count_updates
             .lock()
@@ -268,7 +261,6 @@ async fn run_loop_session_events(
     let (_runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let _runtime = handed_back(_runtime).map_err(|e| e.to_string())?;
@@ -339,7 +331,6 @@ async fn hydrated_interactive_loop_started_carries_the_runtime_session_id() -> T
             .with_hydration(messages)
             .with_bus(bus)
             .with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     result.map_err(|e| format!("interactive loop with hydration: {e}"))?;

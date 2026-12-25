@@ -95,6 +95,11 @@ Each property has one assertion and one observable failure. Assertions are numbe
 **ARCH-13.** `agnt-tui` and `agnt-tty` hold the transcript and encode its rows; every spacer the frame carries, the manager's pair table and the planner's walk decide — zero spacing logic exists outside `agnt-render`.
 *Measured by:* a symbol scan over the two surfaces' `src/` trees for the rule producers' call positions and spacer construction.
 
+### The engine's own boundary
+
+**ARCH-14.** A `nu-*` engine crate is named only inside the modules that own an engine: the gated scripting backend and the host Decls it registers, the nu↔JSON converters, the closure storage the adapter split left, and the whole `nu_plugin_agent` adapter crate. Every other module, `src` and `test` alike, is engine-neutral, so no backend becomes load-bearing for the core.
+*Measured by:* a crate-reference scan over every workspace crate's `src/` and `test/` trees. A reference is the first segment of a crate path carrying a `nu_` name with a segment after it (`nu_protocol::`, `nu_engine::`, `nu_command::tls`); a doc comment counts, and a bare identifier does not — a local function named `nu_command` carries no `::`. Zero tolerance: the allowlist of sanctioned paths is the complete statement of where an engine may be named, so the check holds no baseline row and a new entry is a review item.
+
 ---
 
 ## 3. Corrections this document makes to our own target design
@@ -124,6 +129,7 @@ An architecture test suite, run in the existing CI profile, that reads the works
 - One rule reads paths instead of sources: `crates/agnt-testkit/src/architecture/assertions/filenames.rs` fails when a Rust file name under `crates/` carries a banned implementation marker (`*_impl.rs`, `impl_*.rs`), naming the path and no line. It is zero-tolerance by design and holds no baseline row — a file name is cheap to fix, and a filename ledger would let a violation be recorded instead of removed.
 - Its twin reads declarations: `crates/agnt-testkit/src/architecture/assertions/type_names.rs` fails when a parsed type name carries the `Impl` segment, naming the declaration line. The rule is the segment, never the letters (`Simple` passes), and it too holds no baseline row.
 - The surfaces' spacing is the third rowless check: `crates/agnt-testkit/src/architecture/assertions/spacing.rs` fails when `agnt-tui` or `agnt-tty` names a transcript-spacing rule or constructs a spacer. It reads each surface's full source, not its public API — the rules are `pub(crate)` or private — and matches the final segment of a call path, a method-call name, a struct literal, a declaration name, and the `Spacer::…` constructor path: never a bare identifier, a field name, a string or a comment. It holds no baseline row either: the invariant needs the full-source read, not a dropped term.
+- The engine boundary is the fourth rowless check: `crates/agnt-testkit/src/architecture/assertions/engine_boundary.rs` fails when a module outside the sanctioned adapter paths names a `nu_*` engine crate. The walk covers both trees of every crate — `src/` and `test/` — so a test file naming an engine outside the gated modules is a site too; a doc comment counts and a bare identifier does not. The allowlist is the whole statement (fourteen `agnt-runtime/src` modules, eleven `agnt-runtime/test` files, and the whole `agnt-plugin` crate), it holds no baseline row, and a new entry is a review item.
 - Assertions that cannot be mechanical yet are listed as review checks, not silently dropped.
 
 A precedent already exists in the tree: a TUI test that pins a structural invariant by reading source. The suite generalises that pattern.

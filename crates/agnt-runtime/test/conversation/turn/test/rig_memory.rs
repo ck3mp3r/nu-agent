@@ -301,7 +301,6 @@ async fn cancelled_turn_appends_its_delta_to_the_rig_log() -> Result<()> {
                 preamble: None,
                 augmentation: None,
                 context: None,
-                span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
             MockResolver(PermissionDecision::Allow),

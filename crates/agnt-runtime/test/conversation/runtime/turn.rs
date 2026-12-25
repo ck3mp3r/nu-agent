@@ -4,7 +4,6 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use nu_protocol::Span;
 use rig::test_utils::{MockCompletionModel, MockStreamEvent};
 
 use super::harness::*;
@@ -48,7 +47,7 @@ async fn execute_turn_completes_and_persists_the_session() -> Result<()> {
     let value = expect_completed(
         fixture
             .runtime
-            .execute_turn("hi".to_string(), None, Span::test_data(), None)
+            .execute_turn("hi".to_string(), None, None)
             .await,
     )?;
 
@@ -56,6 +55,15 @@ async fn execute_turn_completes_and_persists_the_session() -> Result<()> {
     assert_eq!(
         extract_response_text_from_value(&value),
         "hello from the mock"
+    );
+    let meta = value
+        .get("_meta")
+        .and_then(|meta| meta.as_object())
+        .ok_or("every response carries a _meta record")?;
+    assert_eq!(
+        meta.get("message_count").and_then(|count| count.as_u64()),
+        Some(0),
+        "a sessioned turn stamps its message_count metadata"
     );
     let messages = persisted_messages(&fixture, &session_id).await?;
     assert_eq!(
@@ -81,12 +89,7 @@ async fn execute_turn_routes_context_into_the_user_message() -> Result<()> {
     let value = expect_completed(
         fixture
             .runtime
-            .execute_turn(
-                "hi".to_string(),
-                Some(marker.to_string()),
-                Span::test_data(),
-                None,
-            )
+            .execute_turn("hi".to_string(), Some(marker.to_string()), None)
             .await,
     )?;
 
@@ -126,18 +129,16 @@ async fn execute_turn_without_a_session_returns_an_unstamped_response() -> Resul
     let value = expect_completed(
         fixture
             .runtime
-            .execute_turn("hi".to_string(), None, Span::test_data(), None)
+            .execute_turn("hi".to_string(), None, None)
             .await,
     )?;
 
     // -- Check
     assert_eq!(extract_response_text_from_value(&value), "sessionless");
-    let record = value
-        .as_record()
-        .map_err(|e| format!("response should be a record: {e}"))?;
+    let record = value.as_object().ok_or("response should be a record")?;
     let meta = record
         .get("_meta")
-        .and_then(|m| m.as_record().ok())
+        .and_then(|m| m.as_object())
         .ok_or("every response carries a _meta record")?;
     assert!(
         meta.get("session_id").is_none(),
@@ -166,7 +167,7 @@ async fn execute_turn_surfaces_a_provider_failure() -> Result<()> {
     // -- Exec
     let end = fixture
         .runtime
-        .execute_turn("hi".to_string(), None, Span::test_data(), None)
+        .execute_turn("hi".to_string(), None, None)
         .await;
     let TurnEnd::Failed(failure) = end else {
         return Err(
@@ -199,7 +200,7 @@ async fn execute_turn_uses_the_interactive_resolver_when_pending_is_set() -> Res
     let value = expect_completed(
         fixture
             .runtime
-            .execute_turn("hi".to_string(), None, Span::test_data(), None)
+            .execute_turn("hi".to_string(), None, None)
             .await,
     )?;
 

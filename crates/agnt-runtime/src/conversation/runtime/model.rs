@@ -1,7 +1,6 @@
 //! The runtime's model identity: the shared model slot a switch leaves pending,
 //! and the two switches that swap the model and the agent.
 
-use nu_protocol::LabeledError;
 use rig_memory::request_tokens;
 
 use agnt_kernel::bus::LifecycleEvent;
@@ -11,6 +10,7 @@ use super::AgentRuntime;
 use crate::catalog::PickerCatalogSource;
 use crate::conversation::managers::SessionManager;
 use crate::conversation::state::memory::MemoryOf;
+use crate::error::RuntimeError;
 use crate::protocol::model_switching::ModelSwitching;
 use crate::session::rig_state::SessionStateStore;
 
@@ -45,7 +45,7 @@ where
     /// landed on, so a switched-to model is sized by its own window.
     ///
     /// `Ok(())` when nothing is pending, which is every use after the first.
-    pub async fn ensure_active_model(&mut self) -> Result<(), LabeledError> {
+    pub async fn ensure_active_model(&mut self) -> Result<(), RuntimeError> {
         if !self.dyn_model.is_pending() {
             return Ok(());
         }

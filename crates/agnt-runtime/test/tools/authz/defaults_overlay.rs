@@ -29,9 +29,7 @@ decision_timeout_secs = 45
         )?,
         true,
     );
-    let overlay = PermissionsOverlay::parse_from_cli_value(&Value::test_record(record! {
-        "read" => Value::test_string("deny")
-    }))?;
+    let overlay = PermissionsOverlay::parse_from_cli_value(&serde_json::json!({ "read": "deny" }))?;
 
     // -- Exec
     let effective = base.with_overlay(&overlay);
@@ -78,18 +76,16 @@ fn allow_always_grant_is_session_only_and_resets_with_new_cache() {
 #[test]
 fn cli_permissions_overlay_rejects_invalid_input_with_explicit_path() {
     // -- Setup & Fixtures
-    let cases: Vec<(&str, Value, &str, &str)> = vec![
+    let cases: Vec<(&str, serde_json::Value, &str, &str)> = vec![
         (
-            "non-record",
-            Value::test_string("ask"),
+            "non-object",
+            serde_json::json!("ask"),
             "permissions",
-            "record",
+            "object",
         ),
         (
             "invalid action",
-            Value::test_record(record! {
-                "read" => Value::test_string("prompt")
-            }),
+            serde_json::json!({ "read": "prompt" }),
             "permissions.read",
             "invalid permission action",
         ),
@@ -123,9 +119,9 @@ glob = "deny"
         )?,
         true,
     );
-    let flat_overlay = PermissionsOverlay::parse_from_cli_value(&Value::test_record(record! {
-        "read" => Value::test_string("deny"),
-        "grep" => Value::test_string("allow")
+    let flat_overlay = PermissionsOverlay::parse_from_cli_value(&serde_json::json!({
+        "read": "deny",
+        "grep": "allow"
     }))?;
 
     let nested_base = PermissionsConfig::from_toml(
@@ -139,13 +135,13 @@ glob = "deny"
         )?,
         true,
     );
-    let nested_overlay = PermissionsOverlay::parse_from_cli_value(&Value::test_record(record! {
-        "shell" => Value::test_record(record! {
-            "command" => Value::test_record(record! {
-                "kubectl delete *" => Value::test_string("deny"),
-                "*" => Value::test_string("deny")
-            })
-        })
+    let nested_overlay = PermissionsOverlay::parse_from_cli_value(&serde_json::json!({
+        "shell": {
+            "command": {
+                "kubectl delete *": "deny",
+                "*": "deny"
+            }
+        }
     }))?;
 
     // -- Exec

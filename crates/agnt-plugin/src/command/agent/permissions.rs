@@ -1,6 +1,7 @@
 use nu_plugin::EvaluatedCall;
 use nu_protocol::{LabeledError, Value};
 
+use super::closure_support::nu_value_to_json;
 use agnt_runtime::tools::authz::{PermissionsConfig, PermissionsOverlay, ToolVisibility};
 
 pub(super) fn resolve_effective_permissions_config(
@@ -19,13 +20,17 @@ pub(super) fn resolve_effective_permissions_config(
 > {
     let cli_permissions: Option<Value> = call.get_flag("permissions").ok().flatten();
 
-    // Parse CLI overlay separately so it can be re-applied during persona switches
+    // Parse CLI overlay separately so it can be re-applied during persona switches.
+    // The flag arrives as a nu value; the overlay reads JSON, so the conversion
+    // happens once here, at the plugin edge.
     let cli_overlay: Option<PermissionsOverlay> = cli_permissions
         .as_ref()
         .map(|value| {
-            PermissionsOverlay::parse_from_cli_value(value).map_err(|msg| {
-                LabeledError::new("Invalid --permissions value").with_label(msg, value.span())
-            })
+            let invalid = |detail: String| {
+                LabeledError::new("Invalid --permissions value").with_label(detail, value.span())
+            };
+            let json = nu_value_to_json(value).map_err(|e| invalid(e.to_string()))?;
+            PermissionsOverlay::parse_from_cli_value(&json).map_err(invalid)
         })
         .transpose()?;
 

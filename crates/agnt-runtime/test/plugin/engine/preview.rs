@@ -54,7 +54,7 @@ async fn test_plugin_engine_preview_renders_the_declared_content() -> Result<()>
 
     // -- Exec
     let preview = engine
-        .eval_tool(
+        .eval_command(
             "write_diagram_preview",
             arguments("graph TD; a-->b; b-->c", "diagram.md"),
             EvalClass::Tool,
@@ -85,14 +85,14 @@ async fn test_plugin_engine_preview_differs_for_different_content() -> Result<()
 
     // -- Exec
     let first = engine
-        .eval_tool(
+        .eval_command(
             "write_diagram_preview",
             arguments("graph TD; a-->b", "diagram.md"),
             EvalClass::Tool,
         )
         .await?;
     let second = engine
-        .eval_tool(
+        .eval_command(
             "write_diagram_preview",
             arguments("graph LR; x-->y", "diagram.md"),
             EvalClass::Tool,
@@ -132,7 +132,7 @@ async fn test_plugin_engine_diagram_run_answers_result_and_display() -> Result<(
 
     // -- Exec
     let answer = engine
-        .eval_tool(
+        .eval_command(
             "write_diagram",
             arguments("graph TD; a-->b", &target),
             EvalClass::Tool,
@@ -175,14 +175,14 @@ async fn test_plugin_engine_diagram_commands_write_no_file() -> Result<()> {
 
     // -- Exec
     engine
-        .eval_tool(
+        .eval_command(
             "write_diagram_preview",
             arguments("graph TD; a-->b", "diagram.md"),
             EvalClass::Tool,
         )
         .await?;
     engine
-        .eval_tool(
+        .eval_command(
             "write_diagram",
             arguments("graph TD; a-->b", "diagram.md"),
             EvalClass::Tool,

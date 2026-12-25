@@ -3,12 +3,11 @@
 
 use std::sync::{Arc, Mutex};
 
-use nu_protocol::LabeledError;
-
 use super::super::managers::{MultiAgentManager, PersonaManager, ProviderManager, ToolManager};
 use super::AgentRuntime;
 use super::PendingPermissions;
 use crate::conversation::managers::SessionManager;
+use crate::error::RuntimeError;
 use crate::tools::closure::ClosureEvaluator;
 
 impl<Prov, Tools, Sess, Persona, Multi> AgentRuntime<Prov, Tools, Sess, Persona, Multi>
@@ -135,7 +134,7 @@ where
     /// Build the erased completion model from the cached client.
     pub async fn build_dyn_model(
         &mut self,
-    ) -> Result<rig::DynModel<rig::operation::Completion>, LabeledError> {
+    ) -> Result<rig::DynModel<rig::operation::Completion>, RuntimeError> {
         self.provider.build_dyn_model().await
     }
 

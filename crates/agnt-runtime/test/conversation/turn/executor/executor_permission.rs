@@ -197,7 +197,6 @@ async fn run_turn(
                 preamble: None,
                 augmentation: None,
                 context: None,
-                span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
             MockResolver,
@@ -252,7 +251,6 @@ async fn cancelled_call_settles_its_parked_gate_once_at_turn_end() -> Result<()>
                 preamble: None,
                 augmentation: None,
                 context: None,
-                span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
             ParkingResolver {
@@ -385,7 +383,6 @@ async fn cancelled_call_settles_its_gate_through_the_resolvers_own_task() -> Res
                 preamble: None,
                 augmentation: None,
                 context: None,
-                span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
             resolver,

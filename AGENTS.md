@@ -121,9 +121,9 @@ cargo nextest run --features integration --profile integration  # integration wi
 cargo nextest run --features integration --profile ci           # CI run, JUnit output
 ```
 
-In the Nix dev shell these are wrapped as `tests` (unit only), `tests-all` (unit + integration), and `tests-integration` (integration only, with retries).
+In the Nix dev shell these are wrapped as `tests` (unit only), `tests-all` (unit + integration), and `tests-integration` (integration only, with retries), plus `tests-lua` and `tests-all-lua` for the Lua backend.
 
-The pre-push hook runs the full suite: `cargo clippy --all-features --tests -- -D warnings` lints all test code including integration modules, then `cargo nextest run --features integration --profile ci` runs everything and writes `target/nextest/ci/junit.xml`, and finally `cargo test --doc --workspace` runs all doctests.
+The pre-push hook runs the full suite: `cargo clippy --workspace --tests -- -D warnings` lints all test code including integration modules, then `cargo nextest run --features integration --profile ci` runs everything and writes `target/nextest/ci/junit.xml`, and finally `cargo test --doc --workspace` runs all doctests. `--all-features` is not a valid battery invocation: exactly one scripting backend (`plugin-nu` or `plugin-lua`) compiles into a build, so the lua variant repeats clippy and nextest with `--no-default-features --features "plugin-lua"` and `--no-default-features --features "plugin-lua,integration"` — four hooks in total. The five crates that depend on `agnt-runtime` carry the backend in their own `default` features (`default = ["agnt-runtime/plugin-nu"]`), so `cargo build -p agnt-cli` and every other single-package command resolve a backend; the workspace dep edges pass `default-features = false`, so `--no-default-features` drops every request and the lua build stays on one backend. A single-package build with `--no-default-features` therefore selects no backend and fails the guard — name one, or build the workspace with `--features plugin-lua`.
 
 The `#[cfg(all(test, feature = "integration"))]` gating in code is authoritative — there is no hand-maintained list of integration test modules. Find the files that carry the gate with:
 

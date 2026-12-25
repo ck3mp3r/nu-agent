@@ -123,7 +123,6 @@ async fn cut_reply_fails_the_turn_on_its_typed_finish_reason() -> Result<()> {
                 preamble: None,
                 augmentation: None,
                 context: None,
-                span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
             MockResolver,
@@ -138,7 +137,7 @@ async fn cut_reply_fails_the_turn_on_its_typed_finish_reason() -> Result<()> {
         failure.budget,
         Some(TurnBudget::MaxTokens),
         "the typed finish reason must decide the budget; got: {}",
-        failure.error.msg
+        failure.error
     );
     assert_eq!(
         tool_events(&events, CUT_TOOL),

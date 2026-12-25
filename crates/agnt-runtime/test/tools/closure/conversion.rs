@@ -1,19 +1,9 @@
-use super::{ClosureEvaluator, ClosureParameter, ClosureToolSpec};
+use super::{ClosureEvaluator, ClosureParameter, ClosureToolSpec, NoopEvaluator};
+use crate::error::RuntimeError;
 use crate::types::ToolDefinition;
-use nu_protocol::{BlockId, Span, Spanned, engine::Closure};
 use serde_json::json;
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
-
-struct MockEngine {
-    source: String,
-}
-
-impl ClosureEvaluator for MockEngine {
-    fn get_span_contents(&self, _span: Span) -> core::result::Result<Vec<u8>, String> {
-        Ok(self.source.as_bytes().to_vec())
-    }
-}
 
 #[test]
 fn tool_definition_from_closure_table() -> Result<()> {
@@ -227,16 +217,6 @@ fn closure_parameter_parse_table() {
     }
 }
 
-fn create_test_closure() -> Spanned<Closure> {
-    Spanned {
-        item: Closure {
-            block_id: BlockId::new(0),
-            captures: vec![],
-        },
-        span: Span::unknown(),
-    }
-}
-
 #[test]
 fn tool_definition_from_closure_takes_params_not_engine() -> Result<()> {
     let params = vec![
@@ -267,42 +247,20 @@ fn tool_definition_from_closure_takes_params_not_engine() -> Result<()> {
     Ok(())
 }
 
+/// WHEN the engine evaluates no script tool, THE seam SHALL answer the
+/// unavailable failure.
 #[test]
-fn resolve_closure_params_returns_empty_on_engine_error() {
-    struct FailingEngine;
-    impl ClosureEvaluator for FailingEngine {
-        fn get_span_contents(&self, _span: Span) -> core::result::Result<Vec<u8>, String> {
-            Err("no active call context".to_string())
-        }
-    }
-    let closure = create_test_closure();
-    let params = FailingEngine.resolve_closure_params(&closure);
-    assert!(params.is_empty());
-}
+fn noop_evaluator_answers_the_unavailable_failure() -> Result<()> {
+    // -- Exec
+    let answer = NoopEvaluator.eval_tool("greet", &json!({ "x": 1 }));
 
-#[test]
-fn resolve_closure_params_extracts_from_source() {
-    let engine = MockEngine {
-        source: "{|city_name: string| $city_name}".to_string(),
-    };
-    let closure = create_test_closure();
-    let params = engine.resolve_closure_params(&closure);
-    assert_eq!(params.len(), 1);
-    assert_eq!(params[0].name, "city_name");
-}
-
-#[test]
-fn eval_closure_default_impl_returns_error() {
-    let engine = MockEngine {
-        source: String::new(),
-    };
-    let closure = create_test_closure();
-
-    let result = engine.eval_closure(&closure, vec![], None);
-
-    let err = result.err().unwrap_or_default();
-    assert_eq!(
-        err,
-        "eval_closure not available for this engine implementation"
+    // -- Check
+    let error = answer
+        .err()
+        .ok_or("an engine that evaluates no script tool must fail the call")?;
+    assert!(
+        matches!(&error, RuntimeError::Custom(message) if message == "script tools are not available for this engine"),
+        "the failure must state that script tools are unavailable, got: {error:?}"
     );
+    Ok(())
 }

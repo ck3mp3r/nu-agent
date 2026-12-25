@@ -16,10 +16,11 @@ use crate::agent_context::AgentContext;
 use crate::bus::Bus;
 use crate::config::defaults;
 use crate::config::{PluginConfig, PluginsConfig};
+use crate::plugin::engine::EmbeddedEngine;
 use crate::plugin::engine::{EngineError, EvalClass};
 use crate::plugin::host::LogSink;
 use crate::plugin::on_prompt::PromptBudget;
-use crate::plugin::{DisplayContext, EmbeddedEngine, HostServices, PluginHost};
+use crate::plugin::{DisplayContext, HostServices, PluginHost};
 use crate::tools::authz::{
     AskApprovalHook, AskChoice, AskContext, PermissionDecision, PermissionsConfig,
     SessionGrantCache,
@@ -193,7 +194,7 @@ async fn test_plugin_host_declared_tool_registers_through_add_dynamic_tool() -> 
             let call = call.clone();
             Box::pin(async move {
                 let value = call
-                    .eval_tool("greet", arguments, EvalClass::Tool)
+                    .eval_command("greet", arguments, EvalClass::Tool)
                     .await
                     .map_err(|error| ToolExecutionError::other(error.to_string()))?;
                 Ok(ToolOutput::text(value.to_string()))

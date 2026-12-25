@@ -1,6 +1,5 @@
-use nu_protocol::{LabeledError, Value};
-
 use crate::conversation::turn::TurnEnd;
+use crate::error::RuntimeError;
 
 /// How a turn ended.
 ///
@@ -11,11 +10,11 @@ use crate::conversation::turn::TurnEnd;
 #[derive(Debug, Clone)]
 pub enum TurnOutcome {
     /// Turn completed successfully with a result value
-    Success(Value),
+    Success(serde_json::Value),
     /// Turn was cancelled by the user
     Cancelled,
     /// Turn failed with an error
-    Error(LabeledError),
+    Error(RuntimeError),
 }
 
 /// One finished turn: how it ended, and the external task whose prompt it ran.

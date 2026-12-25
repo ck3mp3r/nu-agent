@@ -13,7 +13,7 @@ use agnt_runtime::protocol::events::{
 };
 use agnt_runtime::protocol::model_switching::ModelSwitching;
 use agnt_runtime::session::management::SessionPersistence;
-use nu_protocol::{Span, Value};
+use serde_json::Value;
 
 use super::tty_fixtures::Lane;
 
@@ -141,7 +141,6 @@ impl CoreRuntime for TranscriptRuntime {
         &mut self,
         prompt: String,
         _context: Option<String>,
-        span: Span,
         _task_id: Option<String>,
     ) -> TurnEnd {
         self.wait_for_drain().await;
@@ -174,7 +173,7 @@ impl CoreRuntime for TranscriptRuntime {
             };
         }
         TurnEnd::Completed {
-            value: Value::string(prompt, span),
+            value: Value::String(prompt),
         }
     }
 }

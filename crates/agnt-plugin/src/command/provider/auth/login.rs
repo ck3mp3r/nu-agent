@@ -101,7 +101,9 @@ impl SimplePluginCommand for AgentProviderAuthLogin {
                         .map_err(|e| {
                             LabeledError::new(format!("Failed to resolve application paths: {e}"))
                         })?;
-                    let token_dir = copilot_device_login(handler, paths.copilot_token_dir).await?;
+                    let token_dir = copilot_device_login(handler, paths.copilot_token_dir)
+                        .await
+                        .map_err(|error| crate::error::plugin_error(error, call.head))?;
                     verify_copilot_login_persistence(&token_dir).map_err(LabeledError::new)?;
 
                     Ok(Value::string(

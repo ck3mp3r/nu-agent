@@ -47,4 +47,3 @@ mod yaml;
 use support::*;
 
 use super::*;
-use nu_protocol::{Value, record};

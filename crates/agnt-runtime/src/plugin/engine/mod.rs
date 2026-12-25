@@ -27,8 +27,8 @@
 //! host. The cwd lands as `$env.PWD` on that stack and on the engine state
 //! alike: the stack serves `cd`, `open`, `ls`, `^binary`, the state serves `http`.
 //!
-//! Evaluation is synchronous, because nushell's is. [`EmbeddedEngine::eval_script`]
-//! is the host's async face on it: it moves the sync eval onto the blocking pool
+//! Evaluation is synchronous, because nushell's is. Every asynchronous face on
+//! it hands the sync eval to the blocking pool
 //! ([`on_pool`](crate::session::blocking::on_pool)), so no runtime thread ever
 //! parks inside a plugin script.
 //!
@@ -38,21 +38,30 @@
 
 // region:    --- Modules
 
-mod bootstrap;
-mod declarations;
 mod error;
-mod eval;
 mod gate;
-mod session;
 mod support;
+
+#[cfg(feature = "plugin-nu")]
+mod bootstrap;
+#[cfg(feature = "plugin-nu")]
+mod declarations;
+#[cfg(feature = "plugin-nu")]
+mod eval;
+#[cfg(feature = "plugin-nu")]
+mod session;
+#[cfg(feature = "plugin-nu")]
 mod surface;
 
+#[cfg(feature = "plugin-nu")]
 use std::sync::Arc;
 
+#[cfg(feature = "plugin-nu")]
 use self::session::SessionEngine;
 
 pub use self::error::{EngineError, Result};
 pub(crate) use self::gate::{EvalClass, ToolGate};
+#[cfg(feature = "plugin-nu")]
 use self::support::lock;
 
 // endregion: --- Modules
@@ -62,9 +71,12 @@ use self::support::lock;
 /// A session's Nushell: its own declarations, variables and env, in-process.
 ///
 /// Cheap to clone: every clone reaches the same session state, which is what a
-/// host wants when it hands one engine to more than one seam.
+/// host wants when it hands one engine to more than one seam. Crate-only: a
+/// session reaches its engine through [`crate::plugin::default_engine`], so the
+/// neutral layer never names this type.
+#[cfg(feature = "plugin-nu")]
 #[derive(Clone)]
-pub struct EmbeddedEngine {
+pub(crate) struct EmbeddedEngine {
     session: Arc<SessionEngine>,
 }
 
@@ -72,51 +84,51 @@ pub struct EmbeddedEngine {
 
 // region:    --- Tests
 
-#[cfg(test)]
+#[cfg(all(test, feature = "plugin-nu"))]
 #[path = "../../../test/plugin/engine/support.rs"]
 mod engine_test_support;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "plugin-nu"))]
 #[path = "../../../test/plugin/engine/cancel.rs"]
 mod cancel_test;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "plugin-nu"))]
 #[path = "../../../test/plugin/engine/closure.rs"]
 mod closure_test;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "plugin-nu"))]
 #[path = "../../../test/plugin/engine/complete.rs"]
 mod complete_test;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "plugin-nu"))]
 #[path = "../../../test/plugin/engine/declarations.rs"]
 mod declarations_test;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "plugin-nu"))]
 #[path = "../../../test/plugin/engine/env.rs"]
 mod env_test;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "plugin-nu"))]
 #[path = "../../../test/plugin/engine/load.rs"]
 mod load_test;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "plugin-nu"))]
 #[path = "../../../test/plugin/engine/pool.rs"]
 mod pool_test;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "plugin-nu"))]
 #[path = "../../../test/plugin/engine/preview.rs"]
 mod preview_test;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "plugin-nu"))]
 #[path = "../../../test/plugin/engine/run_external.rs"]
 mod run_external_test;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "plugin-nu"))]
 #[path = "../../../test/plugin/engine/surface.rs"]
 mod surface_test;
 
-#[cfg(all(test, feature = "integration"))]
+#[cfg(all(test, feature = "plugin-nu", feature = "integration"))]
 #[path = "../../../test/plugin/engine_integration.rs"]
 mod engine_integration_test;
 

@@ -41,7 +41,7 @@ mod support;
 // fixtures are re-exported here.
 use support::*;
 
-use nu_protocol::{LabeledError, Span, Value};
+use serde_json::Value;
 use tokio::sync::mpsc;
 
 use crate::orchestrator::events::{OrchestratorEvent, UiRequestResponse, WorkerCommand};

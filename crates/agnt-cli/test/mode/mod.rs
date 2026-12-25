@@ -47,6 +47,6 @@ use super::*;
 
 use agnt_a2a::{InMemoryTaskStore, Task, TaskState};
 use agnt_runtime::bus::{AgentEvent, AgentTx, LifecycleEvent};
-use nu_protocol::{Span, Value};
+use serde_json::Value;
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;

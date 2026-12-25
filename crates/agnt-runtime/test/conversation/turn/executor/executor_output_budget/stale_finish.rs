@@ -46,7 +46,6 @@ async fn output_budget_finish_does_not_outlive_its_turn() -> Result<()> {
                 preamble: None,
                 augmentation: None,
                 context: None,
-                span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
             MockResolver,
@@ -57,14 +56,14 @@ async fn output_budget_finish_does_not_outlive_its_turn() -> Result<()> {
     // -- Check
     let err = result.expect_err("the rate-limited turn must fail");
     assert!(
-        err.error.msg.contains("rate limit"),
+        err.error.to_string().contains("rate limit"),
         "the 429 must keep its own kind; got: {}",
-        err.error.msg
+        err.error
     );
     assert!(
-        !err.error.msg.contains("output budget"),
+        !err.error.to_string().contains("output budget"),
         "the previous turn's cut must not reach this failure; got: {}",
-        err.error.msg
+        err.error
     );
     Ok(())
 }

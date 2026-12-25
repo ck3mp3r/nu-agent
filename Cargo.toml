@@ -34,15 +34,21 @@ version = "0.1.0"
 
 [workspace.dependencies]
 # Internal crates
+#
+# The five crates that depend on `agnt-runtime` carry the scripting backend in
+# their own `default` features, and `agnt-runtime`'s own default stays off every
+# edge: exactly one backend compiles into a build, so a workspace build with
+# `--no-default-features` must drop every request. A member edge that requested
+# a dependent's defaults would re-add `plugin-nu` there.
 agnt-a2a = { path = "crates/agnt-a2a" }
-agnt-acp = { path = "crates/agnt-acp" }
+agnt-acp = { path = "crates/agnt-acp", default-features = false }
 agnt-kernel = { path = "crates/agnt-kernel" }
 agnt-render = { path = "crates/agnt-render" }
-agnt-runtime = { path = "crates/agnt-runtime" }
+agnt-runtime = { path = "crates/agnt-runtime", default-features = false }
 agnt-storage = { path = "crates/agnt-storage" }
 agnt-testkit = { path = "crates/agnt-testkit" }
-agnt-tui = { path = "crates/agnt-tui" }
-agnt-tty = { path = "crates/agnt-tty" }
+agnt-tui = { path = "crates/agnt-tui", default-features = false }
+agnt-tty = { path = "crates/agnt-tty", default-features = false }
 
 # Nu ecosystem
 nu-plugin = "0.117.0"
@@ -57,6 +63,11 @@ nu-command = { version = "0.117.0", default-features = false, features = [
   "network",
   "rustls-tls",
 ] }
+
+# Lua backend: vendored PUC Lua 5.4, the one dependency the Lua scripting
+# backend adds. `serde` converts a declared manifest table to JSON. The `send`
+# feature stays off: the backend holds a Lua state per declare call only.
+mlua = { version = "0.12", features = ["lua54", "vendored", "serde"] }
 
 # LLM / AI
 rig = { version = "0.47", default-features = false, features = ["agent", "derive", "reqwest", "test-utils"] }

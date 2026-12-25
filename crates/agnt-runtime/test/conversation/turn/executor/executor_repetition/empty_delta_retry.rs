@@ -60,7 +60,6 @@ async fn repetition_stop_empty_delta_retry_writes_no_placeholder() -> Result<()>
                 preamble: None,
                 augmentation: None,
                 context: None,
-                span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
             MockResolver,

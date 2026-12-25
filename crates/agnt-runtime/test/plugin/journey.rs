@@ -8,7 +8,6 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use nu_protocol::Span;
 use rig::test_utils::{MockCompletionModel, MockStreamEvent};
 
 use super::Result;
@@ -71,7 +70,7 @@ async fn test_plugin_journey_tool_returns_the_script_value() -> Result<()> {
     expect_completed(
         harness
             .runtime
-            .execute_turn("greet Ada".to_string(), None, Span::test_data(), None)
+            .execute_turn("greet Ada".to_string(), None, None)
             .await,
     )?;
 
@@ -122,12 +121,7 @@ async fn test_plugin_journey_on_prompt_augments_the_prompt() -> Result<()> {
     expect_completed(
         harness
             .runtime
-            .execute_turn(
-                "remember the milk".to_string(),
-                None,
-                Span::test_data(),
-                None,
-            )
+            .execute_turn("remember the milk".to_string(), None, None)
             .await,
     )?;
 
@@ -162,12 +156,7 @@ async fn test_plugin_journey_failing_on_prompt_leaves_the_prompt_unchanged() -> 
     let value = expect_completed(
         harness
             .runtime
-            .execute_turn(
-                "remember the milk".to_string(),
-                None,
-                Span::test_data(),
-                None,
-            )
+            .execute_turn("remember the milk".to_string(), None, None)
             .await,
     )?;
 
@@ -203,12 +192,7 @@ async fn test_plugin_journey_on_prompt_stops_at_the_budget() -> Result<()> {
     expect_completed(
         harness
             .runtime
-            .execute_turn(
-                "remember the milk".to_string(),
-                None,
-                Span::test_data(),
-                None,
-            )
+            .execute_turn("remember the milk".to_string(), None, None)
             .await,
     )?;
 
@@ -257,12 +241,7 @@ async fn test_plugin_journey_lifecycle_handlers_write_their_journal() -> Result<
     } = harness;
     let turn = tokio::spawn(async move {
         runtime
-            .execute_turn(
-                "remember the milk".to_string(),
-                None,
-                Span::test_data(),
-                None,
-            )
+            .execute_turn("remember the milk".to_string(), None, None)
             .await
     });
     let completed = wait_for_signal(&root.join("turn-complete.txt")).await?;
@@ -312,12 +291,7 @@ async fn test_plugin_journey_failing_turn_complete_does_not_fail_the_turn() -> R
     // -- Exec
     let end = harness
         .runtime
-        .execute_turn(
-            "remember the milk".to_string(),
-            None,
-            Span::test_data(),
-            None,
-        )
+        .execute_turn("remember the milk".to_string(), None, None)
         .await;
 
     // -- Check
@@ -364,7 +338,7 @@ async fn test_plugin_journey_cancel_kills_the_run_child() -> Result<()> {
     // -- Exec
     let turn = tokio::spawn(async move {
         runtime
-            .execute_turn("spawn the tree".to_string(), None, Span::test_data(), None)
+            .execute_turn("spawn the tree".to_string(), None, None)
             .await
     });
     let child_pid = wait_for_child_pid(&pid_file).await?;
@@ -388,7 +362,7 @@ async fn test_plugin_journey_cancel_kills_the_run_child() -> Result<()> {
 // region:    --- Support
 
 /// The response value a completed turn reports.
-fn expect_completed(end: TurnEnd) -> Result<nu_protocol::Value> {
+fn expect_completed(end: TurnEnd) -> Result<serde_json::Value> {
     match end {
         TurnEnd::Completed { value } => Ok(value),
         TurnEnd::Failed(failure) => {

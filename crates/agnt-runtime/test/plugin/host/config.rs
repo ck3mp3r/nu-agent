@@ -10,7 +10,8 @@ use std::path::Path;
 use nu_protocol::Value;
 
 use crate::config::PluginConfig;
-use crate::plugin::{DisplayContext, EmbeddedEngine, HostServices};
+use crate::plugin::engine::EmbeddedEngine;
+use crate::plugin::{DisplayContext, HostServices};
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 

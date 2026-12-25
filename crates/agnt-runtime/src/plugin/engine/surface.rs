@@ -26,7 +26,7 @@ use crate::plugin::host::{HostServices, LogSink};
 /// is the session's name: a later `add_decl` for the same name wins, and the
 /// session must have the host's managed `exec`, never nushell's process-replacing
 /// one.
-pub(super) fn register_surface<S: LogSink>(
+pub(super) fn register_surface<S: LogSink + Clone>(
     working_set: &mut StateWorkingSet,
     host: &HostServices,
     sink: S,

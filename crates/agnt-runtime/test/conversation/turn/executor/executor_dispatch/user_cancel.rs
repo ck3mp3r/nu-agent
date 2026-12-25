@@ -65,7 +65,6 @@ async fn dispatch_user_cancel_without_a_reason_sends_the_notice_before_completed
         .dispatch_result(
             Ok(cancelled_result(None, Vec::new(), None, "", None)),
             "the prompt".to_string(),
-            nu_protocol::Span::test_data(),
             std::time::Instant::now(),
             None,
             None,
@@ -116,7 +115,6 @@ async fn dispatch_user_cancel_with_the_hook_reason_sends_the_notice_before_compl
                 Some(StopCause::UserCancelled),
             )),
             "the prompt".to_string(),
-            nu_protocol::Span::test_data(),
             std::time::Instant::now(),
             None,
             None,

@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use agnt_kernel::SessionRecord;
 use agnt_storage::TranscriptRehydrate;
-use nu_protocol::LabeledError;
 
+use crate::error::RuntimeError;
 use crate::session::RigStoreConfig;
 use crate::session::transcript::{conversation_entries, record_log};
 
@@ -37,7 +37,7 @@ pub(crate) async fn read_records(
     rig: &RigStoreConfig,
     store: &Arc<dyn rig_memory::Store>,
     session_id: &str,
-) -> Result<Vec<SessionRecord>, LabeledError> {
+) -> Result<Vec<SessionRecord>, RuntimeError> {
     let facts = read_facts(rig, session_id).await?;
     let rows = read_rows(rig, session_id).await;
     if !rows.is_empty() {

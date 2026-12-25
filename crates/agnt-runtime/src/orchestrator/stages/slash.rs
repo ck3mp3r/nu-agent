@@ -57,7 +57,6 @@ impl SlashStage {
             .worker_tx
             .send(WorkerCommand::ExecuteTurn {
                 prompt,
-                span: ctx.span,
                 task_id,
                 payload,
             })

@@ -26,9 +26,9 @@ async fn worker_result_processed_before_model_switch_result() -> Result<()> {
     let mut ctx = make_ctx(worker_tx, blocking_tx, concurrent_tx, bus, state);
     session
         .handle_outcome(
-            TurnResult::from_end(TurnEnd::Failed(TurnFailure::from_error(LabeledError::new(
-                "turn failed",
-            )))),
+            TurnResult::from_end(TurnEnd::Failed(TurnFailure::from_error(
+                RuntimeError::Custom("turn failed".to_string()),
+            ))),
             &mut ctx,
         )
         .await;
@@ -57,7 +57,7 @@ async fn worker_result_processed_before_model_switch_result() -> Result<()> {
     Ok(())
 }
 
-/// The stage must pass the LabeledError message through verbatim — it adds no
+/// The stage must pass the runtime error's message through verbatim — it adds no
 /// "Turn failed: " prefix (the executor owns the prefix).
 #[tokio::test]
 async fn turn_error_warning_passes_message_verbatim() -> Result<()> {
@@ -81,9 +81,9 @@ async fn turn_error_warning_passes_message_verbatim() -> Result<()> {
     // -- Exec
     session
         .handle_outcome(
-            TurnResult::from_end(TurnEnd::Failed(TurnFailure::from_error(LabeledError::new(
-                "Turn failed: output budget exhausted",
-            )))),
+            TurnResult::from_end(TurnEnd::Failed(TurnFailure::from_error(
+                RuntimeError::Custom("Turn failed: output budget exhausted".to_string()),
+            ))),
             &mut ctx,
         )
         .await;

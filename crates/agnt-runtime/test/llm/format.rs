@@ -2,7 +2,7 @@ use super::*;
 
 use crate::config::Config;
 use crate::types::{AssistantContent, CallId, Text, ToolCall, ToolFunction, ToolName};
-use nu_protocol::{Span, Value};
+use serde_json::Value;
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -35,34 +35,31 @@ fn config() -> Config {
     }
 }
 
-/// Read a field of a `Value::Record`.
+/// Read a field of a JSON object.
 fn field<'a>(value: &'a Value, key: &str) -> Result<&'a Value> {
-    match value {
-        Value::Record { val, .. } => val
-            .get(key)
-            .ok_or_else(|| format!("record must have field '{key}'").into()),
-        other => Err(format!("expected a record, got {other:?}").into()),
-    }
+    value
+        .get(key)
+        .ok_or_else(|| format!("object must have field '{key}'").into())
 }
 
-/// Read the elements of a `Value::List`.
+/// Read the elements of a JSON array.
 fn items(value: &Value) -> Result<&[Value]> {
-    match value {
-        Value::List { vals, .. } => Ok(vals),
-        other => Err(format!("expected a list, got {other:?}").into()),
-    }
+    value
+        .as_array()
+        .map(Vec::as_slice)
+        .ok_or_else(|| format!("expected a list, got {value:?}").into())
 }
 
 fn as_str(value: &Value) -> Result<&str> {
     value
         .as_str()
-        .map_err(|e| format!("expected a string, got {e:?}").into())
+        .ok_or_else(|| format!("expected a string, got {value:?}").into())
 }
 
 fn as_int(value: &Value) -> Result<i64> {
     value
-        .as_int()
-        .map_err(|e| format!("expected an int, got {e:?}").into())
+        .as_i64()
+        .ok_or_else(|| format!("expected an int, got {value:?}").into())
 }
 
 fn tool_name(name: &str) -> Result<ToolName> {
@@ -80,7 +77,7 @@ fn test_llm_format_response_identity_and_usage() -> Result<()> {
     let config = config();
 
     // -- Exec
-    let value = format_response(&llm_response, &config, None, Span::unknown());
+    let value = format_response(&llm_response, &config, None);
 
     // -- Check
     assert_eq!(as_str(field(&value, "response")?)?, "hello there");
@@ -109,7 +106,7 @@ fn test_llm_format_response_identity_and_usage() -> Result<()> {
     );
 
     // -- Exec & Check: a session id is included when present
-    let value = format_response(&llm_response, &config, Some("sess-1"), Span::unknown());
+    let value = format_response(&llm_response, &config, Some("sess-1"));
     let meta = field(&value, "_meta")?;
     assert_eq!(as_str(field(meta, "session_id")?)?, "sess-1");
     Ok(())
@@ -133,7 +130,7 @@ fn test_llm_format_response_tool_calls() -> Result<()> {
     }];
     let config = config();
 
-    let value = format_response(&llm_response, &config, None, Span::unknown());
+    let value = format_response(&llm_response, &config, None);
     let calls = items(field(field(&value, "_meta")?, "tool_calls")?)?;
     assert_eq!(
         calls.len(),
@@ -161,7 +158,7 @@ fn test_llm_format_response_tool_calls() -> Result<()> {
         details: None,
     }];
 
-    let value = format_response(&llm_response, &config, None, Span::unknown());
+    let value = format_response(&llm_response, &config, None);
     let calls = items(field(field(&value, "_meta")?, "tool_calls")?)?;
     let call = calls.first().ok_or("should have one tool call")?;
     for absent in ["source", "error_kind", "message", "details"] {
@@ -178,7 +175,7 @@ fn test_llm_format_response_tool_calls() -> Result<()> {
         ToolFunction::new(tool_name("read")?, serde_json::json!({"path": "/tmp/x"})),
     ))];
 
-    let value = format_response(&llm_response, &config, None, Span::unknown());
+    let value = format_response(&llm_response, &config, None);
     let calls = items(field(field(&value, "_meta")?, "tool_calls")?)?;
     assert_eq!(calls.len(), 1, "one tool call must yield one entry");
     let call = calls.first().ok_or("should have one tool call")?;
@@ -193,7 +190,7 @@ fn test_llm_format_response_tool_calls() -> Result<()> {
         AssistantContent::text("also not a tool call"),
     ];
 
-    let value = format_response(&llm_response, &config, None, Span::unknown());
+    let value = format_response(&llm_response, &config, None);
     assert!(
         items(field(field(&value, "_meta")?, "tool_calls")?)?.is_empty(),
         "non-tool-call content must not produce tool call entries"

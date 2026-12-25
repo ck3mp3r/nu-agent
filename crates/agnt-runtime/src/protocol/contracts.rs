@@ -1,7 +1,5 @@
 // region:    --- Modules
 
-use nu_protocol::Span;
-
 use crate::conversation::turn::TurnEnd;
 use crate::orchestrator::events::OrchestratorEvent;
 
@@ -31,7 +29,6 @@ pub trait CoreRuntime {
         &mut self,
         prompt: String,
         context: Option<String>,
-        span: Span,
         // The external task that queued this prompt, or `None` for a user
         // submit. It is the turn's own spine attribution.
         task_id: Option<String>,

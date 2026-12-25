@@ -79,8 +79,8 @@ pub enum CompletionErrorCategory {
 /// Returns a user-visible error message for a given `CompletionErrorKind`.
 ///
 /// The message describes what went wrong in human-readable terms. Called by the
-/// hard-error path in `TurnExecutor::execute` to produce the `LabeledError` returned
-/// to the Nushell caller.
+/// hard-error path in `TurnExecutor::execute` to produce the `RuntimeError`
+/// returned to the caller.
 pub(super) fn kind_to_user_msg(kind: &CompletionErrorKind, raw_msg: &str) -> String {
     match kind {
         CompletionErrorKind::ToolStructure => {

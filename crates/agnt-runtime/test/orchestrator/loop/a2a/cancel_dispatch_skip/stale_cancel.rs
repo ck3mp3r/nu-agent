@@ -160,7 +160,7 @@ async fn run_wire_requeueing(
     tokio::time::sleep(INTAKE_SETTLE).await;
     worker_result_tx
         .send(TurnResult::from_end(TurnEnd::Completed {
-            value: Value::nothing(Span::test_data()),
+            value: Value::Null,
         }))
         .await
         .map_err(|_| "the worker result channel should be open".to_string())?;
@@ -190,10 +190,8 @@ async fn run_wire_requeueing(
     };
 
     if let Some(task_id) = &dispatched {
-        let ended = TurnResult::from_end(TurnEnd::Completed {
-            value: Value::nothing(Span::test_data()),
-        })
-        .with_task_id(Some(task_id.clone()));
+        let ended = TurnResult::from_end(TurnEnd::Completed { value: Value::Null })
+            .with_task_id(Some(task_id.clone()));
         worker_result_tx
             .send(ended)
             .await

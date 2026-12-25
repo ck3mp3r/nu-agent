@@ -27,6 +27,7 @@ mod gate_channels;
 mod harness;
 #[path = "runtime/lifecycle.rs"]
 mod lifecycle;
+#[cfg(all(test, feature = "plugin-nu"))]
 #[path = "runtime/lifecycle_dispatch.rs"]
 mod lifecycle_dispatch;
 #[path = "runtime/mcp.rs"]

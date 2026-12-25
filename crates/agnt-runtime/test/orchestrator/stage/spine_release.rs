@@ -41,9 +41,9 @@ async fn failed_turn_publishes_spine_turn_completed() -> Result<()> {
     // -- Exec: a user turn carries no task id.
     session
         .handle_outcome(
-            TurnResult::from_end(TurnEnd::Failed(TurnFailure::from_error(LabeledError::new(
-                "provider exploded",
-            ))))
+            TurnResult::from_end(TurnEnd::Failed(TurnFailure::from_error(
+                RuntimeError::Custom("provider exploded".to_string()),
+            )))
             .with_task_id(None),
             &mut ctx,
         )
@@ -82,9 +82,9 @@ async fn failed_external_turn_publishes_spine_beside_task_failed() -> Result<()>
     // -- Exec: the result carries the task the turn ran for.
     session
         .handle_outcome(
-            TurnResult::from_end(TurnEnd::Failed(TurnFailure::from_error(LabeledError::new(
-                "provider exploded",
-            ))))
+            TurnResult::from_end(TurnEnd::Failed(TurnFailure::from_error(
+                RuntimeError::Custom("provider exploded".to_string()),
+            )))
             .with_task_id(Some("task-1".to_string())),
             &mut ctx,
         )
@@ -129,7 +129,7 @@ async fn successful_turn_publishes_no_spine_step() -> Result<()> {
     session
         .handle_outcome(
             TurnResult::from_end(TurnEnd::Completed {
-                value: Value::string("done", Span::test_data()),
+                value: Value::String("done".to_string()),
             })
             .with_task_id(Some("task-3".to_string())),
             &mut ctx,
@@ -170,10 +170,8 @@ async fn cancelled_turn_publishes_no_spine_step() -> Result<()> {
     // -- Exec
     session
         .handle_outcome(
-            TurnResult::from_end(TurnEnd::Cancelled {
-                value: Value::nothing(Span::test_data()),
-            })
-            .with_task_id(Some("task-2".to_string())),
+            TurnResult::from_end(TurnEnd::Cancelled { value: Value::Null })
+                .with_task_id(Some("task-2".to_string())),
             &mut ctx,
         )
         .await;

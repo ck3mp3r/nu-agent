@@ -2,10 +2,10 @@
 
 use super::decision::PermissionAction;
 
-pub(super) fn value_to_action(value: &nu_protocol::Value) -> Result<PermissionAction, String> {
+pub(super) fn value_to_action(value: &serde_json::Value) -> Result<PermissionAction, String> {
     let action_str = value
         .as_str()
-        .map_err(|_| "permission action must be a string".to_string())?;
+        .ok_or_else(|| "permission action must be a string".to_string())?;
     PermissionAction::from_str(action_str)
         .ok_or_else(|| format!("invalid permission action '{action_str}'"))
 }

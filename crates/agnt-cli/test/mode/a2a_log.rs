@@ -43,7 +43,7 @@ async fn apply_task_terminal_completes_the_task_once() -> Result<()> {
     let bus = agnt_runtime::bus::Bus::default();
     let mut lifecycle_rx = bus.lifecycle().subscribe();
     let lifecycle = bus.lifecycle();
-    let result: crate::error::Result<Value> = Ok(Value::string("done", Span::unknown()));
+    let result: crate::error::Result<Value> = Ok(Value::String("done".to_string()));
     let store_handle = Some(std::sync::Arc::new(store));
 
     // -- Exec
@@ -108,7 +108,7 @@ async fn queued_tasks_are_served_in_order_each_with_one_terminal() -> Result<()>
     let mut lifecycle_rx = bus.lifecycle().subscribe();
     let lifecycle = bus.lifecycle();
     let store_handle = Some(std::sync::Arc::clone(&store));
-    let ok: crate::error::Result<Value> = Ok(Value::string("done", Span::unknown()));
+    let ok: crate::error::Result<Value> = Ok(Value::String("done".to_string()));
 
     // -- Exec: served one at a time, in arrival order.
     apply_task_terminal(&first.id, &store_handle, lifecycle, &ok);
@@ -148,7 +148,7 @@ async fn apply_task_terminal_without_a_store_writes_nothing() -> Result<()> {
     let bus = agnt_runtime::bus::Bus::default();
     let mut lifecycle_rx = bus.lifecycle().subscribe();
     let lifecycle = bus.lifecycle();
-    let result: crate::error::Result<Value> = Ok(Value::string("done", Span::unknown()));
+    let result: crate::error::Result<Value> = Ok(Value::String("done".to_string()));
 
     // -- Exec
     apply_task_terminal("task-without-store", &None, lifecycle, &result);

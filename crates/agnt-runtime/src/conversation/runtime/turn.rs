@@ -3,14 +3,13 @@
 
 use std::sync::{Arc, Mutex};
 
-use nu_protocol::Span;
-
 use super::super::managers::{MultiAgentManager, PersonaManager, ProviderManager, ToolManager};
 use super::super::turn::TurnEnd;
 use super::AgentRuntime;
 use super::build_system_preamble;
 use crate::conversation::managers::SessionManager;
 use crate::conversation::state::permission::GateTeardown;
+use crate::error::RuntimeError;
 use crate::plugin::on_prompt::PromptBudget;
 use crate::protocol::contracts::CoreRuntime;
 
@@ -30,7 +29,6 @@ where
         &mut self,
         prompt: String,
         context: Option<String>,
-        span: Span,
         task_id: Option<String>,
     ) -> TurnEnd {
         use super::super::turn::TurnFailure;
@@ -134,8 +132,8 @@ where
             // handle on it, so a switch landing after this turn cannot change
             // the model this one already read.
             let Some(turn_model) = self.dyn_model.try_built() else {
-                return TurnEnd::Failed(TurnFailure::from_error(nu_protocol::LabeledError::new(
-                    "the session has no model to run this turn on",
+                return TurnEnd::Failed(TurnFailure::from_error(RuntimeError::Custom(
+                    "the session has no model to run this turn on".to_string(),
                 )));
             };
             let mut executor = TurnExecutor::new(
@@ -187,7 +185,6 @@ where
                             preamble,
                             augmentation,
                             context,
-                            span,
                             task_id,
                         },
                         resolver,
@@ -216,7 +213,6 @@ where
                             preamble,
                             augmentation,
                             context,
-                            span,
                             task_id,
                         },
                         permission_resolver,
@@ -239,7 +235,6 @@ where
                             preamble,
                             augmentation,
                             context,
-                            span,
                             task_id,
                         },
                         permission_resolver,
@@ -264,7 +259,6 @@ where
                     response_data,
                     self.provider.provider_config(),
                     self.final_session_id.as_deref(),
-                    span,
                 ),
             },
             Err(failure) => TurnEnd::Failed(*failure),

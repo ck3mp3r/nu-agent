@@ -8,7 +8,8 @@ use nu_protocol::{Value, record};
 use serde_json::{Value as JsonValue, json};
 
 use crate::config::PluginConfig;
-use crate::plugin::{DisplayContext, EmbeddedEngine, HostServices};
+use crate::plugin::engine::EmbeddedEngine;
+use crate::plugin::{DisplayContext, HostServices};
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 

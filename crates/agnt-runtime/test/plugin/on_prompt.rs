@@ -14,7 +14,8 @@ use super::{
     Augmentation, ON_PROMPT_BUDGET_TOKENS, PromptBudget, PromptContext, PromptError, PromptFilters,
     PromptHandler, ScriptPromptHandler,
 };
-use crate::plugin::{EmbeddedEngine, HostServices};
+use crate::plugin::HostServices;
+use crate::plugin::engine::EmbeddedEngine;
 
 // endregion: --- Modules
 

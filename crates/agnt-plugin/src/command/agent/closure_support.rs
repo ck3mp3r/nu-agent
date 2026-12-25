@@ -1,5 +1,63 @@
-use nu_protocol::{Span, Value, shell_error::generic::GenericError};
+//! The nu-typed half of the plugin's script-tool edges: the closure handle the
+//! plugin engine owns, and the two JSON↔Value conversions those edges perform.
+
+// region:    --- Modules
+
+use agnt_runtime::tools::closure::ClosureParameter;
+use nu_protocol::shell_error::generic::GenericError;
+use nu_protocol::{Span, Spanned, Value, engine::Closure};
 use serde_json::Value as JsonValue;
+
+// endregion: --- Modules
+
+// region:    --- Types
+
+/// A closure with pre-extracted parameter metadata.
+///
+/// The handle is the engine's own value, so it lives with the evaluator that
+/// owns the engine, never in the neutral registry. Parameters are resolved
+/// eagerly against the original engine before it is cloned, avoiding the
+/// dead-context problem.
+#[derive(Debug, Clone)]
+pub(crate) struct ResolvedClosure {
+    pub(super) closure: Spanned<Closure>,
+    pub(super) params: Vec<ClosureParameter>,
+}
+
+// endregion: --- Types
+
+// region:    --- ResolvedClosure
+
+impl ResolvedClosure {
+    /// The positional arguments one call passes to the closure.
+    ///
+    /// An object argument feeds the closure's parameters in `params` order, an
+    /// absent parameter answering nothing; any other value is the closure's one
+    /// positional argument. This is the one edge where a call's JSON arguments
+    /// become the engine's own values.
+    pub(super) fn positional_args(
+        &self,
+        args: &JsonValue,
+    ) -> Result<Vec<Value>, Box<GenericError>> {
+        let span = self.closure.span;
+        let Some(fields) = args.as_object() else {
+            return Ok(vec![json_to_nu_value(args, span)?]);
+        };
+        let mut positional = Vec::with_capacity(self.params.len());
+        for param in &self.params {
+            let value = match fields.get(&param.name) {
+                Some(value) => json_to_nu_value(value, span)?,
+                None => Value::nothing(span),
+            };
+            positional.push(value);
+        }
+        Ok(positional)
+    }
+}
+
+// endregion: --- ResolvedClosure
+
+// region:    --- Conversions
 
 /// Convert a serde_json::Value to nu_protocol::Value.
 ///
@@ -11,7 +69,7 @@ use serde_json::Value as JsonValue;
 ///
 /// # Returns
 /// A Nushell Value, or ShellError if conversion fails
-pub fn json_to_nu_value(json: &JsonValue, span: Span) -> Result<Value, Box<GenericError>> {
+pub(super) fn json_to_nu_value(json: &JsonValue, span: Span) -> Result<Value, Box<GenericError>> {
     match json {
         JsonValue::Null => Ok(Value::nothing(span)),
         JsonValue::Bool(b) => Ok(Value::bool(*b, span)),
@@ -55,7 +113,7 @@ pub fn json_to_nu_value(json: &JsonValue, span: Span) -> Result<Value, Box<Gener
 ///
 /// # Returns
 /// A JSON value, or ShellError if conversion fails
-pub fn nu_value_to_json(value: &Value) -> Result<JsonValue, Box<GenericError>> {
+pub(super) fn nu_value_to_json(value: &Value) -> Result<JsonValue, Box<GenericError>> {
     match value {
         Value::Nothing { .. } => Ok(JsonValue::Null),
         Value::Bool { val, .. } => Ok(JsonValue::Bool(*val)),
@@ -90,10 +148,12 @@ pub fn nu_value_to_json(value: &Value) -> Result<JsonValue, Box<GenericError>> {
     }
 }
 
+// endregion: --- Conversions
+
 // region:    --- Tests
 
 #[cfg(test)]
-#[path = "../../../test/tools/handler/conversion.rs"]
-mod conversion_test;
+#[path = "../../../test/command/agent/closure_support.rs"]
+mod test;
 
 // endregion: --- Tests

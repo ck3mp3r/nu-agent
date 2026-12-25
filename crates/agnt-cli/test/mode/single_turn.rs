@@ -3,6 +3,7 @@
 
 use super::*;
 
+use agnt_runtime::RuntimeError;
 use agnt_runtime::conversation::turn::{TurnEnd, TurnFailure};
 
 /// A runtime that records the turns it runs, publishes no lifecycle step, and
@@ -20,14 +21,13 @@ impl agnt_runtime::protocol::contracts::CoreRuntime for SingleTurnRuntime {
         &mut self,
         prompt: String,
         _context: Option<String>,
-        span: Span,
         task_id: Option<String>,
     ) -> TurnEnd {
         self.prompts.push(prompt);
         self.task_ids.push(task_id);
-        self.turn_end.clone().unwrap_or(TurnEnd::Completed {
-            value: Value::nothing(span),
-        })
+        self.turn_end
+            .clone()
+            .unwrap_or(TurnEnd::Completed { value: Value::Null })
     }
 }
 
@@ -39,15 +39,9 @@ async fn test_mode_run_single_turn_dispatches_exactly_one_unattributed_turn() ->
     let mut runtime = SingleTurnRuntime::default();
 
     // -- Exec
-    agnt_runtime::orchestrator::run_single_turn(
-        &mut runtime,
-        None,
-        "hello".to_string(),
-        None,
-        Span::unknown(),
-    )
-    .await
-    .map_err(|e| format!("single turn: {e}"))?;
+    agnt_runtime::orchestrator::run_single_turn(&mut runtime, None, "hello".to_string(), None)
+        .await
+        .map_err(|e| format!("single turn: {e}"))?;
 
     // -- Check: one dispatch, carrying no task attribution. The turn executor
     // owns the spine bracket, so the dispatch layer publishes none.
@@ -82,7 +76,6 @@ async fn test_mode_run_single_turn_carries_the_caller_task_id() -> Result<()> {
         Some("peer-task-1".to_string()),
         "hello".to_string(),
         None,
-        Span::unknown(),
     )
     .await
     .map_err(|e| format!("single turn: {e}"))?;
@@ -102,7 +95,7 @@ async fn test_mode_run_single_turn_carries_the_caller_task_id() -> Result<()> {
 #[tokio::test]
 async fn test_mode_run_single_turn_maps_a_cancelled_end_to_ok() -> Result<()> {
     // -- Setup & Fixtures
-    let value = Value::string("stopped response", Span::unknown());
+    let value = Value::String("stopped response".to_string());
     let mut runtime = SingleTurnRuntime {
         turn_end: Some(TurnEnd::Cancelled {
             value: value.clone(),
@@ -111,14 +104,9 @@ async fn test_mode_run_single_turn_maps_a_cancelled_end_to_ok() -> Result<()> {
     };
 
     // -- Exec
-    let result = agnt_runtime::orchestrator::run_single_turn(
-        &mut runtime,
-        None,
-        "hello".to_string(),
-        None,
-        Span::unknown(),
-    )
-    .await;
+    let result =
+        agnt_runtime::orchestrator::run_single_turn(&mut runtime, None, "hello".to_string(), None)
+            .await;
 
     // -- Check
     let returned = result.map_err(|e| format!("a cancelled turn must map to Ok: {e}"))?;
@@ -136,23 +124,18 @@ async fn test_mode_run_single_turn_maps_a_failed_end_to_err() -> Result<()> {
     // -- Setup & Fixtures
     let mut runtime = SingleTurnRuntime {
         turn_end: Some(TurnEnd::Failed(TurnFailure::from_error(
-            nu_protocol::LabeledError::new("the provider refused the turn"),
+            RuntimeError::Custom("the provider refused the turn".to_string()),
         ))),
         ..Default::default()
     };
 
     // -- Exec
-    let result = agnt_runtime::orchestrator::run_single_turn(
-        &mut runtime,
-        None,
-        "hello".to_string(),
-        None,
-        Span::unknown(),
-    )
-    .await;
+    let result =
+        agnt_runtime::orchestrator::run_single_turn(&mut runtime, None, "hello".to_string(), None)
+            .await;
 
     // -- Check
     let err = result.err().ok_or("a failed turn must map to Err")?;
-    assert_eq!(err.msg, "the provider refused the turn");
+    assert_eq!(err.to_string(), "the provider refused the turn");
     Ok(())
 }

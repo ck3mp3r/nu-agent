@@ -16,14 +16,8 @@ pub(crate) fn resolve_persona(
 ) -> Result<PersonaResolution, LabeledError> {
     let (_agent_name, cli_name) = super::args::extract_agent_flags(call);
 
-    let resolution = resolve_persona_seam(
-        agent_name,
-        cli_name,
-        agents_config,
-        cwd,
-        agents_dir,
-        call.head,
-    )?;
+    let resolution = resolve_persona_seam(agent_name, cli_name, agents_config, cwd, agents_dir)
+        .map_err(|error| crate::error::plugin_error(error, call.head))?;
 
     log::debug!("resolved agent_identity={:?}", resolution.agent_identity);
     log::debug!(

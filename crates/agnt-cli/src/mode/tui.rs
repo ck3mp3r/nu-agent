@@ -20,7 +20,7 @@ use agnt_tui::TuiInteractiveUi;
 use agnt_tui::platform::terminal::TerminalLifecycle;
 use agnt_tui::runtime::{AnsiTerminalBackend, TuiRuntimeRenderer};
 use agnt_tui::state::ActivePicker;
-use nu_protocol::Value;
+use serde_json::Value;
 
 use crate::error::{Error, Result};
 

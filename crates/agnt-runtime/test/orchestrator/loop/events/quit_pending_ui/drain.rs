@@ -262,7 +262,7 @@ async fn switch_queued_behind_the_turn_result_applies_on_the_result() -> Result<
         .await?;
     worker_result_tx
         .send(TurnResult::from_end(TurnEnd::Completed {
-            value: Value::nothing(Span::test_data()),
+            value: Value::Null,
         }))
         .await?;
     // The closed result channel is the loop's exit once the result is read.

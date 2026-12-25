@@ -2,12 +2,12 @@
 //! point. The loop owner composes the stages and drives this engine;
 //! [`run_single_turn`] drives one turn without the loop.
 
-use nu_protocol::{LabeledError, Value};
 use tokio::sync::mpsc;
 
 use super::SourceChannels;
 use crate::bus::RequestCancel;
 use crate::conversation::turn::TurnEnd;
+use crate::error::RuntimeError;
 use crate::orchestrator::events::{OrchestratorEvent, WorkerCommand};
 use crate::orchestrator::external::ExternalTaskStore;
 use crate::orchestrator::handlers::{CANCELLED_BY_USER_REASON, WORKER_BUSY_REASON};
@@ -30,8 +30,7 @@ pub async fn run_single_turn<R>(
     task_id: Option<String>,
     prompt: String,
     context: Option<String>,
-    span: nu_protocol::Span,
-) -> Result<Value, LabeledError>
+) -> Result<serde_json::Value, RuntimeError>
 where
     R: CoreRuntime,
 {
@@ -40,7 +39,7 @@ where
     // spine bracket carries the attribution the caller holds in hand. The
     // write-back itself is the caller's: this seam runs the turn, it does not
     // transition a store.
-    match runtime.execute_turn(prompt, context, span, task_id).await {
+    match runtime.execute_turn(prompt, context, task_id).await {
         // A stop is not an error for a one-shot turn: the turn's own response
         // is what the caller prints, exactly as before the end was typed.
         TurnEnd::Completed { value } | TurnEnd::Cancelled { value } => Ok(value),
@@ -65,7 +64,7 @@ pub(crate) async fn run_orchestrator_loop<S, P, U, Se, E>(
     mut sources: SourceChannels<'_, E>,
     stages: Stages<'_, S, P, U, Se>,
     ctx: &mut OrchestrationContext<'_>,
-) -> Result<(), LabeledError>
+) -> Result<(), RuntimeError>
 where
     S: SlashHandler,
     P: PermissionHandler,
@@ -238,7 +237,7 @@ where
                         }
                     }
                     OrchestratorEvent::FatalError(message) => {
-                        return Err(LabeledError::new(message));
+                        return Err(RuntimeError::Custom(message));
                     }
                 }
             }

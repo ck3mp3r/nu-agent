@@ -50,7 +50,6 @@ impl CoreRuntime for CancellableBlockingRuntime {
         &mut self,
         prompt: String,
         _context: Option<String>,
-        span: Span,
         _task_id: Option<String>,
     ) -> TurnEnd {
         self.prompts
@@ -75,7 +74,7 @@ impl CoreRuntime for CancellableBlockingRuntime {
                             },
                         );
                         return TurnEnd::Cancelled {
-                            value: Value::nothing(span),
+                            value: Value::Null,
                         };
                     }
                 }
@@ -90,9 +89,7 @@ impl CoreRuntime for CancellableBlockingRuntime {
             task_id: None,
             duration_ms: 0,
         });
-        TurnEnd::Completed {
-            value: Value::nothing(span),
-        }
+        TurnEnd::Completed { value: Value::Null }
     }
 }
 
@@ -165,7 +162,6 @@ async fn matching_a2a_task_cancel_sets_cancel_requested() -> TResult {
             .with_bus(bus)
             .with_task_cancel_rx(Some(cancel_rx))
             .with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let runtime = handed_back(runtime)?;
@@ -225,7 +221,6 @@ async fn non_matching_a2a_task_cancel_does_not_set_cancel_requested() -> TResult
             .with_bus(bus)
             .with_task_cancel_rx(Some(cancel_rx))
             .with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let runtime = handed_back(runtime)?;
@@ -289,7 +284,6 @@ async fn matching_a2a_task_cancel_stops_running_turn() -> TResult {
             .with_bus(bus)
             .with_task_cancel_rx(Some(cancel_rx))
             .with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let runtime = handed_back(runtime)?;

@@ -52,6 +52,13 @@ pub const ARCH_12: &str = "ARCH-12";
 /// no site to record and a violation has no recording path.
 pub const ARCH_13: &str = "ARCH-13";
 
+/// The assertion ARCH-14, the nu engine crates stay inside their adapter
+/// modules.
+///
+/// It holds no baseline row either: the allowlist is the whole statement of
+/// where an engine may be named, so a new site fails the build.
+pub const ARCH_14: &str = "ARCH-14";
+
 /// The file-name marker check. It carries no ARCH number: it is a naming rule of
 /// the suite, not a target assertion, and it holds no baseline row.
 pub const NAMES: &str = "NAMES";
@@ -120,12 +127,12 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
             // The runtime split put the bus handle's getter and its trait
             // forwarder outside the exempt hub, where the old file-level
             // exemption had masked them. Both hand the whole bus out.
-            "ARCH-8 agnt-runtime/src/conversation/runtime/accessors.rs:172: `Bus` is a return type",
+            "ARCH-8 agnt-runtime/src/conversation/runtime/accessors.rs:171: `Bus` is a return type",
             "ARCH-8 agnt-runtime/src/conversation/runtime/seams.rs:49: `Bus` is a return type",
-            "ARCH-8 agnt-runtime/src/conversation/runtime_build.rs:57: `Bus` is a struct field",
+            "ARCH-8 agnt-runtime/src/conversation/runtime_build.rs:56: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/conversation/turn/execute/prompt_config.rs:40: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/conversation/turn/execute/drain.rs:48: `Bus` is a parameter",
-            "ARCH-8 agnt-runtime/src/conversation/turn/executor/core.rs:138: `Bus` is a struct field",
+            "ARCH-8 agnt-runtime/src/conversation/turn/executor/core.rs:135: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/conversation/turn/proxy.rs:18: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/hook/chain/mod.rs:65: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/hook/chain/mod.rs:95: `Bus` is a struct field",
@@ -137,7 +144,7 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
             // the whole `Bus` (the parameter row below); this field is that
             // retention, not new composition-root authority.
             "ARCH-8 agnt-runtime/src/plugin/loader/construct.rs:31: `Bus` is a parameter",
-            "ARCH-8 agnt-runtime/src/plugin/loader/mod.rs:109: `Bus` is a struct field",
+            "ARCH-8 agnt-runtime/src/plugin/loader/mod.rs:110: `Bus` is a struct field",
             "ARCH-8 agnt-tui/src/interactive.rs:230: `Bus` is a parameter",
         ],
     ),
@@ -146,7 +153,7 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
     (
         ARCH_9B,
         &[
-            "ARCH-9.b agnt-cli/src/dispatch/a2a.rs:156: reqwest::Client::builder",
+            "ARCH-9.b agnt-cli/src/dispatch/a2a.rs:155: reqwest::Client::builder",
             "ARCH-9.b agnt-cli/src/main.rs:374: rustls::crypto::aws_lc_rs::default_provider::install_default",
             "ARCH-9.b agnt-plugin/src/main.rs:9: rustls::crypto::aws_lc_rs::default_provider::install_default",
             "ARCH-9.b agnt-runtime/src/config/models_cache.rs:128: reqwest::blocking::Client::new",

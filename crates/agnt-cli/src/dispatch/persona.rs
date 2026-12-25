@@ -1,12 +1,12 @@
 //! clap-based persona resolution for the CLI.
 
 use agnt_runtime::config::AgentsConfig;
+use agnt_runtime::error::RuntimeError;
 use agnt_runtime::protocol::persona::{
     ParsedPersona,
     resolve::{PersonaResolution as SeamPersonaResolution, resolve_persona},
 };
 use agnt_runtime::tools::authz::PermissionsOverlay;
-use nu_protocol::{LabeledError, Span};
 
 use crate::error::{Error, Result};
 
@@ -40,9 +40,8 @@ pub fn resolve_persona_from_clap(
     cwd: &std::path::Path,
     agents_dir: &std::path::Path,
 ) -> Result<PersonaResolution> {
-    let span = Span::unknown();
     let seam: SeamPersonaResolution =
-        resolve_persona(agent_name, cli_name, agents_config, cwd, agents_dir, span)
+        resolve_persona(agent_name, cli_name, agents_config, cwd, agents_dir)
             .map_err(Error::Runtime)?;
 
     Ok(PersonaResolution {
@@ -68,13 +67,13 @@ pub(crate) fn resolve_peer_persona_from_clap(
     agents_dir: &std::path::Path,
 ) -> Result<PersonaResolution> {
     if agent_name.is_none() {
-        return Err(Error::Runtime(
-            LabeledError::new(
-                "a2a peer requires a persona: pass --agent <name> (the peer's identity, \
-                 hook envelopes, facts, and agent card stamp from it)",
-            )
-            .with_label("missing --agent", Span::unknown()),
-        ));
+        return Err(Error::Runtime(RuntimeError::Labeled {
+            message: "a2a peer requires a persona: pass --agent <name> (the peer's identity, \
+                      hook envelopes, facts, and agent card stamp from it)"
+                .to_string(),
+            label: Some("missing --agent".to_string()),
+            help: None,
+        }));
     }
 
     resolve_persona_from_clap(agent_name, cli_name, agents_config, cwd, agents_dir)

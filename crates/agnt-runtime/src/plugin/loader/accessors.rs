@@ -18,8 +18,12 @@ use super::PluginHost;
 // region:    --- PluginHost: Accessors
 
 impl PluginHost {
-    /// The session's closure evaluator: the embedded engine the plugins evaluate
-    /// on, or an engine that evaluates nothing when the session loaded no plugin.
+    /// The session's closure evaluator: the script engine the session's plugins
+    /// load into, or an engine that evaluates nothing when the session loaded no
+    /// plugin.
+    ///
+    /// A plugin script's own tools run through the declared-command seam, so an
+    /// engine answers the unavailable failure for any closure name.
     pub fn evaluator(&self) -> Arc<dyn ClosureEvaluator> {
         match &self.engine {
             Some(engine) => Arc::new(engine.clone()),

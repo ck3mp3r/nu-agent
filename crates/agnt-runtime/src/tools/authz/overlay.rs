@@ -14,10 +14,10 @@ pub struct PermissionsOverlay {
 }
 
 impl PermissionsOverlay {
-    pub fn parse_from_cli_value(value: &nu_protocol::Value) -> Result<Self, String> {
+    pub fn parse_from_cli_value(value: &serde_json::Value) -> Result<Self, String> {
         let permissions_record = value
-            .as_record()
-            .map_err(|_| "permissions must be a record/object (path: permissions)".to_string())?;
+            .as_object()
+            .ok_or_else(|| "permissions must be a record/object (path: permissions)".to_string())?;
 
         let mut overlay = Self::default();
 
@@ -29,10 +29,10 @@ impl PermissionsOverlay {
                 continue;
             }
 
-            // If value is a record, treat as nested field \u{2192} pattern \u{2192} action rules
-            if let Ok(field_record) = tool_value.as_record() {
+            // If value is an object, treat as nested field \u{2192} pattern \u{2192} action rules
+            if let Some(field_record) = tool_value.as_object() {
                 for (field_name, field_value) in field_record.iter() {
-                    let Ok(pattern_record) = field_value.as_record() else {
+                    let Some(pattern_record) = field_value.as_object() else {
                         return Err(format!(
                             "permissions.{}.{} value must be a map of pattern -> action (path: permissions.{}.{})",
                             path_segment(tool_key),

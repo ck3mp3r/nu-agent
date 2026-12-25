@@ -137,6 +137,17 @@ AgentRuntime::compose(provider, tools, session, persona, multi, engine, bus)
 - ❌ A constructor that takes one argument with the rest reachable by mutation — a half-built config with no signal for what is missing.
 - ❌ A configuration type whose `Option` fields cannot all be set from a real input path (env var, `config.toml` key, or CLI flag).
 
+### A feature-selected part is chosen at build time
+
+**Status:** enforced — `agnt_runtime::plugin::default_engine` is the one construction point, and the loader and every seam hold the engine behind the crate-private `PluginEngine` alias.
+
+The scripting backend (`plugin-nu`, `plugin-lua`) is chosen by the crate's feature set, not at runtime. The composition root calls the one neutral constructor and receives the evaluator handle; no consumer names a backend type, so a build carries exactly one engine and no dispatch sits in the call path.
+
+- ✅ One cfg'd type alias picks the backend's engine; a module outside the backend never names it.
+- ✅ The constructor answers the neutral handle the runtime already takes (`Arc<dyn ClosureEvaluator>`), so the choice stays out of every signature.
+- ❌ An `Enum` of backends or a runtime flag on the composition root — that is runtime selection, and it pays for both engines in every build.
+- ❌ A consumer that names the backend's engine type — swapping the feature then breaks it.
+
 ---
 
 ## 6. The loop has an owner
@@ -227,8 +238,11 @@ Test layout: `crates/<crate>/test/` mirroring `src/`, declared from the producti
 ```
 cargo nextest run                                  # unit only
 cargo nextest run --features integration           # unit + integration
-cargo clippy --workspace --all-features --tests -- -D warnings
+cargo clippy --workspace --tests -- -D warnings
+cargo clippy --workspace --tests --no-default-features --features "plugin-lua" -- -D warnings
 ```
+
+Exactly one scripting backend compiles into a build: `plugin-nu` (default) or `plugin-lua`. Both enabled, or neither, fails with a `compile_error!`. `--all-features` enables both and is therefore never a valid invocation; the lua variant repeats the battery with `--no-default-features --features "plugin-lua"`. Each crate that depends on `agnt-runtime` names the default backend in its own `default` features, so a single-package command still resolves one.
 
 ---
 

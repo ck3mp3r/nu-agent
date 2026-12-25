@@ -28,24 +28,36 @@
 
 // region:    --- Modules
 
+#[cfg(feature = "plugin-nu")]
 mod config;
 mod display;
+#[cfg(feature = "plugin-nu")]
 mod exec;
 mod log;
+mod settings;
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
+#[cfg(feature = "plugin-nu")]
 use nu_protocol::engine::StateWorkingSet;
+#[cfg(feature = "plugin-nu")]
 use nu_protocol::shell_error::generic::GenericError;
+#[cfg(feature = "plugin-nu")]
 use nu_protocol::{ShellError, Span};
 
 use crate::config::PluginConfig;
 
+#[cfg(feature = "plugin-nu")]
 use self::config::AgentConfigDecl;
+#[cfg(feature = "plugin-nu")]
 use self::exec::ExecDecl;
+#[cfg(feature = "plugin-nu")]
 use self::log::LogDecl;
+#[cfg(all(feature = "plugin-lua", not(feature = "plugin-nu")))]
+pub(crate) use self::log::parse_level;
 pub(crate) use self::log::{HostLog, LogSink};
+pub(crate) use self::settings::ReadableSettings;
 
 pub use self::display::DisplayContext;
 
@@ -58,15 +70,16 @@ pub use self::display::DisplayContext;
 /// session spawns personas from.
 ///
 /// The engine captures one of these per session and hands it to every host
-/// Decl. It is cheap to clone, so the session's Decls share one config and one
-/// display context.
+/// bridge. It is cheap to clone, so the session's bridges share one config and
+/// one display context. The bridges read it through this type's own accessors:
+/// no backend reads a field.
 #[derive(Clone, Default)]
 pub struct HostServices {
     config: Arc<PluginConfig>,
     display: DisplayContext,
     /// The session's resolved persona directory
     /// ([`Paths::agents_dir`](crate::config::Paths::agents_dir)), which is what
-    /// `agent-config personas` answers from.
+    /// the `personas` setting answers from.
     agents_dir: PathBuf,
 }
 
@@ -90,17 +103,31 @@ impl HostServices {
         }
     }
 
+    /// The viewport width and resolved palette the surface last published.
+    ///
+    /// The Lua `ui` bridge reads them; the Nushell bridges read the same handle
+    /// through [`Self::readable_settings`].
+    #[cfg(all(feature = "plugin-lua", not(feature = "plugin-nu")))]
+    pub(crate) fn display(&self) -> &DisplayContext {
+        &self.display
+    }
+
+    /// The settings a plugin script may read, built from the services this
+    /// handle holds.
+    pub(crate) fn readable_settings(&self) -> ReadableSettings {
+        ReadableSettings::new(&self.config, &self.display, &self.agents_dir)
+    }
+
     /// Register the host's Decls in `working_set`, with `sink` as the destination
     /// of the lines a script logs.
     ///
     /// Called after the engine's own surface, so a host Decl owns its name
     /// outright: the session has no other `exec` to fall back to.
-    pub(crate) fn register<S: LogSink>(&self, working_set: &mut StateWorkingSet, sink: S) {
+    #[cfg(feature = "plugin-nu")]
+    pub(crate) fn register<S: LogSink + Clone>(&self, working_set: &mut StateWorkingSet, sink: S) {
         working_set.add_decl(Box::new(LogDecl::new(sink)));
         working_set.add_decl(Box::new(AgentConfigDecl {
-            config: Arc::clone(&self.config),
-            display: self.display.clone(),
-            agents_dir: self.agents_dir.clone(),
+            services: self.clone(),
         }));
         working_set.add_decl(Box::new(ExecDecl));
     }
@@ -114,6 +141,7 @@ impl HostServices {
 ///
 /// [`ShellError`] is 192 bytes, which trips `result_large_err` on every bridge;
 /// boxing it here keeps each `Result` pointer-sized.
+#[cfg(feature = "plugin-nu")]
 fn failure(span: Span, message: String) -> Box<ShellError> {
     Box::new(GenericError::new("plugin host bridge", message, span).into())
 }
@@ -122,19 +150,19 @@ fn failure(span: Span, message: String) -> Box<ShellError> {
 
 // region:    --- Tests
 
-#[cfg(test)]
+#[cfg(all(test, feature = "plugin-nu"))]
 #[path = "../../../test/plugin/host.rs"]
 mod host_test;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "plugin-nu"))]
 #[path = "../../../test/plugin/host/display.rs"]
 mod host_display_test;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "plugin-nu"))]
 #[path = "../../../test/plugin/host/config.rs"]
 mod host_config_test;
 
-#[cfg(all(test, feature = "integration"))]
+#[cfg(all(test, feature = "plugin-nu", feature = "integration"))]
 #[path = "../../../test/plugin/host/exec.rs"]
 mod host_exec_test;
 

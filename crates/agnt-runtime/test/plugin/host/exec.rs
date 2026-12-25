@@ -12,9 +12,10 @@ use std::time::{Duration, Instant};
 
 use nu_protocol::{ShellError, Signals};
 
+use crate::plugin::HostServices;
+use crate::plugin::engine::EmbeddedEngine;
 use crate::plugin::engine::{EngineError, EvalClass};
 use crate::plugin::host::HostLog;
-use crate::plugin::{EmbeddedEngine, HostServices};
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -118,7 +119,7 @@ async fn test_plugin_host_exec_serves_the_shell_out_fixture() -> Result<()> {
     let call = engine.clone();
     let arguments = serde_json::json!({ "pid_file": pid_file.display().to_string() });
     let eval = tokio::spawn(async move {
-        call.eval_tool("spawn-tree", arguments, EvalClass::Tool)
+        call.eval_command("spawn-tree", arguments, EvalClass::Tool)
             .await
     });
 

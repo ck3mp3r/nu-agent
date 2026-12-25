@@ -427,9 +427,7 @@ async fn recv_prompt(
 
 /// The result the worker sends when a turn finishes without a stop.
 fn turn_completed() -> TurnResult {
-    TurnResult::from_end(TurnEnd::Completed {
-        value: Value::nothing(Span::test_data()),
-    })
+    TurnResult::from_end(TurnEnd::Completed { value: Value::Null })
 }
 
 // endregion: --- Support

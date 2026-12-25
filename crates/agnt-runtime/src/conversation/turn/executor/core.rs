@@ -26,8 +26,6 @@ pub(crate) const TURN_STOPPED_NOTICE: &str = "Turn stopped";
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use nu_protocol::{Span, Value};
-
 use crate::bus::Bus;
 use crate::config::Config;
 use crate::conversation::compaction::compactor::NuCompactor;
@@ -50,11 +48,11 @@ use crate::types::ToolDefinition;
 #[derive(Debug)]
 pub enum ExecuteOutcome {
     /// The turn completed normally. The delegate should evaluate auto-compaction
-    /// and then build the final `Value` using `build_response`.
+    /// and then build the final result using `build_response`.
     Completed,
-    /// Early exit — the caller should return the contained `Value` directly.
+    /// Early exit — the caller should return the contained result directly.
     /// Used for cancellation paths where a minimal response is returned.
-    EarlyReturn(Value),
+    EarlyReturn(serde_json::Value),
 }
 
 /// Bundles the per-turn input parameters for `TurnExecutor::execute`.
@@ -75,7 +73,6 @@ pub struct ExecuteInput {
     /// executor appends it as the user message's last text part, after the
     /// prompt part.
     pub context: Option<String>,
-    pub span: Span,
     /// The external task that queued this prompt, or `None` for a user submit.
     ///
     /// The executor publishes it as the turn's own spine attribution, so the
@@ -279,7 +276,6 @@ where
             augmentation: input.augmentation,
             context: input.context,
         };
-        let span = input.span;
         let task_id = input.task_id;
         // The spine's opening row: one publisher brackets the turn, and the
         // attribution travels with the command that started it.
@@ -318,7 +314,6 @@ where
         self.dispatch_result(
             visitor_result,
             prompt.prompt,
-            span,
             turn_started,
             final_session_id,
             task_id.as_deref(),

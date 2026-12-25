@@ -26,9 +26,11 @@ mod permission_auto_resolved;
 #[path = "permission_resolver/permission_request_cancelled.rs"]
 mod permission_request_cancelled;
 
+#[cfg(all(test, feature = "plugin-nu"))]
 #[path = "permission_resolver/plugin_preview.rs"]
 mod plugin_preview;
 
+#[cfg(all(test, feature = "plugin-nu"))]
 #[path = "permission_resolver/plugin_preview_cancel.rs"]
 mod plugin_preview_cancel;
 

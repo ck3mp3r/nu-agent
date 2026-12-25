@@ -33,7 +33,7 @@ fn test_providers_copilot_auth_error_names_the_login_command_for_a_missing_crede
     let error = crate::types::AuthError::Message(SIGN_IN_REQUIRED.to_string());
 
     // -- Exec
-    let message = copilot_auth_error(error).msg;
+    let message = copilot_auth_error(error).to_string();
 
     // -- Check
     assert!(
@@ -52,7 +52,7 @@ fn test_providers_copilot_auth_error_keeps_the_generic_message_for_another_messa
     );
 
     // -- Exec
-    let message = copilot_auth_error(error).msg;
+    let message = copilot_auth_error(error).to_string();
 
     // -- Check
     assert!(
@@ -72,7 +72,7 @@ fn test_providers_copilot_auth_error_keeps_the_generic_message_for_a_store_failu
     let error = crate::types::AuthError::Store("token store unreadable".into());
 
     // -- Exec
-    let message = copilot_auth_error(error).msg;
+    let message = copilot_auth_error(error).to_string();
 
     // -- Check
     assert!(
@@ -93,7 +93,7 @@ fn test_providers_copilot_auth_error_never_claims_a_chatgpt_sign_in() -> Result<
     let error = crate::types::AuthError::Message(CHATGPT_SIGN_IN_REQUIRED.to_string());
 
     // -- Exec
-    let message = copilot_auth_error(error).msg;
+    let message = copilot_auth_error(error).to_string();
 
     // -- Check
     assert!(

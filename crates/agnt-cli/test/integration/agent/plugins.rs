@@ -41,6 +41,40 @@ def on_agent_stopped [context] {{
     )
 }
 
+/// The plugin script's Lua twin: the same manifest and the same stop handler,
+/// journalling through `io` into the absolute path the handler was written
+/// with. The Nushell script above is the one a `plugin-nu` build loads; this
+/// one is the script a `plugin-lua` build loads, and the other is inert.
+fn plugin_script_lua(journal: &std::path::Path) -> String {
+    format!(
+        r#"
+plugin_manifest({{
+    name = "journaler",
+    version = "0.1.0",
+    capabilities = {{ "on_agent_stopped" }},
+    tools = {{
+        {{
+            name = "plugin-scribble",
+            description = "Write the plugin's own line.",
+            parameters = {{ type = "object", properties = {{}} }},
+        }},
+    }},
+}})
+
+_G["plugin-scribble"] = function()
+    return "scribbled"
+end
+
+function on_agent_stopped(context)
+    local file = assert(io.open('{}', "w"), "the stop journal must open")
+    file:write("stopped")
+    file:close()
+end
+"#,
+        journal.display()
+    )
+}
+
 /// The plugin script that records the exit order: each exit beat appends one
 /// line to one journal, so the file's line order is the order the beats landed.
 /// The turn-class beat and the agent-class release are the two handlers this
@@ -84,6 +118,54 @@ def on_agent_stopped [context] {{
     )
 }
 
+/// The ordering script's Lua twin: the same manifest, the same three handlers
+/// and the same one-line-per-beat journal through `io`.
+///
+/// The turn-start beat's `sleep 400ms` of the Nushell script is a busy-wait on
+/// the Lua clock: the beat holds the turn-start handler long enough that the
+/// session-class beat lands before the agent-class release.
+fn ordering_script_lua(journal: &std::path::Path) -> String {
+    format!(
+        r#"
+plugin_manifest({{
+    name = "ordering",
+    version = "0.1.0",
+    capabilities = {{ "on_turn_started", "on_turn_completed", "on_agent_stopped" }},
+    tools = {{
+        {{
+            name = "plugin-mark",
+            description = "Write the plugin's own line.",
+            parameters = {{ type = "object", properties = {{}} }},
+        }},
+    }},
+}})
+
+_G["plugin-mark"] = function()
+    return "marked"
+end
+
+function on_turn_started(context)
+    local started = os.clock()
+    while os.clock() - started < 0.4 do end
+end
+
+function on_turn_completed(context)
+    local file = assert(io.open('{}', "a"), "the exit journal must open")
+    file:write("completed\n")
+    file:close()
+end
+
+function on_agent_stopped(context)
+    local file = assert(io.open('{}', "a"), "the exit journal must open")
+    file:write("stopped\n")
+    file:close()
+end
+"#,
+        journal.display(),
+        journal.display()
+    )
+}
+
 // endregion: --- Test Support
 
 // region:    --- Tests
@@ -104,6 +186,7 @@ async fn test_integration_agent_plugin_tool_reaches_the_catalog_and_stops_at_end
     let module = config_dir.join("plugins/journaler");
     std::fs::create_dir_all(&module)?;
     std::fs::write(module.join("mod.nu"), plugin_script(&journal))?;
+    std::fs::write(module.join("init.lua"), plugin_script_lua(&journal))?;
     env.write_config(&format!(
         "[models.default]\nmodel = \"ollama/llama3\"\n\n[providers.ollama]\nbase_url = \"{}\"\n\n[permissions]\n\"*\" = \"allow\"\n",
         env.llm().uri()
@@ -153,6 +236,7 @@ async fn test_integration_agent_plugin_session_beat_lands_before_the_stop() -> R
     let module = config_dir.join("plugins/ordering");
     std::fs::create_dir_all(&module)?;
     std::fs::write(module.join("mod.nu"), ordering_script(&journal))?;
+    std::fs::write(module.join("init.lua"), ordering_script_lua(&journal))?;
     env.write_config(&format!(
         "[models.default]\nmodel = \"ollama/llama3\"\n\n[providers.ollama]\nbase_url = \"{}\"\n\n[permissions]\n\"*\" = \"allow\"\n",
         env.llm().uri()

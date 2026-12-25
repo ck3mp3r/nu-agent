@@ -7,7 +7,8 @@
 use nu_protocol::ShellError;
 use nu_protocol::shell_error::io::ErrorKind;
 
-use crate::plugin::{EmbeddedEngine, HostServices};
+use crate::plugin::HostServices;
+use crate::plugin::engine::EmbeddedEngine;
 
 use super::{EngineError, EvalClass};
 
@@ -68,7 +69,7 @@ async fn test_plugin_engine_integration_http_get_reaches_the_connection() -> Res
 
     // -- Exec
     let answer = engine
-        .eval_tool("probe", serde_json::json!({}), EvalClass::Tool)
+        .eval_command("probe", serde_json::json!({}), EvalClass::Tool)
         .await;
 
     // -- Check

@@ -8,31 +8,55 @@ template = "docs/page.html"
 toc = true
 +++
 
-A plugin is a directory that holds one Nushell script, `mod.nu`. The script
+A plugin is a directory that holds one script: `mod.nu` in a build with the
+Nushell backend, and `init.lua` in a build with the Lua backend. The script
 declares what the plugin brings: tools, slash commands, a prompt supplement, and
 lifecycle notifications. The host reads the declaration once and installs each
 declared part on the seam that serves it.
 
-A plugin runs in-process, in a Nushell engine the session builds for it. It
+A plugin runs in-process, in a script engine the session builds for it. It
 reaches no new capability: the host decides what a script can call, and the
 permission gate still covers every tool call.
+
+## Build variants
+
+A build carries exactly one scripting backend. The backend is chosen when the
+application is built, and no configuration key selects it or changes it. A build
+with the Nushell backend loads `mod.nu`; a build with the Lua backend loads
+`init.lua`.
+
+Release build sizes:
+
+| Variant | Binary | Size |
+|---|---|---|
+| Nushell backend (default) | `agent` | 21.8 MiB |
+| Nushell backend (default) | `nu_plugin_agent` | 19.6 MiB |
+| Lua backend | `agent` | 13.5 MiB |
+| Lua backend | `nu_plugin_agent` | 11.5 MiB |
+
+The Lua variant is a release build of the workspace with the Nushell backend
+disabled and the Lua backend enabled.
 
 ## Discovery
 
 The plugin directory holds one subdirectory per plugin. That subdirectory holds
-the plugin's `mod.nu`, and any sibling file that `mod.nu` uses:
+the plugin's entry script: `mod.nu` in a build with the Nushell backend, and
+`init.lua` in a build with the Lua backend. A Nushell plugin may also hold
+sibling files that `mod.nu` uses:
 
 ```text
 plugins/
   greeter/
-    mod.nu
-    helpers.nu
+    mod.nu        # entry script of a Nushell build
+    helpers.nu    # a sibling file a Nushell entry script may use
+  scribble/
+    init.lua      # entry script of a Lua build
 ```
 
-The host scans one directory. Every subdirectory that holds a `mod.nu` is one
-plugin; a subdirectory without one is not a plugin and is skipped silently, and a
-directory that does not exist holds no plugins. Neither case is an error. The
-plugins load in directory-name order.
+The host scans one directory. Every subdirectory that holds the entry script of
+its backend is one plugin; a subdirectory without one is not a plugin and is
+skipped silently, and a directory that does not exist holds no plugins. Neither
+case is an error. The plugins load in directory-name order.
 
 Nothing in `config.toml` names a plugin: the plugin's own manifest declares its
 name, version, capabilities and tools.
@@ -52,8 +76,8 @@ See [`[plugins]`](@/docs/user/configuration.md#plugins) for the table reference.
 
 ## The plugin script
 
-The plugin's `mod.nu` declares itself with the `plugin_manifest` command. That
-command returns one record:
+The plugin declares itself with a manifest. In a Nushell plugin the `mod.nu`
+declares that manifest with a `plugin_manifest` command that returns one record:
 
 ```nu
 def plugin_manifest [] {
@@ -78,27 +102,58 @@ def plugin_manifest [] {
 }
 ```
 
-A tool declares no capability: its own name is the command the host calls.
+In a Lua plugin the `init.lua` calls the host function `plugin_manifest` once
+with the manifest table:
+
+```lua
+plugin_manifest({
+    name = "greeter",
+    version = "0.1.0",
+    capabilities = { "on_agent_stopped" },
+    tools = {
+        {
+            name = "greet",
+            description = "Greet one person by name.",
+            parameters = {
+                type = "object",
+                properties = {
+                    name = { type = "string", description = "The name to greet." },
+                },
+                required = { "name" },
+            },
+        },
+    },
+})
+```
+
+A Lua script that never calls `plugin_manifest` fails the load. Lua draws no line
+between a list and a record, so every empty table becomes an empty list: both
+`capabilities = {}` and a nested `properties = {}` reach the host as `[]`.
+
+Both forms declare the same record. A tool declares no capability: its own name is
+the handler the host calls.
 
 | Field | Type | Meaning |
 |---|---|---|
 | `name` | string | The plugin's name, as its handler failures report it. |
 | `version` | string | The plugin's own version. The host carries it and does not read it. |
 | `capabilities` | list of capability names | The seams this plugin feeds. Each name occurs once. |
-| `tools` | list of tool records | Each tool has `name`, `description`, a JSON Schema `parameters` record, an optional `preview` command name, and the optional `redraw` flag that re-renders that preview on a resize or a theme change. |
+| `tools` | list of tool records | Each tool has `name`, `description`, a JSON Schema `parameters` record, an optional `preview` handler name, and the optional `redraw` flag that re-renders that preview on a resize or a theme change. |
 | `commands` | list of command records | Each command has `name`, `description`, `instruction`, and a `tools` list. A plugin that declares no command omits the key. |
 
 The host parses the script once, at load time, and keeps the converted manifest.
 No seam reads the script again.
 
-The script is the plugin's `mod.nu`. The host reads it from its own path, so a
-`use` statement resolves against the plugin's directory and not the session's
-working directory: `use helpers.nu *` finds the `helpers.nu` that sits beside the
-`mod.nu`.
+Under the Nushell backend the script is the plugin's `mod.nu`. The host reads it
+from its own path, so a `use` statement resolves against the plugin's directory
+and not the session's working directory: `use helpers.nu *` finds the
+`helpers.nu` that sits beside the `mod.nu`.
 
 `MANIFEST_COMMAND` in `crates/agnt-runtime/src/plugin/declaration/mod.rs` names the
 command. `crates/agnt-runtime/src/plugin/declaration/convert.rs` converts the
-record, and `crates/agnt-runtime/src/plugin/declaration/check.rs` checks it.
+record, and `crates/agnt-runtime/src/plugin/declaration/check.rs` checks it. Under
+the Lua backend `crates/agnt-runtime/src/plugin/lua/declarations.rs` reads the
+table the script handed `plugin_manifest`.
 
 ### Capability names
 
@@ -106,7 +161,7 @@ The capability name is the wire name of a `PluginCapability` variant
 (`crates/agnt-kernel/src/plugin.rs`). A name that matches no variant fails the
 load, so a misspelled capability never runs as an unknown capability.
 
-| Capability | Command the host calls |
+| Capability | Handler the host calls |
 |---|---|
 | `on_prompt` | `on_prompt` |
 | `on_turn_started` | `on_turn_started` |
@@ -129,29 +184,50 @@ load, so a misspelled capability never runs as an unknown capability.
 | `on_agent_started` | `on_agent_started` |
 | `on_agent_stopped` | `on_agent_stopped` |
 
-Every capability names one command, and that command is the
-capability's own wire name, so the script spells one name and not two. A tool
-declares no capability: its own name is the command the host calls.
+Every capability names one handler, and that handler is the capability's own wire
+name, so the script spells one name and not two. A tool declares no capability:
+its own name is the handler the host calls.
 
-The command name is a convention, not a field: the host derives it from the
-capability. A declared capability whose command the script does not define fails
-the load. A declared tool whose name is not a command the script defines fails the
-load too. The same check rejects a capability the manifest lists twice, because
-every seam iterates the list: a repeated `on_prompt` would augment each prompt
-twice.
+The handler name is a convention, not a field: the host derives it from the
+capability. In a Nushell plugin the handler is the command of that name, and in a
+Lua plugin it is the global function of that name. A declared capability whose
+handler the script does not define fails the load. A declared tool whose name is
+not a handler the script defines fails the load too. The same check rejects a
+capability the manifest lists twice, because every seam iterates the list: a
+repeated `on_prompt` would augment each prompt twice.
+
+A Lua plugin defines its handlers as global functions:
+
+```lua
+function on_agent_stopped(context)
+    log.info("stopped in " .. context.cwd)
+end
+```
+
+The host collects the globals a Lua script binds to functions, and matches the
+declared capabilities, tools and previews against those names
+(`crates/agnt-runtime/src/plugin/lua/script.rs`).
 
 ### Handler context
 
-The host binds a command's arguments by parameter name. An `on_prompt` or
-lifecycle command takes one positional parameter named `context`; a script that
-names it anything else fails the call. A declared tool takes the parameters named
-in its schema.
+Under the Nushell backend the host binds a command's arguments by parameter name.
+An `on_prompt` or lifecycle command takes one positional parameter named
+`context`; a script that names it anything else fails the call. A declared tool
+takes the parameters named in its schema.
 
-| Command | Context record |
+Under the Lua backend the host passes the record as one table argument. A Lua
+handler, tool or preview takes its values positionally, because Lua gives the host
+no parameter signature to read. An `on_prompt` or lifecycle function takes the
+context table in its one parameter, so `function on_prompt(context)` reads
+`context.prompt`. A declared tool takes its arguments in the alphabetical order of
+their names: declare the parameters in that order. A tool with the properties `x`
+and `y` is `function add(x, y)`.
+
+| Handler | Context record |
 |---|---|
 | a declared tool | the tool's own parameters, by the names in its schema |
 | `on_prompt` | `prompt` (the turn's prompt) and `augmentation` (what the handlers before it composed) |
-| the lifecycle commands | `cwd`, `prompt`, `agent`, `model`, `session_id`, `timestamp`, and `payload` — the record below |
+| the lifecycle handlers | `cwd`, `prompt`, `agent`, `model`, `session_id`, `timestamp`, and `payload` — the record below |
 
 A lifecycle handler's answer is discarded. An `on_prompt` handler's answer is the
 augmentation text, or nothing, which contributes nothing.
@@ -213,18 +289,41 @@ is `closure`, `builtin`, `mcp`, or `unknown`; an `error_kind` is `invalid_args`,
 ### 1. Tools
 
 Every record in `tools` becomes a tool on the session's tool server. The model
-calls it like any other tool, and the host evaluates the script's command of that
+calls it like any other tool, and the host evaluates the script's handler of that
 name with the model's JSON arguments. The host registers these entries from the
-`tools` list itself, and no capability announces the contribution. The command's
-positional parameter names must match the property names in
+`tools` list itself, and no capability announces the contribution. In a Nushell
+plugin the command's positional parameter names must match the property names in
 the declared schema; the values bind by name.
 
-The command's answer becomes the tool result. A tool therefore passes the same
-permission gate, the same result truncation, and the same transcript rendering as a
-builtin tool. `PluginHost::register_tools`
+In a Lua plugin the body of a declared tool is the global function of the tool's
+own name:
+
+```lua
+function greet(name)
+    return "hello, " .. name .. "!"
+end
+```
+
+A tool whose name is not a Lua identifier, such as `plugin-scribble`, is bound
+explicitly:
+
+```lua
+_G["plugin-scribble"] = function()
+    return "scribbled"
+end
+```
+
+A Lua tool answers a string, a number, a table or nil, and each becomes JSON
+text, a JSON number, a JSON value or null. An empty table answers `[]`. A Lua tool
+that cannot answer raises: `error("the message")` fails the call.
+
+The handler's answer becomes the tool result. A tool therefore passes the same
+permission gate, the same result truncation, and the same transcript rendering as
+a builtin tool. `PluginHost::register_tools`
 (`crates/agnt-runtime/src/plugin/loader/plugin.rs`) builds the dynamic tool;
 `positional_arguments` (`crates/agnt-runtime/src/plugin/engine/session.rs`) binds
-the arguments.
+the arguments on the Nushell backend, and
+`crates/agnt-runtime/src/plugin/lua/engine.rs` binds them on the Lua backend.
 
 #### The pre-gate preview
 
@@ -244,12 +343,42 @@ Edges in and out of subgraph containers anchor at the container wall and never
 cross it, so these cards deviate from mermaid's own picture, which draws such
 edges through the border to the member.
 
-The `preview` value names a command in the same script. The host calls it with the
-tool's own arguments before the permission gate settles the call, and its answer
-is the card the surface shows above the call: text the script already rendered for
-a terminal, drawn one row per line. The preview command renders and does not write,
-and it runs under the same interrupt class as the tool call it describes, so a
-cancelled turn stops it at its next check.
+The `preview` value names a handler in the same script. The host calls it with
+the tool's own arguments before the permission gate settles the call, and its
+answer is the card the surface shows above the call: text the script already
+rendered for a terminal, drawn one row per line. The preview handler renders and
+does not write, and it runs under the same interrupt class as the tool call it
+describes, so a cancelled turn stops it at its next check.
+
+In a Lua plugin the `preview` value names a second global function:
+
+```lua
+plugin_manifest({
+    name = "prose",
+    version = "0.1.0",
+    capabilities = {},
+    tools = {
+        {
+            name = "prose",
+            description = "Write about a topic.",
+            preview = "prose_preview",
+            parameters = {
+                type = "object",
+                properties = { topic = { type = "string" } },
+                required = { "topic" },
+            },
+        },
+    },
+})
+
+function prose(topic)
+    return "wrote about " .. topic
+end
+
+function prose_preview(topic)
+    return "Would write about " .. topic .. "."
+end
+```
 
 The card is computed whether or not the policy asks. When the policy asks, the card
 rides the permission request the surface prompts on. When the policy resolves the
@@ -257,13 +386,13 @@ call without asking — an allow rule, or a remembered grant — the card rides 
 auto-resolved record instead, so the decision the user reads carries the preview it
 would have prompted with.
 
-A `preview` name that is not a command the script defines fails the load. A preview
-command that fails or runs past `exec_timeout` is logged and skipped, and the gate
+A `preview` name that is not a handler the script defines fails the load. A preview
+handler that fails or runs past `exec_timeout` is logged and skipped, and the gate
 runs without a card. A tool that declares no `preview` has no card.
 
 A preview that depends on the terminal it is drawn into opts into being drawn
 again: `redraw: true` in the same manifest entry, beside `preview`. While such a
-call waits at the gate, a resize or a theme change re-runs its `preview` command
+call waits at the gate, a resize or a theme change re-runs its `preview` handler
 under the session's new width and palette, and the refreshed card replaces the one
 on the call. The refresh is live-only — nothing is written — and a call that has
 settled keeps its card: only a call still waiting is re-rendered. A tool that
@@ -276,7 +405,7 @@ below carries what the arguments would have said.
 
 A reloaded session draws its cards again. The store keeps the permission facts and
 never the rendered card, so replay re-derives it from the arguments the store kept:
-the host runs the tool's `preview` command again, under the same deadline and the
+the host runs the tool's `preview` handler again, under the same deadline and the
 same interrupt class, and the answer becomes the card the row shows. A `nu` call's
 card comes from the command its stored arguments name, extracted without an engine.
 A builtin that plans content against the file system, `edit`, draws no card on
@@ -294,8 +423,8 @@ at 23, because every row takes the widest form its own cells afford.
 
 #### The result record
 
-A tool's answer is its result. A command that answers a record with a `display`
-field also draws a body under the call:
+A tool's answer is its result. An answer record with a `display` field also draws
+a body under the call. In a Nushell plugin:
 
 ```nu
 def render_mermaid [content: string] {
@@ -303,8 +432,17 @@ def render_mermaid [content: string] {
 }
 ```
 
-A tool that cannot answer fails the call instead: `error make { msg: … }` in the
-tool's body raises, and the message it names is the failure the model reads. The
+In a Lua plugin:
+
+```lua
+function render_mermaid(content)
+    return { result = "rendered" }
+end
+```
+
+A tool that cannot answer fails the call instead: `error make { msg: … }` in a
+Nushell body and `error("…")` in a Lua body raise, and the message names the
+failure the model reads. The
 call settles as a failure through the error record, and the turn continues. The
 TUI keeps the failure glyph (✕) and the row's card, and draws no failure body.
 The record's kind and sentence still reach three readers: the model's error face,
@@ -331,6 +469,17 @@ every turn. The composed text rides the turn: it is a text section of the
 turn's user message, ahead of the prompt, and never a part of the system block.
 The handler runs before the model call, in load order, and reads what the
 handlers before it composed.
+
+In a Lua plugin the filter is the global function `on_prompt`, which takes the
+context table and answers the augmentation text:
+
+```lua
+function on_prompt(context)
+    return "RECALL[" .. context.prompt .. "]: the user prefers tea"
+end
+```
+
+A handler that answers nothing composes no augmentation.
 
 The composed augmentation fills a token budget. Four characters count as one
 token. An augmentation that would cross the budget is cut at it, and no handler
@@ -371,6 +520,20 @@ that is a write the turn depends on: a handler that fails, or runs past its
 deadline, is logged and the turn and session continue. Every matching handler
 runs even when an earlier one failed, so one plugin's failure never silences
 another plugin.
+
+In a Lua plugin a lifecycle handler is the global function whose name is the
+capability's wire name: `on_agent_started` for the capability `on_agent_started`.
+It takes the context table as its one argument, and its answer is discarded.
+
+```lua
+function on_agent_started(context)
+    log.info("started in " .. context.cwd)
+end
+```
+
+The deadline bounds a Lua handler as it bounds a Nushell one:
+`crates/agnt-runtime/src/plugin/lua/engine.rs` runs every handler under the
+session's `exec_timeout`.
 
 The observer (`crates/agnt-runtime/src/plugin/observer/`) folds two channels:
 the session's `Stream` and `LifecycleTx` for the seventeen session-class events,
@@ -419,6 +582,36 @@ def roster [] {
 }
 ```
 
+The same declaration in a Lua plugin. The empty `capabilities` table reaches the
+host as an empty list:
+
+```lua
+plugin_manifest({
+    name = "team",
+    version = "0.1.0",
+    capabilities = {},
+    tools = {
+        {
+            name = "roster",
+            description = "List the team roster.",
+            parameters = { type = "object" },
+        },
+    },
+    commands = {
+        {
+            name = "team",
+            description = "Show the team roster.",
+            instruction = "List the team roster and summarize it.",
+            tools = { "roster" },
+        },
+    },
+})
+
+function roster()
+    return { "ada", "grace" }
+end
+```
+
 | Field | Type | Meaning |
 |---|---|---|
 | `name` | string | The command's label, without the `/` the surface renders. |
@@ -454,8 +647,11 @@ checks.
 
 ## Host commands
 
-The session's engine registers three commands beside the Nushell families. They
-are the only route to host state.
+The host's own surface is the only route to host state. A Nushell plugin calls
+three commands the session's engine registers beside the Nushell families: `log`,
+`agent-config` and `exec`. A Lua plugin calls four globals the host registers in
+its state: `log`, `ui`, `config` and `exec`. Neither surface can write: the log
+sink is the only thing a script reaches that the host owns.
 
 ### `log`
 
@@ -463,10 +659,18 @@ are the only route to host state.
 log info "greeter started"
 ```
 
+```lua
+log.info("greeter started")
+```
+
 `log <level> <message>` writes one line to the host's log sink, with the target
 `plugin`. The level is one of `error`, `warn`, `info`, `debug`, `trace`. The sink is
 the `log` crate, so the line lands in the instance log file beside the host's own
 lines. `LogDecl` (`crates/agnt-runtime/src/plugin/host/log.rs`) implements it.
+
+A Lua plugin writes the same line through `log.info`, `log.warn` or `log.error`:
+those three levels are the ones the Lua bridge offers
+(`crates/agnt-runtime/src/plugin/lua/bridges.rs`).
 
 ### `agent-config`
 
@@ -495,9 +699,38 @@ With no argument the command returns the whole record. An unknown field name is 
 error that lists the readable fields. `AgentConfigDecl`
 (`crates/agnt-runtime/src/plugin/host/config.rs`) implements it.
 
+A Lua plugin reads the same nine keys through the `config` bridge:
+
+```lua
+local theme = config.get("theme").theme
+local all = config.get()
+```
+
+`config.get(field)` answers that one setting under its own name, so
+`config.get("theme")` answers the table `{ theme = "dracula" }`. A call with no
+field answers all nine keys. An unknown field raises, and the failure names the
+readable keys. The table above is the one list both surfaces answer
+(`crates/agnt-runtime/src/plugin/host/settings.rs`).
+
 The last two fields are the session's display context rather than its
 configuration: they change while the session runs, and the surface publishes them
 as the terminal resizes and the theme changes.
+
+### `ui`
+
+A Lua plugin reads the display context from the `ui` bridge:
+
+```lua
+local columns = ui.width()
+local palette = ui.palette()
+```
+
+`ui.width()` answers the terminal's column width as the surface last reported it,
+and `ui.palette()` answers the resolved palette in the shape the `palette` key of
+`config.get()` holds. Both read the display context at each call, so a plugin
+renders for the terminal the session draws into right now
+(`crates/agnt-runtime/src/plugin/lua/bridges.rs`). A Nushell plugin reads the same
+two values as the `terminal-width` and `palette` fields of `agent-config`.
 
 ### `exec`
 
@@ -520,7 +753,38 @@ outlive the call. Both cases answer the script with an error.
 `ExecDecl` (`crates/agnt-runtime/src/plugin/host/exec.rs`) implements it. The
 session registers this command, never Nushell's process-replacing `exec`.
 
+A Lua plugin runs one command line through the `exec` bridge:
+
+```lua
+exec("git status --short")
+exec("npm", { "test" })
+```
+
+`exec(cmd, args?)` answers the table `{ stdout, stderr, exit_code }`. A call with
+no argument runs `cmd` as one whole command line; a call with an argument list
+quotes each argument and joins them, so no argument reaches the shell as more than
+one word. The call runs through the platform shell in the session's working
+directory, under the host's default deadline of 120 seconds and the turn's
+interrupt, so a cancelled turn kills the child's process group as it does for a
+Nushell plugin. A command that fails still answers its record
+(`crates/agnt-runtime/src/plugin/lua/bridges.rs`).
+
 ## What a script can call
+
+### The Lua state
+
+A Lua plugin runs in a Lua 5.4 state built for one call: every call runs the script
+again on a fresh state, so no variable or table outlives a call. The state carries
+the standard library and the host's four bridges `log`, `ui`, `config` and `exec`.
+Those bridges are the only route to host state.
+
+`os.exit` is refused. A call to it fails with the sentence `the plugin may not
+exit the host`, at the plugin's declaration as at any evaluation, so a plugin can
+never end the agent process. The rest of `os` stays, so `os.clock` answers as in
+Lua, and the `io` library is reachable
+(`crates/agnt-runtime/src/plugin/lua/script.rs`).
+
+### The Nushell engine
 
 The engine registers the real Nushell command families: data filters, strings,
 math, formats, conversions, bytes, paths, date and hash, generators and env,
@@ -558,6 +822,12 @@ exports, including any token or credential in it, and nothing a plugin writes to
 its `$env` reaches the host.
 
 ### Session environment variables
+
+The bundled plugins this section describes — `plugins/teams`, `plugins/mermaid`
+and `plugins/terminal-report` — are scripts: each loads in the backend its own
+directory carries, so `plugins/mermaid` and `plugins/terminal-report` load in
+both a Nushell build and a Lua build, while `plugins/teams` loads in a Nushell
+build alone.
 
 Nothing in that env is app-scoped or seeded by the host, so a script reads
 exactly what the process set: a `XDG_CACHE_HOME` in the session is the one the
@@ -684,13 +954,15 @@ ordinal suffix on the second and later member of one persona.
 
 | Failure | Result |
 |---|---|
-| A subdirectory holds no `mod.nu` | It is not a plugin; discovery skips it silently. |
+| A subdirectory holds no entry script | It is not a plugin; discovery skips it silently. |
 | The plugin directory does not exist | The session loads no plugins. |
-| The plugin's `mod.nu` cannot be read or parsed | The plugin is logged and skipped; the remaining plugins load. |
+| The plugin's entry script cannot be read or parsed | The plugin is logged and skipped; the remaining plugins load. |
+| A Lua script never calls `plugin_manifest` | The plugin is logged and skipped. |
 | The manifest is not a record, or a field is missing or wrong-typed | The plugin is skipped. |
 | A capability name matches no variant, or repeats | The plugin is skipped. |
-| A declared capability or tool names no command the script defines | The plugin is skipped. |
+| A declared capability, tool or preview names no handler the script defines | The plugin is skipped. |
 | A declared tool name is empty | The plugin is skipped. |
+| A script calls `os.exit` | The call fails with the host's refusal; a script that calls it while it declares fails the load, and the process outlives both. |
 | A tool call fails | The result is the failure record the call raised: the model reads its message, and the turn continues. |
 | A spawned member's card never answers | The spawn abandons the workspace and fails, naming the members that never answered. |
 | A spawn names a persona the session does not have | The spawn refuses with one sentence naming the slug and the available personas, before it creates any pane. |
@@ -711,7 +983,8 @@ in milliseconds; unset, it is `10000` (ten seconds). See
 
 ## Worked example
 
-Create the script at `{config dir}/plugins/greeter/mod.nu`:
+Create the script at `{config dir}/plugins/greeter/mod.nu` in a Nushell build, or
+at `{config dir}/plugins/greeter/init.lua` in a Lua build:
 
 ```nu
 # A plugin with one tool and one shutdown notification.
@@ -749,6 +1022,42 @@ def on_agent_stopped [context] {
 }
 ```
 
+The same plugin as a Lua script:
+
+```lua
+-- A plugin with one tool and one shutdown notification.
+
+plugin_manifest({
+    name = "greeter",
+    version = "0.1.0",
+    capabilities = { "on_agent_stopped" },
+    tools = {
+        {
+            name = "greet",
+            description = "Greet one person by name.",
+            parameters = {
+                type = "object",
+                properties = {
+                    name = { type = "string", description = "The name to greet." },
+                },
+                required = { "name" },
+            },
+        },
+    },
+})
+
+-- The body of the declared `greet` tool. The parameter is the one property the
+-- model fills.
+function greet(name)
+    return "hello, " .. name .. "!"
+end
+
+-- The session's last call. `cwd` is the session working directory.
+function on_agent_stopped(context)
+    log.info("greeter stopped in " .. context.cwd)
+end
+```
+
 Nothing goes in `config.toml`: the host discovers the directory. To keep the
 plugin directory elsewhere, name it:
 
@@ -770,3 +1079,49 @@ sees a `greet` tool beside the builtin tools, and the model can call it with
 `{"name": "Ada"}`, which answers `hello, Ada!`. When the session ends, the host
 delivers `on_agent_stopped` and the instance log file gains the line
 `greeter stopped in <cwd>`.
+
+## Migration from `mod.nu` to `init.lua`
+
+A build with the Lua backend loads `init.lua` from each plugin directory. To move
+a plugin to that build, rename the script and translate each part of it:
+
+| Nushell plugin | Lua plugin |
+|---|---|
+| `mod.nu`, the entry script of the plugin directory | `init.lua`, the entry script of the plugin directory |
+| a `def plugin_manifest [] { ... }` command that returns the record | one `plugin_manifest({ ... })` call in the script |
+| the body of a tool as its own command: `def greet [name: string] { ... }` | the body of a tool as the global function of the tool's name: `function greet(name) ... end` |
+| a hyphenated tool or command name as its own `def`: `def plugin-scribble [] { ... }` | `_G["plugin-scribble"] = function() ... end` |
+| a handler as `def on_prompt [context] { ... }` | a global function of the same name: `function on_prompt(context) ... end` |
+| a tool's arguments, bound by parameter name | a tool's arguments, bound positionally in the alphabetical order of their names |
+| the `log`, `agent-config` and `exec` host commands | the `log`, `ui`, `config` and `exec` host bridges |
+| `use helpers.nu *` to load a sibling file | not part of the Lua surface |
+
+Four points to settle while the script moves:
+
+- Handler names do not change. `on_prompt` stays `on_prompt`, and every lifecycle
+  handler keeps its capability's wire name. The one difference is the argument:
+  a Nushell handler takes named parameters, and a Lua handler takes the context
+  record as one table in its one parameter.
+- The positional binding is stated once: a Lua function has no parameter names the
+  host can read, so a tool's values arrive in the alphabetical order of their
+  names. Declare the parameters in that order, or the values land in the wrong
+  ones.
+- Every empty table becomes an empty list. Declare `capabilities = {}` where the
+  Nushell script declared `capabilities: []`, and read a nested `properties = {}`
+  back as `[]`.
+- `os.exit` is refused in a Lua plugin: the call fails with `the plugin may not
+  exit the host` and the process outlives it.
+
+### What the Lua backend does not carry
+
+A Nushell plugin keeps these four faces, and each needs another form in Lua:
+
+| Nushell face | Under the Lua backend |
+|---|---|
+| the Nushell command surface: `open`, `where`, `each`, `from json`, `http get`, `^binary` | the Lua standard library and the four host bridges; `exec` runs a command line |
+| the Nushell pipeline and its pipe operator | Lua expression composition |
+| `use` of a sibling `.nu` file | not part of the Lua surface |
+| script-closure tools: the script tools the Nushell engine registers | the closure seam answers `script tools are not available for this engine` (`crates/agnt-runtime/src/plugin/lua/engine.rs`) |
+
+A plugin's declared tools, commands, prompt filter and lifecycle handlers all
+remain: they ride the declaration face, which both backends share.

@@ -33,7 +33,6 @@ async fn interactive_loop_publishes_exactly_one_turn_started_per_turn() -> TResu
     let (_runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     result.map_err(|e| format!("interactive loop: {e}"))?;

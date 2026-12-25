@@ -74,7 +74,6 @@ async fn doom_stop_surfaces_reason_in_response_warning_and_assistant_message() -
                 preamble: None,
                 augmentation: None,
                 context: None,
-                span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
             MockResolver,

@@ -7,7 +7,7 @@
 //! parsing an error message. Message text is content for display, never a
 //! signal.
 
-use nu_protocol::{LabeledError, Value};
+use crate::error::RuntimeError;
 
 // region:    --- Types
 
@@ -17,13 +17,13 @@ pub enum TurnEnd {
     /// The turn produced a response.
     Completed {
         /// The response the surface reports.
-        value: Value,
+        value: serde_json::Value,
     },
 
     /// A stop ended the turn before it finished.
     Cancelled {
         /// The response the stop returns.
-        value: Value,
+        value: serde_json::Value,
     },
 
     /// The turn failed.
@@ -34,7 +34,7 @@ pub enum TurnEnd {
 #[derive(Debug, Clone)]
 pub struct TurnFailure {
     /// The user-facing error the surface reports.
-    pub error: LabeledError,
+    pub error: RuntimeError,
     /// The budget that ended the turn, when a budget did.
     pub budget: Option<TurnBudget>,
     /// What the retry/steering loop exhausted before the turn gave up.
@@ -67,7 +67,7 @@ pub enum TurnExhaustion {
 impl TurnFailure {
     /// A failure with no budget and no exhaustion: the turn ended on an error
     /// the executor did not classify further.
-    pub fn from_error(error: LabeledError) -> Self {
+    pub fn from_error(error: RuntimeError) -> Self {
         Self {
             error,
             budget: None,
@@ -76,7 +76,7 @@ impl TurnFailure {
     }
 
     /// A failure a budget ended.
-    pub fn with_budget(error: LabeledError, budget: TurnBudget) -> Self {
+    pub fn with_budget(error: RuntimeError, budget: TurnBudget) -> Self {
         Self {
             error,
             budget: Some(budget),
@@ -87,7 +87,7 @@ impl TurnFailure {
 
 impl std::fmt::Display for TurnFailure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.error.msg)
+        f.write_str(&self.error.to_string())
     }
 }
 

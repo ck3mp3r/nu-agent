@@ -1,7 +1,8 @@
 use super::*;
 
+use agnt_runtime::RuntimeError;
 use agnt_runtime::conversation::turn::{TurnBudget, TurnEnd, TurnFailure};
-use nu_protocol::{LabeledError, Span, Value};
+use serde_json::Value;
 
 type TResult = core::result::Result<(), Box<dyn std::error::Error>>;
 
@@ -53,9 +54,7 @@ fn test_stop_category_stop_reason_max_turns_returns_max_turn_requests() {
 #[test]
 fn test_stop_category_completed_end_reports_completed() -> TResult {
     // -- Setup & Fixtures
-    let end = TurnEnd::Completed {
-        value: Value::nothing(Span::unknown()),
-    };
+    let end = TurnEnd::Completed { value: Value::Null };
 
     // -- Exec
     let category = StopCategory::from_turn_end("session-1", &end);
@@ -69,9 +68,7 @@ fn test_stop_category_completed_end_reports_completed() -> TResult {
 #[test]
 fn test_stop_category_cancelled_end_reports_cancelled() -> TResult {
     // -- Setup & Fixtures
-    let end = TurnEnd::Cancelled {
-        value: Value::nothing(Span::unknown()),
-    };
+    let end = TurnEnd::Cancelled { value: Value::Null };
 
     // -- Exec
     let category = StopCategory::from_turn_end("session-1", &end);
@@ -87,7 +84,7 @@ fn test_stop_category_cancelled_end_reports_cancelled() -> TResult {
 fn test_stop_category_failed_end_on_max_turns_reports_max_turns() -> TResult {
     // -- Setup & Fixtures
     let end = TurnEnd::Failed(TurnFailure::with_budget(
-        LabeledError::new("the turn ran out of tool calls"),
+        RuntimeError::Custom("the turn ran out of tool calls".to_string()),
         TurnBudget::MaxTurns { limit: 3 },
     ));
 
@@ -105,7 +102,7 @@ fn test_stop_category_failed_end_on_max_turns_reports_max_turns() -> TResult {
 fn test_stop_category_failed_end_on_max_tokens_reports_max_tokens() -> TResult {
     // -- Setup & Fixtures
     let end = TurnEnd::Failed(TurnFailure::with_budget(
-        LabeledError::new("the reply was cut short"),
+        RuntimeError::Custom("the reply was cut short".to_string()),
         TurnBudget::MaxTokens,
     ));
 
@@ -122,8 +119,8 @@ fn test_stop_category_failed_end_on_max_tokens_reports_max_tokens() -> TResult {
 #[test]
 fn test_stop_category_failed_end_without_a_budget_reports_completed() -> TResult {
     // -- Setup & Fixtures
-    let end = TurnEnd::Failed(TurnFailure::from_error(LabeledError::new(
-        "Turn failed: max turns (3) exceeded",
+    let end = TurnEnd::Failed(TurnFailure::from_error(RuntimeError::Custom(
+        "Turn failed: max turns (3) exceeded".to_string(),
     )));
 
     // -- Exec

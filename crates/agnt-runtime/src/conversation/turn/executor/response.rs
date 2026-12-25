@@ -1,6 +1,5 @@
 use super::core::TurnResponseData;
 use crate::config::Config;
-use nu_protocol::{Span, Value};
 
 // ---------------------------------------------------------------------------
 // TurnVisitor — module-level so it can be generic over P: AsyncPermissionResolver
@@ -12,8 +11,7 @@ pub fn build_response(
     response_data: Option<TurnResponseData>,
     config: &Config,
     session_id: Option<&str>,
-    span: Span,
-) -> Value {
+) -> serde_json::Value {
     let data = response_data.unwrap_or(TurnResponseData {
         text: String::new(),
         usage: rig::completion::request::Usage::new()
@@ -42,24 +40,17 @@ pub fn build_response(
         tool_call_metadata: Vec::new(), // TODO: track tool metadata in TurnResult
     };
 
-    let response_value = crate::llm::format_response(&llm_response, config, session_id, span);
+    let mut response_value = crate::llm::format_response(&llm_response, config, session_id);
 
     if data.has_session
-        && let Ok(record) = response_value.as_record()
+        && let Some(meta) = response_value
+            .get_mut("_meta")
+            .and_then(serde_json::Value::as_object_mut)
     {
-        let mut new_record = record.clone();
-        if let Some(meta_value) = new_record.get("_meta")
-            && let Ok(meta_record) = meta_value.as_record()
-        {
-            let mut new_meta = meta_record.clone();
-            new_meta.insert(
-                "message_count".to_string(),
-                Value::int(message_count as i64, span),
-            );
-
-            new_record.insert("_meta".to_string(), Value::record(new_meta, span));
-            return Value::record(new_record, span);
-        }
+        meta.insert(
+            "message_count".to_string(),
+            serde_json::Value::from(message_count),
+        );
     }
 
     response_value

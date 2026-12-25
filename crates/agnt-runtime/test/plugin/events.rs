@@ -20,8 +20,9 @@ use super::{
     LifecycleContext, LifecycleError, LifecycleEvent, LifecycleHandler, LifecycleHandlers,
     ScriptLifecycleHandler,
 };
+use crate::plugin::HostServices;
+use crate::plugin::engine::EmbeddedEngine;
 use crate::plugin::observer::{TurnFold, dispatch_timestamp, session_event};
-use crate::plugin::{EmbeddedEngine, HostServices};
 
 // endregion: --- Modules
 

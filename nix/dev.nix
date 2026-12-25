@@ -22,6 +22,8 @@
   tests = pkgs.writeShellScriptBin "tests" ''cargo nextest run'';
   tests-all = pkgs.writeShellScriptBin "tests-all" ''cargo nextest run --features integration'';
   tests-integration = pkgs.writeShellScriptBin "tests-integration" ''cargo nextest run --features integration --profile integration'';
+  tests-lua = pkgs.writeShellScriptBin "tests-lua" ''cargo nextest run --no-default-features --features plugin-lua'';
+  tests-all-lua = pkgs.writeShellScriptBin "tests-all-lua" ''cargo nextest run --no-default-features --features "plugin-lua,integration" --profile integration'';
   clippy = pkgs.writeShellScriptBin "clippy" ''cargo clippy'';
   build = pkgs.writeShellScriptBin "build" ''cargo build --release'';
   coverage = pkgs.writeShellScriptBin "coverage" ''cargo llvm-cov nextest --workspace --features integration --profile integration --cargo-profile coverage --html --output-dir coverage/ --ignore-filename-regex '(/test/|/test$)${"'"}'';
@@ -48,6 +50,8 @@ in
       tests
       tests-all
       tests-integration
+      tests-lua
+      tests-all-lua
       clippy
       build
       coverage
@@ -65,6 +69,8 @@ in
       echo "  tests             - Run unit tests (cargo nextest run)"
       echo "  tests-all         - Run unit + integration tests"
       echo "  tests-integration - Run integration tests only (with retries)"
+      echo "  tests-lua         - Run unit tests on the Lua backend"
+      echo "  tests-all-lua     - Run unit + integration tests on the Lua backend"
       echo "  clippy            - Run cargo clippy"
       echo "  build             - Build release binary"
       echo "  coverage          - Run workspace coverage (HTML report in coverage/)"

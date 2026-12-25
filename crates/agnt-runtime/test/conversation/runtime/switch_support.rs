@@ -10,7 +10,6 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use nu_protocol::LabeledError;
 use rig::DynModel;
 use rig::operation::Completion;
 use rig::test_utils::MockCompletionModel;
@@ -21,6 +20,7 @@ use crate::config::models_cache::{ModelLimit, ModelSpec, ProviderSpec};
 use crate::config::{Config, PluginConfig};
 use crate::conversation::managers::ProviderManager;
 use crate::conversation::state::provider::ProviderState;
+use crate::error::RuntimeError;
 use crate::types::Message;
 
 /// One cache row for `model` with `context` as its context limit and, when the
@@ -175,7 +175,7 @@ impl ProviderManager for MockBuildProvider {
         self.inner.provider_config_mut()
     }
 
-    async fn ensure_client_cached(&mut self) -> core::result::Result<(), LabeledError> {
+    async fn ensure_client_cached(&mut self) -> core::result::Result<(), RuntimeError> {
         Ok(())
     }
 
@@ -189,7 +189,7 @@ impl ProviderManager for MockBuildProvider {
 
     async fn build_dyn_model(
         &mut self,
-    ) -> core::result::Result<DynModel<Completion>, LabeledError> {
+    ) -> core::result::Result<DynModel<Completion>, RuntimeError> {
         Ok(self.model.clone().erase())
     }
 
@@ -237,7 +237,7 @@ impl ProviderManager for BuildCountingProvider {
         self.inner.provider_config_mut()
     }
 
-    async fn ensure_client_cached(&mut self) -> core::result::Result<(), LabeledError> {
+    async fn ensure_client_cached(&mut self) -> core::result::Result<(), RuntimeError> {
         self.inner.ensure_client_cached().await
     }
 
@@ -251,7 +251,7 @@ impl ProviderManager for BuildCountingProvider {
 
     async fn build_dyn_model(
         &mut self,
-    ) -> core::result::Result<DynModel<Completion>, LabeledError> {
+    ) -> core::result::Result<DynModel<Completion>, RuntimeError> {
         self.builds.fetch_add(1, Ordering::SeqCst);
         ProviderManager::build_dyn_model(&mut self.inner).await
     }

@@ -170,8 +170,6 @@ pub type AgentConversationRuntime = AgentRuntime<
 use crate::protocol::model_switching::ModelSwitching;
 #[cfg(test)]
 use agnt_kernel::CompactionSource;
-#[cfg(test)]
-use nu_protocol::Span;
 
 #[cfg(test)]
 #[path = "../../../test/conversation/runtime.rs"]

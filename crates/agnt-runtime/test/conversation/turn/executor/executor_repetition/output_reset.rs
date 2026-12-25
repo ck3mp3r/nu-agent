@@ -61,7 +61,6 @@ async fn test_executor_model_turn_retried_publishes_the_typed_output_reset() -> 
                     preamble: None,
                     augmentation: None,
                     context: None,
-                    span: nu_protocol::Span::test_data(),
                     task_id: None,
                 },
                 MockResolver,

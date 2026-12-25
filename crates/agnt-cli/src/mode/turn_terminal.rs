@@ -4,7 +4,7 @@
 use agnt_a2a::InMemoryTaskStore;
 use agnt_runtime::bus::{Lifecycle, LifecycleEvent};
 use agnt_runtime::utils::value_ext::extract_response_text_from_value;
-use nu_protocol::Value;
+use serde_json::Value;
 
 use crate::error::Result;
 

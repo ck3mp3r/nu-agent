@@ -6,12 +6,13 @@
 pub(super) use std::collections::BTreeMap;
 pub(super) use std::sync::Arc;
 
-pub(super) use nu_protocol::{LabeledError, Span, Value};
+pub(super) use serde_json::Value;
 pub(super) use tokio::sync::mpsc;
 
 pub(super) use crate::bus::{Bus, LifecycleRx, NarrationRx};
 pub(super) use crate::catalog::PickerCatalog;
 pub(super) use crate::conversation::runtime::PendingPermissions;
+pub(super) use crate::error::RuntimeError;
 pub(super) use crate::orchestrator::events::{UiRequest, UiRequestResponse, WorkerCommand};
 pub(super) use crate::orchestrator::stages::session::SessionStage;
 pub(super) use crate::orchestrator::stages::ui_request::UiRequestStage;
@@ -126,7 +127,6 @@ pub(super) fn make_ctx<'a>(
         plugin_commands: &mut state.plugin_commands,
         plugin_gate: &mut state.plugin_gate,
         mcp_connect_gate: &mut state.mcp_connect_gate,
-        span: Span::test_data(),
         stream: bus.stream(),
         control: bus.control(),
         cancel: bus.cancel(),

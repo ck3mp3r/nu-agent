@@ -61,11 +61,16 @@
     fmt = {};
   };
 
-  # Build the entire workspace once. No `-p` flag means cargo builds every
-  # workspace member, so both binaries land in $out/bin and every shared crate
-  # is compiled once. `bundle = true` also emits the release archive from that
-  # same output.
-  build = inputs.rustnix.lib.rust.buildTargetOutputs {
+  # A check spec for a build whose `args.cargoExtraArgs` select a backend.
+  # `cargo fmt` accepts neither feature nor lock flags, so its check clears
+  # them; the other checks keep the build's flags.
+  checkSpecWithoutCargoArgs = checkSpec // {fmt = checkSpec.fmt // {cargoExtraArgs = "";};};
+
+  # Build the entire workspace once per scripting backend. No `-p` flag means
+  # cargo builds every workspace member, so both binaries land in $out/bin and
+  # every shared crate is compiled once. `bundle = true` also emits the release
+  # archive from that same output.
+  nushell = inputs.rustnix.lib.rust.buildTargetOutputs {
     inherit
       cargoToml
       cargoLock
@@ -75,41 +80,75 @@
     inherit args finalArgs;
     nixpkgs = inputs.nixpkgs;
     src = ../.;
-    pname = "nu-agent";
+    pname = "nu-agent-nushell";
     checks = checkSpec;
     bundle = true;
   };
 
-  buildPackages = build.packages;
+  # The Lua backend's build. The cargo flags reach the deps derivation, the
+  # package and every check derivation alike, so the Lua deps cache keys on the
+  # backend and the Lua checks test the Lua variant.
+  lua = inputs.rustnix.lib.rust.buildTargetOutputs {
+    inherit
+      cargoToml
+      cargoLock
+      overlays
+      system
+      ;
+    inherit finalArgs;
+    nixpkgs = inputs.nixpkgs;
+    src = ../.;
+    pname = "nu-agent-lua";
+    args = args // {cargoExtraArgs = "--locked --no-default-features --features plugin-lua";};
+    checks = checkSpecWithoutCargoArgs;
+    bundle = false;
+  };
+
+  nushellPackages = nushell.packages;
+  luaPackages = lua.packages;
+
+  nu-agent-lua = luaPackages.default;
 
   # Named packages symlink into the combined derivation. They reference the
   # same store path, so Nix does not rebuild any Rust code.
   plugin = pkgs.runCommand "nu-agent-plugin" {} ''
     mkdir -p $out/bin
-    ln -s ${buildPackages.nu-agent}/bin/nu_plugin_agent $out/bin/nu_plugin_agent
+    ln -s ${nushellPackages.default}/bin/nu_plugin_agent $out/bin/nu_plugin_agent
   '';
   agent = pkgs.runCommand "nu-agent-cli" {} ''
     mkdir -p $out/bin
-    ln -s ${buildPackages.nu-agent}/bin/agent $out/bin/agent
+    ln -s ${nushellPackages.default}/bin/agent $out/bin/agent
+  '';
+
+  # Both variants ship both binaries, so the combined package keeps one
+  # subdirectory per variant instead of a shared `bin/`. The CI build-and-cache
+  # job builds this attr, so one publish covers both variants' closures.
+  nu-agent-all = pkgs.runCommand "nu-agent-all" {} ''
+    mkdir -p $out
+    ln -s ${nushellPackages.default} $out/nushell
+    ln -s ${luaPackages.default} $out/lua
   '';
 in {
   packages =
-    buildPackages
+    nushellPackages
     // {
       # The release workflow builds `.#archive`.
-      archive = buildPackages.bundle;
-      inherit plugin agent;
+      archive = nushellPackages.bundle;
+      inherit nu-agent-all nu-agent-lua plugin agent;
     };
 
-  # Check derivations. They reuse the exported deps artifacts, so they
-  # recompile only the workspace crates.
-  checks = build.checks;
+  # Check derivations, one set per backend. They reuse the exported deps
+  # artifacts, so they recompile only the workspace crates. Flattened because
+  # `nix flake check` rejects a check that is not a derivation.
+  checks =
+    pkgs.lib.mapAttrs' (name: drv: pkgs.lib.nameValuePair "nushell-${name}" drv) nushell.checks
+    // pkgs.lib.mapAttrs' (name: drv: pkgs.lib.nameValuePair "lua-${name}" drv) lua.checks;
 
   # Export apps
   apps = {
     default = {
       type = "app";
-      program = "${buildPackages.nu-agent}/bin/agent";
+      program = "${nushellPackages.default}/bin/agent";
     };
   };
 }

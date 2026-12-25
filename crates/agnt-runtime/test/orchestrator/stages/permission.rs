@@ -7,7 +7,6 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 
-use nu_protocol::Span;
 use tokio::sync::mpsc;
 
 use crate::bus::{Bus, OneshotRx, OneshotTx};
@@ -75,7 +74,6 @@ impl Fixture {
             plugin_commands: &mut self.plugin_commands,
             plugin_gate: &mut self.plugin_gate,
             mcp_connect_gate: &mut self.mcp_connect_gate,
-            span: Span::test_data(),
             stream: self.bus.stream(),
             control: self.bus.control(),
             cancel: self.bus.cancel(),

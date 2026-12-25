@@ -122,7 +122,6 @@ pub enum UiRequestResponse {
 pub enum WorkerCommand {
     ExecuteTurn {
         prompt: String,
-        span: nu_protocol::Span,
         /// The A2A task that queued this prompt, or `None` for a user submit.
         ///
         /// The executor publishes it as the turn's `LifecycleEvent::TurnStarted`

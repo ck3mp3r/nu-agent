@@ -299,7 +299,6 @@ async fn spliced_turn_persists_a_cancelled_pass_two() -> Result<()> {
                 preamble: None,
                 augmentation: None,
                 context: None,
-                span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
             MockResolver(PermissionDecision::Allow),

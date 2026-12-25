@@ -22,7 +22,7 @@ use agnt_runtime::protocol::model_switching::ModelSwitching;
 use agnt_runtime::session::management::{SessionPersistence, SessionState};
 use agnt_tty::transcript_view::TranscriptView;
 use agnt_tty::{LoopPaint, LoopPosting, LoopSurface, SelectionAsk, SwitchReport, TurnRequest};
-use nu_protocol::{Span, Value};
+use serde_json::Value;
 
 use crate::error::{Error, Result};
 
@@ -436,7 +436,7 @@ pub(super) fn loop_result(
     outcome: core::result::Result<core::result::Result<(), String>, tokio::task::JoinError>,
 ) -> Result<Value> {
     match outcome {
-        Ok(Ok(())) => Ok(Value::nothing(Span::unknown())),
+        Ok(Ok(())) => Ok(Value::Null),
         Ok(Err(reason)) => Err(Error::Custom(reason)),
         Err(err) => Err(Error::Custom(format!("the tty loop did not finish: {err}"))),
     }

@@ -33,6 +33,10 @@ mod source;
 
 pub(crate) use error::DeclarationError;
 pub(crate) use manifest::PluginDeclaration;
-pub(crate) use source::{DeclarationSource, MANIFEST_COMMAND, ScriptDeclarations};
+#[cfg(feature = "plugin-nu")]
+pub(crate) use source::MANIFEST_COMMAND;
+#[cfg(all(feature = "plugin-lua", not(feature = "plugin-nu")))]
+pub(crate) use source::MANIFEST_COMMAND;
+pub(crate) use source::{DeclarationSource, ScriptDeclarations};
 
 // endregion: --- Modules

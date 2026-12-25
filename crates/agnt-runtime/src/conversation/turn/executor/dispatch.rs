@@ -11,8 +11,8 @@
 
 use agnt_kernel::bus::{LifecycleEvent, NarrationEvent};
 use agnt_kernel::{InferenceRecord, NoticeKind, SessionRecord, StopCause, TurnRecord};
-use nu_protocol::{LabeledError, Span};
 
+use crate::error::RuntimeError;
 use crate::hook::chain::{NotRunCall, NotRunOutcome, NotRunStart};
 use crate::hook::permission_resolver::resolve_tool_source;
 use crate::hook::turn_tools::UndispatchedCalls as _;
@@ -36,7 +36,7 @@ where
         >,
 {
     /// Dispatch the terminal result of the retry/steering loop: surface stop
-    /// reasons and produce the final `ExecuteOutcome` / `LabeledError`.
+    /// reasons and produce the final `ExecuteOutcome` / `RuntimeError`.
     ///
     /// Every persist here is the turn's end: the delta keeps its prompt row, so
     /// the turn's request lands once whatever ended it.
@@ -50,7 +50,6 @@ where
             ),
         >,
         prompt: String,
-        span: Span,
         turn_started: std::time::Instant,
         final_session_id: Option<&str>,
         task_id: Option<&str>,
@@ -77,9 +76,10 @@ where
                     "Turn failed: The model attempted to call an unknown tool and could not \
                      recover. The session has been saved — try rephrasing your request."
                         .to_string();
-                return Err(Box::new(TurnFailure::from_error(
-                    LabeledError::new(user_msg.clone()).with_label(user_msg, span),
-                )));
+                return Err(Box::new(TurnFailure::from_error(RuntimeError::labeled(
+                    user_msg.clone(),
+                    user_msg,
+                ))));
             }
             Err((e, ctx)) => {
                 // Hard error: CompletionFailed, ToolExecutionFailed, or a turn the
@@ -119,15 +119,16 @@ where
                         .await;
                         let text = e.to_string();
                         return Err(Box::new(TurnFailure::with_budget(
-                            LabeledError::new(text.clone()).with_label(text, span),
+                            RuntimeError::labeled(text.clone(), text),
                             TurnBudget::MaxTurns { limit: *max_turns },
                         )));
                     }
                     other => {
                         let text = other.to_string();
-                        return Err(Box::new(TurnFailure::from_error(
-                            LabeledError::new(text.clone()).with_label(text, span),
-                        )));
+                        return Err(Box::new(TurnFailure::from_error(RuntimeError::labeled(
+                            text.clone(),
+                            text,
+                        ))));
                     }
                 };
 
@@ -172,7 +173,7 @@ where
                 )
                 .await;
                 return Err(Box::new(TurnFailure {
-                    error: LabeledError::new(user_msg.clone()).with_label(user_msg, span),
+                    error: RuntimeError::labeled(user_msg.clone(), user_msg),
                     budget,
                     exhaustion,
                 }));
@@ -316,7 +317,6 @@ where
                 },
                 self.config,
                 final_session_id,
-                span,
             )));
         }
 

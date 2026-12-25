@@ -7,7 +7,7 @@ use agnt_runtime::bus::AgentTx;
 use agnt_runtime::conversation::contracts::{PluginSession, RuntimeAccess};
 use agnt_runtime::protocol::contracts::CoreRuntime;
 use agnt_runtime::session::management::SessionPersistence;
-use nu_protocol::Value;
+use serde_json::Value;
 
 use crate::error::Result;
 use crate::mode::log_surface::columns;

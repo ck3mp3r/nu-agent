@@ -5,8 +5,7 @@
 
 use std::sync::Arc;
 
-use nu_protocol::LabeledError;
-
+use crate::error::RuntimeError;
 use crate::session::RigStoreConfig;
 use crate::session::settle::{FactStore, SessionFacts};
 use agnt_storage::{RigAdapter, Storage, TranscriptRecord};
@@ -22,7 +21,7 @@ use agnt_storage::{RigAdapter, Storage, TranscriptRecord};
 pub(super) async fn read_facts(
     rig: &RigStoreConfig,
     session_id: &str,
-) -> Result<SessionFacts, LabeledError> {
+) -> Result<SessionFacts, RuntimeError> {
     let facts = match FactStore::open(rig).await {
         Ok(facts) => facts,
         Err(error) => {
@@ -40,12 +39,12 @@ pub(super) async fn read_facts(
 }
 
 /// The engine of `rig`'s database.
-pub(super) async fn open_store(rig: &RigStoreConfig) -> Result<Arc<Storage>, LabeledError> {
+pub(super) async fn open_store(rig: &RigStoreConfig) -> Result<Arc<Storage>, RuntimeError> {
     let config = rig.clone();
     crate::session::blocking::on_pool(move || config.facts_blocking())
         .await
-        .map_err(|e| LabeledError::new(format!("failed to open the fact tables: {e}")))?
-        .map_err(|e| LabeledError::new(format!("failed to open the fact tables: {e}")))
+        .map_err(|e| RuntimeError::Custom(format!("failed to open the fact tables: {e}")))?
+        .map_err(|e| RuntimeError::Custom(format!("failed to open the fact tables: {e}")))
 }
 
 /// The session's transcript rows, and none when the store cannot answer.
@@ -73,7 +72,7 @@ pub(super) async fn read_rows(rig: &RigStoreConfig, session_id: &str) -> Vec<Tra
 pub(super) async fn read_transcript(
     storage: Arc<Storage>,
     session_id: &str,
-) -> Result<Vec<TranscriptRecord>, LabeledError> {
+) -> Result<Vec<TranscriptRecord>, RuntimeError> {
     let session = session_id.to_owned();
     crate::session::blocking::on_pool(move || {
         RigAdapter::new(storage, session)
@@ -81,8 +80,8 @@ pub(super) async fn read_transcript(
             .map_err(|e| e.to_string())
     })
     .await
-    .map_err(|e| LabeledError::new(format!("failed to read the transcript: {e}")))?
-    .map_err(|e| LabeledError::new(format!("failed to read the transcript: {e}")))
+    .map_err(|e| RuntimeError::Custom(format!("failed to read the transcript: {e}")))?
+    .map_err(|e| RuntimeError::Custom(format!("failed to read the transcript: {e}")))
 }
 
 // endregion: --- Functions

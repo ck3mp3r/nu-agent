@@ -20,16 +20,22 @@ use agnt_runtime::conversation::{
 use agnt_runtime::session::resolver::{
     DefaultSessionResolver, SessionResolutionInput, SessionResolver,
 };
-use agnt_runtime::tools::closure::{ClosureEvaluator, ClosureParameter};
+use agnt_runtime::tools::closure::{ClosureEvaluator, ClosureMetadata, ClosureParameter};
+
+use super::closure_support::{ResolvedClosure, json_to_nu_value};
 
 /// Abstracts the engine inputs `run_inner` reads so its load → turn → shutdown
 /// wiring can be driven without a live plugin context.
 pub(crate) trait RunEngine {
     fn get_current_dir(&self) -> Result<String, LabeledError>;
 
+    /// The parameters the closure `closure`'s source declares.
     fn resolve_closure_params(&self, closure: &Spanned<Closure>) -> Vec<ClosureParameter>;
 
-    fn closure_evaluator(&self) -> Arc<dyn ClosureEvaluator>;
+    /// The evaluator the session's script tools run on, holding `tools`
+    /// (name → closure) so a call by name reaches the closure it registered.
+    fn closure_evaluator(&self, tools: Vec<(String, ResolvedClosure)>)
+    -> Arc<dyn ClosureEvaluator>;
 }
 
 impl RunEngine for EngineInterface {
@@ -38,15 +44,36 @@ impl RunEngine for EngineInterface {
             .map_err(|e| LabeledError::new(format!("Failed to resolve working directory: {e}")))
     }
 
-    // The engine itself, never its `Arc`'d clone: a cloned engine carries a dead
-    // context, so its span lookup fails and every tool closure loses its
-    // parameters.
+    /// The parameters the closure `closure`'s source declares, or none when the
+    /// engine cannot read that source.
+    ///
+    /// The lookup must run on the engine the plugin call handed in, never on a
+    /// clone: a cloned engine carries a dead context, so its span lookup fails
+    /// and every tool closure loses its parameters.
     fn resolve_closure_params(&self, closure: &Spanned<Closure>) -> Vec<ClosureParameter> {
-        ClosureEvaluator::resolve_closure_params(self, closure)
+        match self.get_span_contents(closure.span) {
+            Ok(bytes) => {
+                let source = String::from_utf8_lossy(&bytes).to_string();
+                ClosureParameter::parse(&source)
+            }
+            Err(error) => {
+                log::warn!(
+                    "Failed to extract closure source for parameter resolution: {error}. \
+                     Tool will have no parameters."
+                );
+                Vec::new()
+            }
+        }
     }
 
-    fn closure_evaluator(&self) -> Arc<dyn ClosureEvaluator> {
-        Arc::new(self.clone())
+    fn closure_evaluator(
+        &self,
+        tools: Vec<(String, ResolvedClosure)>,
+    ) -> Arc<dyn ClosureEvaluator> {
+        Arc::new(super::closure_evaluator::NuClosureEvaluator::new(
+            self.clone(),
+            tools,
+        ))
     }
 }
 
@@ -101,7 +128,6 @@ impl super::Agent {
         call: &EvaluatedCall,
         input: &Value,
     ) -> Result<Value, LabeledError> {
-        let engine_arc: Arc<dyn ClosureEvaluator> = engine.closure_evaluator();
         let cwd = std::path::PathBuf::from(engine.get_current_dir()?);
 
         // Validate session flags
@@ -142,16 +168,23 @@ impl super::Agent {
         // Extract tool timeout for ToolExecutor
         let tool_timeout = extract_tool_timeout(call);
 
-        // Extract tools from --tools flag and build ClosureRegistry
+        // Extract tools from --tools flag. A tool's neutral metadata reaches the
+        // registry, which derives its definition; the closure handle stays with
+        // the evaluator that holds the engine, registered under the same name.
         let tools_map = extract_tools_from_call(call)?;
         let mut closure_registry = agnt_runtime::tools::closure::ClosureRegistry::default();
+        let mut resolved_tools = Vec::new();
         for (name, closure) in tools_map {
             let params = engine.resolve_closure_params(&closure);
             closure_registry.register(
-                name,
-                agnt_runtime::tools::closure::ResolvedClosure { closure, params },
+                name.clone(),
+                ClosureMetadata {
+                    params: params.clone(),
+                },
             );
+            resolved_tools.push((name, ResolvedClosure { closure, params }));
         }
+        let engine_arc: Arc<dyn ClosureEvaluator> = engine.closure_evaluator(resolved_tools);
 
         let agents_config = plugin_config.agents.clone();
 
@@ -188,7 +221,8 @@ impl super::Agent {
             Some(&plugin_config),
             persona.as_ref().and_then(|p| p.model.as_deref()),
             call_has_model_flag,
-        )?;
+        )
+        .map_err(|error| crate::error::plugin_error(error, call.head))?;
 
         // 4. Apply persona config (front matter overrides)
         if let Some(p) = &persona {
@@ -253,18 +287,19 @@ impl super::Agent {
                 session_id,
                 cwd: cwd.clone(),
             })
-            .await?;
+            .await
+            .map_err(|error| crate::error::plugin_error(error, call.head))?;
 
         builder
             .build(
                 &closure_registry,
                 engine_arc.clone(),
-                call.head,
                 tool_timeout,
                 paths.audit_log_path.clone(),
                 Arc::clone(&grammar_stores),
             )
-            .await?;
+            .await
+            .map_err(|error| crate::error::plugin_error(error, call.head))?;
 
         let mcp_caller_cwd = cwd.clone();
 
@@ -307,7 +342,8 @@ impl super::Agent {
             agent_context,
             compactor_model: None,
         })
-        .await?;
+        .await
+        .map_err(|error| crate::error::plugin_error(error, call.head))?;
 
         // Install the session's plugins before the turn. The load registers their
         // tools and the runtime reads the catalog the turn dispatches on after it,
@@ -352,9 +388,14 @@ impl super::Agent {
                     None,
                     prompt,
                     context,
-                    call.head,
                 )
                 .await
+                .map_err(|error| crate::error::plugin_error(error, call.head))
+                .and_then(|result| {
+                    json_to_nu_value(&result, call.head).map_err(|error| {
+                        LabeledError::new(format!("Failed to convert the turn result: {error}"))
+                    })
+                })
             }
             Err(err) => Err(err),
         };

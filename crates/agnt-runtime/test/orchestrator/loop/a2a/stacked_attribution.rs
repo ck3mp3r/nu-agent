@@ -154,7 +154,7 @@ async fn run_wire(
         worker_result_tx
             .send(
                 TurnResult::from_end(TurnEnd::Completed {
-                    value: Value::string(answer, Span::test_data()),
+                    value: Value::String(answer.to_string()),
                 })
                 .with_task_id(Some(task_id.to_string())),
             )

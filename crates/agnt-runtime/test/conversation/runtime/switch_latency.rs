@@ -18,8 +18,8 @@ use super::*;
 use crate::config::{Config, PluginConfig};
 use crate::conversation::managers::ProviderManager;
 use crate::conversation::state::provider::ProviderState;
+use crate::error::RuntimeError;
 use crate::protocol::model_switching::ModelSwitching;
-use nu_protocol::LabeledError;
 use rig::DynModel;
 use rig::operation::Completion;
 
@@ -65,7 +65,7 @@ impl ProviderManager for TestBuildProvider {
         self.inner.provider_config_mut()
     }
 
-    async fn ensure_client_cached(&mut self) -> core::result::Result<(), LabeledError> {
+    async fn ensure_client_cached(&mut self) -> core::result::Result<(), RuntimeError> {
         self.inner.ensure_client_cached().await
     }
 
@@ -79,13 +79,15 @@ impl ProviderManager for TestBuildProvider {
 
     async fn build_dyn_model(
         &mut self,
-    ) -> core::result::Result<DynModel<Completion>, LabeledError> {
+    ) -> core::result::Result<DynModel<Completion>, RuntimeError> {
         self.builds.fetch_add(1, Ordering::SeqCst);
         match &self.answer {
             Some(model) => Ok(model.clone().erase()),
             None => {
                 std::future::pending::<()>().await;
-                Err(LabeledError::new("the build future must stay pending"))
+                Err(RuntimeError::Custom(
+                    "the build future must stay pending".to_string(),
+                ))
             }
         }
     }

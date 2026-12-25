@@ -10,7 +10,6 @@ use agnt_runtime::protocol::contracts::CoreRuntime;
 use agnt_runtime::protocol::events::CompactionSource;
 use agnt_runtime::session::management::SessionPersistence;
 use agnt_runtime::tools::mcp::runtime::settle_mcp_connect;
-use nu_protocol::Span;
 
 use crate::error::{AcpError, Result};
 use crate::permission::{AcpPermissionBridge, PermissionRequestSink};
@@ -70,7 +69,7 @@ impl<R: RuntimeBuilder> AcpSessionManager<R> {
                 .unwrap_or_else(|| Arc::new(StdMutex::new(HashMap::new())));
             let mut bridge = AcpPermissionBridge::new(sink, session_id, pending)
                 .with_control(session.bus.control().clone());
-            let turn = runtime.execute_turn(prompt_text, None, Span::unknown(), None);
+            let turn = runtime.execute_turn(prompt_text, None, None);
             let (result, compaction_requested) = run_turn_with_notifications(
                 TurnReceivers {
                     stream: &mut stream_rx,

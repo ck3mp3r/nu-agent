@@ -78,13 +78,13 @@ async fn test_plugin_engine_handler_classes_ignore_the_turn_interrupt() -> Resul
 
     // -- Exec
     let handler = engine
-        .eval_tool("beat", serde_json::json!({}), EvalClass::Lifecycle)
+        .eval_command("beat", serde_json::json!({}), EvalClass::Lifecycle)
         .await;
     let prompt = engine
-        .eval_tool("beat", serde_json::json!({}), EvalClass::Prompt)
+        .eval_command("beat", serde_json::json!({}), EvalClass::Prompt)
         .await;
     let tool = engine
-        .eval_tool("beat", serde_json::json!({}), EvalClass::Tool)
+        .eval_command("beat", serde_json::json!({}), EvalClass::Tool)
         .await;
 
     // -- Check
@@ -128,14 +128,14 @@ async fn test_plugin_engine_class_signals_do_not_outlive_the_eval() -> Result<()
     )?;
     engine.eval_script("def beat [] { 'landed' }").await?;
     engine
-        .eval_tool("beat", serde_json::json!({}), EvalClass::Lifecycle)
+        .eval_command("beat", serde_json::json!({}), EvalClass::Lifecycle)
         .await?;
 
     // -- Exec: the flag is set AFTER a handler eval, so a handler signal left
     // behind in the state would let the tool call run through the cancel.
     flag.store(true, Ordering::Relaxed);
     let tool = engine
-        .eval_tool("beat", serde_json::json!({}), EvalClass::Tool)
+        .eval_command("beat", serde_json::json!({}), EvalClass::Tool)
         .await;
 
     // -- Check

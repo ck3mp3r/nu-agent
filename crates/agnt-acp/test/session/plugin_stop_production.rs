@@ -52,11 +52,34 @@ def on_agent_stopped [context] {
 }
 "#;
 
+/// The same plugin script as a Lua script: the same manifest and the same stop
+/// handler, journalling through `io` into the handler's own context cwd.
+///
+/// Discovery reads the entry script of the backend the build carries, so the
+/// directory holds both scripts and one of them is inert. Both backends run the
+/// one test body.
+const PLUGIN_SCRIPT_LUA: &str = r#"
+plugin_manifest({
+    name = "journaler",
+    version = "0.1.0",
+    capabilities = { "on_agent_stopped" },
+    tools = {},
+})
+
+function on_agent_stopped(context)
+    local journal = context.cwd .. "/agent-stop.txt"
+    local file = assert(io.open(journal, "w"), "the stop journal must open: " .. journal)
+    file:write("stopped")
+    file:close()
+end
+"#;
+
 /// Write the plugin directory and the config that points at it under `dir`.
 fn write_plugin_config(dir: &Path) -> Result<()> {
     let module = dir.join("plugins/journaler");
     std::fs::create_dir_all(&module)?;
     std::fs::write(module.join("mod.nu"), PLUGIN_SCRIPT)?;
+    std::fs::write(module.join("init.lua"), PLUGIN_SCRIPT_LUA)?;
     std::fs::write(dir.join("config.toml"), PLUGIN_CONFIG)?;
     Ok(())
 }

@@ -8,6 +8,7 @@ name = "agent"
 path = "src/main.rs"
 
 [features]
+default = ["agnt-runtime/plugin-nu"]
 tty = []
 integration = ["tty"]
 
@@ -28,10 +29,6 @@ clap = { workspace = true }
 crossterm = { workspace = true }
 env_logger = { workspace = true }
 log = { workspace = true }
-# `nu-protocol` is required for interop with `agnt-runtime`'s public API, which is
-# typed with `nu_protocol::{Span, Value, LabeledError}`. The CLI does not depend
-# on the Nushell plugin protocol.
-nu-protocol = { workspace = true }
 oauth2 = { workspace = true }
 open = "5"
 reqwest = { workspace = true }

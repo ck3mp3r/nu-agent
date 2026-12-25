@@ -144,7 +144,6 @@ async fn hook_stop_from_dispatch_closes_the_turn_on_the_cancelled_tail() -> Resu
                 preamble: None,
                 augmentation: None,
                 context: None,
-                span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
             MockResolver,

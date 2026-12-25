@@ -139,12 +139,7 @@ async fn test_conversation_runtime_support_preamble_excludes_context() -> Result
     expect_completed(
         fixture
             .runtime
-            .execute_turn(
-                "hi".to_string(),
-                Some(marker.to_string()),
-                Span::test_data(),
-                None,
-            )
+            .execute_turn("hi".to_string(), Some(marker.to_string()), None)
             .await,
     )?;
 
@@ -187,12 +182,7 @@ async fn test_conversation_runtime_support_preamble_bytes_hold_across_contexts()
         expect_completed(
             fixture
                 .runtime
-                .execute_turn(
-                    "hi".to_string(),
-                    Some(context.to_string()),
-                    Span::test_data(),
-                    None,
-                )
+                .execute_turn("hi".to_string(), Some(context.to_string()), None)
                 .await,
         )?;
     }

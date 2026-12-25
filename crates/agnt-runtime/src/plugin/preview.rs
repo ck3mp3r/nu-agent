@@ -15,7 +15,8 @@ use agnt_kernel::BuiltinKind;
 use agnt_kernel::plugin::PluginTool;
 use serde_json::Value as JsonValue;
 
-use super::engine::{EmbeddedEngine, EngineError, EvalClass};
+use super::PluginEngine;
+use super::engine::{EngineError, EvalClass};
 use crate::tools::authz::AskContext;
 use crate::tools::handler::pre_authorize::nu_command;
 
@@ -38,7 +39,7 @@ pub(crate) struct PluginPreviews {
 /// follows the display context.
 #[derive(Clone)]
 struct PluginPreview {
-    engine: EmbeddedEngine,
+    engine: PluginEngine,
     command: String,
     timeout: Duration,
     /// Whether the tool opts into re-rendering on a resize or a theme change.
@@ -83,7 +84,7 @@ impl PluginPreviews {
     pub(crate) fn append_tools(
         mut self,
         tools: &[PluginTool],
-        engine: &EmbeddedEngine,
+        engine: &PluginEngine,
         timeout: Duration,
     ) -> Self {
         for tool in tools {
@@ -216,7 +217,7 @@ impl PluginPreviews {
         // lifecycle class, so the bounded call is spelled here.
         let answer = tokio::time::timeout(
             timeout,
-            engine.eval_tool(&command, arguments.clone(), EvalClass::Tool),
+            engine.eval_command(&command, arguments.clone(), EvalClass::Tool),
         )
         .await;
         let answer = match answer {

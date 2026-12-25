@@ -16,13 +16,12 @@ async fn recognized_slash_commands_never_sent_to_llm() -> TResult {
     let (runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let runtime = handed_back(runtime)?;
     let value = result.map_err(|e| format!("interactive loop: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert_eq!(runtime.run_compaction_calls, 1);
     assert!(runtime.prompts.is_empty());
     Ok(())
@@ -41,13 +40,12 @@ async fn new_slash_command_clears_transcript_and_pushes_startup_logo() -> TResul
     let (runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let runtime = handed_back(runtime)?;
     let value = result.map_err(|e| format!("interactive loop: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert!(runtime.prompts.is_empty());
     assert!(
         ui.warnings
@@ -98,13 +96,12 @@ async fn new_slash_command_warns_once_while_turn_busy() -> TResult {
     let (_runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let runtime = handed_back(_runtime)?;
     let value = result.map_err(|e| format!("interactive loop: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     // The deferred mint never ran a turn of its own.
     assert_eq!(
         runtime
@@ -182,7 +179,6 @@ async fn test_orchestrator_loop_switch_new_switch_applies_both() -> TResult {
     let (_runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let runtime = handed_back(_runtime)?;
@@ -191,7 +187,7 @@ async fn test_orchestrator_loop_switch_new_switch_applies_both() -> TResult {
 
     // -- Check: both switches applied after the one turn, in queue order, and
     // each deferral said so exactly once.
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert_eq!(
         runtime
             .prompts
@@ -249,13 +245,12 @@ async fn models_slash_command_not_sent_to_llm() -> TResult {
     let (runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let runtime = handed_back(runtime)?;
     let value = result.map_err(|e| format!("interactive loop: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert!(runtime.prompts.is_empty());
     Ok(())
 }
@@ -273,13 +268,12 @@ async fn models_slash_command_routes_to_shared_models_action() -> TResult {
     let (_runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let _runtime = handed_back(_runtime)?;
     let value = result.map_err(|e| format!("interactive loop: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert_eq!(
         ui.shared_actions
             .lock()
@@ -306,13 +300,12 @@ async fn interactive_loop_routes_compact_slash_to_compaction_executor() -> TResu
     let (runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let runtime = handed_back(runtime)?;
     let value = result.map_err(|e| format!("interactive loop: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert_eq!(runtime.run_compaction_calls, 1);
     assert_eq!(runtime.prompts, vec!["hello".to_string()]);
     Ok(())
@@ -331,13 +324,12 @@ async fn interactive_loop_routes_uncompact_slash_to_the_undo() -> TResult {
     let (runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let runtime = handed_back(runtime)?;
     let value = result.map_err(|e| format!("interactive loop: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert_eq!(runtime.run_uncompact_calls, 1);
     assert_eq!(runtime.run_compaction_calls, 0);
     assert!(runtime.prompts.is_empty());
@@ -357,13 +349,12 @@ async fn typed_compact_submit_triggers_compaction_path() -> TResult {
     let (runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let runtime = handed_back(runtime)?;
     let value = result.map_err(|e| format!("interactive loop: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert_eq!(runtime.run_compaction_calls, 1);
     assert!(runtime.prompts.is_empty());
     Ok(())
@@ -383,13 +374,12 @@ async fn interactive_loop_unknown_slash_emits_warning_and_continues() -> TResult
     let (runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let runtime = handed_back(runtime)?;
     let value = result.map_err(|e| format!("interactive loop: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert!(
         ui.warnings
             .lock()
@@ -415,13 +405,12 @@ async fn recognized_slash_commands_not_persisted_as_session_turn_messages() -> T
     let (runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let runtime = handed_back(runtime)?;
     let value = result.map_err(|e| format!("interactive loop: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert_eq!(
         runtime.run_compaction_calls, 1,
         "only /compact should route to session compaction"
@@ -446,13 +435,12 @@ async fn manual_compaction_failure_is_not_surfaced_as_warning() -> TResult {
     let (runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let runtime = handed_back(runtime)?;
     let value = result.map_err(|e| format!("interactive loop: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert_eq!(
         runtime.run_compaction_calls, 1,
         "expected run_compaction to be invoked"
@@ -489,13 +477,12 @@ async fn slash_commands_reuse_command_palette_action_handlers() -> TResult {
     let (runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let runtime = handed_back(runtime)?;
     let value = result.map_err(|e| format!("interactive loop: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert_eq!(
         ui.shared_actions
             .lock()
@@ -531,13 +518,12 @@ async fn command_palette_models_action_opens_inline_model_picker() -> TResult {
     let (_runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let _runtime = handed_back(_runtime)?;
     let value = result.map_err(|e| format!("interactive loop: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert_eq!(
         ui.shared_actions
             .lock()
@@ -564,13 +550,12 @@ async fn manual_compaction_slash_works_with_turn_processing() -> TResult {
     let (runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let runtime = handed_back(runtime)?;
     let value = result.map_err(|e| format!("interactive loop: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert_eq!(runtime.run_compaction_calls, 1);
     assert_eq!(runtime.prompts, vec!["hello".to_string()]);
     Ok(())

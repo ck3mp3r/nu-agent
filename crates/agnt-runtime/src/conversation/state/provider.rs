@@ -10,8 +10,8 @@ use crate::config::models_cache::ModelCost;
 use crate::config::pricing::PricingView;
 use crate::config::{Config, ModelRoleConfig, PluginConfig};
 use crate::conversation::providers::clients::build_http_client;
+use crate::error::RuntimeError;
 use crate::protocol::picker::format_model_identity;
-use nu_protocol::LabeledError;
 
 pub struct ProviderState {
     config: Config,
@@ -85,7 +85,7 @@ impl ProviderState {
         )
     }
 
-    pub async fn ensure_client_cached(&mut self) -> Result<(), LabeledError> {
+    pub async fn ensure_client_cached(&mut self) -> Result<(), RuntimeError> {
         let key = self.cache_key();
         if self.cached_client_key.as_ref() == Some(&key) {
             return Ok(());
@@ -113,8 +113,18 @@ impl ProviderState {
             "openai" => CachedProviderClient::OpenAi(build_openai_client(&self.config)?),
             "anthropic" => CachedProviderClient::Anthropic(build_anthropic_client(&self.config)?),
             "ollama" => CachedProviderClient::Ollama(build_ollama_client(&self.config)?),
-            other => return Err(LabeledError::new(format!("Unsupported provider: '{other}' (from config key '{provider_key}')"))
-                .with_help("Supported: copilot, openai, anthropic, ollama. Set 'provider' field in provider config to map custom names.")),
+            other => {
+                return Err(RuntimeError::Labeled {
+                    message: format!(
+                        "Unsupported provider: '{other}' (from config key '{provider_key}')"
+                    ),
+                    label: None,
+                    help: Some(
+                        "Supported: copilot, openai, anthropic, ollama. Set 'provider' field in provider config to map custom names."
+                            .to_string(),
+                    ),
+                });
+            }
         };
         self.cached_client = Some(client);
         self.cached_client_key = Some(key);
@@ -190,12 +200,11 @@ impl ProviderState {
     /// (`Self::wire_vendor`) for the spec resolutions that follow the build.
     pub async fn build_dyn_model(
         &mut self,
-    ) -> Result<(rig::DynModel<rig::operation::Completion>, Option<String>), LabeledError> {
+    ) -> Result<(rig::DynModel<rig::operation::Completion>, Option<String>), RuntimeError> {
         self.ensure_client_cached().await?;
-        let client = self
-            .cached_client
-            .as_ref()
-            .ok_or_else(|| LabeledError::new("client must be cached after ensure_client_cached"))?;
+        let client = self.cached_client.as_ref().ok_or_else(|| {
+            RuntimeError::Custom("client must be cached after ensure_client_cached".to_string())
+        })?;
         let (pricing, config_pricing) = self.model_pricing();
         let (model, wire_vendor) = client.build_dyn_model(
             &self.config.model,
@@ -359,11 +368,11 @@ impl ModelSlot {
     pub async fn ensure<F, Fut>(
         &self,
         build: F,
-    ) -> Result<rig::DynModel<rig::operation::Completion>, LabeledError>
+    ) -> Result<rig::DynModel<rig::operation::Completion>, RuntimeError>
     where
         F: FnOnce() -> Fut,
         Fut: std::future::Future<
-                Output = Result<rig::DynModel<rig::operation::Completion>, LabeledError>,
+                Output = Result<rig::DynModel<rig::operation::Completion>, RuntimeError>,
             >,
     {
         if !self.is_pending()
@@ -405,7 +414,7 @@ impl ProviderManager for ProviderState {
         &mut self.config
     }
 
-    async fn ensure_client_cached(&mut self) -> Result<(), LabeledError> {
+    async fn ensure_client_cached(&mut self) -> Result<(), RuntimeError> {
         self.ensure_client_cached().await
     }
 
@@ -419,7 +428,7 @@ impl ProviderManager for ProviderState {
 
     async fn build_dyn_model(
         &mut self,
-    ) -> Result<rig::DynModel<rig::operation::Completion>, LabeledError> {
+    ) -> Result<rig::DynModel<rig::operation::Completion>, RuntimeError> {
         ProviderState::build_dyn_model(self)
             .await
             .map(|(model, _wire_vendor)| model)

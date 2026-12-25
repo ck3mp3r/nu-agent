@@ -41,7 +41,6 @@ impl CoreRuntime for PermissionGateRuntime {
         &mut self,
         _prompt: String,
         _context: Option<String>,
-        span: Span,
         _task_id: Option<String>,
     ) -> TurnEnd {
         self.active.store(true, Ordering::SeqCst);
@@ -102,9 +101,7 @@ impl CoreRuntime for PermissionGateRuntime {
         });
         self.finished.store(true, Ordering::SeqCst);
         self.active.store(false, Ordering::SeqCst);
-        TurnEnd::Completed {
-            value: Value::nothing(span),
-        }
+        TurnEnd::Completed { value: Value::Null }
     }
 }
 
@@ -414,13 +411,12 @@ async fn permission_requested_emits_before_execution_and_waits_for_decision_befo
             .with_bus(bus)
             .with_interactive_pending(Some(pending))
             .with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let _runtime = handed_back(_runtime)?;
     let value = result.map_err(|e| format!("interactive loop: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert_eq!(_runtime.side_effects.load(Ordering::SeqCst), 1);
     assert!(
         pumps_while_waiting.load(Ordering::SeqCst) > 0,
@@ -465,13 +461,12 @@ async fn deny_decision_resumes_deterministically_without_pre_decision_handler_si
             .with_bus(bus)
             .with_interactive_pending(Some(pending))
             .with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let _runtime = handed_back(_runtime)?;
     let value = result.map_err(|e| format!("interactive loop: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert_eq!(_runtime.side_effects.load(Ordering::SeqCst), 0);
 
     let events = ui.events.lock().unwrap_or_else(|e| e.into_inner());

@@ -11,7 +11,6 @@ pub const ROWS: &[&str] = &[
 /// The impl-member rows: a `pub` member on a type this crate surfaces, with no
 /// consumer outside it.
 pub const MEMBER_ROWS: &[&str] = &[
-    "ARCH-6 agnt-storage/src/storage.rs:78: `call` has no consumer outside `agnt-storage`",
     "ARCH-6 agnt-storage/src/storage.rs:92: `call_blocking` has no consumer outside `agnt-storage`",
     "ARCH-6 agnt-storage/src/transcript/record.rs:112: `with_turn_seq` has no consumer outside `agnt-storage`",
     "ARCH-6 agnt-storage/src/transcript/record.rs:124: `session` has no consumer outside `agnt-storage`",

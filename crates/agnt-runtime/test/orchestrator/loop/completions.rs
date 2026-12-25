@@ -17,6 +17,7 @@ mod row;
 use super::*;
 
 use crate::conversation::turn::TurnEnd;
+use crate::error::RuntimeError;
 use crate::orchestrator::SourceChannels;
 use crate::orchestrator::external::{
     CompletionPrompt, ExternalCompletion, ExternalTaskState, NoExternalTaskStore,
@@ -287,7 +288,7 @@ struct CompletionRig {
     /// The bus stream, subscribed before the loop starts, so every published row
     /// reaches this hand.
     stream_rx: Subscription<SessionRecord>,
-    handle: tokio::task::JoinHandle<core::result::Result<(), LabeledError>>,
+    handle: tokio::task::JoinHandle<core::result::Result<(), RuntimeError>>,
 }
 
 impl CompletionRig {
@@ -429,7 +430,7 @@ impl CompletionRig {
     async fn become_idle(&self) -> Result<()> {
         self.worker_result_tx
             .send(TurnResult::from_end(TurnEnd::Completed {
-                value: Value::nothing(Span::test_data()),
+                value: Value::Null,
             }))
             .await
             .map_err(|_| "worker result send failed".into())

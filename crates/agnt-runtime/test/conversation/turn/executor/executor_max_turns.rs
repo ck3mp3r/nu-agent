@@ -91,7 +91,6 @@ async fn max_turns_failure_appends_steering_message_and_reruns_turn() -> Result<
                 preamble: None,
                 augmentation: None,
                 context: None,
-                span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
             MockResolver,
@@ -251,7 +250,6 @@ async fn max_turns_cap_one_produces_one_steering_message_then_hard_error() -> Re
                 preamble: None,
                 augmentation: None,
                 context: None,
-                span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
             MockResolver,
@@ -269,9 +267,9 @@ async fn max_turns_cap_one_produces_one_steering_message_then_hard_error() -> Re
         "one steering retry plus the capped final attempt = 2 model calls"
     );
     assert!(
-        err.error.msg.contains("Max turns (1) exceeded"),
+        err.error.to_string().contains("Max turns (1) exceeded"),
         "hard-error message must be the existing max-turns failure; got: {}",
-        err.error.msg
+        err.error
     );
 
     // The steering retry's prompt carries the max-turns steering message.
@@ -390,7 +388,6 @@ async fn no_session_max_turns_failure_steers_once_then_hard_errors() -> Result<(
                 preamble: None,
                 augmentation: None,
                 context: None,
-                span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
             MockResolver,

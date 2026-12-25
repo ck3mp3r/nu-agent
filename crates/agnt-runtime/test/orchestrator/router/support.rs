@@ -3,7 +3,7 @@
 //! Holds the imports and the mock runtimes/UIs every topical router test file
 //! needs. Sub-files pull them in with `use super::*;`.
 
-pub(super) use nu_protocol::{Span, Value};
+pub(super) use serde_json::Value;
 pub(super) use std::sync::{
     Arc, Mutex,
     atomic::{AtomicBool, Ordering},
@@ -106,7 +106,6 @@ impl CoreRuntime for AgentSwitchRuntime {
         &mut self,
         _prompt: String,
         context: Option<String>,
-        span: Span,
         _task_id: Option<String>,
     ) -> TurnEnd {
         self.contexts.push(context);
@@ -120,9 +119,9 @@ impl CoreRuntime for AgentSwitchRuntime {
             task_id: _task_id,
             duration_ms: 0,
         });
-        self.turn_end.clone().unwrap_or(TurnEnd::Completed {
-            value: Value::nothing(span),
-        })
+        self.turn_end
+            .clone()
+            .unwrap_or(TurnEnd::Completed { value: Value::Null })
     }
 }
 
@@ -321,7 +320,6 @@ impl CoreRuntime for SwitchSessionRuntime {
         &mut self,
         _prompt: String,
         _context: Option<String>,
-        span: Span,
         _task_id: Option<String>,
     ) -> TurnEnd {
         // The executor bracket owns the turn spine; the double publishes it
@@ -334,9 +332,7 @@ impl CoreRuntime for SwitchSessionRuntime {
             task_id: _task_id,
             duration_ms: 0,
         });
-        TurnEnd::Completed {
-            value: Value::nothing(span),
-        }
+        TurnEnd::Completed { value: Value::Null }
     }
 }
 
@@ -415,12 +411,9 @@ impl CoreRuntime for AttachContextRuntime {
         &mut self,
         _prompt: String,
         _context: Option<String>,
-        span: Span,
         _task_id: Option<String>,
     ) -> TurnEnd {
-        TurnEnd::Completed {
-            value: Value::nothing(span),
-        }
+        TurnEnd::Completed { value: Value::Null }
     }
 }
 

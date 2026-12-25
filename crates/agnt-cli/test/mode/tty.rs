@@ -214,7 +214,7 @@ async fn test_mode_tty_run_paints_the_transcript_and_no_log_rows() -> Result<()>
     // -- Check: the transcript is there.
     assert_eq!(
         value,
-        Value::string("hello there", Span::unknown()),
+        Value::String("hello there".to_string()),
         "the turn's response value is the mode's result"
     );
     for expected in ["╎ hello there", "  the answer", "  ⚙ ✓ read → src/plan.rs"] {
@@ -290,11 +290,7 @@ async fn test_mode_tty_loop_host_runs_one_turn_per_prompt() -> Result<()> {
     .map_err(|e| format!("the loop session must complete: {e}"))?;
 
     // -- Check: every prompt ran one turn, and each frame names its own prompt.
-    assert_eq!(
-        value,
-        Value::nothing(Span::unknown()),
-        "a clean quit is the session's result"
-    );
+    assert_eq!(value, Value::Null, "a clean quit is the session's result");
     let reports: Vec<TurnReport> = outcomes_rx.try_iter().collect();
     assert_eq!(reports.len(), 2, "one settle per prompt the loop asked for");
     let frames = reports

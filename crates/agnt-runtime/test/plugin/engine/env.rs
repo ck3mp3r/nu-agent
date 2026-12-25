@@ -183,7 +183,7 @@ async fn test_plugin_engine_handler_answers_on_a_host_marker() -> Result<()> {
 
     // -- Exec
     let answer = engine
-        .eval_tool("pane-report", serde_json::json!({}), EvalClass::Tool)
+        .eval_command("pane-report", serde_json::json!({}), EvalClass::Tool)
         .await?;
 
     // -- Check

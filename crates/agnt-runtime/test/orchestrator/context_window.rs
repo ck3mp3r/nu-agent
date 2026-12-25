@@ -26,16 +26,13 @@ impl CoreRuntime for ContextWindowRuntime {
         &mut self,
         _prompt: String,
         _context: Option<String>,
-        span: Span,
         _task_id: Option<String>,
     ) -> TurnEnd {
         let _ = self.bus.lifecycle().publish(LifecycleEvent::TurnCompleted {
             task_id: None,
             duration_ms: 0,
         });
-        TurnEnd::Completed {
-            value: Value::nothing(span),
-        }
+        TurnEnd::Completed { value: Value::Null }
     }
 }
 
@@ -206,7 +203,6 @@ async fn context_window_max_tokens_set_on_ui_at_startup() -> TResult {
     let (_runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     result.map_err(|e| format!("interactive loop: {e}"))?;
@@ -234,13 +230,12 @@ async fn model_switch_updates_context_window_max_tokens_in_ui() -> TResult {
     let (runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let runtime = handed_back(runtime)?;
     let value = result.map_err(|e| format!("interactive loop: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert_eq!(
         runtime.switched_models,
         vec!["openai/gpt-4o-mini".to_string()]
@@ -269,12 +264,11 @@ async fn model_switch_updates_context_window_max_tokens_none_when_unset() -> TRe
     let (_runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let value = result.map_err(|e| format!("interactive loop: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert_eq!(
         *ui.context_window_max_tokens
             .lock()

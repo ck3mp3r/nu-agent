@@ -41,7 +41,7 @@ async fn worker_result_drains_queued_and_checks_compaction() -> Result<()> {
 
     worker_result_tx
         .send(TurnResult::from_end(TurnEnd::Completed {
-            value: Value::nothing(Span::test_data()),
+            value: Value::Null,
         }))
         .await?;
 

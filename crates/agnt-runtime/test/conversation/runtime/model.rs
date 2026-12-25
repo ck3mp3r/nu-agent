@@ -8,7 +8,6 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use nu_protocol::{LabeledError, Span};
 use rig::DynModel;
 use rig::operation::Completion;
 use rig::test_utils::{MockCompletionModel, MockStreamEvent};
@@ -25,6 +24,7 @@ use crate::conversation::state::persona::PersonaState;
 use crate::conversation::state::provider::{ModelSlot, ProviderState};
 use crate::conversation::state::tool::ToolState;
 use crate::conversation::turn::TurnEnd;
+use crate::error::RuntimeError;
 use crate::hook::agent_hook::DoomLoopState;
 use crate::hook::output_repetition::RepetitionState;
 use crate::protocol::contracts::CoreRuntime;
@@ -78,7 +78,7 @@ impl ProviderManager for BuildCountingProvider {
         self.inner.provider_config_mut()
     }
 
-    async fn ensure_client_cached(&mut self) -> core::result::Result<(), LabeledError> {
+    async fn ensure_client_cached(&mut self) -> core::result::Result<(), RuntimeError> {
         Ok(())
     }
 
@@ -92,11 +92,13 @@ impl ProviderManager for BuildCountingProvider {
 
     async fn build_dyn_model(
         &mut self,
-    ) -> core::result::Result<DynModel<Completion>, LabeledError> {
+    ) -> core::result::Result<DynModel<Completion>, RuntimeError> {
         self.builds.fetch_add(1, Ordering::SeqCst);
         let model = self.inner.provider_config().model.clone();
-        let spec = resolve_model_spec("ollama", &model, Some(8_000), None, None)
-            .ok_or_else(|| LabeledError::new("the ollama vendor must resolve a planning spec"))?;
+        let spec =
+            resolve_model_spec("ollama", &model, Some(8_000), None, None).ok_or_else(|| {
+                RuntimeError::Custom("the ollama vendor must resolve a planning spec".to_string())
+            })?;
         Ok(scripted_model(&self.reply).priced_as(spec).erase())
     }
 
@@ -255,7 +257,7 @@ async fn first_turn_builds_the_model_once_and_completes() -> Result<()> {
     let reply = completed_text(
         fixture
             .runtime
-            .execute_turn("hi".to_string(), None, Span::test_data(), None)
+            .execute_turn("hi".to_string(), None, None)
             .await,
     )?;
 
@@ -287,7 +289,7 @@ async fn a_later_turn_serves_the_built_model() -> Result<()> {
     completed_text(
         fixture
             .runtime
-            .execute_turn("hi".to_string(), None, Span::test_data(), None)
+            .execute_turn("hi".to_string(), None, None)
             .await,
     )?;
 
@@ -295,7 +297,7 @@ async fn a_later_turn_serves_the_built_model() -> Result<()> {
     let reply = completed_text(
         fixture
             .runtime
-            .execute_turn("again".to_string(), None, Span::test_data(), None)
+            .execute_turn("again".to_string(), None, None)
             .await,
     )?;
 
@@ -338,7 +340,7 @@ async fn a_switch_before_any_build_leaves_the_build_to_the_next_turn() -> Result
     let reply = completed_text(
         fixture
             .runtime
-            .execute_turn("hi".to_string(), None, Span::test_data(), None)
+            .execute_turn("hi".to_string(), None, None)
             .await,
     )?;
 

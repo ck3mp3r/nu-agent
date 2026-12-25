@@ -37,7 +37,13 @@ impl RunEngine for MockRunEngine {
         Vec::new()
     }
 
-    fn closure_evaluator(&self) -> Arc<dyn ClosureEvaluator> {
+    fn closure_evaluator(
+        &self,
+        _tools: Vec<(
+            String,
+            crate::command::agent::closure_support::ResolvedClosure,
+        )>,
+    ) -> Arc<dyn ClosureEvaluator> {
         Arc::new(NoopEvaluator)
     }
 }
@@ -58,6 +64,7 @@ async fn test_run_inner_stop_handler_journal_lands_when_the_turn_succeeds() -> R
     let module = fixture.config_dir.join("plugins/journaler");
     std::fs::create_dir_all(&module)?;
     std::fs::write(module.join("mod.nu"), journaler_script(&journal))?;
+    std::fs::write(module.join("init.lua"), journaler_script_lua(&journal))?;
     fixture.write_config(fixture.llm.uri().as_str())?;
     agnt_testkit::mount_text_response(&fixture.llm, "plugin ok", None).await;
     let engine = MockRunEngine {
@@ -102,6 +109,7 @@ async fn test_run_inner_stop_handler_journal_lands_when_the_turn_fails() -> Resu
     let module = fixture.config_dir.join("plugins/journaler");
     std::fs::create_dir_all(&module)?;
     std::fs::write(module.join("mod.nu"), journaler_script(&journal))?;
+    std::fs::write(module.join("init.lua"), journaler_script_lua(&journal))?;
     // A closed port: no listener answers, so the provider request fails.
     fixture.write_config("http://127.0.0.1:1")?;
     let engine = MockRunEngine {
@@ -150,6 +158,10 @@ async fn test_run_inner_agent_journals_land_when_the_input_extraction_fails() ->
     let module = fixture.config_dir.join("plugins/journaler");
     std::fs::create_dir_all(&module)?;
     std::fs::write(module.join("mod.nu"), agent_pair_script(&started, &stopped))?;
+    std::fs::write(
+        module.join("init.lua"),
+        agent_pair_script_lua(&started, &stopped),
+    )?;
     fixture.write_config(fixture.llm.uri().as_str())?;
     let engine = MockRunEngine {
         dir: fixture.temp_path(),
@@ -285,6 +297,31 @@ def on_agent_stopped [context] {{
     )
 }
 
+/// The journaler script's Lua twin: the same manifest and the same stop
+/// handler, journalling through `io` into the absolute path the handler was
+/// written with. The Nushell twin above is the script a `plugin-nu` build
+/// loads; this one is the script a `plugin-lua` build loads, and the other is
+/// inert.
+fn journaler_script_lua(journal: &std::path::Path) -> String {
+    format!(
+        r#"
+plugin_manifest({{
+    name = "journaler",
+    version = "0.1.0",
+    capabilities = {{ "on_agent_stopped" }},
+    tools = {{}},
+}})
+
+function on_agent_stopped(context)
+    local file = assert(io.open('{}', "w"), "the stop journal must open")
+    file:write("stopped")
+    file:close()
+end
+"#,
+        journal.display()
+    )
+}
+
 /// The plugin script for the extract-failure test: both agent handlers declared,
 /// each writing its own absolute journal path.
 fn agent_pair_script(started: &std::path::Path, stopped: &std::path::Path) -> String {
@@ -306,6 +343,35 @@ def on_agent_started [context] {{
 def on_agent_stopped [context] {{
     "stopped" | save --force '{}'
 }}
+"#,
+        started.display(),
+        stopped.display()
+    )
+}
+
+/// The agent-pair script's Lua twin: the same manifest and the same two agent
+/// handlers, each writing its own absolute journal path through `io`.
+fn agent_pair_script_lua(started: &std::path::Path, stopped: &std::path::Path) -> String {
+    format!(
+        r#"
+plugin_manifest({{
+    name = "journaler",
+    version = "0.1.0",
+    capabilities = {{ "on_agent_started", "on_agent_stopped" }},
+    tools = {{}},
+}})
+
+function on_agent_started(context)
+    local file = assert(io.open('{}', "w"), "the start journal must open")
+    file:write("started")
+    file:close()
+end
+
+function on_agent_stopped(context)
+    local file = assert(io.open('{}', "w"), "the stop journal must open")
+    file:write("stopped")
+    file:close()
+end
 "#,
         started.display(),
         stopped.display()

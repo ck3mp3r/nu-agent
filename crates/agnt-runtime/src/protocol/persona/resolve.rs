@@ -6,9 +6,8 @@
 
 use std::path::Path;
 
-use nu_protocol::{LabeledError, Span};
-
 use crate::config::AgentsConfig;
+use crate::error::RuntimeError;
 use crate::tools::authz::PermissionsOverlay;
 
 use super::builtins;
@@ -47,21 +46,22 @@ pub fn resolve_persona(
     agents_config: &AgentsConfig,
     cwd: &Path,
     agents_dir: &Path,
-    span: Span,
-) -> Result<PersonaResolution, LabeledError> {
+) -> Result<PersonaResolution, RuntimeError> {
     let effective_agent_name = if let Some(name) = agent_name {
         if builtins::is_builtin_persona(&name) && !agents_config.is_builtin_enabled(&name) {
-            return Err(LabeledError::new(format!(
-                "Agent '{}' is disabled in config. Enable it or use a different agent.",
-                name
-            ))
-            .with_label("disabled agent", span));
+            return Err(RuntimeError::labeled(
+                format!(
+                    "Agent '{}' is disabled in config. Enable it or use a different agent.",
+                    name
+                ),
+                "disabled agent",
+            ));
         }
         Some(name)
     } else {
         agents_config
             .resolve_default_agent()
-            .map_err(LabeledError::new)?
+            .map_err(RuntimeError::Custom)?
     };
 
     let persona = if let Some(name) = &effective_agent_name {
@@ -77,7 +77,7 @@ pub fn resolve_persona(
                         inner.to_string(),
                     ),
                 };
-                LabeledError::new(message).with_label(detail, span)
+                RuntimeError::labeled(message, detail)
             })?,
         )
     } else {
@@ -96,8 +96,7 @@ pub fn resolve_persona(
 
     let agent_permissions_overlay = match persona.as_ref() {
         Some(persona) => persona.permissions_overlay().map_err(|message| {
-            LabeledError::new(format!("Invalid agent permissions: {message}"))
-                .with_label(message, span)
+            RuntimeError::labeled(format!("Invalid agent permissions: {message}"), message)
         })?,
         None => None,
     };

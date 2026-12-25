@@ -150,7 +150,9 @@ async fn test_plugin_loader_script_raised_failure_keeps_its_own_sentence() -> Re
     };
 
     // -- Exec: the seam's own call first, then the closure the model reaches.
-    let answered = engine.eval_tool("render", json!({}), EvalClass::Tool).await;
+    let answered = engine
+        .eval_command("render", json!({}), EvalClass::Tool)
+        .await;
     let dynamic = dynamic_tool(ToolName::new("render")?, &tool, &engine);
     let answer = dynamic.run(json!({})).await;
 

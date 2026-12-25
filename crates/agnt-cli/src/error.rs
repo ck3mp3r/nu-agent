@@ -13,7 +13,7 @@ pub enum Error {
 
     /// An error reported by the agent runtime.
     #[error(transparent)]
-    Runtime(#[from] nu_protocol::LabeledError),
+    Runtime(#[from] agnt_runtime::RuntimeError),
 }
 
 // endregion: --- Types

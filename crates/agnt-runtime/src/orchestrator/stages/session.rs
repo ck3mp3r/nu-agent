@@ -61,13 +61,14 @@ impl SessionHandler for SessionStage {
                     .await;
             }
             TurnOutcome::Error(error) => {
+                let message = error.to_string();
                 log::warn!(
                     "Turn outcome: Error msg={}",
-                    &error.msg[..error.msg.len().min(200)]
+                    &message[..message.len().min(200)]
                 );
                 // Fail the external task the turn ran for — the A2A listener
                 // needs the task id to transition the task.
-                self.publish_task_failed(error.msg.clone(), task_id.clone(), ctx)
+                self.publish_task_failed(message.clone(), task_id.clone(), ctx)
                     .await;
                 // The turn's spine step. The executor publishes it on a
                 // successful turn and on a cancelled one, and every failure
@@ -82,7 +83,7 @@ impl SessionHandler for SessionStage {
                 });
                 let _ = ctx.narration.publish(NarrationEvent::SystemMessage {
                     kind: NoticeKind::TurnError,
-                    text: error.msg,
+                    text: message,
                 });
             }
         }

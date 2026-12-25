@@ -10,7 +10,7 @@ use agnt_runtime::orchestrator::run_single_turn;
 use agnt_runtime::protocol::contracts::CoreRuntime;
 use agnt_tty::TurnReport;
 use agnt_tty::transcript_view::TranscriptView;
-use nu_protocol::{Span, Value};
+use serde_json::Value;
 
 use crate::error::{Error, Result};
 use crate::mode::drain::{FrameSink, TranscriptLanes, UsageSink, settle_drain};
@@ -208,7 +208,7 @@ pub(crate) async fn drain_turn<
 
     // Drive the turn. Core publishes records on the bus; the drain task folds
     // them into the view as they arrive.
-    let result = run_single_turn(runtime, task_id, prompt, context, Span::unknown())
+    let result = run_single_turn(runtime, task_id, prompt, context)
         .await
         .map_err(Error::from);
 

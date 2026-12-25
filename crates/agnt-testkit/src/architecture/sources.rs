@@ -81,6 +81,26 @@ impl Workspace {
         &self.sources
     }
 
+    /// Every Rust source under `crates/*/test`, as (label, text), ordered by
+    /// label.
+    ///
+    /// The census parses `src` only, so the test tree is not in [`sources`]; a
+    /// check whose contract covers both trees reads the test files here.
+    ///
+    /// [`sources`]: Self::sources
+    pub fn test_sources(&self) -> io::Result<Vec<(String, String)>> {
+        let crates = self.root.join(CRATES_DIR);
+        let mut sources = Vec::new();
+        for entry in fs::read_dir(&crates)? {
+            let test = entry?.path().join(TESTS_DIR);
+            if test.is_dir() {
+                collect_sources(&crates, &test, &mut sources)?;
+            }
+        }
+        sources.sort_by(|left, right| left.0.cmp(&right.0));
+        Ok(sources)
+    }
+
     /// Every Rust path under `crates/`, labelled as [`sources`] labels a file and
     /// ordered by label.
     ///
@@ -252,6 +272,9 @@ const CRATES_DIR: &str = "crates";
 
 /// The directory holding one crate's sources.
 const SOURCES_DIR: &str = "src";
+
+/// The directory holding one crate's tests.
+const TESTS_DIR: &str = "test";
 
 /// A crate's manifest file name.
 const MANIFEST_FILE: &str = "Cargo.toml";

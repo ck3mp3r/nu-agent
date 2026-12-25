@@ -3,8 +3,6 @@ use std::sync::Arc;
 
 use tokio::sync::mpsc;
 
-use nu_protocol::Span;
-
 use agnt_kernel::plugin::PluginCommand;
 
 use crate::bus::{ControlTx, LifecycleTx, NarrationTx, Stream};
@@ -49,8 +47,6 @@ pub(crate) struct OrchestrationContext<'a> {
     /// flight: the loop opens it when the batch attaches, or when the wait gives
     /// up.
     pub mcp_connect_gate: &'a mut SubmitGate,
-    /// Span used for `ExecuteTurn` commands.
-    pub span: Span,
     /// The concerns the stages publish to, one hand per concern they write:
     /// the ordered record stream, the never-dropped control intake, the
     /// cancel signal, the ordered lifecycle spine, the narration text, and the

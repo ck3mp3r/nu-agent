@@ -7,7 +7,6 @@ use std::time::Duration;
 
 use agnt_kernel::ErrorRecord;
 use agnt_kernel::plugin::{PluginCapability, PluginCommand, PluginCommandSummary, PluginTool};
-use nu_protocol::Signals;
 use rig::tool::{DynamicTool, ToolExecutionError, ToolOutput};
 
 use crate::bus::{CancelEvent, FactRecord};
@@ -16,8 +15,9 @@ use crate::protocol::slash::SLASH_COMMAND_ORDER;
 use crate::tools::handler::ExecutionErrorFromKind;
 use crate::types::ToolName;
 
+use super::super::PluginEngine;
 use super::super::discovery::MOD_SCRIPT;
-use super::super::engine::{EmbeddedEngine, EngineError, EvalClass};
+use super::super::engine::{EngineError, EvalClass};
 use super::super::events::{LifecycleEvent, ScriptLifecycleHandler};
 use super::super::host::HostServices;
 use super::super::on_prompt::ScriptPromptHandler;
@@ -129,11 +129,10 @@ impl PluginHost {
     ///
     /// One engine per plugin, and one parse of its script: the eval classes a
     /// session runs — tools, lifecycle beats, prompt filters — differ in the
-    /// `Signals` injected at each eval, not in the engine they evaluate on.
-    pub(super) fn plugin_engine(&self) -> super::super::engine::Result<EmbeddedEngine> {
-        EmbeddedEngine::new_gated(
+    /// signals injected at each eval, not in the engine they evaluate on.
+    pub(super) fn plugin_engine(&self) -> super::super::engine::Result<PluginEngine> {
+        PluginEngine::new_gated(
             self.cwd.clone(),
-            Signals::new(self.tool_gate.interrupt()),
             HostServices::new(
                 self.config.clone(),
                 self.display.clone(),
@@ -152,7 +151,7 @@ impl PluginHost {
     ///
     /// Every name is checked before the first one registers, so a plugin whose
     /// catalog is partly unusable registers nothing.
-    fn register_tools(&self, engine: &EmbeddedEngine, tools: &[PluginTool]) -> Result<(), String> {
+    fn register_tools(&self, engine: &PluginEngine, tools: &[PluginTool]) -> Result<(), String> {
         let named = tools
             .iter()
             .map(|tool| {
@@ -234,7 +233,7 @@ impl PluginHost {
 pub(super) fn dynamic_tool(
     name: ToolName,
     tool: &PluginTool,
-    engine: &EmbeddedEngine,
+    engine: &PluginEngine,
 ) -> DynamicTool {
     let command = tool.name.clone();
     let call = engine.clone();
@@ -247,7 +246,7 @@ pub(super) fn dynamic_tool(
             let command = command.clone();
             Box::pin(async move {
                 let value = call
-                    .eval_tool(&command, arguments, EvalClass::Tool)
+                    .eval_command(&command, arguments, EvalClass::Tool)
                     .await
                     .map_err(|error| execution_error(&error))?;
                 Ok(ToolOutput::text(value.to_string()))

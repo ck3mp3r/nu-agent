@@ -15,11 +15,11 @@ use std::sync::Arc;
 
 use agnt_kernel::SessionRecord;
 use agnt_storage::{Entries, RigAdapter, Storage, TranscriptFold};
-use nu_protocol::LabeledError;
 
 use super::blocking::on_pool;
 use super::resolver::{StoredEntry, hydrate_transcript_records};
 use super::settle::SessionFacts;
+use crate::error::RuntimeError;
 
 // endregion: --- Modules
 
@@ -38,16 +38,16 @@ pub(crate) async fn conversation_entries(
     store: &Arc<dyn rig_memory::Store>,
     session_id: &str,
     facts: &SessionFacts,
-) -> Result<Vec<StoredEntry>, LabeledError> {
+) -> Result<Vec<StoredEntry>, RuntimeError> {
     let store = Arc::clone(store);
     let session = session_id.to_owned();
     let read = on_pool(move || rig_memory::load(&*store, &session)).await;
     let conversation = match read {
         Ok(loaded) => loaded.map_err(|e| {
-            LabeledError::new(format!("Failed to load session '{session_id}': {e}"))
+            RuntimeError::Custom(format!("Failed to load session '{session_id}': {e}"))
         })?,
         Err(e) => {
-            return Err(LabeledError::new(format!(
+            return Err(RuntimeError::Custom(format!(
                 "Failed to load session '{session_id}': {e}"
             )));
         }

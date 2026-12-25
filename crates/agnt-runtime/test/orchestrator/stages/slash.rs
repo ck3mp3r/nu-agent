@@ -8,7 +8,6 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use nu_protocol::Span;
 use tokio::sync::mpsc;
 
 use crate::bus::{Bus, ControlRx, LifecycleRx, NarrationRx};
@@ -201,7 +200,6 @@ fn make_ctx<'a>(
         plugin_commands: &mut state.plugin_commands,
         plugin_gate: &mut state.plugin_gate,
         mcp_connect_gate: &mut state.mcp_connect_gate,
-        span: Span::test_data(),
         stream: bus.stream(),
         control: bus.control(),
         cancel: bus.cancel(),

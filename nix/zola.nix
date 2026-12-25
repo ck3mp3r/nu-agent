@@ -3,15 +3,15 @@
   pkgs,
   zola,
 }:
-  pkgs.mkShellNoCC {
-    name = "nu-agent-zola";
+pkgs.mkShellNoCC {
+  name = "nu-agent-zola";
 
-    buildInputs = [
-      zola
-    ];
+  buildInputs = [
+    zola
+  ];
 
-    shellHook = ''
-      echo "nu-agent zola shell"
-      echo "Zola: $(zola --version)"
-    '';
-  }
+  shellHook = ''
+    echo "nu-agent zola shell"
+    echo "Zola: $(zola --version)"
+  '';
+}

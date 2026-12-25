@@ -1,11 +1,10 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use nu_protocol::{LabeledError, Span};
-
 use crate::bus::Bus;
 use crate::config::vault::Vault;
 use crate::config::{AgentsConfig, Config, defaults};
+use crate::error::RuntimeError;
 use crate::protocol::agents::load_agents_chain_for_cwd;
 use crate::protocol::persona::PersonaSummary;
 use crate::protocol::skills::render_available_skills_preamble;
@@ -296,15 +295,13 @@ pub(crate) fn assemble_tool_definitions(
 
 /// Input required to register every tool group on the builder's tool server.
 ///
-/// All binary-level extraction (CLI flags, EvaluatedCall parsing) must be
+/// All binary-level extraction (CLI flags, the plugin's own call record) must be
 /// completed before the root hands the builder its inputs. The builder operates
-/// entirely on pre-extracted values so that `nu_plugin::EvaluatedCall` never
+/// entirely on pre-extracted values so that the plugin's call type never
 /// enters core.
 pub(crate) struct BuildInput<'a> {
     pub closure_registry: &'a ClosureRegistry,
     pub engine: Arc<dyn ClosureEvaluator>,
-    /// Span used for error labels (call.head in the binary).
-    pub span: Span,
     pub tool_timeout: std::time::Duration,
     /// Signal bus for tool cancellation and events: the one the builder holds,
     /// handed to it by the composition root.
@@ -518,17 +515,15 @@ impl AgentRuntimeBuilder {
         &self,
         closure_registry: &ClosureRegistry,
         engine: Arc<dyn ClosureEvaluator>,
-        span: Span,
         tool_timeout: std::time::Duration,
         audit_log_path: PathBuf,
         grammar_stores: Arc<GrammarStores>,
-    ) -> Result<(), LabeledError> {
+    ) -> Result<(), RuntimeError> {
         use crate::hook::adapter::closure::adapt_closures;
 
         let input = BuildInput {
             closure_registry,
             engine,
-            span,
             tool_timeout,
             bus: self.bus.clone(),
             audit_log_path,
@@ -538,7 +533,6 @@ impl AgentRuntimeBuilder {
         let BuildInput {
             closure_registry,
             engine,
-            span,
             tool_timeout,
             bus,
             audit_log_path,
@@ -552,7 +546,7 @@ impl AgentRuntimeBuilder {
         // Create the audit log directory ONCE before the prompt loop
         if let Some(log_dir) = audit_log_path.parent() {
             std::fs::create_dir_all(log_dir).map_err(|e| {
-                LabeledError::new(format!("Failed to create audit log directory: {e}"))
+                RuntimeError::Custom(format!("Failed to create audit log directory: {e}"))
             })?;
         }
 
@@ -563,21 +557,17 @@ impl AgentRuntimeBuilder {
         let closure_tools = adapt_closures(
             closure_registry,
             Arc::new(tool_executor.clone()),
-            span,
             max_tool_result_bytes,
         )
-        .map_err(|e| {
-            LabeledError::new("Invalid closure tool name").with_label(e.to_string(), span)
-        })?;
+        .map_err(|e| RuntimeError::labeled("Invalid closure tool name", e.to_string()))?;
 
         for tool in closure_tools {
             tool_server_handle.add_dynamic_tool(tool);
         }
 
         // All tool groups are always registered. The permission system gates actual use.
-        let builtin_defs = builtin_tool_definitions().map_err(|e| {
-            LabeledError::new("Invalid builtin tool name").with_label(e.to_string(), span)
-        })?;
+        let builtin_defs = builtin_tool_definitions()
+            .map_err(|e| RuntimeError::labeled("Invalid builtin tool name", e.to_string()))?;
 
         for def in builtin_defs {
             crate::tools::handler::builtin_tool::register_builtin(

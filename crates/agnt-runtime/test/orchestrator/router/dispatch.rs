@@ -22,7 +22,6 @@ async fn dispatch_execute_turn_publishes_exactly_one_started()
     let keep_going = CommandRouter::dispatch(
         WorkerCommand::ExecuteTurn {
             prompt: "hello".to_string(),
-            span: Span::test_data(),
             task_id: Some("task-1".to_string()),
             payload: None,
         },
@@ -88,7 +87,6 @@ async fn dispatch_execute_turn_forwards_the_payload_as_the_turn_context()
     let keep_going = CommandRouter::dispatch(
         WorkerCommand::ExecuteTurn {
             prompt: "[A2A] Task task-1 by peer: COMPLETED.".to_string(),
-            span: Span::test_data(),
             task_id: None,
             payload: Some(payload.clone()),
         },
@@ -135,9 +133,7 @@ async fn dispatch_execute_turn_maps_a_cancelled_turn_end_to_cancelled()
     let sources = dispatch_sources(&bus);
     let mut runtime = AgentSwitchRuntime {
         bus: bus.clone(),
-        turn_end: Some(TurnEnd::Cancelled {
-            value: Value::nothing(Span::test_data()),
-        }),
+        turn_end: Some(TurnEnd::Cancelled { value: Value::Null }),
         ..Default::default()
     };
     let (result_tx, mut result_rx) = mpsc::channel::<TurnResult>(32);
@@ -146,7 +142,6 @@ async fn dispatch_execute_turn_maps_a_cancelled_turn_end_to_cancelled()
     let keep_going = CommandRouter::dispatch(
         WorkerCommand::ExecuteTurn {
             prompt: "hello".to_string(),
-            span: Span::test_data(),
             task_id: Some("task-1".to_string()),
             payload: None,
         },

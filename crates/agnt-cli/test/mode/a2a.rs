@@ -58,7 +58,7 @@ async fn test_mode_task_terminal_write_terminal_completed_transitions_and_publis
     let task = working_task(&store)?;
     let bus = agnt_runtime::bus::Bus::default();
     let mut lifecycle_rx = bus.lifecycle().subscribe();
-    let result: crate::error::Result<Value> = Ok(Value::string("done", Span::unknown()));
+    let result: crate::error::Result<Value> = Ok(Value::String("done".to_string()));
 
     // -- Exec
     TaskTerminal::from_result(&result).write_terminal(&store, bus.lifecycle(), &task.id);

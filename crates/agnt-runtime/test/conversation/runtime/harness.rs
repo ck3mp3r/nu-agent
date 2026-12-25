@@ -34,7 +34,7 @@ use crate::conversation::turn::TurnEnd;
 ///
 /// A scenario that expects a completed turn fails with the failure's own
 /// user-facing message instead of a type error, so the reason is never lost.
-pub(super) fn expect_completed(end: TurnEnd) -> Result<nu_protocol::Value> {
+pub(super) fn expect_completed(end: TurnEnd) -> Result<serde_json::Value> {
     match end {
         TurnEnd::Completed { value } => Ok(value),
         TurnEnd::Failed(failure) => {

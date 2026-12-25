@@ -18,7 +18,7 @@ mod responsive_interactive_ui;
 
 // endregion: --- Modules
 
-pub(crate) use nu_protocol::{LabeledError, Span, Value};
+pub(crate) use serde_json::Value;
 pub(crate) use std::sync::{
     Arc, Mutex,
     atomic::{AtomicBool, AtomicUsize, Ordering},
@@ -27,6 +27,7 @@ pub(crate) use std::time::Duration;
 
 pub(crate) use crate::bus::{Bus, ControlCommand, LifecycleEvent, NarrationEvent};
 pub(crate) use crate::conversation::turn::{TurnEnd, TurnFailure};
+pub(crate) use crate::error::RuntimeError;
 pub(crate) use crate::orchestrator::events::{OrchestratorEvent, UiRequest};
 pub(crate) use crate::orchestrator::{Loop, LoopConfig, run_single_turn};
 pub(crate) use crate::protocol::McpManagement;

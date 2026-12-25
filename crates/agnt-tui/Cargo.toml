@@ -4,6 +4,7 @@ edition.workspace = true
 version.workspace = true
 
 [features]
+default = ["agnt-runtime/plugin-nu"]
 integration = ["agnt-runtime/integration"]
 
 [dependencies]

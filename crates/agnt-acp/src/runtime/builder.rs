@@ -264,7 +264,7 @@ pub async fn build_acp_runtime(
         },
     )
     .await
-    .map_err(|e| AcpError::Runtime(e.msg))?
+    .map_err(|e| AcpError::Runtime(e.to_string()))?
     .with_decision_source(Some(pending));
 
     // -- Populate the persona state for the effective agent by running the core

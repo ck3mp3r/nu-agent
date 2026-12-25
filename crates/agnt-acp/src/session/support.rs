@@ -133,7 +133,7 @@ impl StopCategory {
             TurnEnd::Failed(failure) => {
                 log::warn!(
                     "session {session_id}: prompt turn failed: {}",
-                    failure.error.msg
+                    failure.error
                 );
                 match failure.budget {
                     Some(TurnBudget::MaxTurns { .. }) => Self::MaxTurns,

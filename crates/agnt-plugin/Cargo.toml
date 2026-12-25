@@ -8,6 +8,7 @@ name = "nu_plugin_agent"
 path = "src/main.rs"
 
 [features]
+default = ["agnt-runtime/plugin-nu"]
 integration = ["agnt-runtime/integration"]
 
 [dependencies]

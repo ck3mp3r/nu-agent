@@ -9,10 +9,8 @@ use super::*;
 use crate::bus::Bus;
 use crate::config::Config;
 use crate::conversation::builder::AgentRuntimeBuilder;
-use crate::tools::closure::{ClosureParameter, ClosureRegistry, NoopEvaluator, ResolvedClosure};
+use crate::tools::closure::{ClosureMetadata, ClosureParameter, ClosureRegistry, NoopEvaluator};
 use crate::tools::handler::tree_sitter::GrammarStores;
-use nu_protocol::engine::Closure;
-use nu_protocol::{BlockId, Span, Spanned};
 use std::time::Duration;
 
 // region:    --- Test Support
@@ -46,16 +44,9 @@ impl Drop for DataHomeGuard {
     }
 }
 
-/// A `ResolvedClosure` with one required parameter.
-fn resolved_closure() -> ResolvedClosure {
-    ResolvedClosure {
-        closure: Spanned {
-            item: Closure {
-                block_id: BlockId::new(0),
-                captures: Vec::new(),
-            },
-            span: Span::unknown(),
-        },
+/// The metadata of a script tool with one required parameter.
+fn closure_metadata() -> ClosureMetadata {
+    ClosureMetadata {
         params: vec![ClosureParameter {
             name: "x".to_string(),
             is_required: true,
@@ -93,7 +84,6 @@ async fn build_with(
         .build(
             registry,
             std::sync::Arc::new(NoopEvaluator),
-            Span::unknown(),
             Duration::from_secs(5),
             temp.path().join("tool_audit.log"),
             std::sync::Arc::new(GrammarStores::default()),
@@ -130,7 +120,7 @@ async fn build_with_empty_closure_registry_registers_only_builtins() -> Result<(
 async fn build_with_one_closure_registers_the_closure_tool() -> Result<()> {
     // -- Setup & Fixtures
     let mut registry = ClosureRegistry::default();
-    registry.register("cov_closure".to_string(), resolved_closure());
+    registry.register("cov_closure".to_string(), closure_metadata());
 
     // -- Exec
     let (handle, _temp) = build_with(&registry).await?;

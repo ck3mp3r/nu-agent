@@ -6,7 +6,6 @@
 pub(super) use std::collections::BTreeMap;
 pub(super) use std::sync::Arc;
 
-pub(super) use nu_protocol::Span;
 pub(super) use tokio::sync::mpsc;
 
 pub(super) use crate::bus::{
@@ -143,7 +142,6 @@ pub(super) fn make_ctx<'a>(
         plugin_commands: &mut state.plugin_commands,
         plugin_gate: &mut state.plugin_gate,
         mcp_connect_gate: &mut state.mcp_connect_gate,
-        span: Span::test_data(),
         stream: bus.stream(),
         control: bus.control(),
         cancel: bus.cancel(),

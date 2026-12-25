@@ -6,9 +6,8 @@
 //! All traits use static dispatch (generics with trait bounds) per AGENTS.md:
 //! no `Box<dyn Trait>`, no `&dyn Trait`.
 
-use nu_protocol::LabeledError;
-
 use crate::config::{Config, PluginConfig};
+use crate::error::RuntimeError;
 use crate::tools::authz::PermissionsConfig;
 use crate::tools::closure::ClosureRegistry;
 use crate::tools::handler::McpToolRegistry;
@@ -66,7 +65,7 @@ pub trait ProviderManager {
     /// Idempotent when the key is unchanged.
     fn ensure_client_cached(
         &mut self,
-    ) -> impl std::future::Future<Output = Result<(), LabeledError>> + Send;
+    ) -> impl std::future::Future<Output = Result<(), RuntimeError>> + Send;
 
     /// Discard the cached client so the next `ensure_client_cached` rebuilds it.
     fn invalidate_cache(&mut self);
@@ -80,7 +79,7 @@ pub trait ProviderManager {
     fn build_dyn_model(
         &mut self,
     ) -> impl std::future::Future<
-        Output = Result<rig::DynModel<rig::operation::Completion>, LabeledError>,
+        Output = Result<rig::DynModel<rig::operation::Completion>, RuntimeError>,
     > + Send;
 
     /// The vendor the built wire reports, `None` before a build or after an

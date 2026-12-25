@@ -4,6 +4,7 @@
 
 mod composition;
 mod construction;
+mod engine_boundary;
 mod enums;
 mod filenames;
 mod graph;
@@ -19,6 +20,7 @@ mod type_names;
 
 pub use composition::*;
 pub use construction::*;
+pub use engine_boundary::*;
 pub use enums::*;
 pub use filenames::*;
 pub use graph::*;

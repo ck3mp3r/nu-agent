@@ -3,7 +3,6 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use nu_protocol::LabeledError;
 use rig::http_client::{HttpClientExt, ReqwestClient};
 use rig::providers::auth::{AuthError, DeviceCodeHandler, FileTokenStore};
 use rig::providers::copilot;
@@ -11,6 +10,7 @@ use rig::providers::copilot::auth::{AuthSource, Authenticator};
 
 use crate::config::copilot_tokens::copilot_token_dir;
 use crate::config::{Config, defaults};
+use crate::error::RuntimeError;
 use crate::utils::crypto::ensure_crypto_provider;
 use crate::utils::env_map::EnvMap;
 
@@ -21,7 +21,7 @@ use crate::utils::env_map::EnvMap;
 /// Uses system certificate store via rustls-native-certs (supports corporate CAs).
 pub(crate) fn build_http_client(
     read_timeout_secs: Option<u64>,
-) -> Result<reqwest::Client, LabeledError> {
+) -> Result<reqwest::Client, RuntimeError> {
     ensure_crypto_provider();
     let read_timeout = read_timeout_secs.unwrap_or(defaults::READ_TIMEOUT_SECS);
     let mut builder = reqwest::Client::builder()
@@ -33,7 +33,7 @@ pub(crate) fn build_http_client(
     }
     builder
         .build()
-        .map_err(|e| LabeledError::new(format!("Failed to build HTTP client: {e}")))
+        .map_err(|e| RuntimeError::Custom(format!("Failed to build HTTP client: {e}")))
 }
 
 /// Resolve the credential directory: an explicit directory wins, otherwise
@@ -70,7 +70,7 @@ pub(in crate::conversation) async fn build_copilot_client(
     env: &EnvMap,
     token_dir: Option<&Path>,
     http: impl HttpClientExt + 'static,
-) -> Result<rig::providers::openai::OpenAI, LabeledError> {
+) -> Result<rig::providers::openai::OpenAI, RuntimeError> {
     let token_dir = resolve_token_dir(token_dir, env);
     // Base URL: config takes precedence, then env vars (same as rig's from_env)
     let base_url = config
@@ -109,9 +109,10 @@ pub(in crate::conversation) async fn build_copilot_client(
     };
 
     let token_dir = token_dir.ok_or_else(|| {
-        LabeledError::new(
+        RuntimeError::Custom(
             "GitHub Copilot credential directory unavailable: set XDG_CONFIG_HOME or HOME, \
-             or pass an explicit token directory.",
+             or pass an explicit token directory."
+                .to_string(),
         )
     })?;
 
@@ -160,7 +161,7 @@ where
 pub async fn copilot_device_login(
     handler: DeviceCodeHandler,
     token_dir: PathBuf,
-) -> Result<PathBuf, LabeledError> {
+) -> Result<PathBuf, RuntimeError> {
     let http_client = build_http_client(None)?;
     let authenticator = Authenticator::new(
         AuthSource::OAuth,
@@ -177,17 +178,17 @@ pub async fn copilot_device_login(
     Ok(token_dir)
 }
 
-/// Map a rig auth failure to a labeled error, naming the sign-in command when
+/// Map a rig auth failure to an error, naming the sign-in command when
 /// the failure is a missing credential. [`crate::conversation::copilot_auth`]
 /// classifies it.
-pub(super) fn copilot_auth_error(error: AuthError) -> LabeledError {
+pub(super) fn copilot_auth_error(error: AuthError) -> RuntimeError {
     let message = error.to_string();
     if crate::conversation::copilot_auth::is_sign_in_required(&error) {
-        return LabeledError::new(format!(
+        return RuntimeError::Custom(format!(
             "{message} Run `agent provider auth login github-copilot` to sign in."
         ));
     }
-    LabeledError::new(format!("GitHub Copilot authentication failed: {message}"))
+    RuntimeError::Custom(format!("GitHub Copilot authentication failed: {message}"))
 }
 
 /// Look up `key`, treating an empty value as absent.
@@ -209,7 +210,7 @@ fn non_empty(env: &EnvMap, key: &str) -> Option<String> {
 /// one the Responses route is used.
 pub(in crate::conversation) fn build_openai_client(
     config: &Config,
-) -> Result<rig::providers::openai::OpenAI, LabeledError> {
+) -> Result<rig::providers::openai::OpenAI, RuntimeError> {
     use rig::providers::openai::{OpenAIConfig, Route};
 
     log::debug!(
@@ -224,7 +225,7 @@ pub(in crate::conversation) fn build_openai_client(
         (key.clone(), config.base_url.clone())
     } else {
         let key = std::env::var("OPENAI_API_KEY").map_err(|_| {
-            LabeledError::new(
+            RuntimeError::Custom(
                 "OpenAI client initialization failed: OPENAI_API_KEY not set.".to_string(),
             )
         })?;
@@ -244,7 +245,7 @@ pub(in crate::conversation) fn build_openai_client(
 /// Otherwise, reads `ANTHROPIC_API_KEY` from the environment.
 pub(in crate::conversation) fn build_anthropic_client(
     config: &Config,
-) -> Result<rig::providers::anthropic::Anthropic, LabeledError> {
+) -> Result<rig::providers::anthropic::Anthropic, RuntimeError> {
     use rig::providers::anthropic::AnthropicConfig;
 
     log::debug!("Anthropic client: api_key={}", config.api_key.is_some());
@@ -255,7 +256,7 @@ pub(in crate::conversation) fn build_anthropic_client(
         (key.clone(), config.base_url.clone())
     } else {
         let key = std::env::var("ANTHROPIC_API_KEY").map_err(|_| {
-            LabeledError::new(
+            RuntimeError::Custom(
                 "Anthropic client initialization failed: ANTHROPIC_API_KEY not set.".to_string(),
             )
         })?;
@@ -278,7 +279,7 @@ pub(in crate::conversation) fn build_anthropic_client(
 /// `http://localhost:11434`).
 pub(in crate::conversation) fn build_ollama_client(
     config: &Config,
-) -> Result<rig::providers::ollama::Ollama, LabeledError> {
+) -> Result<rig::providers::ollama::Ollama, RuntimeError> {
     use rig::providers::ollama::OllamaConfig;
 
     let base_url = config.base_url.clone().unwrap_or_else(|| {

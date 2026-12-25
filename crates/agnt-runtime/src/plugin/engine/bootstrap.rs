@@ -57,13 +57,15 @@ impl EmbeddedEngine {
     ///
     /// The gate is what makes the session's tool interrupt turn-scoped: every
     /// tool evaluation takes it, and the turn's scope exit either clears the flag
-    /// or leaves the clear to the last call still running.
+    /// or leaves the clear to the last call still running. The interrupt flag the
+    /// gate holds becomes the engine's own `Signals` here, so a caller outside the
+    /// engine never builds one.
     pub(crate) fn new_gated(
         cwd: impl Into<PathBuf>,
-        signals: Signals,
         host: HostServices,
         gate: ToolGate,
     ) -> Result<Self> {
+        let signals = Signals::new(gate.interrupt());
         Self::with_log_sink(cwd, signals, host, HostLog, Some(gate))
     }
 
@@ -77,7 +79,7 @@ impl EmbeddedEngine {
     ///
     /// Returns [`EngineError::Surface`] when the registered command surface
     /// cannot be committed to the session's state.
-    pub(crate) fn with_log_sink<S: LogSink>(
+    pub(crate) fn with_log_sink<S: LogSink + Clone>(
         cwd: impl Into<PathBuf>,
         signals: Signals,
         host: HostServices,

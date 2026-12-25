@@ -4,7 +4,19 @@ edition.workspace = true
 version.workspace = true
 
 [features]
+default = ["plugin-nu"]
 integration = []
+# The scripting backend the plugin host evaluates on. Exactly one backend is
+# active; `plugin-nu` is the Nushell engine the host has always embedded, and
+# `plugin-lua` selects the Lua backend.
+plugin-nu = [
+    "dep:nu-cmd-lang",
+    "dep:nu-command",
+    "dep:nu-engine",
+    "dep:nu-parser",
+    "dep:nu-protocol",
+]
+plugin-lua = ["dep:mlua"]
 
 [dependencies]
 agnt-kernel = { workspace = true }
@@ -24,13 +36,13 @@ keyring = { version = "4", default-features = false, features = ["v1", "apple-na
 libc = { workspace = true }
 libloading = "0.9"
 log = { workspace = true }
+mlua = { workspace = true, optional = true }
 noyalib = { workspace = true }
-nu-cmd-lang = { workspace = true }
-nu-command = { workspace = true }
-nu-engine = { workspace = true }
-nu-parser = { workspace = true }
-nu-plugin = { workspace = true }
-nu-protocol = { workspace = true }
+nu-cmd-lang = { workspace = true, optional = true }
+nu-command = { workspace = true, optional = true }
+nu-engine = { workspace = true, optional = true }
+nu-parser = { workspace = true, optional = true }
+nu-protocol = { workspace = true, optional = true }
 pulldown-cmark = { workspace = true }
 rand = { workspace = true }
 regex = { workspace = true }

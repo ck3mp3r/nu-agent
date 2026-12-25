@@ -555,10 +555,11 @@ or not the key is set. Other entry points start no A2A server.
 ### Plugins
 
 A plugin is a subdirectory of the plugin directory, holding the plugin's own
-`mod.nu`. That script declares tools, a prompt supplement, and lifecycle
-notifications, and the host installs each declared part when the session starts.
-Discovery needs no entry: every subdirectory that holds a `mod.nu` is one plugin,
-and the plugin's manifest declares its own name.
+entry script: `mod.nu` in a build with the Nushell backend, `init.lua` in a build
+with the Lua backend. That script declares tools, a prompt supplement, and
+lifecycle notifications, and the host installs each declared part when the session
+starts. Discovery needs no entry: every subdirectory that holds the entry script is
+one plugin, and the plugin's manifest declares its own name.
 
 ```toml
 [plugins]
@@ -585,9 +586,9 @@ The plugin directory resolves in this order, highest first:
 3. `path` in the `[plugins]` table
 4. the config directory's own `plugins` subdirectory
 
-Discovery is fail-open. A subdirectory without a `mod.nu` is not a plugin and is
-skipped silently, an absent plugin directory holds no plugins, and a plugin whose
-script does not load is logged and skipped while the remaining plugins load.
+Discovery is fail-open. A subdirectory without the entry script is not a plugin
+and is skipped silently, an absent plugin directory holds no plugins, and a plugin
+whose script does not load is logged and skipped while the remaining plugins load.
 
 A plugin that declares `on_prompt` composes a turn-scoped section of the turn's
 user message under the [`on_prompt` budget](#on-prompt-budget). See

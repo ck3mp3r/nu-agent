@@ -48,7 +48,7 @@ impl CachedProviderClient {
         config_pricing: Option<&ModelCost>,
     ) -> Result<
         (rig::DynModel<rig::operation::Completion>, Option<String>),
-        nu_protocol::LabeledError,
+        crate::error::RuntimeError,
     > {
         log::debug!("build_dyn_model: model={model_name}");
         let bound = match self {

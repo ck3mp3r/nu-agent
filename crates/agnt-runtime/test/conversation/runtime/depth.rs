@@ -4,7 +4,6 @@
 //! rig-store splice `run_compaction` persists, and the `load_session`
 //! fuzzy fallback: its single-hit resolution and its ambiguity rejection.
 
-use nu_protocol::Span;
 use rig::test_utils::{MockCompletionModel, MockStreamEvent};
 
 use agnt_kernel::SessionRecord;
@@ -70,7 +69,7 @@ async fn execute_turn_returns_early_when_the_repetition_ladder_stops_at_the_cap(
         // cancelled and carries the stop text as its response value.
         let value = match fixture
             .runtime
-            .execute_turn("hello".to_string(), None, Span::test_data(), None)
+            .execute_turn("hello".to_string(), None, None)
             .await
         {
             TurnEnd::Completed { value } | TurnEnd::Cancelled { value } => value,

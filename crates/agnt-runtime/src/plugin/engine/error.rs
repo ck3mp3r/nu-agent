@@ -4,6 +4,7 @@
 
 use std::time::Duration;
 
+#[cfg(feature = "plugin-nu")]
 use nu_protocol::{CompileError, ShellError};
 
 use crate::session::blocking::PoolError;
@@ -28,14 +29,21 @@ pub enum EngineError {
         message: String,
     },
     /// The session's command surface could not be committed to its state.
+    #[cfg(feature = "plugin-nu")]
     #[error("the plugin surface cannot be committed to the session: {0}")]
     Surface(#[source] Box<ShellError>),
     /// The script did not parse, or did not evaluate.
+    #[cfg(feature = "plugin-nu")]
     #[error("the plugin did not evaluate: {0}")]
     Eval(#[source] Box<ShellError>),
     /// A pipeline of the script, or a `def` body in it, did not compile to IR.
+    #[cfg(feature = "plugin-nu")]
     #[error("the plugin did not compile: {0}")]
     Compile(#[from] CompileError),
+    /// The script did not evaluate: the Lua runtime's own failure text.
+    #[cfg(all(feature = "plugin-lua", not(feature = "plugin-nu")))]
+    #[error("the plugin did not evaluate: {0}")]
+    Lua(String),
     /// The script defines no command the manifest declared.
     #[error("the plugin defines no command `{0}`")]
     MissingCommand(String),
@@ -64,6 +72,7 @@ pub type Result<T> = core::result::Result<T, EngineError>;
 
 impl EngineError {
     /// The script did not parse, or did not evaluate.
+    #[cfg(feature = "plugin-nu")]
     pub(super) fn eval(error: ShellError) -> Self {
         Self::Eval(Box::new(error))
     }
@@ -88,6 +97,7 @@ impl From<&EngineError> for agnt_kernel::ErrorRecord {
     fn from(error: &EngineError) -> Self {
         use agnt_kernel::ToolErrorKind;
 
+        #[cfg(feature = "plugin-nu")]
         if let EngineError::Eval(carried) = error
             && let Some(message) = script_raised(carried)
         {
@@ -102,10 +112,13 @@ impl From<&EngineError> for agnt_kernel::ErrorRecord {
             EngineError::Arguments { .. } => ToolErrorKind::InvalidArgs,
             EngineError::Deadline(_) => ToolErrorKind::Timeout,
             EngineError::Pool(_) => ToolErrorKind::Provider,
-            EngineError::Read { .. }
-            | EngineError::Surface(_)
-            | EngineError::Eval(_)
-            | EngineError::Compile(_) => ToolErrorKind::Other,
+            EngineError::Read { .. } => ToolErrorKind::Other,
+            #[cfg(feature = "plugin-nu")]
+            EngineError::Surface(_) | EngineError::Eval(_) | EngineError::Compile(_) => {
+                ToolErrorKind::Other
+            }
+            #[cfg(all(feature = "plugin-lua", not(feature = "plugin-nu")))]
+            EngineError::Lua(_) => ToolErrorKind::Other,
         };
         Self {
             kind,
@@ -127,6 +140,7 @@ impl From<&EngineError> for agnt_kernel::ErrorRecord {
 /// so a labeled error under no code — or under the code the command documents as
 /// its default — is the script reporting a failure of its own. The inner `msg` is
 /// the plugin's own sentence; the wrapper the host writes never reaches it.
+#[cfg(feature = "plugin-nu")]
 fn script_raised(carried: &ShellError) -> Option<&str> {
     let ShellError::LabeledError(labeled) = carried else {
         return None;

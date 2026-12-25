@@ -1,11 +1,10 @@
-//! Tests for the Nushell-closure tool adapter.
+//! Tests for the script-tool adapter.
 
 use super::*;
 
+use crate::error::RuntimeError;
 use crate::tools::audit::AuditLogger;
-use crate::tools::closure::{ClosureEvaluator, ClosureParameter};
-use nu_protocol::engine::Closure;
-use nu_protocol::{BlockId, Span, Spanned};
+use crate::tools::closure::{ClosureEvaluator, ClosureMetadata, ClosureParameter};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -17,26 +16,26 @@ type TestResult<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
 // region:    --- Test Support
 
-/// A scripted engine: `eval_closure` records every positional argument list it
+/// A scripted evaluator: `eval_tool` records every call's name and arguments it
 /// receives and returns the queued reply.
 ///
-/// `NoopEvaluator` cannot evaluate closures, so the adapter's real execution
+/// `NoopEvaluator` evaluates no script tool, so the adapter's real execution
 /// path is driven through this stand-in — the same `ClosureEvaluator` seam the
-/// production `nu_plugin::EngineInterface` implements.
+/// plugin host's evaluator implements.
 struct RecordingEngine {
-    reply: Mutex<Option<core::result::Result<Value, String>>>,
-    received: Mutex<Vec<Vec<Value>>>,
+    reply: Mutex<Option<core::result::Result<serde_json::Value, RuntimeError>>>,
+    received: Mutex<Vec<(String, serde_json::Value)>>,
 }
 
 impl RecordingEngine {
-    fn replying(reply: core::result::Result<Value, String>) -> Arc<Self> {
+    fn replying(reply: core::result::Result<serde_json::Value, RuntimeError>) -> Arc<Self> {
         Arc::new(Self {
             reply: Mutex::new(Some(reply)),
             received: Mutex::new(Vec::new()),
         })
     }
 
-    fn received_args(&self) -> Vec<Vec<Value>> {
+    fn received_calls(&self) -> Vec<(String, serde_json::Value)> {
         self.received
             .lock()
             .map(|guard| guard.clone())
@@ -45,34 +44,19 @@ impl RecordingEngine {
 }
 
 impl ClosureEvaluator for RecordingEngine {
-    fn get_span_contents(&self, _span: Span) -> core::result::Result<Vec<u8>, String> {
-        Ok(Vec::new())
-    }
-
-    fn eval_closure(
+    fn eval_tool(
         &self,
-        _closure: &Spanned<Closure>,
-        positional: Vec<Value>,
-        _input: Option<Value>,
-    ) -> core::result::Result<Value, String> {
+        name: &str,
+        args: &serde_json::Value,
+    ) -> core::result::Result<serde_json::Value, RuntimeError> {
         if let Ok(mut received) = self.received.lock() {
-            received.push(positional);
+            received.push((name.to_string(), args.clone()));
         }
         self.reply
             .lock()
             .map(|mut reply| reply.take())
             .unwrap_or(None)
-            .unwrap_or_else(|| Ok(Value::nothing(Span::unknown())))
-    }
-}
-
-fn spanned_closure() -> Spanned<Closure> {
-    Spanned {
-        item: Closure {
-            block_id: BlockId::new(0),
-            captures: Vec::new(),
-        },
-        span: Span::unknown(),
+            .unwrap_or(Ok(serde_json::Value::Null))
     }
 }
 
@@ -85,13 +69,7 @@ fn required_param(name: &str) -> ClosureParameter {
 
 fn registry_with(name: &str, params: Vec<ClosureParameter>) -> ClosureRegistry {
     let mut registry = ClosureRegistry::default();
-    registry.register(
-        name.to_string(),
-        ResolvedClosure {
-            closure: spanned_closure(),
-            params,
-        },
-    );
+    registry.register(name.to_string(), ClosureMetadata { params });
     registry
 }
 
@@ -119,18 +97,12 @@ fn tool_server(tools: Vec<DynamicTool>) -> rig::tool::server::ToolServerHandle {
 async fn adapt_closures_returns_one_dynamic_tool_per_registered_closure() -> TestResult<()> {
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
-    let engine = RecordingEngine::replying(Ok(Value::nothing(Span::unknown())));
+    let engine = RecordingEngine::replying(Ok(serde_json::Value::Null));
     let mut registry = registry_with("echo", vec![required_param("x")]);
-    registry.register(
-        "noop".to_string(),
-        ResolvedClosure {
-            closure: spanned_closure(),
-            params: Vec::new(),
-        },
-    );
+    registry.register("noop".to_string(), ClosureMetadata { params: Vec::new() });
 
     // -- Exec
-    let tools = adapt_closures(&registry, executor(engine, temp.path()), Span::unknown(), 0)
+    let tools = adapt_closures(&registry, executor(engine, temp.path()), 0)
         .map_err(|e| format!("adapt_closures must succeed: {e}"))?;
 
     // -- Check
@@ -167,15 +139,10 @@ async fn adapt_closures_returns_one_dynamic_tool_per_registered_closure() -> Tes
 async fn adapt_closures_tool_invocation_converts_json_args_and_result() -> TestResult<()> {
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
-    let engine = RecordingEngine::replying(Ok(Value::string("closure-ran", Span::unknown())));
+    let engine = RecordingEngine::replying(Ok(serde_json::json!("closure-ran")));
     let registry = registry_with("echo", vec![required_param("x")]);
-    let tools = adapt_closures(
-        &registry,
-        executor(Arc::clone(&engine), temp.path()),
-        Span::unknown(),
-        0,
-    )
-    .map_err(|e| format!("adapt_closures must succeed: {e}"))?;
+    let tools = adapt_closures(&registry, executor(Arc::clone(&engine), temp.path()), 0)
+        .map_err(|e| format!("adapt_closures must succeed: {e}"))?;
     let handle = tool_server(tools);
 
     // -- Exec
@@ -203,22 +170,13 @@ async fn adapt_closures_tool_invocation_converts_json_args_and_result() -> TestR
         "the closure result must be returned as JSON"
     );
 
-    let received = engine.received_args();
+    let received = engine.received_calls();
+    assert_eq!(received.len(), 1, "the tool must be invoked exactly once");
+    let call = received.first().ok_or("one invocation")?;
     assert_eq!(
-        received.len(),
-        1,
-        "the closure must be invoked exactly once"
-    );
-    let args = received.first().ok_or("one invocation")?;
-    assert_eq!(
-        args.len(),
-        1,
-        "the closure must receive one positional argument"
-    );
-    assert_eq!(
-        args[0].as_str().ok(),
-        Some("hello"),
-        "the JSON argument must convert to a Nushell string"
+        call,
+        &("echo".to_string(), serde_json::json!({ "x": "hello" })),
+        "the evaluator must receive the tool's name and its JSON arguments"
     );
     Ok(())
 }
@@ -227,20 +185,13 @@ async fn adapt_closures_tool_invocation_converts_json_args_and_result() -> TestR
 async fn adapt_closures_tool_invocation_serializes_structured_result() -> TestResult<()> {
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
-    let span = Span::unknown();
-    let engine = RecordingEngine::replying(Ok(Value::record(
-        nu_protocol::record! {
-            "count" => Value::int(3, span),
-            "ok" => Value::bool(true, span),
-            "tags" => Value::list(
-                vec![Value::string("a", span), Value::string("b", span)],
-                span,
-            ),
-        },
-        span,
-    )));
+    let engine = RecordingEngine::replying(Ok(serde_json::json!({
+        "count": 3,
+        "ok": true,
+        "tags": ["a", "b"]
+    })));
     let registry = registry_with("stats", vec![required_param("x")]);
-    let tools = adapt_closures(&registry, executor(engine, temp.path()), span, 0)
+    let tools = adapt_closures(&registry, executor(engine, temp.path()), 0)
         .map_err(|e| format!("adapt_closures must succeed: {e}"))?;
     let handle = tool_server(tools);
 
@@ -271,18 +222,13 @@ async fn adapt_closures_tool_invocation_serializes_structured_result() -> TestRe
 }
 
 #[tokio::test]
-async fn adapt_closures_tool_missing_argument_passes_nothing() -> TestResult<()> {
+async fn adapt_closures_tool_passes_the_empty_arguments_through() -> TestResult<()> {
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
-    let engine = RecordingEngine::replying(Ok(Value::nothing(Span::unknown())));
+    let engine = RecordingEngine::replying(Ok(serde_json::Value::Null));
     let registry = registry_with("echo", vec![required_param("x")]);
-    let tools = adapt_closures(
-        &registry,
-        executor(Arc::clone(&engine), temp.path()),
-        Span::unknown(),
-        0,
-    )
-    .map_err(|e| format!("adapt_closures must succeed: {e}"))?;
+    let tools = adapt_closures(&registry, executor(Arc::clone(&engine), temp.path()), 0)
+        .map_err(|e| format!("adapt_closures must succeed: {e}"))?;
     let handle = tool_server(tools);
 
     // -- Exec
@@ -292,13 +238,14 @@ async fn adapt_closures_tool_missing_argument_passes_nothing() -> TestResult<()>
     // -- Check
     assert!(
         result.is_success(),
-        "a missing argument must not fail the call: {result:?}"
+        "a call with no arguments must not fail: {result:?}"
     );
-    let received = engine.received_args();
-    let args = received.first().ok_or("one invocation")?;
-    assert!(
-        args[0].is_nothing(),
-        "a missing argument must convert to Nushell nothing"
+    let received = engine.received_calls();
+    let call = received.first().ok_or("one invocation")?;
+    assert_eq!(
+        call,
+        &("echo".to_string(), serde_json::json!({})),
+        "a call with no arguments reaches the evaluator as the empty object"
     );
     Ok(())
 }
@@ -307,10 +254,9 @@ async fn adapt_closures_tool_missing_argument_passes_nothing() -> TestResult<()>
 async fn adapt_closures_tool_truncates_output_at_max_bytes() -> TestResult<()> {
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
-    let span = Span::unknown();
-    let engine = RecordingEngine::replying(Ok(Value::string("y".repeat(500), span)));
+    let engine = RecordingEngine::replying(Ok(serde_json::json!("y".repeat(500))));
     let registry = registry_with("big", vec![required_param("x")]);
-    let tools = adapt_closures(&registry, executor(engine, temp.path()), span, 64)
+    let tools = adapt_closures(&registry, executor(engine, temp.path()), 64)
         .map_err(|e| format!("adapt_closures must succeed: {e}"))?;
     let handle = tool_server(tools);
 
@@ -343,9 +289,10 @@ async fn adapt_closures_tool_truncates_output_at_max_bytes() -> TestResult<()> {
 async fn adapt_closures_tool_maps_engine_failure_to_tool_error() -> TestResult<()> {
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
-    let engine = RecordingEngine::replying(Err("engine exploded".to_string()));
+    let engine =
+        RecordingEngine::replying(Err(RuntimeError::Custom("engine exploded".to_string())));
     let registry = registry_with("boom", vec![required_param("x")]);
-    let tools = adapt_closures(&registry, executor(engine, temp.path()), Span::unknown(), 0)
+    let tools = adapt_closures(&registry, executor(engine, temp.path()), 0)
         .map_err(|e| format!("adapt_closures must succeed: {e}"))?;
     let handle = tool_server(tools);
 
@@ -364,41 +311,8 @@ async fn adapt_closures_tool_maps_engine_failure_to_tool_error() -> TestResult<(
     let error = result.error().ok_or("the failure must carry an error")?;
     assert_eq!(error.kind(), rig::tool::ToolErrorKind::Other);
     assert!(
-        error.message().contains("Closure execution failed"),
+        error.message().contains("engine exploded"),
         "the engine failure must stay model-visible, got: {}",
-        error.message()
-    );
-    Ok(())
-}
-
-#[tokio::test]
-async fn adapt_closures_tool_rejects_unconvertible_result() -> TestResult<()> {
-    // -- Setup & Fixtures
-    let temp = tempfile::tempdir()?;
-    let span = Span::unknown();
-    let engine =
-        RecordingEngine::replying(Ok(Value::date(chrono::Utc::now().fixed_offset(), span)));
-    let registry = registry_with("dated", vec![required_param("x")]);
-    let tools = adapt_closures(&registry, executor(engine, temp.path()), span, 0)
-        .map_err(|e| format!("adapt_closures must succeed: {e}"))?;
-    let handle = tool_server(tools);
-
-    // -- Exec
-    let mut context = rig::tool::ToolContext::new();
-    let result = handle
-        .toolset()
-        .execute("dated", r#"{"x":"a"}"#, &mut context)
-        .await;
-
-    // -- Check
-    assert!(
-        !result.is_success(),
-        "a result with no JSON equivalent must fail the tool call"
-    );
-    let error = result.error().ok_or("the failure must carry an error")?;
-    assert!(
-        error.message().contains("Nu to JSON conversion failed"),
-        "the conversion failure must be named, got: {}",
         error.message()
     );
     Ok(())
@@ -408,13 +322,12 @@ async fn adapt_closures_tool_rejects_unconvertible_result() -> TestResult<()> {
 async fn adapt_closures_empty_registry_returns_no_tools() -> TestResult<()> {
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
-    let engine = RecordingEngine::replying(Ok(Value::nothing(Span::unknown())));
+    let engine = RecordingEngine::replying(Ok(serde_json::Value::Null));
 
     // -- Exec
     let tools = adapt_closures(
         &ClosureRegistry::default(),
         executor(engine, temp.path()),
-        Span::unknown(),
         0,
     )
     .map_err(|e| format!("adapt_closures must succeed: {e}"))?;
@@ -428,11 +341,11 @@ async fn adapt_closures_empty_registry_returns_no_tools() -> TestResult<()> {
 async fn adapt_closures_empty_closure_name_is_rejected() -> TestResult<()> {
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
-    let engine = RecordingEngine::replying(Ok(Value::nothing(Span::unknown())));
+    let engine = RecordingEngine::replying(Ok(serde_json::Value::Null));
     let registry = registry_with("", vec![required_param("x")]);
 
     // -- Exec
-    let result = adapt_closures(&registry, executor(engine, temp.path()), Span::unknown(), 0);
+    let result = adapt_closures(&registry, executor(engine, temp.path()), 0);
 
     // -- Check
     assert!(

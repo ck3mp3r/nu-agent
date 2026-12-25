@@ -17,7 +17,7 @@ use agnt_runtime::conversation::contracts::RuntimeAccess;
 use agnt_runtime::protocol::contracts::CoreRuntime;
 use agnt_tty::LoopPosting;
 use agnt_tty::TurnReport;
-use nu_protocol::Value;
+use serde_json::Value;
 
 use crate::error::Result;
 

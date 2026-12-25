@@ -321,7 +321,7 @@ async fn run_cancel_drain_wire(
     tokio::time::sleep(INTAKE_SETTLE).await;
     worker_result_tx
         .send(TurnResult::from_end(TurnEnd::Completed {
-            value: Value::nothing(Span::test_data()),
+            value: Value::Null,
         }))
         .await
         .map_err(|_| "the worker result channel should be open".to_string())?;

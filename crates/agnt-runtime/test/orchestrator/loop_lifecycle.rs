@@ -12,7 +12,6 @@ impl CoreRuntime for ToolDisplayOnlyRuntime {
         &mut self,
         _prompt: String,
         _context: Option<String>,
-        span: Span,
         _task_id: Option<String>,
     ) -> TurnEnd {
         let call = ToolCall::new(
@@ -41,9 +40,7 @@ impl CoreRuntime for ToolDisplayOnlyRuntime {
             task_id: None,
             duration_ms: 0,
         });
-        TurnEnd::Completed {
-            value: Value::nothing(span),
-        }
+        TurnEnd::Completed { value: Value::Null }
     }
 }
 
@@ -81,7 +78,6 @@ impl CoreRuntime for CancelFirstRuntime {
         &mut self,
         prompt: String,
         _context: Option<String>,
-        _span: Span,
         _task_id: Option<String>,
     ) -> TurnEnd {
         self.prompts.push(prompt);
@@ -90,13 +86,9 @@ impl CoreRuntime for CancelFirstRuntime {
             duration_ms: 0,
         });
         if self.prompts.len() == 1 {
-            return TurnEnd::Cancelled {
-                value: Value::nothing(Span::test_data()),
-            };
+            return TurnEnd::Cancelled { value: Value::Null };
         }
-        TurnEnd::Completed {
-            value: Value::nothing(Span::test_data()),
-        }
+        TurnEnd::Completed { value: Value::Null }
     }
 }
 
@@ -137,7 +129,6 @@ impl CoreRuntime for ErrorFirstRuntime {
         &mut self,
         prompt: String,
         _context: Option<String>,
-        _span: Span,
         _task_id: Option<String>,
     ) -> TurnEnd {
         self.prompts.push(prompt);
@@ -146,13 +137,11 @@ impl CoreRuntime for ErrorFirstRuntime {
             duration_ms: 0,
         });
         if self.prompts.len() == 1 {
-            return TurnEnd::Failed(TurnFailure::from_error(LabeledError::new(
-                "API rate limit exceeded",
+            return TurnEnd::Failed(TurnFailure::from_error(RuntimeError::Custom(
+                "API rate limit exceeded".to_string(),
             )));
         }
-        TurnEnd::Completed {
-            value: Value::nothing(Span::test_data()),
-        }
+        TurnEnd::Completed { value: Value::Null }
     }
 }
 
@@ -183,17 +172,11 @@ async fn tool_display_path_does_not_require_assistant_synthesis_round_trip() -> 
     let mut runtime = ToolDisplayOnlyRuntime { bus: bus.clone() };
     let mut stream_rx = bus.stream().subscribe();
 
-    let value = run_single_turn(
-        &mut runtime,
-        None,
-        "show me diff".to_string(),
-        None,
-        Span::test_data(),
-    )
-    .await
-    .map_err(|e| format!("single turn: {e}"))?;
+    let value = run_single_turn(&mut runtime, None, "show me diff".to_string(), None)
+        .await
+        .map_err(|e| format!("single turn: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
 
     // Drain the stream (records published by the runtime).
     let mut events = Vec::new();
@@ -227,12 +210,11 @@ async fn run_single_turn_uses_progress_ui_trait_boundary() -> TResult {
         None,
         "hello".to_string(),
         Some("ctx".to_string()),
-        Span::test_data(),
     )
     .await
     .map_err(|e| format!("single turn: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert_eq!(runtime.prompts, vec!["hello".to_string()]);
     Ok(())
 }
@@ -250,13 +232,12 @@ async fn run_interactive_loop_uses_interactive_ui_trait_boundary() -> TResult {
     let (runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let runtime = handed_back(runtime)?;
     let value = result.map_err(|e| format!("interactive loop: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert_eq!(runtime.prompts, vec!["a".to_string(), "b".to_string()]);
     Ok(())
 }
@@ -274,13 +255,12 @@ async fn interactive_loop_does_not_return_per_turn_values_to_stdout() -> TResult
     let (runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let runtime = handed_back(runtime)?;
     let value = result.map_err(|e| format!("interactive loop: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert_eq!(runtime.prompts, vec!["hello".to_string()]);
     Ok(())
 }
@@ -298,14 +278,13 @@ async fn interactive_loop_treats_llm_cancellation_as_non_fatal_and_continues() -
     let (runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let runtime = handed_back(runtime)?;
     let value =
         result.map_err(|e| format!("interactive loop should continue after cancellation: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert_eq!(
         runtime.prompts,
         vec!["first".to_string(), "second".to_string()]
@@ -326,13 +305,12 @@ async fn interactive_loop_treats_errors_as_non_fatal_and_displays_inline() -> TR
     let (runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let runtime = handed_back(runtime)?;
     let value = result.map_err(|e| format!("interactive loop should continue after error: {e}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert_eq!(
         runtime.prompts,
         vec!["first".to_string(), "second".to_string()]
@@ -366,7 +344,6 @@ async fn run_hydrated_interactive_loop_hydrates_before_first_pump() -> TResult {
             .with_hydration(messages)
             .with_bus(bus)
             .with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     result.map_err(|e| format!("interactive loop with hydration: {e}"))?;
@@ -396,7 +373,6 @@ async fn run_hydrated_interactive_loop_hydrates_exactly_once() -> TResult {
             .with_hydration(messages)
             .with_bus(bus)
             .with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     result.map_err(|e| format!("interactive loop with hydration: {e}"))?;

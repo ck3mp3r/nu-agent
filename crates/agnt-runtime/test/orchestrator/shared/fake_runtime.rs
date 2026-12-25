@@ -21,7 +21,6 @@ impl CoreRuntime for FakeRuntime {
         &mut self,
         prompt: String,
         _context: Option<String>,
-        span: Span,
         _task_id: Option<String>,
     ) -> TurnEnd {
         self.prompts.push(prompt.clone());
@@ -36,9 +35,7 @@ impl CoreRuntime for FakeRuntime {
             task_id: _task_id,
             duration_ms: 0,
         });
-        TurnEnd::Completed {
-            value: Value::nothing(span),
-        }
+        TurnEnd::Completed { value: Value::Null }
     }
 }
 
@@ -183,7 +180,6 @@ impl CoreRuntime for FakeValueRuntime {
         &mut self,
         prompt: String,
         _context: Option<String>,
-        span: Span,
         _task_id: Option<String>,
     ) -> TurnEnd {
         self.prompts.push(prompt.clone());
@@ -198,7 +194,7 @@ impl CoreRuntime for FakeValueRuntime {
             duration_ms: 0,
         });
         TurnEnd::Completed {
-            value: Value::record(nu_protocol::Record::new(), span),
+            value: Value::Object(serde_json::Map::new()),
         }
     }
 }

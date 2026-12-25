@@ -329,7 +329,7 @@ async fn run_wire(
     // The turn already in flight finishes, freeing the queue.
     worker_result_tx
         .send(TurnResult::from_end(TurnEnd::Completed {
-            value: Value::nothing(Span::test_data()),
+            value: Value::Null,
         }))
         .await
         .map_err(|_| "the worker result channel should be open".to_string())?;
@@ -356,7 +356,7 @@ async fn run_wire_releasing_the_worker(
     tokio::time::sleep(INTAKE_SETTLE).await;
     worker_result_tx
         .send(TurnResult::from_end(TurnEnd::Completed {
-            value: Value::nothing(Span::test_data()),
+            value: Value::Null,
         }))
         .await
         .map_err(|_| "the worker result channel should be open".to_string())?;
@@ -421,10 +421,8 @@ async fn run_cancelled_turn(
     // typed end — no message is parsed to say so.
     worker_result_tx
         .send(
-            TurnResult::from_end(TurnEnd::Cancelled {
-                value: Value::nothing(Span::test_data()),
-            })
-            .with_task_id(Some("task-a".to_string())),
+            TurnResult::from_end(TurnEnd::Cancelled { value: Value::Null })
+                .with_task_id(Some("task-a".to_string())),
         )
         .await
         .map_err(|_| "the worker result channel should be open".to_string())?;

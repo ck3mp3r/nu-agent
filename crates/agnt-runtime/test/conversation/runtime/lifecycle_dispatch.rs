@@ -13,7 +13,6 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use nu_protocol::Span;
 use rig::test_utils::{MockCompletionModel, MockStreamEvent};
 
 use super::harness::*;
@@ -194,7 +193,7 @@ async fn completed_turn_survives_a_failing_lifecycle_handler() -> Result<()> {
     // -- Exec
     let end = fixture
         .runtime
-        .execute_turn("hi".to_string(), None, Span::test_data(), None)
+        .execute_turn("hi".to_string(), None, None)
         .await;
 
     // -- Check
@@ -221,7 +220,7 @@ async fn failed_turn_keeps_the_model_failure() -> Result<()> {
     // -- Exec
     let end = fixture
         .runtime
-        .execute_turn("hi".to_string(), None, Span::test_data(), None)
+        .execute_turn("hi".to_string(), None, None)
         .await;
 
     // -- Check
@@ -234,9 +233,12 @@ async fn failed_turn_keeps_the_model_failure() -> Result<()> {
         failure.error
     );
     assert!(
-        !failure.error.msg.contains("plugin lifecycle handler"),
+        !failure
+            .error
+            .to_string()
+            .contains("plugin lifecycle handler"),
         "the observed failure must not replace the model failure; got: {}",
-        failure.error.msg
+        failure.error
     );
     Ok(())
 }
@@ -278,7 +280,7 @@ async fn cancelled_turn_keeps_its_classification() -> Result<()> {
     // -- Exec
     let end = fixture
         .runtime
-        .execute_turn("cancel me".to_string(), None, Span::test_data(), None)
+        .execute_turn("cancel me".to_string(), None, None)
         .await;
 
     // -- Check: the cancelled turn keeps its classification and the response
@@ -287,14 +289,14 @@ async fn cancelled_turn_keeps_its_classification() -> Result<()> {
         return Err(format!("a cancelled turn must settle cancelled; got {end:?}").into());
     };
     let record = value
-        .as_record()
-        .map_err(|error| format!("a cancelled turn keeps its response record: {error}"))?;
+        .as_object()
+        .ok_or("a cancelled turn keeps its response record")?;
     let meta = record
         .get("_meta")
-        .and_then(|meta| meta.as_record().ok())
+        .and_then(|meta| meta.as_object())
         .ok_or("the settled response carries its _meta record")?;
     assert_eq!(
-        meta.get("session_id").and_then(|id| id.as_str().ok()),
+        meta.get("session_id").and_then(|id| id.as_str()),
         Some("test-session"),
         "the cancelled turn keeps the response it settled with"
     );

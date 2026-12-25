@@ -143,7 +143,9 @@ async fn ensure_owns_the_build_and_releases_it_on_failure() -> Result<()> {
                     reader.try_built().is_none(),
                     "a reader mid-build yields instead of waiting"
                 );
-                Err(nu_protocol::LabeledError::new("provider unreachable"))
+                Err(crate::error::RuntimeError::Custom(
+                    "provider unreachable".to_string(),
+                ))
             }
         })
         .await;
@@ -286,7 +288,11 @@ async fn pending_slot_failed_build_stays_pending_for_the_next_use() -> Result<()
     let builds = AtomicUsize::new(0);
     let failing = || {
         builds.fetch_add(1, Ordering::SeqCst);
-        async { Err(nu_protocol::LabeledError::new("provider unreachable")) }
+        async {
+            Err(crate::error::RuntimeError::Custom(
+                "provider unreachable".to_string(),
+            ))
+        }
     };
 
     // -- Exec

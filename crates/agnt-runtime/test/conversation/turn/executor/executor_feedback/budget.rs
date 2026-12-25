@@ -44,7 +44,6 @@ async fn feedback_cap_three_produces_three_messages_then_hard_error() -> Result<
                 preamble: None,
                 augmentation: None,
                 context: None,
-                span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
             MockResolver,
@@ -62,21 +61,21 @@ async fn feedback_cap_three_produces_three_messages_then_hard_error() -> Result<
         "three feedback retries plus the capped final attempt = 4 model calls"
     );
     assert!(
-        !err.error.msg.contains("Turn failed after"),
+        !err.error.to_string().contains("Turn failed after"),
         "feedback retries must not increment the backoff attempt counter; got: {}",
-        err.error.msg
+        err.error
     );
     assert!(
-        err.error.msg.contains("max_output_tokens"),
+        err.error.to_string().contains("max_output_tokens"),
         "hard-error message must describe the final OutputBudget failure; got: {}",
-        err.error.msg
+        err.error
     );
     assert!(
         err.error
-            .msg
+            .to_string()
             .contains(crate::conversation::turn::executor::NO_OUTPUT_STATEMENT),
         "exhausted steering must surface the no-output statement; got: {}",
-        err.error.msg
+        err.error
     );
 
     // Each retry's prompt carries the feedback message above the original
@@ -165,7 +164,6 @@ async fn retryable_kind_failure_gets_no_feedback_steering() -> Result<()> {
                 preamble: None,
                 augmentation: None,
                 context: None,
-                span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
             MockResolver,
@@ -238,7 +236,6 @@ async fn feedback_retries_do_not_consume_backoff_budget() -> Result<()> {
                 preamble: None,
                 augmentation: None,
                 context: None,
-                span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
             MockResolver,
@@ -256,9 +253,9 @@ async fn feedback_retries_do_not_consume_backoff_budget() -> Result<()> {
         "2 feedback retries + 429 backoff retry + final failed attempt = 4 model calls"
     );
     assert!(
-        err.error.msg.contains("after 1 retries"),
+        err.error.to_string().contains("after 1 retries"),
         "the 429 must consume the backoff budget (attempt 1), not the feedback budget; got: {}",
-        err.error.msg
+        err.error
     );
 
     // The two model-correctable failures steer the next attempt; the 429

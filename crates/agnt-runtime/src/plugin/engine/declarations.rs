@@ -4,16 +4,19 @@
 
 use std::path::Path;
 
-use nu_protocol::engine::Closure;
-use nu_protocol::{ShellError, Span, Spanned, Value};
+use nu_protocol::ShellError;
+use nu_protocol::shell_error::generic::GenericError;
 
 use super::EmbeddedEngine;
 use super::error::{EngineError, Result};
 use super::session::{call_command, run_script};
 use super::support::lock;
-use crate::plugin::declaration::{MANIFEST_COMMAND, ScriptDeclarations};
+use crate::error::RuntimeError;
+use crate::plugin::declaration::{
+    DeclarationError, DeclarationSource, MANIFEST_COMMAND, ScriptDeclarations,
+};
+use crate::plugin::json::json_of;
 use crate::tools::closure::ClosureEvaluator;
-use crate::tools::handler::nu_value_to_json;
 
 // endregion: --- Modules
 
@@ -58,8 +61,13 @@ impl EmbeddedEngine {
             let state = lock(&self.session.state);
             let stack = lock(&self.session.stack);
             let record = call_command(&state, &stack, MANIFEST_COMMAND, &serde_json::json!({}))?;
-            nu_value_to_json(&record)
-                .map_err(|error| EngineError::eval(ShellError::from(*error)))?
+            json_of(&record).ok_or_else(|| {
+                EngineError::eval(ShellError::from(GenericError::new(
+                    "Unsupported value type",
+                    "the declared manifest record has no JSON form",
+                    record.span(),
+                )))
+            })?
         };
         Ok(ScriptDeclarations { manifest, commands })
     }
@@ -67,23 +75,39 @@ impl EmbeddedEngine {
 
 // endregion: --- EmbeddedEngine: Declarations
 
+// region:    --- DeclarationSource
+
+/// The production declaration source: the embedded engine reads the script.
+///
+/// A failure maps onto [`DeclarationError::Script`] — the script could not be
+/// read or did not declare itself — so the declaration layer keeps its own error
+/// family and the host has one failure to log.
+impl DeclarationSource for EmbeddedEngine {
+    fn declare(&self, script: &Path) -> core::result::Result<ScriptDeclarations, DeclarationError> {
+        self.declarations(script)
+            .map_err(|error| DeclarationError::Script {
+                path: script.display().to_string(),
+                message: error.to_string(),
+            })
+    }
+}
+
+// endregion: --- DeclarationSource
+
 // region:    --- ClosureEvaluator
 
 impl ClosureEvaluator for EmbeddedEngine {
-    fn get_span_contents(&self, span: Span) -> core::result::Result<Vec<u8>, String> {
-        let state = lock(&self.session.state);
-        Ok(state.get_span_contents(span).to_vec())
-    }
-
-    fn eval_closure(
+    /// A plugin script's own tools run through the declared-command seam
+    /// ([`Self::eval_command`]), never through a closure: this engine registers
+    /// no closure, so a call on the closure seam answers the unavailable failure.
+    fn eval_tool(
         &self,
-        closure: &Spanned<Closure>,
-        positional: Vec<Value>,
-        input: Option<Value>,
-    ) -> core::result::Result<Value, String> {
-        self.session
-            .evaluate_closure(closure, positional, input)
-            .map_err(|error| error.to_string())
+        name: &str,
+        _args: &serde_json::Value,
+    ) -> core::result::Result<serde_json::Value, RuntimeError> {
+        Err(RuntimeError::Custom(format!(
+            "no script tool `{name}` is registered on this engine"
+        )))
     }
 }
 

@@ -5,15 +5,22 @@
 //! `use super::*;`.
 
 pub(super) use std::collections::HashMap;
-pub(super) use std::path::{Path, PathBuf};
+#[cfg(all(test, feature = "plugin-nu"))]
+pub(super) use std::path::Path;
+pub(super) use std::path::PathBuf;
 pub(super) use std::sync::{Arc, Mutex as StdMutex};
 
+#[cfg(all(test, feature = "plugin-nu"))]
 pub(super) use crate::agent_context::AgentContext;
 pub(super) use crate::bus::Bus;
-pub(super) use crate::config::{PluginConfig, PluginsConfig};
+#[cfg(all(test, feature = "plugin-nu"))]
+pub(super) use crate::config::PluginConfig;
+#[cfg(all(test, feature = "plugin-nu"))]
+pub(super) use crate::config::PluginsConfig;
 pub(super) use crate::hook::permission_resolver::{
     AsyncPermissionResolver, InteractivePermissionResolver, PolicyPermissionResolver,
 };
+#[cfg(all(test, feature = "plugin-nu"))]
 pub(super) use crate::plugin::PluginHost;
 pub(super) use crate::protocol::event::PermissionDecision as ProtocolPermissionDecision;
 pub(super) use crate::tools::authz::{
@@ -22,7 +29,9 @@ pub(super) use crate::tools::authz::{
 };
 pub(super) use crate::tools::closure::ClosureRegistry;
 pub(super) use crate::tools::handler::McpToolRegistry;
+#[cfg(all(test, feature = "plugin-nu"))]
 pub(super) use crate::tools::mcp::client::McpToolDefinition;
+#[cfg(all(test, feature = "plugin-nu"))]
 pub(super) use crate::types::ToolServer;
 pub(super) use agnt_kernel::PermissionRecord;
 
@@ -45,6 +54,7 @@ pub(super) fn make_interactive(
 /// Build a resolver pair for interactive tests with an explicit MCP registry: the
 /// arms a tool's name classifies to, so a call whose source the gate must name can
 /// be gated.
+#[cfg(all(test, feature = "plugin-nu"))]
 pub(super) fn make_interactive_with_mcp_registry(
     permissions: PermissionsConfig,
     registry: Arc<McpToolRegistry>,
@@ -167,6 +177,7 @@ pub(crate) fn submit_decision(
 
 /// A host over `workdir` that has loaded every plugin `plugins` holds, publishing
 /// its facts and watching its cancel on `bus`.
+#[cfg(all(test, feature = "plugin-nu"))]
 pub(super) async fn loaded_host_on(
     bus: Bus,
     workdir: &Path,
@@ -180,12 +191,14 @@ pub(super) async fn loaded_host_on(
 
 /// A host on its own bus over `workdir` that has loaded every plugin `plugins`
 /// holds.
+#[cfg(all(test, feature = "plugin-nu"))]
 pub(super) async fn loaded_host(workdir: &Path, plugins: &Path) -> Result<PluginHost> {
     loaded_host_on(Bus::default(), workdir, plugins, PluginConfig::default()).await
 }
 
 /// A plugin directory under `workdir` holding one plugin whose script is
 /// `script`, and the directory the host scans.
+#[cfg(all(test, feature = "plugin-nu"))]
 pub(super) fn written_plugin(workdir: &Path, script: &str) -> Result<PathBuf> {
     let plugins = workdir.join("plugins");
     let plugin = plugins.join("boom");

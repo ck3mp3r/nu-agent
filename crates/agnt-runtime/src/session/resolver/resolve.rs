@@ -6,9 +6,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use agnt_kernel::SessionRecord;
-use nu_protocol::LabeledError;
 
 use super::read_records;
+use crate::error::RuntimeError;
 use crate::session::{RigStoreConfig, Session};
 
 // endregion: --- Modules
@@ -47,7 +47,7 @@ pub trait SessionResolver {
     fn resolve(
         &self,
         input: SessionResolutionInput,
-    ) -> impl std::future::Future<Output = Result<SessionResolution, LabeledError>> + Send;
+    ) -> impl std::future::Future<Output = Result<SessionResolution, RuntimeError>> + Send;
 }
 
 pub struct DefaultSessionResolver {
@@ -72,7 +72,7 @@ impl SessionResolver for DefaultSessionResolver {
     async fn resolve(
         &self,
         input: SessionResolutionInput,
-    ) -> Result<SessionResolution, LabeledError> {
+    ) -> Result<SessionResolution, RuntimeError> {
         let prefix = crate::session::prefix::dir_prefix(&input.cwd);
         let request = resolve_session_request(input.resolves_session, input.session_id);
         let request = match request {
@@ -115,11 +115,10 @@ impl SessionResolver for DefaultSessionResolver {
 
 impl DefaultSessionResolver {
     /// The rig-memory store of `session_id`.
-    async fn open(&self, session_id: &str) -> Result<Arc<dyn rig_memory::Store>, LabeledError> {
-        self.rig
-            .open(session_id)
-            .await
-            .map_err(|e| LabeledError::new(format!("Failed to open session '{session_id}': {e}")))
+    async fn open(&self, session_id: &str) -> Result<Arc<dyn rig_memory::Store>, RuntimeError> {
+        self.rig.open(session_id).await.map_err(|e| {
+            RuntimeError::Custom(format!("Failed to open session '{session_id}': {e}"))
+        })
     }
 }
 
@@ -156,13 +155,15 @@ pub fn resolve_session_request(
 // region:    --- Support
 
 /// Whether `store` holds a log for `session_id`.
-async fn holds(store: &Arc<dyn rig_memory::Store>, session_id: &str) -> Result<bool, LabeledError> {
+async fn holds(store: &Arc<dyn rig_memory::Store>, session_id: &str) -> Result<bool, RuntimeError> {
     let store = Arc::clone(store);
     let session = session_id.to_owned();
     let logs = crate::session::blocking::on_pool(move || store.logs())
         .await
-        .map_err(|e| LabeledError::new(format!("Failed to list session logs '{session}': {e}")))?
-        .map_err(|e| LabeledError::new(format!("Failed to list session logs '{session}': {e}")))?;
+        .map_err(|e| RuntimeError::Custom(format!("Failed to list session logs '{session}': {e}")))?
+        .map_err(|e| {
+            RuntimeError::Custom(format!("Failed to list session logs '{session}': {e}"))
+        })?;
     Ok(logs.iter().any(|log| log == session_id))
 }
 

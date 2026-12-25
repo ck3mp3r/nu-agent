@@ -2,14 +2,12 @@ use super::*;
 
 /// Drive the loop to completion and hand the runtime back.
 ///
-/// The loop mints its own span, so the `span` argument only keeps the fixtures'
-/// call shape; it is not read. The runtime is `None` only when the worker task
-/// failed, which the fixtures never do.
+/// The runtime is `None` only when the worker task failed, which the fixtures
+/// never do.
 pub(crate) async fn drive_loop<R, F, H>(
     runtime: R,
     config: LoopConfig<F, H>,
-    _span: Span,
-) -> (Option<R>, Result<Value, LabeledError>)
+) -> (Option<R>, Result<Value, RuntimeError>)
 where
     R: CoreRuntime
         + McpManagement

@@ -1,6 +1,7 @@
-use nu_protocol::{LabeledError, Span, Value};
+use serde_json::Value;
 
 use crate::conversation::turn::{TurnBudget, TurnEnd, TurnExhaustion, TurnFailure};
+use crate::error::RuntimeError;
 
 use super::turn_outcome::{TurnOutcome, TurnResult};
 
@@ -11,7 +12,7 @@ type TResult = core::result::Result<(), Box<dyn std::error::Error>>;
 #[test]
 fn test_turn_result_from_completed_end_carries_the_response() -> TResult {
     // -- Setup & Fixtures
-    let value = Value::string("test", Span::test_data());
+    let value = Value::String("test".to_string());
 
     // -- Exec
     let result = TurnResult::from_end(TurnEnd::Completed {
@@ -31,9 +32,7 @@ fn test_turn_result_from_completed_end_carries_the_response() -> TResult {
 #[test]
 fn test_turn_result_from_cancelled_end_reports_cancelled() -> TResult {
     // -- Setup & Fixtures
-    let end = TurnEnd::Cancelled {
-        value: Value::nothing(Span::test_data()),
-    };
+    let end = TurnEnd::Cancelled { value: Value::Null };
 
     // -- Exec
     let result = TurnResult::from_end(end);
@@ -52,8 +51,8 @@ fn test_turn_result_from_cancelled_end_reports_cancelled() -> TResult {
 #[test]
 fn test_turn_result_failed_end_ignores_cancellation_looking_text() -> TResult {
     // -- Setup & Fixtures
-    let end = TurnEnd::Failed(TurnFailure::from_error(LabeledError::new(
-        "Turn cancelled: not really",
+    let end = TurnEnd::Failed(TurnFailure::from_error(RuntimeError::Custom(
+        "Turn cancelled: not really".to_string(),
     )));
 
     // -- Exec
@@ -61,7 +60,9 @@ fn test_turn_result_failed_end_ignores_cancellation_looking_text() -> TResult {
 
     // -- Check
     match result.outcome {
-        TurnOutcome::Error(error) => assert_eq!(error.msg, "Turn cancelled: not really"),
+        TurnOutcome::Error(error) => {
+            assert_eq!(error.to_string(), "Turn cancelled: not really")
+        }
         other => {
             return Err(format!("a failed turn must map to Error, got {other:?}").into());
         }
@@ -74,7 +75,7 @@ fn test_turn_result_failed_end_ignores_cancellation_looking_text() -> TResult {
 fn test_turn_result_failed_end_carries_the_user_facing_error() -> TResult {
     // -- Setup & Fixtures
     let end = TurnEnd::Failed(TurnFailure::with_budget(
-        LabeledError::new("Turn failed: output budget exhausted"),
+        RuntimeError::Custom("Turn failed: output budget exhausted".to_string()),
         TurnBudget::MaxTokens,
     ));
 
@@ -84,7 +85,7 @@ fn test_turn_result_failed_end_carries_the_user_facing_error() -> TResult {
     // -- Check
     match result.outcome {
         TurnOutcome::Error(error) => {
-            assert_eq!(error.msg, "Turn failed: output budget exhausted")
+            assert_eq!(error.to_string(), "Turn failed: output budget exhausted")
         }
         other => return Err(format!("expected an Error outcome, got {other:?}").into()),
     }
@@ -96,9 +97,7 @@ fn test_turn_result_failed_end_carries_the_user_facing_error() -> TResult {
 #[test]
 fn test_turn_result_with_task_id_binds_the_turn_attribution() -> TResult {
     // -- Setup & Fixtures
-    let end = TurnEnd::Completed {
-        value: Value::nothing(Span::test_data()),
-    };
+    let end = TurnEnd::Completed { value: Value::Null };
 
     // -- Exec
     let result = TurnResult::from_end(end).with_task_id(Some("task-1".to_string()));
@@ -116,9 +115,7 @@ fn test_turn_result_with_task_id_binds_the_turn_attribution() -> TResult {
 #[test]
 fn test_turn_result_without_a_task_id_stays_unattributed() -> TResult {
     // -- Setup & Fixtures
-    let end = TurnEnd::Completed {
-        value: Value::nothing(Span::test_data()),
-    };
+    let end = TurnEnd::Completed { value: Value::Null };
 
     // -- Exec
     let result = TurnResult::from_end(end).with_task_id(None);
@@ -134,12 +131,14 @@ fn test_turn_result_without_a_task_id_stays_unattributed() -> TResult {
 fn test_turn_failure_keeps_the_exhaustion_distinct() -> TResult {
     // -- Setup & Fixtures
     let retries = TurnFailure {
-        error: LabeledError::new("Turn failed after 2 retries. boom"),
+        error: RuntimeError::Custom("Turn failed after 2 retries. boom".to_string()),
         budget: None,
         exhaustion: Some(TurnExhaustion::Retries { attempts: 2 }),
     };
     let no_output = TurnFailure {
-        error: LabeledError::new("Turn failed: conversation too long. No output was produced."),
+        error: RuntimeError::Custom(
+            "Turn failed: conversation too long. No output was produced.".to_string(),
+        ),
         budget: None,
         exhaustion: Some(TurnExhaustion::NoOutput),
     };

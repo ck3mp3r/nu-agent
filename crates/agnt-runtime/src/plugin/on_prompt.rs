@@ -23,7 +23,8 @@
 use agnt_kernel::plugin::PluginCapability;
 use serde_json::{Value, json};
 
-use super::engine::{EmbeddedEngine, EvalClass};
+use super::PluginEngine;
+use super::engine::EvalClass;
 
 // endregion: --- Modules
 
@@ -118,7 +119,7 @@ pub(crate) struct ScriptPromptHandler {
     /// The plugin whose handler this is.
     pub(crate) plugin: String,
     /// The session's engine, the one the handler is evaluated on.
-    pub(crate) engine: EmbeddedEngine,
+    pub(crate) engine: PluginEngine,
 }
 
 /// The session's script-backed prompt filters.
@@ -283,7 +284,7 @@ impl PromptHandler for ScriptPromptHandler {
         let arguments = json!({ "context": context.script_record() });
         let answer = self
             .engine
-            .eval_tool(
+            .eval_command(
                 PluginCapability::OnPrompt.as_str(),
                 arguments,
                 EvalClass::Prompt,
@@ -303,7 +304,7 @@ impl PromptHandler for ScriptPromptHandler {
 
 // region:    --- Tests
 
-#[cfg(test)]
+#[cfg(all(test, feature = "plugin-nu"))]
 #[path = "../../test/plugin/on_prompt.rs"]
 mod on_prompt_test;
 

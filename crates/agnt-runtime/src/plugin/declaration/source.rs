@@ -9,6 +9,12 @@ use super::error::DeclarationError;
 // region:    --- Constants
 
 /// The command a plugin script defines to declare itself.
+#[cfg(feature = "plugin-nu")]
+pub(crate) const MANIFEST_COMMAND: &str = "plugin_manifest";
+
+/// The host function a Lua plugin script calls to declare itself, under the Lua
+/// backend.
+#[cfg(all(feature = "plugin-lua", not(feature = "plugin-nu")))]
 pub(crate) const MANIFEST_COMMAND: &str = "plugin_manifest";
 
 // endregion: --- Constants

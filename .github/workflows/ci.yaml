@@ -52,13 +52,19 @@ jobs:
         run: nix develop .#ci --command cargo fmt -- --check
 
       - name: Clippy
-        run: nix develop .#ci --command cargo clippy --all-features --tests -- -D warnings
+        run: nix develop .#ci --command cargo clippy --workspace --tests -- -D warnings
+
+      - name: Clippy (plugin-lua)
+        run: nix develop .#ci --command cargo clippy --workspace --tests --no-default-features --features "plugin-lua" -- -D warnings
 
       - name: Build workspace
         run: nix develop .#ci --command cargo build --workspace
 
       - name: Test
         run: nix develop .#ci --command cargo nextest run --features integration --profile ci
+
+      - name: Test (plugin-lua)
+        run: nix develop .#ci --command cargo nextest run --no-default-features --features "plugin-lua,integration" --profile integration
 
       # nextest writes the ci profile report to target/nextest/ci/junit.xml
       - name: Upload JUnit report
@@ -110,7 +116,7 @@ jobs:
           let system = "${{ matrix.nix_system }}"
 
           # Build the package
-          let results = ("." | ci nix build nu-agent)
+          let results = ("." | ci nix build nu-agent-all)
 
           let failed = ($results | where status != 'success')
           if ($failed | length) > 0 {

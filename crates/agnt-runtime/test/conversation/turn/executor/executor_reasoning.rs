@@ -29,7 +29,6 @@ async fn run_turn(config: &Config, model: MockCompletionModel) -> Result<Vec<Com
                 preamble: None,
                 augmentation: None,
                 context: None,
-                span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
             MockResolver,

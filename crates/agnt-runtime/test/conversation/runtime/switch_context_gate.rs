@@ -273,7 +273,7 @@ async fn a_refused_persona_model_leaves_the_post_switch_turn_unspliced() -> Resu
         .map_err(|e| format!("the persona switch itself must succeed: {e}"))?;
     expect_completed(
         runtime
-            .execute_turn("carry on".to_string(), None, Span::test_data(), None)
+            .execute_turn("carry on".to_string(), None, None)
             .await,
     )?;
 

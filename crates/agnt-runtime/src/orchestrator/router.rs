@@ -56,7 +56,6 @@ impl CommandRouter {
         match cmd {
             WorkerCommand::ExecuteTurn {
                 prompt,
-                span,
                 task_id,
                 payload,
             } => {
@@ -71,7 +70,7 @@ impl CommandRouter {
                 // the record the prompt's row derived from, while the prompt
                 // itself stays the one line a surface draws.
                 let turn_task_id = task_id.clone();
-                let end = runtime.execute_turn(prompt, payload, span, task_id).await;
+                let end = runtime.execute_turn(prompt, payload, task_id).await;
                 let outcome = TurnResult::from_end(end).with_task_id(turn_task_id);
                 let _ = result_tx.send(outcome).await;
                 true

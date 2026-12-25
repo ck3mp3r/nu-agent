@@ -9,6 +9,7 @@ use super::*;
 use std::sync::Arc;
 
 use crate::conversation::turn::TurnEnd;
+use crate::error::RuntimeError;
 use crate::orchestrator::SourceChannels;
 use crate::orchestrator::engine::WORKER_CMD_CAPACITY;
 use crate::orchestrator::external::{ExternalCompletion, ExternalTask, external_session_key};
@@ -334,7 +335,7 @@ struct ExternalRig {
     external_task_tx: mpsc::Sender<ExternalTask>,
     external_completion_tx: mpsc::Sender<ExternalCompletion>,
     store: Option<Arc<MockExternalStore>>,
-    handle: tokio::task::JoinHandle<core::result::Result<(), LabeledError>>,
+    handle: tokio::task::JoinHandle<core::result::Result<(), RuntimeError>>,
 }
 
 impl ExternalRig {
@@ -501,7 +502,7 @@ impl ExternalRig {
     async fn make_idle(&self) -> Result<()> {
         self.worker_result_tx
             .send(TurnResult::from_end(TurnEnd::Completed {
-                value: Value::nothing(Span::test_data()),
+                value: Value::Null,
             }))
             .await
             .map_err(|_| "worker result send failed".into())

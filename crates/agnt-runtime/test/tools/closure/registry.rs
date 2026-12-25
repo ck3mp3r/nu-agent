@@ -1,22 +1,8 @@
 use super::*;
-use crate::tools::closure::{ClosureParameter, ResolvedClosure};
-use nu_protocol::{BlockId, Span, Spanned, engine::Closure};
+use crate::tools::closure::{ClosureMetadata, ClosureParameter};
 
-fn create_test_closure() -> Spanned<Closure> {
-    Spanned {
-        item: Closure {
-            block_id: BlockId::new(0),
-            captures: vec![],
-        },
-        span: Span::unknown(),
-    }
-}
-
-fn create_test_resolved() -> ResolvedClosure {
-    ResolvedClosure {
-        closure: create_test_closure(),
-        params: vec![],
-    }
+fn metadata() -> ClosureMetadata {
+    ClosureMetadata { params: vec![] }
 }
 
 #[test]
@@ -55,7 +41,7 @@ fn registry_register_and_names_table() {
     for case in cases {
         let mut registry = ClosureRegistry::default();
         for name in &case.registrations {
-            registry.register(name.to_string(), create_test_resolved());
+            registry.register(name.to_string(), metadata());
         }
 
         let names: Vec<&String> = registry.names().collect();
@@ -81,17 +67,15 @@ fn registry_register_and_names_table() {
 }
 
 #[test]
-fn register_stores_resolved_closure_with_params()
--> core::result::Result<(), Box<dyn std::error::Error>> {
+fn register_stores_metadata_with_params() -> core::result::Result<(), Box<dyn std::error::Error>> {
     let mut reg = ClosureRegistry::default();
-    let resolved = ResolvedClosure {
-        closure: create_test_closure(),
+    let metadata = ClosureMetadata {
         params: vec![ClosureParameter {
             name: "x".to_string(),
             is_required: true,
         }],
     };
-    reg.register("tool".to_string(), resolved);
+    reg.register("tool".to_string(), metadata);
     let got = reg
         .get("tool")
         .ok_or("the registered tool must be retrievable")?;

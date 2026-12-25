@@ -57,7 +57,7 @@ async fn test_mode_agent_lifecycle_shutdown_publishes_reason() -> Result<()> {
 #[test]
 fn test_mode_shutdown_reason_maps_ok_and_err() -> Result<()> {
     // -- Setup & Fixtures
-    let ok: crate::error::Result<Value> = Ok(Value::nothing(Span::unknown()));
+    let ok: crate::error::Result<Value> = Ok(Value::Null);
     let err: crate::error::Result<Value> = Err(crate::error::Error::Custom("nope".to_string()));
 
     // -- Exec & Check

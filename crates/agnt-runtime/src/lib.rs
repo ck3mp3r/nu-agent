@@ -13,6 +13,7 @@ pub mod catalog;
 pub(crate) mod child_priority;
 pub mod config;
 pub mod conversation;
+pub mod error;
 pub mod hook;
 pub mod llm;
 pub mod logging;
@@ -25,11 +26,21 @@ pub mod tools;
 pub mod types;
 pub mod utils;
 
+// region:    --- Reexports
+
+pub use error::{Result, RuntimeError};
+
 /// The rig-memory crate this workspace's session persistence is built on.
 ///
 /// Re-exported because [`session::RigStoreConfig`] and [`session::SessionMeta`]
 /// hand out its types.
 pub use rig_memory;
+
+// endregion: --- Reexports
+
+// endregion: --- Modules
+
+// region:    --- Tests
 
 #[cfg(test)]
 #[path = "../test/architecture/test.rs"]
@@ -39,4 +50,4 @@ mod architecture_test;
 #[path = "../test/support.rs"]
 pub(crate) mod test_support;
 
-// endregion: --- Modules
+// endregion: --- Tests

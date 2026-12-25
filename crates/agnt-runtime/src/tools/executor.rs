@@ -2,8 +2,7 @@ use super::audit::{AuditEntry, AuditLogger, AuditResult};
 use super::closure::ClosureEvaluator;
 use super::handler::{ErrorRecord, ToolErrorKind};
 use chrono::Utc;
-use nu_protocol::shell_error::generic::GenericError;
-use nu_protocol::{ShellError, Span, Spanned, Value, engine::Closure};
+use serde_json::Value as JsonValue;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::time::timeout as tokio_timeout;
@@ -28,129 +27,75 @@ impl ToolExecutor {
         }
     }
 
-    /// Invoke a Nushell closure with timeout enforcement.
+    /// Invoke the script tool registered under `name` with timeout enforcement.
     ///
-    /// This method executes a Nushell closure with the provided arguments,
-    /// enforcing a timeout to prevent long-running or hanging operations.
-    ///
-    /// # Arguments
-    ///
-    /// * `closure` - The Nushell closure to execute (must be Spanned)
-    /// * `args` - The positional arguments to pass to the closure (in order)
-    /// * `span` - The span for error reporting
+    /// The call's arguments and its result are JSON: the evaluator converts at
+    /// its own edge, so no engine type crosses the executor's seam.
     ///
     /// # Returns
     ///
-    /// * `Ok(Value)` - The result of the closure execution
+    /// * `Ok(JsonValue)` - The tool's result as JSON
     /// * `Err(ErrorRecord)` with kind `ToolErrorKind::Timeout` - If
     ///   execution exceeds the configured timeout
     /// * `Err(ErrorRecord)` with kind `ToolErrorKind::Other` - If the
-    ///   closure execution fails
-    ///
-    /// # Example
-    ///
-    /// ```ignore
-    /// // Example closure: {|x, y| $x + $y }
-    /// let spanned_closure = Spanned {
-    ///     item: closure,
-    ///     span,
-    /// };
-    /// let result = executor.invoke_closure(
-    ///     &spanned_closure,
-    ///     vec![Value::int(5, span), Value::int(3, span)],
-    ///     span
-    /// ).await?;
-    /// // result is Value::int(8, span)
-    /// ```
-    pub async fn invoke_closure(
+    ///   evaluator refuses or fails the call
+    pub async fn invoke_tool(
         &self,
-        closure: &Spanned<Closure>,
-        args: Vec<Value>,
-        span: Span,
-    ) -> Result<Value, ErrorRecord> {
+        name: &str,
+        args: &JsonValue,
+    ) -> Result<JsonValue, ErrorRecord> {
         let start = Instant::now();
-        // Best-effort tool name for error messages and audit logging
-        let tool_name = format!("{:?}", closure.item);
+        let tool_name = name.to_string();
 
-        // Execute closure with timeout enforcement
-        // Note: eval_closure is synchronous, so we spawn_blocking to avoid blocking the async runtime
+        // Execute the tool with timeout enforcement. The evaluator is
+        // synchronous, so we spawn_blocking to avoid blocking the async runtime.
         let engine = Arc::clone(&self.engine);
-        let closure_clone = closure.clone();
-        let args_clone = args.clone();
+        let name = name.to_string();
+        let arguments = args.clone();
 
         let result = tokio_timeout(self.timeout, async move {
-            tokio::task::spawn_blocking(move || {
-                // Arguments are already in correct positional order
-                let positional = args_clone;
-                let input = None;
-
-                // Call ClosureEvaluator.eval_closure()
-                // This evaluates the closure in the plugin's engine context
-                engine
-                    .eval_closure(&closure_clone, positional, input)
-                    .map_err(|e| {
-                        let shell_error: ShellError =
-                            GenericError::new("Closure execution failed", e, span).into();
-                        Box::new(shell_error)
-                    })
-            })
-            .await
+            tokio::task::spawn_blocking(move || engine.eval_tool(&name, &arguments)).await
         })
         .await;
 
-        let duration = start.elapsed();
-
-        // Handle the nested Result from timeout, spawn_blocking, and eval_closure
-        // and prepare both the return value and audit result
+        // Handle the nested Result from timeout, spawn_blocking and the
+        // evaluator, and prepare both the return value and audit result.
         let (audit_result, return_value) = match result {
-            // Timeout succeeded, spawn_blocking succeeded, eval_closure succeeded
-            Ok(Ok(Ok(value))) => {
-                let audit = AuditResult::Ok(
-                    serde_json::to_value(&value).unwrap_or(serde_json::Value::Null),
-                );
-                (audit, Ok(value))
-            }
-            // Timeout succeeded, spawn_blocking succeeded, eval_closure failed
-            Ok(Ok(Err(e))) => {
-                let audit = AuditResult::Err(format!("Execution error: {e}"));
-                let err = ErrorRecord {
-                    kind: ToolErrorKind::Other,
-                    message: format!("Tool execution failed: {e}"),
-                    details: None,
-                };
-                (audit, Err(err))
+            // Timeout succeeded, spawn_blocking succeeded, the tool answered
+            Ok(Ok(Ok(value))) => (AuditResult::Ok(value.clone()), Ok(value)),
+            // Timeout succeeded, spawn_blocking succeeded, the tool failed
+            Ok(Ok(Err(error))) => {
+                let message = format!("Tool execution failed: {error}");
+                (
+                    AuditResult::Err(format!("Execution error: {message}")),
+                    Err(ErrorRecord::new(ToolErrorKind::Other, message)),
+                )
             }
             // Timeout succeeded, spawn_blocking failed (task panic)
             Ok(Err(join_error)) => {
-                let err_msg = format!("Closure execution panicked: {join_error}");
-                let audit = AuditResult::Err(err_msg.clone());
-                let shell_error: ShellError =
-                    GenericError::new("Closure execution panicked", join_error.to_string(), span)
-                        .into();
-                let err = ErrorRecord {
-                    kind: ToolErrorKind::Other,
-                    message: format!("Tool execution failed: {shell_error}"),
-                    details: None,
-                };
-                (audit, Err(err))
+                let message =
+                    format!("Tool execution failed: Closure execution panicked: {join_error}");
+                (
+                    AuditResult::Err(format!("Closure execution panicked: {join_error}")),
+                    Err(ErrorRecord::new(ToolErrorKind::Other, message)),
+                )
             }
             // Timeout elapsed
-            Err(_elapsed) => {
-                let audit = AuditResult::Err(format!("Timeout after {:?}", self.timeout));
-                let err = ErrorRecord {
-                    kind: ToolErrorKind::Timeout,
-                    message: format!("Tool '{tool_name}' timed out after {:?}", self.timeout),
-                    details: None,
-                };
-                (audit, Err(err))
-            }
+            Err(_elapsed) => (
+                AuditResult::Err(format!("Timeout after {:?}", self.timeout)),
+                Err(ErrorRecord::new(
+                    ToolErrorKind::Timeout,
+                    format!("Tool '{tool_name}' timed out after {:?}", self.timeout),
+                )),
+            ),
         };
+        let duration = start.elapsed();
 
         // Log the execution (both success and failure)
         let audit_entry = AuditEntry {
             timestamp: Utc::now(),
-            tool_name: tool_name.clone(),
-            args: serde_json::to_value(&args).unwrap_or(serde_json::Value::Null),
+            tool_name,
+            args: args.clone(),
             result: audit_result,
             duration_ms: duration.as_millis() as u64,
         };

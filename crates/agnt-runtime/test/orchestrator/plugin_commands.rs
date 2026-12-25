@@ -28,14 +28,13 @@ async fn loop_config_command_registry_resolves_a_submission() -> TResult {
             .with_bus(bus)
             .with_event_sink(spawner)
             .with_plugin_commands(Arc::new(team_registry())),
-        Span::test_data(),
     )
     .await;
     let runtime = handed_back(_runtime)?;
     let value = result.map_err(|e| format!("interactive loop: {e}"))?;
 
     // -- Check
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert_eq!(
         runtime.prompts,
         vec!["Coordinate the team on the request.\n\ngo".to_string()],
@@ -61,14 +60,13 @@ async fn loop_without_a_command_registry_warns_unknown() -> TResult {
     let (_runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let runtime = handed_back(_runtime)?;
     let value = result.map_err(|e| format!("interactive loop: {e}"))?;
 
     // -- Check
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert!(
         runtime.prompts.is_empty(),
         "an unregistered command runs no turn"

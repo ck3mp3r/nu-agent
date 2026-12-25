@@ -187,7 +187,6 @@ async fn drive_cancelled_turn(session_id: &str) -> Result<(Vec<Beat>, PendingPer
                 preamble: None,
                 augmentation: None,
                 context: None,
-                span: nu_protocol::Span::test_data(),
                 task_id: None,
             },
             resolver,

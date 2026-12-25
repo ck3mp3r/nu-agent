@@ -3,8 +3,8 @@
 //!
 //! This is the one place the layers meet. The config resolves the plugin
 //! directory ([`PluginsConfig::resolve_dir`]), discovery names the subdirectories
-//! holding a `mod.nu` ([`discover_plugins`]), the engine reads each one's
-//! declaration ([`EmbeddedEngine::declarations`]), the declaration checks the
+//! holding a plugin script ([`discover_plugins`]), the session's engine reads
+//! each one's declaration, the declaration checks the
 //! manifest against the commands the script defines ([`PluginDeclaration`]), and
 //! the host hands each declared part to the seam that serves it: a declared tool
 //! becomes a dynamic tool on the session's tool server, `on_prompt` becomes a
@@ -54,7 +54,8 @@ use crate::bus::{Bus, CancelRx, FactRecord, FactsTx};
 use crate::config::PluginConfig;
 use crate::types::ToolServerHandle;
 
-use super::engine::{EmbeddedEngine, ToolGate};
+use super::PluginEngine;
+use super::engine::ToolGate;
 use super::events::{LifecycleEvent, PluginLifecycle, ScriptLifecycleHandler};
 use super::host::DisplayContext;
 use super::observer::SessionObserver;
@@ -139,7 +140,7 @@ pub struct PluginHost {
     /// because a plugin's script declares fixed command names: two plugins in one
     /// state would overwrite each other's handlers. Those engines are held by the
     /// handlers and tools built from them.
-    engine: Option<EmbeddedEngine>,
+    engine: Option<PluginEngine>,
     prompt: PluginPromptFilters,
     lifecycle: PluginLifecycle,
     /// The session's slash command registry: every command the loaded plugins
@@ -186,19 +187,19 @@ struct LoadedPlugin {
 
 // region:    --- Tests
 
-#[cfg(test)]
+#[cfg(all(test, feature = "plugin-nu"))]
 #[path = "../../../test/plugin/loader.rs"]
 mod loader_test;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "plugin-nu"))]
 #[path = "../../../test/plugin/loader/background.rs"]
 mod loader_background_test;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "plugin-nu"))]
 #[path = "../../../test/plugin/loader/commands.rs"]
 mod loader_commands_test;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "plugin-nu"))]
 #[path = "../../../test/plugin/loader/tool_error.rs"]
 mod loader_tool_error_test;
 

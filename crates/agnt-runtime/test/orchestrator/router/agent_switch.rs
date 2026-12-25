@@ -48,7 +48,6 @@ impl CoreRuntime for LongRunningAgentRuntime {
         &mut self,
         prompt: String,
         _context: Option<String>,
-        span: Span,
         _task_id: Option<String>,
     ) -> TurnEnd {
         self.active.store(true, Ordering::SeqCst);
@@ -67,7 +66,7 @@ impl CoreRuntime for LongRunningAgentRuntime {
                     Ok(crate::bus::CancelEvent::Requested) = cancel_rx.recv() => {
                         self.active.store(false, Ordering::SeqCst);
                         return TurnEnd::Cancelled {
-                            value: Value::nothing(span),
+                            value: Value::Null,
                         };
                     }
                     _ = tokio::time::sleep(Duration::from_millis(2)) => {
@@ -86,9 +85,7 @@ impl CoreRuntime for LongRunningAgentRuntime {
             duration_ms: 0,
         });
         self.active.store(false, Ordering::SeqCst);
-        TurnEnd::Completed {
-            value: Value::nothing(span),
-        }
+        TurnEnd::Completed { value: Value::Null }
     }
 }
 
@@ -303,13 +300,12 @@ async fn agent_switch_sends_command_and_updates_ui_identity()
     let (runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let runtime = handed_back(runtime)?;
     let value = result.map_err(|e| format!("interactive loop: {e:?}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert_eq!(runtime.switched_agents, vec!["research-agent"]);
     assert_eq!(
         *ui.active_agent_identity
@@ -341,13 +337,12 @@ async fn agent_switch_failure_warns_and_keeps_previous_agent()
     let (_runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let _runtime = handed_back(_runtime)?;
     let value = result.map_err(|e| format!("interactive loop: {e:?}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert!(
         ui.warnings
             .lock()
@@ -387,13 +382,12 @@ async fn agent_switch_while_worker_active_is_queued_for_next_turn()
     let (_runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let _runtime = handed_back(_runtime)?;
     let value = result.map_err(|e| format!("interactive loop: {e:?}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert_eq!(
         _runtime
             .switched_agents
@@ -435,13 +429,12 @@ async fn queued_agent_switch_last_write_wins()
     let (_runtime, result) = drive_loop(
         runtime,
         LoopConfig::default().with_bus(bus).with_event_sink(spawner),
-        Span::test_data(),
     )
     .await;
     let _runtime = handed_back(_runtime)?;
     let value = result.map_err(|e| format!("interactive loop: {e:?}"))?;
 
-    assert!(value.is_nothing());
+    assert!(value.is_null());
     assert_eq!(
         _runtime
             .switched_agents
