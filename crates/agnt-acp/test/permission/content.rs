@@ -1,6 +1,6 @@
 //! Permission request content: the diff forwarded to the client.
 
-use agent_client_protocol::schema::v1::ToolCallContent;
+use agent_client_protocol::v1::schema::ToolCallContent;
 use agnt_runtime::protocol::event::PermissionDecision;
 
 use super::support::*;

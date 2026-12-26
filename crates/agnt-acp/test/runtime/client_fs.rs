@@ -1,7 +1,8 @@
 //! Client filesystem capability tests for `build_acp_runtime()`.
 
-use agent_client_protocol::schema::v1::FileSystemCapabilities;
-use agent_client_protocol::{Agent, Channel, Client, ConnectionTo};
+use agent_client_protocol::v1::ConnectionTo;
+use agent_client_protocol::v1::schema::FileSystemCapabilities;
+use agent_client_protocol::{Agent, Channel, Client};
 
 use super::runtime_support::*;
 use super::*;
@@ -22,7 +23,7 @@ async fn client_connection() -> Result<ConnectionTo<Client>> {
     let (tx, rx) = tokio::sync::oneshot::channel();
     tokio::spawn(async move {
         let _ = Agent
-            .builder()
+            .v1()
             .connect_with(agent_channel, async move |cx| {
                 let _ = tx.send(cx);
                 std::future::pending::<()>().await;
@@ -33,7 +34,7 @@ async fn client_connection() -> Result<ConnectionTo<Client>> {
     let connection = rx.await?;
     tokio::spawn(async move {
         let _ = Client
-            .builder()
+            .v1()
             .name("agnt-acp-runtime-test-client")
             .connect_to(client_channel)
             .await;

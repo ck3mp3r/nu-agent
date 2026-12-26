@@ -1,6 +1,6 @@
 //! Tool-call translation: `ToolCompleted` status, message fallback, and diff display.
 
-use agent_client_protocol::schema::v1::{
+use agent_client_protocol::v1::schema::{
     ContentBlock, SessionUpdate, ToolCallContent, ToolCallStatus,
 };
 use agnt_kernel::{ErrorRecord, SessionRecord, ToolCall, ToolErrorKind, ToolOutcome, ToolRecord};

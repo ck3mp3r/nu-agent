@@ -4,7 +4,7 @@
 
 use std::sync::{Arc, Mutex as StdMutex};
 
-use agent_client_protocol::schema::v1::{
+use agent_client_protocol::v1::schema::{
     CancelNotification, CloseSessionRequest, CloseSessionResponse, DeleteSessionRequest,
     DeleteSessionResponse, InitializeRequest, InitializeResponse, ListSessionsRequest,
     ListSessionsResponse, LoadSessionRequest, NewSessionRequest, NewSessionResponse, PromptRequest,
@@ -85,7 +85,7 @@ pub async fn serve(agent: Option<String>) -> Result<()> {
         .await;
 
     let result = Agent
-        .builder()
+        .v1()
         .name("nu-agent")
         .on_receive_request(
             {

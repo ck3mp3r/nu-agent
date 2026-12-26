@@ -1,6 +1,6 @@
 //! Drain-loop behaviour: streaming, flushing, and transport failure.
 
-use agent_client_protocol::schema::v1::SessionUpdate;
+use agent_client_protocol::v1::schema::SessionUpdate;
 use agnt_runtime::bus::{ControlCommand, NarrationEvent};
 use agnt_runtime::protocol::events::CompactionSource;
 

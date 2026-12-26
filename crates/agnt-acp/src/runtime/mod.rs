@@ -29,7 +29,7 @@ use crate::error::AcpError;
 #[cfg(all(test, feature = "integration"))]
 use crate::session::ClientFsState;
 #[cfg(test)]
-use agent_client_protocol::schema::v1::SessionConfigOption;
+use agent_client_protocol::v1::schema::SessionConfigOption;
 #[cfg(test)]
 use agnt_runtime::config::{AgentsConfig, Config};
 #[cfg(all(test, feature = "integration"))]

@@ -3,7 +3,7 @@
 //! Every test drives `build_model_config_options` or `build_agent_config_options`
 //! directly, so nothing touches the network.
 
-use agent_client_protocol::schema::v1::{
+use agent_client_protocol::v1::schema::{
     SessionConfigKind, SessionConfigOptionCategory, SessionConfigSelectOptions,
 };
 use agnt_runtime::config::ModelsCache;

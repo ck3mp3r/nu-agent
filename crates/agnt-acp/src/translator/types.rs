@@ -3,10 +3,10 @@
 
 use std::collections::VecDeque;
 
-use agent_client_protocol::schema::v1::{
+use agent_client_protocol::v1::schema::{
     SessionId, SessionNotification, SessionUpdate, ToolCallId,
 };
-use agent_client_protocol::{Client, ConnectionTo};
+use agent_client_protocol::{Client, v1::ConnectionTo};
 use agnt_kernel::SessionRecord;
 use agnt_runtime::bus::{Control, Dispositions, Narration, NarrationEvent, Stream};
 

@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use agent_client_protocol::schema::ProtocolVersion;
-use agent_client_protocol::schema::v1::{
+use agent_client_protocol::v1::schema::{
     InitializeRequest, SessionConfigKind, SessionConfigOptionCategory,
 };
 
@@ -27,14 +27,13 @@ async fn test_integration_new_session_advertises_model_config_option() -> Result
             cx.send_request(InitializeRequest::new(ProtocolVersion::V1))
                 .block_task()
                 .await?;
-            let session = cx
+            let SessionSetup { response, .. } = cx
                 .build_session(env.cwd())
                 .block_task()
                 .start_session()
                 .await?;
-            session
-                .config_options()
-                .map(|options| options.to_vec())
+            response
+                .config_options
                 .ok_or_else(|| acp_err("session/new must advertise config options"))
         })
         .await?;

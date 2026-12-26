@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use agent_client_protocol::schema::v1::{
+use agent_client_protocol::v1::schema::{
     SessionConfigOption, SessionConfigOptionCategory, SessionConfigSelectOption,
 };
 use agnt_runtime::config::{AgentsConfig, Config, ModelsCache};

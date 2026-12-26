@@ -160,7 +160,7 @@ pub(crate) async fn client_connection() -> Result<(ConnectionTo<Client>, Channel
     let (tx, rx) = tokio::sync::oneshot::channel();
     tokio::spawn(async move {
         let _ = Agent
-            .builder()
+            .v1()
             .connect_with(channel, async move |cx| {
                 let _ = tx.send(cx);
                 std::future::pending::<()>().await;

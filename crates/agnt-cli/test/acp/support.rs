@@ -10,14 +10,16 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use agent_client_protocol::schema::v1::{
+use agent_client_protocol::util::MatchDispatch;
+pub use agent_client_protocol::v1::SessionSetup;
+use agent_client_protocol::v1::schema::{
     ContentBlock, RequestPermissionOutcome, RequestPermissionRequest, RequestPermissionResponse,
     SelectedPermissionOutcome, SessionNotification, SessionUpdate, StopReason,
 };
-use agent_client_protocol::util::MatchDispatch;
+use agent_client_protocol::v1::{ActiveSession, Builder, SessionMessage};
 use agent_client_protocol::{
-    AcpAgent, AcpAgentConfig, ActiveSession, Agent, Builder, Client, HandleDispatchFrom, NullClose,
-    NullRun, SessionMessage, on_receive_request,
+    AcpAgent, AcpAgentConfig, Agent, Client, HandleDispatchFrom, NullClose, NullRun,
+    on_receive_request,
 };
 use agnt_runtime::utils::paths::APP_DIR_NAME;
 use agnt_testkit::MockServer;
@@ -183,30 +185,27 @@ impl Recorder {
 pub fn build_client(
     recorder: Arc<Recorder>,
 ) -> Builder<Client, impl HandleDispatchFrom<Agent>, NullRun, NullClose> {
-    Client
-        .builder()
-        .name("agnt-acp-test-client")
-        .on_receive_request(
-            {
-                let recorder = Arc::clone(&recorder);
-                async move |request: RequestPermissionRequest, responder, _cx| {
-                    let outcome = request
-                        .options
-                        .first()
-                        .map(|option| {
-                            RequestPermissionOutcome::Selected(SelectedPermissionOutcome::new(
-                                option.option_id.clone(),
-                            ))
-                        })
-                        .unwrap_or(RequestPermissionOutcome::Cancelled);
-                    if let Ok(mut guard) = recorder.permission_requests.lock() {
-                        guard.push(request);
-                    }
-                    responder.respond(RequestPermissionResponse::new(outcome))
+    Client.v1().name("agnt-acp-test-client").on_receive_request(
+        {
+            let recorder = Arc::clone(&recorder);
+            async move |request: RequestPermissionRequest, responder, _cx| {
+                let outcome = request
+                    .options
+                    .first()
+                    .map(|option| {
+                        RequestPermissionOutcome::Selected(SelectedPermissionOutcome::new(
+                            option.option_id.clone(),
+                        ))
+                    })
+                    .unwrap_or(RequestPermissionOutcome::Cancelled);
+                if let Ok(mut guard) = recorder.permission_requests.lock() {
+                    guard.push(request);
                 }
-            },
-            on_receive_request!(),
-        )
+                responder.respond(RequestPermissionResponse::new(outcome))
+            }
+        },
+        on_receive_request!(),
+    )
 }
 
 /// Wrap an error as an ACP internal error so it can cross the client closure.
@@ -239,8 +238,8 @@ async fn read_turn_inner(
     let mut text = String::new();
     loop {
         match session.read_update().await? {
-            SessionMessage::SessionMessage(dispatch) => {
-                MatchDispatch::new(dispatch)
+            SessionMessage::Message(dispatch) => {
+                MatchDispatch::new(dispatch.into_raw())
                     .if_notification(async |notification: SessionNotification| {
                         if let SessionUpdate::AgentMessageChunk(chunk) = notification.update
                             && let ContentBlock::Text(content) = chunk.content
@@ -252,7 +251,10 @@ async fn read_turn_inner(
                     .await
                     .otherwise_ignore()?;
             }
-            SessionMessage::StopReason(reason) => return Ok((text, reason)),
+            SessionMessage::PromptResponse(Ok(response)) => {
+                return Ok((text, response.stop_reason));
+            }
+            SessionMessage::PromptResponse(Err(err)) => return Err(err.into()),
             _ => {}
         }
     }
@@ -271,8 +273,8 @@ pub async fn collect_replay(
     let mut chunks = Vec::new();
     loop {
         match tokio::time::timeout(window, session.read_update()).await {
-            Ok(Ok(SessionMessage::SessionMessage(dispatch))) => {
-                MatchDispatch::new(dispatch)
+            Ok(Ok(SessionMessage::Message(dispatch))) => {
+                MatchDispatch::new(dispatch.into_raw())
                     .if_notification(async |notification: SessionNotification| {
                         match notification.update {
                             SessionUpdate::UserMessageChunk(chunk)
@@ -288,7 +290,7 @@ pub async fn collect_replay(
                     .await
                     .otherwise_ignore()?;
             }
-            Ok(Ok(SessionMessage::StopReason(_))) => break,
+            Ok(Ok(SessionMessage::PromptResponse(_))) => break,
             Ok(Err(err)) => return Err(err.into()),
             Err(_elapsed) => break,
             _ => {}

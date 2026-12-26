@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex as StdMutex};
 
-use agent_client_protocol::schema::v1::StopReason;
+use agent_client_protocol::v1::schema::StopReason;
 use agnt_runtime::bus::{ChannelError, RequestCancel};
 use agnt_runtime::protocol::contracts::CoreRuntime;
 use agnt_runtime::protocol::events::CompactionSource;

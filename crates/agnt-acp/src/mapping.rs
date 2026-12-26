@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 
 use agent_client_protocol::Error;
-use agent_client_protocol::schema::v1::{
+use agent_client_protocol::v1::schema::{
     AgentCapabilities, ContentBlock, Implementation, McpServer, SessionCapabilities,
     SessionDeleteCapabilities, SessionListCapabilities,
 };

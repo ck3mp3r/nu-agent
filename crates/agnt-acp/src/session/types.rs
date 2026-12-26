@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex as StdMutex};
 
-use agent_client_protocol::schema::v1::{FileSystemCapabilities, StopReason};
-use agent_client_protocol::{Client, ConnectionTo};
+use agent_client_protocol::v1::schema::{FileSystemCapabilities, StopReason};
+use agent_client_protocol::{Client, v1::ConnectionTo};
 use agnt_runtime::bus::{Bus, CancelTx, Control, DispositionsTx, Lifecycle, Narration, Stream};
 use agnt_runtime::config::ModelsCache;
 use agnt_runtime::config::Paths;
