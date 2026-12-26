@@ -1,5 +1,5 @@
 //! The golden cards of the flowchart, state, container and dialect families: each
-//! case the Nushell suite pins under `plugins/mermaid/test/render/` is drawn by the
+//! case the Nushell suite pins under `plugins/nu/mermaid/test/render/` is drawn by the
 //! Lua twin at the same width and compared with the card the suite expects.
 
 // region:    --- Modules

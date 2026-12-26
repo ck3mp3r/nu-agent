@@ -89,9 +89,9 @@ def explode_preview [] { sleep 300ms; 'late' }
 /// host scans.
 fn written_plugin(workdir: &Path, script: &str) -> Result<PathBuf> {
     let plugins = workdir.join("plugins");
-    let plugin = plugins.join("boom");
-    std::fs::create_dir_all(&plugin)?;
-    std::fs::write(plugin.join("mod.nu"), script)?;
+    let boom = plugins.join("boom");
+    std::fs::create_dir_all(&boom)?;
+    std::fs::write(boom.join("mod.nu"), script)?;
     Ok(plugins)
 }
 

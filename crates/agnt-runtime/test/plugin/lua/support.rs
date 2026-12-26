@@ -18,8 +18,10 @@ pub(super) type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 /// own path.
 pub(super) fn write_script(temp: &tempfile::TempDir, name: &str, source: &str) -> Result<PathBuf> {
     let dir = temp.path().join("plugins").join(name);
-    std::fs::create_dir_all(&dir)?;
     let script = dir.join(MOD_SCRIPT);
+    if let Some(parent) = script.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
     std::fs::write(&script, source)?;
     Ok(script)
 }

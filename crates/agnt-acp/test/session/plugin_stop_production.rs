@@ -53,7 +53,8 @@ def on_agent_stopped [context] {
 "#;
 
 /// The same plugin script as a Lua script: the same manifest and the same stop
-/// handler, journalling through `io` into the handler's own context cwd.
+/// handler, journalling through the host's `exec` bridge into the handler's own
+/// context cwd.
 ///
 /// Discovery reads the entry script of the backend the build carries, so the
 /// directory holds both scripts and one of them is inert. Both backends run the
@@ -68,9 +69,7 @@ plugin_manifest({
 
 function on_agent_stopped(context)
     local journal = context.cwd .. "/agent-stop.txt"
-    local file = assert(io.open(journal, "w"), "the stop journal must open: " .. journal)
-    file:write("stopped")
-    file:close()
+    exec("sh", { "-c", "echo stopped > \"" .. journal .. "\"" })
 end
 "#;
 

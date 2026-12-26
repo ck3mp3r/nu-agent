@@ -27,7 +27,7 @@ pub(super) fn plugins_dir() -> PathBuf {
 
 /// The plugin directory the twin scripts live in.
 fn plugin_dir() -> PathBuf {
-    plugins_dir().join("mermaid")
+    plugins_dir().join("lua/mermaid")
 }
 
 /// The Lua entry script the plugin-lua backend loads.
@@ -37,7 +37,7 @@ pub(super) fn lua_script() -> PathBuf {
 
 /// The Nushell script the Lua port mirrors.
 fn nu_script() -> PathBuf {
-    plugin_dir().join("mod.nu")
+    plugins_dir().join("nu/mermaid/mod.nu")
 }
 
 /// An engine over `cwd` that has declared the mermaid script, on host services

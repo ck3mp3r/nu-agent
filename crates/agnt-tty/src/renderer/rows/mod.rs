@@ -19,6 +19,7 @@ use agnt_kernel::{
     ToolRecord, ToolStatus,
 };
 use agnt_render::tool_view::ToolView;
+use agnt_render::transcript::entry::ToolEntry;
 use agnt_render::transcript::ir::{ContentLine, Display, RowSurface, Span, StyleHint};
 use agnt_render::transcript::renderer::ItemStatus;
 
@@ -67,18 +68,26 @@ impl<W: Write> StderrUiRenderer<W> {
             RenderInput::Record(SessionRecord::Tool(ToolRecord::Completed {
                 call,
                 outcome,
-                ..
+                elapsed_millis,
             })) => {
                 if !self.policy.shows_tool_calls() {
                     None
                 } else {
-                    // The settled row is the same projection the running row
-                    // used, with the call's own disposition glyph. The detail
+                    // The settled row is the entry's own composition — the same
+                    // row the entry model draws for the same call, measure tail
+                    // included — with the call's own disposition glyph. The detail
                     // the verbosity asks for hangs below it — unless the card
                     // already drew exactly this body, which would be the same
                     // text twice.
                     let display = call.result_body(Some(outcome.text()), outcome.status());
-                    let line = call.call_row(display.is_some(), &call.call_line());
+                    let entry = ToolEntry {
+                        call: call.clone(),
+                        preview: None,
+                        result: display,
+                        status: outcome.status().status(),
+                        elapsed_millis: *elapsed_millis,
+                    };
+                    let line = entry.call_row();
                     let head = LaneLine::new(LaneKind::Tool)
                         .head(Some(outcome.status().status().indicator_char(0)), false)
                         .with_glyph_hint(outcome.status().status().hint());

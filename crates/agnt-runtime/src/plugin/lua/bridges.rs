@@ -17,8 +17,8 @@
 // region:    --- Modules
 
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use mlua::{Function, Lua, LuaSerdeExt, Table};
 
@@ -38,17 +38,57 @@ const LOG_LEVELS: [&str; 3] = ["info", "warn", "error"];
 // region:    --- Types
 
 /// What one script's bridges answer from: the host's services, the sink its log
-/// lines land in, the directory a managed call starts in, and the flag that
-/// interrupts a cancelled call.
+/// lines land in, the directory a managed call starts in, the cell that holds
+/// the flag interrupting a cancelled call, and the plugin's own directory when
+/// the host handed one over.
 #[derive(Clone)]
 pub(super) struct BridgeHost {
     pub(super) services: HostServices,
     pub(super) sink: Arc<dyn LogSink>,
     pub(super) cwd: PathBuf,
-    pub(super) interrupt: Arc<AtomicBool>,
+    pub(super) interrupt: InterruptCell,
+    /// The directory holding the plugin's entry script, when the declaration
+    /// names one: the state roots its module search there.
+    pub(super) plugin_dir: Option<PathBuf>,
+}
+
+/// The interrupt flag one evaluation reads, swapped by the engine for the class
+/// of the call.
+///
+/// A resident state's bridges are registered once, so the `exec` bridge cannot
+/// take the turn's flag at registration: the flag belongs to the call. The
+/// engine swaps this cell's flag for the class's own before the script runs and
+/// restores the previous one afterwards, under the state's lock, so no call
+/// reads another's flag.
+#[derive(Clone)]
+pub(super) struct InterruptCell {
+    flag: Arc<Mutex<Arc<AtomicBool>>>,
 }
 
 // endregion: --- Types
+
+// region:    --- InterruptCell
+
+impl InterruptCell {
+    /// A cell whose flag nothing sets.
+    pub(super) fn new() -> Self {
+        Self {
+            flag: Arc::new(Mutex::new(Arc::new(AtomicBool::new(false)))),
+        }
+    }
+
+    /// Swap `flag` in and answer the flag the cell held.
+    pub(super) fn swap(&self, flag: Arc<AtomicBool>) -> Arc<AtomicBool> {
+        core::mem::replace(&mut *lock(&self.flag), flag)
+    }
+
+    /// The flag the current call reads.
+    fn current(&self) -> Arc<AtomicBool> {
+        Arc::clone(&lock(&self.flag))
+    }
+}
+
+// endregion: --- InterruptCell
 
 // region:    --- Functions
 
@@ -128,18 +168,18 @@ fn config_table(lua: &Lua, host: &BridgeHost) -> mlua::Result<Table> {
 /// `{ stdout, stderr, exit_code }`.
 ///
 /// The call runs under the host's default deadline and the interrupt flag the
-/// evaluation was handed, so a cancelled turn kills the child's whole process
-/// group exactly as it does for a Nushell plugin.
+/// engine swapped in for this evaluation, so a cancelled turn kills the child's
+/// whole process group exactly as it does for a Nushell plugin.
 fn exec_function(lua: &Lua, host: &BridgeHost) -> mlua::Result<Function> {
     let cwd = host.cwd.clone();
-    let interrupt = Arc::clone(&host.interrupt);
+    let interrupt = host.interrupt.clone();
     lua.create_function(move |lua, (command, args): (String, Option<Vec<String>>)| {
         let call = ManagedCall {
             command_line: command_line(&command, args.as_deref().unwrap_or_default())?,
             cwd: cwd.clone(),
             timeout: DEFAULT_EXEC_TIMEOUT,
         };
-        let output = exec_core::run_managed(&call, &interrupt)
+        let output = exec_core::run_managed(&call, &interrupt.current())
             .map_err(|error| mlua::Error::RuntimeError(error.to_string()))?;
         let result = lua.create_table()?;
         result.set("exit_code", output.exit_code)?;
@@ -161,6 +201,11 @@ fn command_line(command: &str, args: &[String]) -> mlua::Result<String> {
     shlex::try_join(std::iter::once(command).chain(args.iter().map(String::as_str))).map_err(
         |error| mlua::Error::RuntimeError(format!("the command line has no shell form: {error}")),
     )
+}
+
+/// Lock `cell`, recovering the value when a previous holder panicked.
+fn lock<T>(cell: &Mutex<T>) -> MutexGuard<'_, T> {
+    cell.lock().unwrap_or_else(|poison| poison.into_inner())
 }
 
 // endregion: --- Support

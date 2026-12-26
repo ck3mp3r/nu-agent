@@ -54,6 +54,7 @@ fn default_tool_lifecycle_is_single_completion_line_with_result_block()
         stderr_out.contains("  ⚙ ✓ gh__list_prs"),
         "got {stderr_out:?}"
     );
+    assert!(stderr_out.contains("⏱ 9ms"), "got {stderr_out:?}");
     assert!(stderr_out.contains("→ {}"), "got {stderr_out:?}");
     assert!(stderr_out.contains("\n[]"));
     assert!(!stderr_out.contains("tool gh__list_prs"));

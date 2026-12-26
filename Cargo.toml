@@ -65,9 +65,10 @@ nu-command = { version = "0.117.0", default-features = false, features = [
 ] }
 
 # Lua backend: vendored PUC Lua 5.4, the one dependency the Lua scripting
-# backend adds. `serde` converts a declared manifest table to JSON. The `send`
-# feature stays off: the backend holds a Lua state per declare call only.
-mlua = { version = "0.12", features = ["lua54", "vendored", "serde"] }
+# backend adds. `serde` converts a declared manifest table to JSON. `send` makes
+# the state `Send + Sync`, so the engine holds one resident Lua state per plugin
+# and serializes every call on the state's lock.
+mlua = { version = "0.12", features = ["lua54", "vendored", "serde", "send"] }
 
 # LLM / AI
 rig = { version = "0.47", default-features = false, features = ["agent", "derive", "reqwest", "test-utils"] }

@@ -93,6 +93,47 @@ fn test_frame_plan_items_band_margins_are_entry_rows() -> Result<()> {
     Ok(())
 }
 
+/// WHEN a planned tool entry settled with a measure, THEN its block's call row
+/// SHALL carry the measure tail in its row text.
+#[test]
+fn test_frame_plan_items_tool_row_carries_the_measure_tail() -> Result<()> {
+    // -- Setup & Fixtures
+    let ctx = RowContext::new(80, false, 0);
+    let mut manager = TranscriptManager::default();
+    manager.append(TranscriptEntry::Tool(ToolEntry {
+        call: ToolCall::new(
+            ToolName("write_diagram".to_string()),
+            agnt_kernel::ToolSource::Unknown,
+            r#"{"content":"graph TD"}"#,
+        ),
+        preview: None,
+        result: Some(code_display()),
+        status: ItemStatus::Done,
+        elapsed_millis: Some(1_240),
+    }));
+
+    // -- Exec
+    let plan = LayoutPlanner::plan(&manager, &ctx);
+
+    // -- Check
+    let row = plan
+        .items
+        .first()
+        .and_then(|item| item.rows.first())
+        .ok_or("the tool plans a call row")?;
+    let text: String = row
+        .line
+        .spans
+        .iter()
+        .map(|span| span.text.as_str())
+        .collect();
+    assert_eq!(
+        text, "write_diagram ⏱ 1.2s",
+        "the planned call row carries the measure tail"
+    );
+    Ok(())
+}
+
 // ---------------------------------------------------------------------------
 // Test Support
 // ---------------------------------------------------------------------------

@@ -50,9 +50,11 @@ impl PluginHost {
 
     /// Load one plugin `module` into its own engine and answer what it declares.
     ///
-    /// `module` is the plugin's own directory: the declaration is read from its
-    /// `mod.nu`. The error is the reason to skip this plugin; the caller logs it,
-    /// so the host keeps loading the plugins discovered after it.
+    /// `module` is the plugin's own directory: the declaration is read from the
+    /// backend's entry script at that directory's root (`mod.nu` under the Nushell
+    /// backend, `init.lua` under the Lua backend). The error is the reason to skip
+    /// this plugin; the caller logs it, so the host keeps loading the plugins
+    /// discovered after it.
     pub(super) async fn load_plugin(&mut self, module: &Path) -> Result<LoadedPlugin, String> {
         let engine = self.plugin_engine().map_err(|error| error.to_string())?;
         let declaration = declare(engine.clone(), module.join(MOD_SCRIPT)).await?;

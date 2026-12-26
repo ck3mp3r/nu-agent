@@ -57,10 +57,14 @@ fn greeter_manifest() -> Value {
     })
 }
 
-/// The plugin directory a test writes its script into.
+/// The plugin directory a test writes its script into, with the script's
+/// backend subtree created.
 fn plugin_dir(temp: &tempfile::TempDir, dir: &str) -> Result<PathBuf> {
     let path = temp.path().join(dir);
-    std::fs::create_dir_all(&path)?;
+    let script = path.join(MOD_SCRIPT);
+    if let Some(parent) = script.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
     Ok(path)
 }
 

@@ -57,7 +57,7 @@ fn tool_row_matches_the_entry_model() -> Result<()> {
     // -- Check
     let row = rows.first().ok_or("the record draws a call row")?;
     assert_eq!(Some(row.as_str()), entry_rows.first().map(String::as_str));
-    assert_eq!(row, "  ⚙ ✓ read → a.rs");
+    assert_eq!(row, "  ⚙ ✓ read → a.rs ⏱ 3ms");
     Ok(())
 }
 

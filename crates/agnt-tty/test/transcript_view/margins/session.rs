@@ -250,7 +250,11 @@ fn test_margins_user_block_rows_carry_the_user_surface() -> Result<()> {
             .collect();
         assert_eq!(
             carrying,
-            [0, 1, 2, 3, 4, 22, 23, 24, 25, 26],
+            if width == NARROW {
+                vec![0, 1, 2, 3, 4, 23, 24, 25, 26, 27]
+            } else {
+                vec![0, 1, 2, 3, 4, 22, 23, 24, 25, 26]
+            },
             "width {width}: the user surface rides the blocks' own rows"
         );
     }
@@ -275,7 +279,7 @@ fn test_margins_session_rows_are_the_planned_rows() -> Result<()> {
         let rows = frame(&records, width, false, &Theme::default());
         assert_eq!(
             rows,
-            expected_rows(&footer),
+            expected_rows(&footer, width),
             "the whole frame at width {width}"
         );
     }
@@ -303,9 +307,13 @@ fn test_margins_session_plan_accounts_the_painted_rows() -> Result<()> {
             .filter(|item| item.entry.is_some())
             .map(|item| item.rect.rows)
             .collect();
+        let rects_expected: Vec<usize> = if width == NARROW {
+            vec![5, 1, 10, 1, 1, 5]
+        } else {
+            vec![5, 1, 9, 1, 1, 5]
+        };
         assert_eq!(
-            rects,
-            [5, 1, 9, 1, 1, 5],
+            rects, rects_expected,
             "width {width}: each block is exactly the rows it carries"
         );
         assert_eq!(
@@ -336,18 +344,28 @@ fn test_margins_session_plan_accounts_the_painted_rows() -> Result<()> {
 // region:    --- Support
 
 /// The master session's whole row vector, with `footer` in both user blocks.
-fn expected_rows(footer: &str) -> Vec<String> {
-    let card = [
-        "  ⚙ ✓ edit → src/render.rs (diff)",
-        "",
-        "    files=1 +1 -1",
-        "    --- a/src/render.rs",
-        "    +++ b/src/render.rs",
-        "    @@ -1 +1 @@",
-        "    -   1      │old",
-        "    +        1 │new",
-        "",
-    ];
+fn expected_rows(footer: &str, width: usize) -> Vec<String> {
+    let mut card: Vec<String> = if width == NARROW {
+        vec![
+            "  ⚙ ✓ edit → src/render.rs (diff) ⏱".to_string(),
+            "    40ms".to_string(),
+        ]
+    } else {
+        vec!["  ⚙ ✓ edit → src/render.rs (diff) ⏱ 40ms".to_string()]
+    };
+    card.extend(
+        [
+            "",
+            "    files=1 +1 -1",
+            "    --- a/src/render.rs",
+            "    +++ b/src/render.rs",
+            "    @@ -1 +1 @@",
+            "    -   1      │old",
+            "    +        1 │new",
+            "",
+        ]
+        .map(str::to_string),
+    );
     let mut rows = vec![
         // The block's own top margin, its prose, the footer's margin row, the
         // footer, and the block's own bottom margin.
@@ -361,11 +379,11 @@ fn expected_rows(footer: &str) -> Vec<String> {
         "  ✻ ✓ Thinking · 1.2s".to_string(),
         String::new(),
     ];
-    rows.extend(card.map(str::to_string));
+    rows.extend(card);
     rows.extend([
         // The one bare row the manager owes after a banded card.
         String::new(),
-        "  ⚙ ✓ read → src/plan.rs".to_string(),
+        "  ⚙ ✓ read → src/plan.rs ⏱ 12ms".to_string(),
         String::new(),
         "  the reply".to_string(),
         String::new(),

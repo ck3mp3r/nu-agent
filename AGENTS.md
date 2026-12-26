@@ -67,6 +67,7 @@ crates/<crate>/
 - Test support files (`helpers.rs`, `support.rs`, `shared.rs`, `driver.rs`, `utils.rs`) also live in `test/`
 - Keep test files focused and organized by module
 - **Test file size limit:** No test file shall exceed 500 lines. When a test file reaches this limit, split it into topical subfiles in a subdirectory of the same name (e.g. `test/session.rs` → `test/session/lifecycle.rs`, `test/session/cancel.rs`, etc.). Shared support code stays in a `test/session/support.rs` file. The `#[path]` wiring in the source module declares each split file as a separate `#[cfg(test)]` module
+- A plugin's own `test/` harness lives inside the plugin directory (e.g. `plugins/nu/mermaid/test/`) and counts as test code, not a shipped script
 - Declare each test module from its production module with `#[cfg(test)]` and a `#[path]` attribute. `#[path]` resolves relative to the declaring file, so the path must escape `src/`:
   ```rust
   // region:    --- Tests
@@ -220,7 +221,7 @@ cargo llvm-cov --workspace --html --output-dir coverage/
 
 - Write tests before implementation
 - Keep functions small and focused
-- **Source file size limit:** No production source file shall exceed 500 lines. When a source file reaches this limit, split it into topical submodules in a subdirectory of the same name (e.g. `src/session.rs` → `src/session/lifecycle.rs`, `src/session/cancel.rs`, etc.). Shared support code stays in a `src/session/support.rs` file. The `mod` declarations and reexports live in the parent `src/session/mod.rs`. The limit applies going forward — it is not retroactively enforced on existing modules
+- **Source file size limit:** No production source file shall exceed 500 lines. When a source file reaches this limit, split it into topical submodules in a subdirectory of the same name (e.g. `src/session.rs` → `src/session/lifecycle.rs`, `src/session/cancel.rs`, etc.). Shared support code stays in a `src/session/support.rs` file. The `mod` declarations and reexports live in the parent `src/session/mod.rs`. The limit applies going forward — it is not retroactively enforced on existing modules. The limit covers shipped plugin production scripts too: every `*.lua` and `*.nu` file inside a plugin's `lua/` and `nu/` trees (e.g. `plugins/lua/mermaid/`, `plugins/nu/mermaid/`). A plugin's own `test/` harness (e.g. `plugins/nu/mermaid/test/render.nu`) is exempt, as the crate rule exempts `test/` files
 - Use meaningful names for tests (describe what they verify)
 - Each test should verify one behavior
 - Refactor only when tests are green

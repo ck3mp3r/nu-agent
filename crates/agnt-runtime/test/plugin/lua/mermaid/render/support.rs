@@ -1,4 +1,4 @@
-//! The golden seed cases: the Nushell suite under `plugins/mermaid/test/render/`
+//! The golden seed cases: the Nushell suite under `plugins/nu/mermaid/test/render/`
 //! is the spec of record, and every case read here is one of its `render $source
 //! <width>` cases, drawn by the Lua twin at the same width and compared with the
 //! card Nushell pinned.
@@ -108,7 +108,7 @@ pub(super) fn first_case_of(file: &str, name: &str) -> Result<Case> {
 /// The Nushell case file under the shipped plugin's suite.
 pub(super) fn nu_case_file(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../plugins/mermaid/test/render")
+        .join("../../plugins/nu/mermaid/test/render")
         .join(name)
 }
 

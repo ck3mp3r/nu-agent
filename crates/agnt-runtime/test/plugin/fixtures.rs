@@ -95,7 +95,7 @@ fn plugin_name(plugin: &Path) -> String {
 // region:    --- Tests
 
 /// Every scenario the journey loads names a real config, and every plugin that
-/// config's directory holds declares a real `mod.nu`. A journey that fails to
+/// config's directory holds declares a real `MOD_SCRIPT`. A journey that fails to
 /// build a fixture must fail here first, where the reason is the fixture itself.
 #[test]
 fn test_plugin_fixtures_every_scenario_declares_existing_scripts() -> Result<()> {
