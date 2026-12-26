@@ -59,6 +59,16 @@ filter = '''
 '''
 threads-required = 24
 
+# The agnt-render packdump integration tests load the tree-sitter syntax sets,
+# the per-process grammar cost the default profile's grammar_tests override
+# bounds: 1-6 s on an idle runner, 16-30 s under test-threads = 32 on 4 vCPUs,
+# and past the profile's 40 s cap at its worst. They get the grammar budget,
+# and each reserves 8 of the 32 slots so at most four of the five run at once.
+[[profile.integration.overrides]]
+filter = 'package(agnt-render) and test(packdump_integration)'
+slow-timeout = { period = "30s", terminate-after = 2, grace-period = "5s" }
+threads-required = 8
+
 # CI: complete run, no retries, JUnit XML report.
 [profile.ci]
 retries = 0
