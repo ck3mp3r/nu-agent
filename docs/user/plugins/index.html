@@ -359,11 +359,11 @@
       <main class="docs-content col-lg-11 col-xl-9">
         <h1>Plugins</h1>
         
-        <p>A plugin is a directory that holds one script: <code>mod.nu</code> in a build with the
-Nushell backend, and <code>init.lua</code> in a build with the Lua backend. The script
-declares what the plugin brings: tools, slash commands, a prompt supplement, and
-lifecycle notifications. The host reads the declaration once and installs each
-declared part on the seam that serves it.</p>
+        <p>A plugin is a directory whose entry script sits at its root: <code>mod.nu</code> in a build
+with the Nushell backend, and <code>init.lua</code> in a build with the Lua backend. The
+script declares what the plugin brings: tools, slash commands, a prompt
+supplement, and lifecycle notifications. The host reads the declaration once and
+installs each declared part on the seam that serves it.</p>
 <p>A plugin runs in-process, in a script engine the session builds for it. It
 reaches no new capability: the host decides what a script can call, and the
 permission gate still covers every tool call.</p>
@@ -382,20 +382,36 @@ with the Nushell backend loads <code>mod.nu</code>; a build with the Lua backend
 <p>The Lua variant is a release build of the workspace with the Nushell backend
 disabled and the Lua backend enabled.</p>
 <h2 id="discovery">Discovery</h2>
-<p>The plugin directory holds one subdirectory per plugin. That subdirectory holds
-the plugin's entry script: <code>mod.nu</code> in a build with the Nushell backend, and
-<code>init.lua</code> in a build with the Lua backend. A Nushell plugin may also hold
-sibling files that <code>mod.nu</code> uses:</p>
+<p>The shipped plugins live under one directory per backend: <code>plugins/nu/&lt;plugin&gt;/</code>
+for the Nushell backend and <code>plugins/lua/&lt;plugin&gt;/</code> for the Lua backend. A
+plugin's entry script sits at its own directory's root — <code>mod.nu</code> for the
+Nushell backend, <code>init.lua</code> for the Lua backend — and every other file of that
+backend sits beside it:</p>
 <pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="plain"><span class="giallo-l"><span>plugins/</span></span>
-<span class="giallo-l"><span>  greeter/</span></span>
-<span class="giallo-l"><span>    mod.nu        # entry script of a Nushell build</span></span>
-<span class="giallo-l"><span>    helpers.nu    # a sibling file a Nushell entry script may use</span></span>
-<span class="giallo-l"><span>  scribble/</span></span>
-<span class="giallo-l"><span>    init.lua      # entry script of a Lua build</span></span></code></pre>
-<p>The host scans one directory. Every subdirectory that holds the entry script of
-its backend is one plugin; a subdirectory without one is not a plugin and is
-skipped silently, and a directory that does not exist holds no plugins. Neither
-case is an error. The plugins load in directory-name order.</p>
+<span class="giallo-l"><span>  nu/</span></span>
+<span class="giallo-l"><span>    greeter/</span></span>
+<span class="giallo-l"><span>      mod.nu        # entry script of a Nushell build</span></span>
+<span class="giallo-l"><span>      helpers.nu    # a sibling file the entry script may use</span></span>
+<span class="giallo-l"><span>  lua/</span></span>
+<span class="giallo-l"><span>    greeter/</span></span>
+<span class="giallo-l"><span>      init.lua      # entry script of a Lua build</span></span>
+<span class="giallo-l"><span>      helpers.lua   # a sibling module the entry script may require</span></span></code></pre>
+<p>Discovery keys on the entry script alone. A Nushell plugin may hold sibling files
+beside <code>mod.nu</code>, and a Lua plugin may hold sibling <code>*.lua</code> modules beside
+<code>init.lua</code>, including directory packages. Those files do not change the plugin's
+identity: the plugin is the directory that holds the entry script, and its name
+is that directory's name.</p>
+<p>The host scans the plugin directory recursively. Every directory that holds the
+entry script of the build at its root is one plugin, at any depth; the walk
+records it and does not descend into it, so a plugin's own nested entry holders —
+a directory package, or its <code>test/</code> suite — are never a second plugin. A
+directory without the entry script is walked on, a directory the walk cannot
+read is skipped, and a directory that does not exist holds no plugins. None of
+these is an error. The collected paths load in lexicographic path order, and a
+symlinked directory is neither a plugin nor walked through.</p>
+<p>The shipped tree is therefore reached with <code>--plugin-path &lt;repo&gt;/plugins</code>: the
+walk finds the plugins of the build's own backend under it, and the other
+backend's tree holds no entry script the build reads.</p>
 <p>Nothing in <code>config.toml</code> names a plugin: the plugin's own manifest declares its
 name, version, capabilities and tools.</p>
 <p>The plugin directory resolves in this order, highest first:</p>
@@ -465,11 +481,19 @@ the handler the host calls.</p>
 <tr><td><code>commands</code></td><td>list of command records</td><td>Each command has <code>name</code>, <code>description</code>, <code>instruction</code>, and a <code>tools</code> list. A plugin that declares no command omits the key.</td></tr>
 </tbody></table>
 <p>The host parses the script once, at load time, and keeps the converted manifest.
-No seam reads the script again.</p>
+No seam reads the script again. Under the Lua backend the engine also keeps the
+Lua state resident: the script's top level runs once per engine at load time,
+and every later call invokes a function that state already holds.</p>
 <p>Under the Nushell backend the script is the plugin's <code>mod.nu</code>. The host reads it
-from its own path, so a <code>use</code> statement resolves against the plugin's directory
-and not the session's working directory: <code>use helpers.nu *</code> finds the
-<code>helpers.nu</code> that sits beside the <code>mod.nu</code>.</p>
+from its own path, so a <code>use</code> statement resolves against the plugin directory and
+not the session's working directory: <code>use helpers.nu *</code> finds the <code>helpers.nu</code>
+that sits beside the <code>mod.nu</code>.</p>
+<p>Under the Lua backend the script is the plugin's <code>init.lua</code>, and the host roots
+both <code>package.path</code> templates at the plugin directory
+(<code>&lt;dir&gt;/?.lua;&lt;dir&gt;/?/init.lua</code>) ahead of the inherited default, so
+<code>require("helpers")</code> finds <code>helpers.lua</code> beside <code>init.lua</code> and
+<code>require("pkg")</code> finds <code>pkg/init.lua</code>, though a plugin directory whose name
+contains <code>;</code> splits the Lua path template (no escape exists) and is unsupported.</p>
 <p><code>MANIFEST_COMMAND</code> in <code>crates/agnt-runtime/src/plugin/declaration/mod.rs</code> names the
 command. <code>crates/agnt-runtime/src/plugin/declaration/convert.rs</code> converts the
 record, and <code>crates/agnt-runtime/src/plugin/declaration/check.rs</code> checks it. Under
@@ -945,10 +969,11 @@ Nushell plugin. A command that fails still answers its record
 (<code>crates/agnt-runtime/src/plugin/lua/bridges.rs</code>).</p>
 <h2 id="what-a-script-can-call">What a script can call</h2>
 <h3 id="the-lua-state">The Lua state</h3>
-<p>A Lua plugin runs in a Lua 5.4 state built for one call: every call runs the script
-again on a fresh state, so no variable or table outlives a call. The state carries
-the standard library and the host's four bridges <code>log</code>, <code>ui</code>, <code>config</code> and <code>exec</code>.
-Those bridges are the only route to host state.</p>
+<p>A Lua plugin runs in a Lua 5.4 state built once, at the plugin's declaration: the
+script's top level runs once per engine, and every later call invokes a function
+that state already holds, so a global the script sets outlives a call. The state
+carries the standard library and the host's four bridges <code>log</code>, <code>ui</code>, <code>config</code>
+and <code>exec</code>. Those bridges are the only route to host state.</p>
 <p><code>os.exit</code> is refused. A call to it fails with the sentence <code>the plugin may not exit the host</code>, at the plugin's declaration as at any evaluation, so a plugin can
 never end the agent process. The rest of <code>os</code> stays, so <code>os.clock</code> answers as in
 Lua, and the <code>io</code> library is reachable
@@ -985,11 +1010,12 @@ handover is read-only and one way: a plugin can read every variable the host
 exports, including any token or credential in it, and nothing a plugin writes to
 its <code>$env</code> reaches the host.</p>
 <h3 id="session-environment-variables">Session environment variables</h3>
-<p>The bundled plugins this section describes — <code>plugins/teams</code>, <code>plugins/mermaid</code>
-and <code>plugins/terminal-report</code> — are scripts: each loads in the backend its own
-directory carries, so <code>plugins/mermaid</code> and <code>plugins/terminal-report</code> load in
-both a Nushell build and a Lua build, while <code>plugins/teams</code> loads in a Nushell
-build alone.</p>
+<p>The bundled plugins this section describes live under the backend trees —
+<code>plugins/nu/teams</code>, <code>plugins/nu/mermaid</code>, <code>plugins/lua/mermaid</code>,
+<code>plugins/nu/terminal-report</code> and <code>plugins/lua/terminal-report</code>. Each loads in the
+backend whose tree it sits in: a Nushell build loads <code>teams</code> from
+<code>plugins/nu/teams/</code> and a Lua build loads its twin from <code>plugins/lua/teams/</code>, the
+same for <code>terminal-report</code>, while <code>mermaid</code> sits in both trees too.</p>
 <p>Nothing in that env is app-scoped or seeded by the host, so a script reads
 exactly what the process set: a <code>XDG_CACHE_HOME</code> in the session is the one the
 process exported, not a directory this application resolved.</p>
@@ -1035,6 +1061,12 @@ URL file, fetches that member's card, and treats HTTP 200 as the one ready
 answer. Every other outcome — no file yet, a dead address from an earlier
 generation, an error status — keeps the wait running. The poll runs every 500 ms
 against a 30-second deadline for the whole roster, not per member.</p>
+<p>The Lua backend rides that poll on one shell script: the plugin hands the roster
+to one <code>sh</code> child through the host's <code>exec</code> bridge, which runs the whole loop —
+no round sleeps inside the plugin. Each probe is a <code>curl</code> request for the
+member's card, capped at 2 seconds, so <code>curl</code> is a dependency of the Lua teams
+plugin: where the <code>PATH</code> carries no <code>curl</code>, the poll child fails and the flow
+reports that failure.</p>
 <p>On the deadline the spawn abandons the workspace it created and fails with one
 sentence naming the members that never answered. The team record is not written,
 so <code>/team</code> still reports no active team and a retry starts clean.</p>
@@ -1049,18 +1081,16 @@ personas the session can have. The report changes nothing, so it never refuses.<
 model passes a summary of it as the spawn's label, at most 24 characters, and the
 flow folds that label into the team name — lowercase, every character outside
 a-z and the digits replaced by a hyphen, hyphen runs collapsed, edge hyphens
-trimmed, at most 40 bytes. A label that folds away is refused before any pane is
+trimmed, at most 40 characters. A label that folds away is refused before any pane is
 created. The spawn launches one pane per member in a new multiplexer tab, so a
 session with no supported multiplexer is refused too. When the request names the
 member personas, that list is passed as written; when it names none, the default
 list spawns: <code>developer</code>, <code>researcher</code>, and <code>reviewer</code>. The orchestrator leads the
 team and is never a member.</p>
 <p><code>/team dismiss</code> closes the team's tab and clears the active team from the pane's
-state file, keeping the persona and model it recorded for the pane. On the herdr
-multiplexer the close is best-effort: a tab that is already gone is nothing to
-close, and the cached team record clears anyway. On rex the close is fail-fast: a
-window that is already gone makes the dismissal refuse, and the record clears
-once the close succeeds.</p>
+state file, keeping the persona and model it recorded for the pane. The close is
+best-effort on both multiplexers: a herdr tab or a rex window that is already gone
+is nothing to close, and the cached team record clears anyway.</p>
 <p>Every verb that mutates needs an orchestrator session with an A2A transport.
 Outside one the command refuses with one sentence saying which of the two is
 missing. A pane that already leads a team refuses a second spawn with one
@@ -1205,14 +1235,14 @@ delivers <code>on_agent_stopped</code> and the instance log file gains the line
 <p>A build with the Lua backend loads <code>init.lua</code> from each plugin directory. To move
 a plugin to that build, rename the script and translate each part of it:</p>
 <table><thead><tr><th>Nushell plugin</th><th>Lua plugin</th></tr></thead><tbody>
-<tr><td><code>mod.nu</code>, the entry script of the plugin directory</td><td><code>init.lua</code>, the entry script of the plugin directory</td></tr>
+<tr><td><code>mod.nu</code>, the entry script at the plugin directory's root</td><td><code>init.lua</code>, the entry script at the plugin directory's root</td></tr>
 <tr><td>a <code>def plugin_manifest [] { ... }</code> command that returns the record</td><td>one <code>plugin_manifest({ ... })</code> call in the script</td></tr>
 <tr><td>the body of a tool as its own command: <code>def greet [name: string] { ... }</code></td><td>the body of a tool as the global function of the tool's name: <code>function greet(name) ... end</code></td></tr>
 <tr><td>a hyphenated tool or command name as its own <code>def</code>: <code>def plugin-scribble [] { ... }</code></td><td><code>_G["plugin-scribble"] = function() ... end</code></td></tr>
 <tr><td>a handler as <code>def on_prompt [context] { ... }</code></td><td>a global function of the same name: <code>function on_prompt(context) ... end</code></td></tr>
 <tr><td>a tool's arguments, bound by parameter name</td><td>a tool's arguments, bound positionally in the alphabetical order of their names</td></tr>
 <tr><td>the <code>log</code>, <code>agent-config</code> and <code>exec</code> host commands</td><td>the <code>log</code>, <code>ui</code>, <code>config</code> and <code>exec</code> host bridges</td></tr>
-<tr><td><code>use helpers.nu *</code> to load a sibling file</td><td>not part of the Lua surface</td></tr>
+<tr><td><code>use helpers.nu *</code> to load a sibling file</td><td><code>require("helpers")</code> to load <code>helpers.lua</code> beside <code>init.lua</code></td></tr>
 </tbody></table>
 <p>Four points to settle while the script moves:</p>
 <ul>
@@ -1234,7 +1264,7 @@ back as <code>[]</code>.</li>
 <table><thead><tr><th>Nushell face</th><th>Under the Lua backend</th></tr></thead><tbody>
 <tr><td>the Nushell command surface: <code>open</code>, <code>where</code>, <code>each</code>, <code>from json</code>, <code>http get</code>, <code>^binary</code></td><td>the Lua standard library and the four host bridges; <code>exec</code> runs a command line</td></tr>
 <tr><td>the Nushell pipeline and its pipe operator</td><td>Lua expression composition</td></tr>
-<tr><td><code>use</code> of a sibling <code>.nu</code> file</td><td>not part of the Lua surface</td></tr>
+<tr><td><code>use</code> of a sibling <code>.nu</code> file</td><td><code>require</code> of a sibling <code>.lua</code> module, resolved from the plugin's <code>lua/</code> directory</td></tr>
 <tr><td>script-closure tools: the script tools the Nushell engine registers</td><td>the closure seam answers <code>script tools are not available for this engine</code> (<code>crates/agnt-runtime/src/plugin/lua/engine.rs</code>)</td></tr>
 </tbody></table>
 <p>A plugin's declared tools, commands, prompt filter and lifecycle handlers all
