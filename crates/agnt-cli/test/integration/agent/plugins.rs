@@ -8,6 +8,23 @@ type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
 // region:    --- Test Support
 
+/// Wait until `journal` carries a line equal to `marker`.
+///
+/// The beats append one line each to one file, so a line's arrival is the beat's
+/// own signal: the wait has no deadline and cannot lose a race, it only reads
+/// the file until the beat that writes it has run.
+async fn wait_for_journal_line(journal: &std::path::Path, marker: &str) {
+    loop {
+        let seen = std::fs::read_to_string(journal)
+            .map(|text| text.lines().any(|line| line.trim() == marker))
+            .unwrap_or(false);
+        if seen {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+}
+
 /// The plugin script: one declared tool, and a stop handler that records that it
 /// ran. The journal path is absolute, so the handler writes it whatever the
 /// session's working directory is.
@@ -78,7 +95,11 @@ end
 /// line to one journal, so the file's line order is the order the beats landed.
 /// The turn-class beat and the agent-class release are the two handlers this
 /// pins.
-fn ordering_script(journal: &std::path::Path) -> String {
+///
+/// The turn-start beat holds the session observer on `gate` — a file the test
+/// writes once the turn has reached the model — so the observer is busy while
+/// the turn is in flight without a clock deciding when it may return.
+fn ordering_script(journal: &std::path::Path, gate: &std::path::Path) -> String {
     format!(
         r#"
 def plugin_manifest [] {{
@@ -101,7 +122,8 @@ def plugin-mark [] {{
 }}
 
 def on_turn_started [context] {{
-    sleep 400ms
+    $"started(char nl)" | save --append --force '{}'
+    while not ('{}' | path exists) {{ sleep 20ms }}
 }}
 
 def on_turn_completed [context] {{
@@ -113,6 +135,8 @@ def on_agent_stopped [context] {{
 }}
 "#,
         journal.display(),
+        gate.display(),
+        journal.display(),
         journal.display()
     )
 }
@@ -120,10 +144,10 @@ def on_agent_stopped [context] {{
 /// The ordering script's Lua twin: the same manifest, the same three handlers
 /// and the same one-line-per-beat journal through the host's `exec` bridge.
 ///
-/// The turn-start beat's `sleep 400ms` of the Nushell script is a busy-wait on
-/// the Lua clock: the beat holds the turn-start handler long enough that the
-/// session-class beat lands before the agent-class release.
-fn ordering_script_lua(journal: &std::path::Path) -> String {
+/// The turn-start beat's `gate` wait of the Nushell script is a shell loop here:
+/// the Lua state reaches the host only through the bridges, so the file test the
+/// twin does with `path exists` is the `test -e` of the `sh` it runs.
+fn ordering_script_lua(journal: &std::path::Path, gate: &std::path::Path) -> String {
     format!(
         r#"
 plugin_manifest({{
@@ -144,8 +168,8 @@ _G["plugin-mark"] = function()
 end
 
 function on_turn_started(context)
-    local started = os.clock()
-    while os.clock() - started < 0.4 do end
+    exec("sh", {{ "-c", "echo started >> \"{}\"" }})
+    exec("sh", {{ "-c", "while [ ! -e '{}' ]; do sleep 0.02; done" }})
 end
 
 function on_turn_completed(context)
@@ -156,6 +180,8 @@ function on_agent_stopped(context)
     exec("sh", {{ "-c", "echo stopped >> \"{}\"" }})
 end
 "#,
+        journal.display(),
+        gate.display(),
         journal.display(),
         journal.display()
     )
@@ -218,6 +244,11 @@ async fn test_integration_agent_plugin_tool_reaches_the_catalog_and_stops_at_end
 /// `completed` line SHALL already be on disk when THE `run_agent` call returns and
 /// the `stopped` line SHALL follow it: the exit drains the session observer before
 /// it publishes the agent stop.
+///
+/// The observer is held on the turn-start gate while the turn reaches the model
+/// and released once the model has answered, so the session beats are still to
+/// come when the turn runs and no wall clock bounds the handler: the beat order
+/// is the exit's to keep, not the runner's to outrun.
 #[tokio::test]
 #[serial_test::serial]
 async fn test_integration_agent_plugin_session_beat_lands_before_the_stop() -> Result<()> {
@@ -228,10 +259,14 @@ async fn test_integration_agent_plugin_session_beat_lands_before_the_stop() -> R
         .parent()
         .ok_or("the resolved config path must name a directory")?;
     let journal = config_dir.join("plugin-exit-order.txt");
+    let gate = config_dir.join("turn-gate");
     let module = config_dir.join("plugins/ordering");
     std::fs::create_dir_all(&module)?;
-    std::fs::write(module.join("mod.nu"), ordering_script(&journal))?;
-    std::fs::write(module.join("init.lua"), ordering_script_lua(&journal))?;
+    std::fs::write(module.join("mod.nu"), ordering_script(&journal, &gate))?;
+    std::fs::write(
+        module.join("init.lua"),
+        ordering_script_lua(&journal, &gate),
+    )?;
     env.write_config(&format!(
         "[models.default]\nmodel = \"ollama/llama3\"\n\n[providers.ollama]\nbase_url = \"{}\"\n\n[permissions]\n\"*\" = \"allow\"\n",
         env.llm().uri()
@@ -240,9 +275,20 @@ async fn test_integration_agent_plugin_session_beat_lands_before_the_stop() -> R
     let cli = support::parse_cli(&["--mode", "tty", "hello"])?;
 
     // -- Exec
-    dispatch::run_agent(&cli.args, cli.prompt.clone(), &cli.ui)
-        .await
-        .map_err(|e| format!("the plugin session must complete: {e}"))?;
+    let release = async {
+        wait_for_journal_line(&journal, "started").await;
+        while agnt_testkit::received_request_count(env.llm()).await == 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        std::fs::write(&gate, "go")?;
+        Ok::<(), Box<dyn std::error::Error>>(())
+    };
+    let (ran, released) = tokio::join!(
+        dispatch::run_agent(&cli.args, cli.prompt.clone(), &cli.ui),
+        release
+    );
+    ran.map_err(|e| format!("the plugin session must complete: {e}"))?;
+    released?;
 
     // -- Check
     let recorded = std::fs::read_to_string(&journal)
@@ -253,7 +299,7 @@ async fn test_integration_agent_plugin_session_beat_lands_before_the_stop() -> R
         .collect();
     assert_eq!(
         lines,
-        vec!["completed", "stopped"],
+        vec!["started", "completed", "stopped"],
         "the session-class beat must land before the agent stop publishes; got: {recorded:?}"
     );
     Ok(())
