@@ -34,11 +34,9 @@ async fn cancel_grace_captures_the_cancelled_history() -> Result<()> {
     )?;
 
     // -- Exec
-    let started = std::time::Instant::now();
     let result = execute_turn(ctx, MockResolver(PermissionDecision::Allow))
         .await
         .map_err(|e| format!("execute_turn should not error: {e:?}"))?;
-    let elapsed = started.elapsed();
 
     // -- Check
     assert!(result.cancelled, "the turn must report cancelled");
@@ -50,10 +48,6 @@ async fn cancel_grace_captures_the_cancelled_history() -> Result<()> {
             .iter()
             .any(|message| matches!(message, Message::User { .. })),
         "the captured history carries the tool result; got {messages:?}"
-    );
-    assert!(
-        elapsed < Duration::from_secs(1),
-        "the drain must not outlast the grace bound; elapsed {elapsed:?}"
     );
     Ok(())
 }

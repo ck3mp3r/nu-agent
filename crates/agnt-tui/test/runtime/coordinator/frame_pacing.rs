@@ -87,13 +87,21 @@ fn test_runtime_coordinator_clock_cells_paints_after_the_interval() -> Result<()
     let mut live = Some(&mut terminal);
 
     // -- Exec
+    let before_paint = Instant::now();
     coordinator.render_if_needed(&mut live)?;
 
     // -- Check
     assert_eq!(coordinator.pending_frame, None);
     assert_eq!(coordinator.frame_timing().frames_painted(), 1);
+    assert!(
+        coordinator.last_render_at >= before_paint,
+        "the paint stamps the frame clock"
+    );
 
-    // -- Exec & Check: a second step inside the new interval waits again.
+    // -- Exec & Check: a second step inside the new interval waits again. The
+    // frame clock is set just now, so the check cannot be decided by how long
+    // the paint above took on a loaded runner.
+    coordinator.last_render_at = Instant::now();
     coordinator.mark_clock_tick();
     coordinator.render_if_needed(&mut live)?;
     assert_eq!(coordinator.pending_frame, Some(FrameKind::ClockCells));

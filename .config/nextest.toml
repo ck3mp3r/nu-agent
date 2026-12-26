@@ -46,6 +46,19 @@ filter = 'package(agnt-cli) and binary(acp_e2e)'
 slow-timeout = { period = "40s", terminate-after = 2, grace-period = "5s" }
 threads-required = 2
 
+# These four tests bound real work with the wall clock: the cancel grace, the
+# two `nu` timeout kills, and the 16 ms frame interval. `test-threads = 32`
+# oversubscribes a 4-vCPU runner 8x, and the starved box fails all four. Each
+# reserves most of the budget so few tests share the box while it runs.
+[[profile.integration.overrides]]
+filter = '''
+    test(cancel_grace_captures_the_cancelled_history)
+    | test(nu_timeout_kills_process_tree)
+    | test(nu_early_wrapper_exit_still_honours_the_timeout)
+    | test(test_runtime_coordinator_clock_cells_paints_after_the_interval)
+'''
+threads-required = 24
+
 # CI: complete run, no retries, JUnit XML report.
 [profile.ci]
 retries = 0

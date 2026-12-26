@@ -1,9 +1,12 @@
+use crate::tools::handler::ErrorRecord;
 use crate::tools::handler::ToolErrorKind;
 use crate::tools::handler::builtin_tool::BuiltinTool;
 use crate::tools::handler::nu::NuTool;
+use crate::types::ToolOutput;
 use agnt_kernel::bus::{CancelEvent, CancelTx};
 use std::path::Path;
 use std::time::{Duration, Instant};
+use tokio::task::JoinHandle;
 
 use serde_json::Value as JsonValue;
 
@@ -14,8 +17,14 @@ type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 const KILL_WINDOW: Duration = Duration::from_secs(1);
 /// Upper bound on waiting for the spawned command to publish its child pid.
 const PID_FILE_WINDOW: Duration = Duration::from_secs(10);
-/// The configured timeout (1 s) plus the 1 s grace the criteria allow.
-const TIMEOUT_WINDOW: Duration = Duration::from_secs(2);
+/// The call's wall clock starts before `nu` boots, and a boot on a loaded runner
+/// stretched past a second: the deadline must leave room for it, or the kill
+/// lands before the command reaches the statement that publishes its pid.
+const NU_TIMEOUT_SECONDS: u64 = 5;
+/// The configured timeout plus the 1 s grace the criteria allow.
+const TIMEOUT_WINDOW: Duration = Duration::from_secs(NU_TIMEOUT_SECONDS + 1);
+
+type CallHandle = JoinHandle<core::result::Result<ToolOutput, ErrorRecord>>;
 
 #[tokio::test]
 async fn nu_cancel_kills_process_tree() -> Result<()> {
@@ -28,8 +37,9 @@ async fn nu_cancel_kills_process_tree() -> Result<()> {
     let cancel_for_tool = cancel.clone();
 
     // -- Exec
-    let call = tokio::spawn(async move { NuTool::execute(&args, &cwd, &cancel_for_tool).await });
-    let child_pid = wait_for_child_pid(&pid_file).await?;
+    let mut call =
+        tokio::spawn(async move { NuTool::execute(&args, &cwd, &cancel_for_tool).await });
+    let child_pid = wait_for_child_pid(&mut call, &pid_file).await?;
     cancel_when_subscribed(&cancel).await;
     let err = call
         .await?
@@ -52,13 +62,13 @@ async fn nu_timeout_kills_process_tree() -> Result<()> {
     let temp = tempfile::tempdir()?;
     let pid_file = temp.path().join("child.pid");
     let mut args = tree_args(&pid_file);
-    args["timeout_seconds"] = serde_json::json!(1);
+    args["timeout_seconds"] = serde_json::json!(NU_TIMEOUT_SECONDS);
     let cwd = temp.path().to_path_buf();
     let cancel = CancelTx::new("test", 8);
 
     // -- Exec
-    let call = tokio::spawn(async move { NuTool::execute(&args, &cwd, &cancel).await });
-    let child_pid = wait_for_child_pid(&pid_file).await?;
+    let mut call = tokio::spawn(async move { NuTool::execute(&args, &cwd, &cancel).await });
+    let child_pid = wait_for_child_pid(&mut call, &pid_file).await?;
     let err = call
         .await?
         .err()
@@ -84,15 +94,16 @@ async fn nu_early_wrapper_exit_still_honours_the_timeout() -> Result<()> {
     let temp = tempfile::tempdir()?;
     let pid_file = temp.path().join("child.pid");
     let mut args = early_wrapper_exit_args(&pid_file);
-    args["timeout_seconds"] = serde_json::json!(1);
+    args["timeout_seconds"] = serde_json::json!(NU_TIMEOUT_SECONDS);
     let cwd = temp.path().to_path_buf();
     let cancel = CancelTx::new("test", 8);
     let cancel_for_tool = cancel.clone();
 
     // -- Exec
     let started = Instant::now();
-    let call = tokio::spawn(async move { NuTool::execute(&args, &cwd, &cancel_for_tool).await });
-    let child_pid = wait_for_child_pid(&pid_file).await?;
+    let mut call =
+        tokio::spawn(async move { NuTool::execute(&args, &cwd, &cancel_for_tool).await });
+    let child_pid = wait_for_child_pid(&mut call, &pid_file).await?;
     let err = call
         .await?
         .err()
@@ -129,7 +140,7 @@ async fn nu_cancel_kills_process_tree_after_call_future_dropped() -> Result<()> 
 
     // -- Exec
     let child_pid = tokio::select! {
-        pid = wait_for_child_pid(&pid_file) => pid?,
+        pid = poll_child_pid(&pid_file) => pid?,
         result = &mut call => return Err(format!("the call must not finish before the cancel: {result:?}").into()),
     };
     drop(call);
@@ -161,7 +172,7 @@ fn tree_args(pid_file: &Path) -> JsonValue {
 
 /// Poll the pid file the command writes. A broadcast-free sync point: the file
 /// exists only once the grandchild is running.
-async fn wait_for_child_pid(pid_file: &Path) -> Result<i32> {
+async fn poll_child_pid(pid_file: &Path) -> Result<i32> {
     let deadline = Instant::now() + PID_FILE_WINDOW;
     loop {
         let published = tokio::fs::read_to_string(pid_file).await.ok();
@@ -172,6 +183,23 @@ async fn wait_for_child_pid(pid_file: &Path) -> Result<i32> {
             return Err("the command must publish its child pid".into());
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+/// Wait for the pid the command publishes, ending when the call itself ends
+/// too: a call that has already returned can publish no pid, so the caller reads
+/// that reason instead of polling out the window.
+async fn wait_for_child_pid(call: &mut CallHandle, pid_file: &Path) -> Result<i32> {
+    // Biased: the pid is read first, so a call that finished in the same round
+    // is left for the caller's own `await` instead of being polled to its
+    // result here.
+    tokio::select! {
+        biased;
+        pid = poll_child_pid(pid_file) => pid,
+        result = &mut *call => Err(format!(
+            "the call ended before the command published its child pid: {result:?}"
+        )
+        .into()),
     }
 }
 
