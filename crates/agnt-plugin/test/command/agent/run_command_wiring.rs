@@ -298,10 +298,10 @@ def on_agent_stopped [context] {{
 }
 
 /// The journaler script's Lua twin: the same manifest and the same stop
-/// handler, journalling through `io` into the absolute path the handler was
-/// written with. The Nushell twin above is the script a `plugin-nu` build
-/// loads; this one is the script a `plugin-lua` build loads, and the other is
-/// inert.
+/// handler, journalling through the host's `exec` bridge into the absolute path
+/// the handler was written with. The Nushell twin above is the script a
+/// `plugin-nu` build loads; this one is the script a `plugin-lua` build loads,
+/// and the other is inert.
 fn journaler_script_lua(journal: &std::path::Path) -> String {
     format!(
         r#"
@@ -313,9 +313,7 @@ plugin_manifest({{
 }})
 
 function on_agent_stopped(context)
-    local file = assert(io.open('{}', "w"), "the stop journal must open")
-    file:write("stopped")
-    file:close()
+    exec("sh", {{ "-c", "echo stopped > \"{}\"" }})
 end
 "#,
         journal.display()
@@ -350,7 +348,8 @@ def on_agent_stopped [context] {{
 }
 
 /// The agent-pair script's Lua twin: the same manifest and the same two agent
-/// handlers, each writing its own absolute journal path through `io`.
+/// handlers, each writing its own absolute journal path through the host's
+/// `exec` bridge.
 fn agent_pair_script_lua(started: &std::path::Path, stopped: &std::path::Path) -> String {
     format!(
         r#"
@@ -362,15 +361,11 @@ plugin_manifest({{
 }})
 
 function on_agent_started(context)
-    local file = assert(io.open('{}', "w"), "the start journal must open")
-    file:write("started")
-    file:close()
+    exec("sh", {{ "-c", "echo started > \"{}\"" }})
 end
 
 function on_agent_stopped(context)
-    local file = assert(io.open('{}', "w"), "the stop journal must open")
-    file:write("stopped")
-    file:close()
+    exec("sh", {{ "-c", "echo stopped > \"{}\"" }})
 end
 "#,
         started.display(),

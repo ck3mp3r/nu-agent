@@ -106,6 +106,31 @@ fn test_render_tool_rows_stay_flush_when_no_display_bands() -> Result<()> {
     Ok(())
 }
 
+/// WHEN a settled tool entry carries a producer measure, THEN its call row SHALL
+/// carry the measure tail, so the tool family's row stream prints it.
+#[test]
+fn test_render_tool_rows_carry_the_measure_tail() -> Result<()> {
+    // -- Setup & Fixtures
+    let settled = entry(None, None);
+
+    // -- Exec
+    let rows = settled.rows(&RowContext::new(80, false, 0));
+
+    // -- Check
+    let first = rows.first().ok_or("the tool paints its call row")?;
+    let text: String = first
+        .line
+        .spans
+        .iter()
+        .map(|span| span.text.as_str())
+        .collect();
+    assert!(
+        text.ends_with("⏱ 40ms"),
+        "the call row carries the settled measure: {text:?}"
+    );
+    Ok(())
+}
+
 // ---------------------------------------------------------------------------
 // The user block's own margin
 // ---------------------------------------------------------------------------

@@ -161,14 +161,21 @@ impl ToolEntry {
 
     /// The row every surface draws for this call: the tool's identity and the
     /// entry's own summary, or the compact identity rail when the content under
-    /// the row takes the rail's place.
+    /// the row takes the rail's place. A settled call that the producer measured
+    /// carries the measure as one trailing muted segment, beside either form; the
+    /// `nu` rail keeps it in its own summary.
     ///
     /// One composition, composed by the entry, so the same record cannot draw a
     /// different call row where its measure is known: the pane widget, the ANSI
     /// drawer, and the plain baseline all print this row.
     pub fn call_row(&self) -> ContentLine {
-        self.call
-            .call_row(self.display().is_some(), &self.call_summary())
+        let mut line = self
+            .call
+            .call_row(self.display().is_some(), &self.call_summary());
+        if let Some(tail) = self.measure_tail() {
+            line.spans.push(Span::new(tail, StyleHint::Muted));
+        }
+        line
     }
 }
 
@@ -407,6 +414,16 @@ impl ToolEntry {
     /// closes. One source, one row.
     fn call_summary(&self) -> String {
         self.nu_summary().unwrap_or_else(|| self.call.call_line())
+    }
+
+    /// The measure tail this entry's row carries: `⏱ {formatted}` when the
+    /// producer settled the call with a measure and the call is not a `nu`
+    /// call — that rail's own summary already carries the measure or the bound.
+    fn measure_tail(&self) -> Option<String> {
+        if self.call.kind() == ToolKind::Builtin(BuiltinKind::Nu) {
+            return None;
+        }
+        Some(format!(" ⏱ {}", Self::format_elapsed(self.elapsed_millis?)))
     }
 
     /// The `nu` rail's summary: the time the command took, or the bound it was

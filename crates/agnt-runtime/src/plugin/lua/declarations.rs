@@ -6,9 +6,9 @@
 use std::path::Path;
 
 use super::LuaEngine;
+use super::bridges::InterruptCell;
 use super::script::ScriptState;
 use crate::plugin::declaration::{DeclarationError, DeclarationSource, ScriptDeclarations};
-use crate::plugin::engine::EvalClass;
 
 // endregion: --- Modules
 
@@ -20,12 +20,9 @@ use crate::plugin::engine::EvalClass;
 /// A plugin script declares itself by calling the host function
 /// [`MANIFEST_COMMAND`](crate::plugin::declaration::MANIFEST_COMMAND) with its
 /// manifest table, the Lua mirror of the Nushell `plugin_manifest` command. The
-/// state is built for this one read and dropped at its end: the script runs once,
-/// declares its manifest, and nothing of it outlives the declaration.
-///
-/// The engine remembers the script it declared, because the state does not
-/// outlive the read: every evaluation runs the script again on a state of its
-/// own.
+/// state built for this read is the one the engine keeps resident: the script
+/// runs once, declares its manifest and binds its commands, and every later
+/// evaluation calls the functions that state holds.
 ///
 /// Lua draws no line between the list and the record, so any empty table encodes
 /// as an empty list: `capabilities = {}` and `tools = {}` are the manifest's own
@@ -38,10 +35,13 @@ impl DeclarationSource for LuaEngine {
     fn declare(&self, script: &Path) -> core::result::Result<ScriptDeclarations, DeclarationError> {
         let source = std::fs::read_to_string(script)
             .map_err(|error| failure(script, format!("the script could not be read: {error}")))?;
-        let state = ScriptState::new(&self.bridge(EvalClass::Lifecycle))
-            .map_err(|message| failure(script, message))?;
-        state
-            .run(&source, &script.display().to_string())
+        let interrupt = InterruptCell::new();
+        let mut host = self.bridge(interrupt.clone());
+        host.plugin_dir = script
+            .parent()
+            .filter(|dir| !dir.as_os_str().is_empty())
+            .map(Path::to_path_buf);
+        let state = ScriptState::build(&host, &source, &script.display().to_string())
             .map_err(|message| failure(script, message))?;
         let commands = state.commands();
         let manifest = state.declared().ok_or_else(|| {
@@ -50,7 +50,7 @@ impl DeclarationSource for LuaEngine {
                 "the plugin defines no `plugin_manifest` declaration",
             )
         })?;
-        self.record_script(script);
+        self.record_state(state, interrupt);
         Ok(ScriptDeclarations { manifest, commands })
     }
 }

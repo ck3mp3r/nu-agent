@@ -554,12 +554,14 @@ or not the key is set. Other entry points start no A2A server.
 
 ### Plugins
 
-A plugin is a subdirectory of the plugin directory, holding the plugin's own
-entry script: `mod.nu` in a build with the Nushell backend, `init.lua` in a build
-with the Lua backend. That script declares tools, a prompt supplement, and
-lifecycle notifications, and the host installs each declared part when the session
-starts. Discovery needs no entry: every subdirectory that holds the entry script is
-one plugin, and the plugin's manifest declares its own name.
+A plugin is a directory that holds the plugin's own entry script at its root:
+`mod.nu` in a build with the Nushell backend, `init.lua` in a build with the Lua
+backend. That script declares tools, a prompt supplement, and lifecycle
+notifications, and the host installs each declared part when the session starts.
+Discovery needs no entry: the plugin directory is scanned recursively, every
+directory at any depth holding the entry script of the build is one plugin — and
+the scan does not descend into one — and the plugin's manifest declares its own
+name.
 
 ```toml
 [plugins]

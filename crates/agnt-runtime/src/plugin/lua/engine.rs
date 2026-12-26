@@ -1,19 +1,21 @@
 //! The Lua backend's engine: its declaration face and its eval faces.
 //!
-//! Every evaluation builds a Lua state of its own, runs the plugin's script once
-//! and calls the command the script defines, so no plugin state outlives the
-//! call. What the engine holds is what the calls share: the session's cwd, the
-//! host's services, the turn's interrupt gate and the log sink the script's
-//! lines land in.
+//! The declaration builds one Lua state, runs the plugin's script into it once
+//! and holds the state resident. Every later evaluation calls the command the
+//! script defines on that one state, so the script's top level runs once per
+//! engine and the plugin keeps the globals its top level bound. What the engine
+//! holds beside the state is what the calls share: the session's cwd, the host's
+//! services, the turn's interrupt gate and the log sink the script's lines land
+//! in.
 //!
-//! Evaluation is synchronous, because building and running a Lua state is. Every
+//! Evaluation is synchronous, because calling into a Lua state is. Every
 //! asynchronous face hands the work to the blocking pool
 //! ([`on_pool`](crate::session::blocking::on_pool)), so no runtime thread ever
 //! parks inside a plugin script.
 
 // region:    --- Modules
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
@@ -27,7 +29,7 @@ use crate::plugin::host::{HostLog, HostServices, LogSink};
 use crate::session::blocking::on_pool;
 use crate::tools::closure::ClosureEvaluator;
 
-use super::bridges::BridgeHost;
+use super::bridges::{BridgeHost, InterruptCell};
 use super::script::ScriptState;
 
 // endregion: --- Modules
@@ -36,13 +38,14 @@ use super::script::ScriptState;
 
 /// The Lua backend's engine.
 ///
-/// The engine declares a plugin script by running it once
-/// ([`crate::plugin::declaration::DeclarationSource`]) and evaluates the commands
-/// it defines on a fresh Lua state per call. Cheap to clone: every clone reaches
-/// the same declared script, host services and interrupt gate, which is what the
-/// seams that hold an engine need. Crate-only: a session reaches its engine
-/// through [`crate::plugin::default_engine`], so the neutral layer never names
-/// this type.
+/// The engine declares a plugin script by building one Lua state and running
+/// the script into it once
+/// ([`crate::plugin::declaration::DeclarationSource`]), and evaluates the
+/// commands it defines on that resident state. Cheap to clone: every clone
+/// reaches the same declared state, host services and interrupt gate, which is
+/// what the seams that hold an engine need. Crate-only: a session reaches its
+/// engine through [`crate::plugin::default_engine`], so the neutral layer never
+/// names this type.
 #[derive(Clone)]
 pub(crate) struct LuaEngine {
     inner: Arc<Inner>,
@@ -59,14 +62,21 @@ struct Inner {
     gate: Option<ToolGate>,
     /// Where the lines a script logs land.
     sink: Arc<dyn LogSink>,
-    /// The script the engine evaluates, once its declaration recorded one.
+    /// The script the engine evaluates, once its declaration built its state.
     script: DeclaredScript,
 }
 
-/// The script one engine evaluates, remembered from its declaration.
+/// The script one engine evaluates, held resident from its declaration.
 #[derive(Default)]
 struct DeclaredScript {
-    path: Mutex<Option<PathBuf>>,
+    resident: Mutex<Option<Resident>>,
+}
+
+/// One declared script's resident state and the cell its bridges read the
+/// call's interrupt flag from.
+struct Resident {
+    state: ScriptState,
+    interrupt: InterruptCell,
 }
 
 // endregion: --- Types
@@ -74,14 +84,15 @@ struct DeclaredScript {
 // region:    --- DeclaredScript
 
 impl DeclaredScript {
-    /// Record `path` as the script this engine evaluates.
-    fn record(&self, path: &Path) {
-        *lock(&self.path) = Some(path.to_path_buf());
+    /// Hold `state`, built by the declaration, as the script this engine
+    /// evaluates.
+    fn record(&self, state: ScriptState, interrupt: InterruptCell) {
+        *lock(&self.resident) = Some(Resident { state, interrupt });
     }
 
-    /// The script's path, when the engine declared one.
-    fn path(&self) -> Option<PathBuf> {
-        lock(&self.path).clone()
+    /// The lock around the resident state, held for the length of one call.
+    fn guard(&self) -> MutexGuard<'_, Option<Resident>> {
+        lock(&self.resident)
     }
 }
 
@@ -171,6 +182,10 @@ impl LuaEngine {
     /// Call a lifecycle handler and answer what it produced, bounded by
     /// `timeout` of wall-clock time.
     ///
+    /// The timeout bounds the caller alone: a call that expired keeps holding
+    /// the resident state's lock until its Lua call finishes, so later
+    /// evaluations on the engine wait behind it.
+    ///
     /// # Errors
     ///
     /// Returns [`EngineError::Deadline`] when the handler is still running at
@@ -193,55 +208,32 @@ impl LuaEngine {
     }
 
     /// Call the script's command `command` with `arguments`, synchronously.
+    ///
+    /// The call takes the resident state's lock before it enters the turn's
+    /// gate and holds it until the gate is released, so two overlapping
+    /// evaluations on one engine answer in turn and the interrupt swap belongs
+    /// to one call at a time.
     fn evaluate(
         &self,
         command: &str,
         arguments: &JsonValue,
         class: EvalClass,
     ) -> core::result::Result<JsonValue, EngineError> {
-        let Some(script) = self.inner.script.path() else {
+        let mut resident = self.inner.script.guard();
+        let Some(resident) = resident.as_mut() else {
             return Err(EngineError::MissingCommand(command.to_string()));
         };
-        let source = std::fs::read_to_string(&script).map_err(|error| EngineError::Read {
-            path: script.display().to_string(),
-            message: error.to_string(),
-        })?;
         let gate = self.tool_gate(class);
         if let Some(gate) = &gate {
             gate.enter();
         }
-        let answer = self.dispatch(&source, &script, command, arguments, class);
+        let previous = resident.interrupt.swap(self.interrupt(class));
+        let answer = dispatch(&resident.state, command, arguments);
+        resident.interrupt.swap(previous);
         if let Some(gate) = gate {
             gate.leave();
         }
         answer
-    }
-
-    /// One evaluation over a fresh state: run the script, bind `arguments` to the
-    /// command's parameters, and answer the JSON its function produced.
-    fn dispatch(
-        &self,
-        source: &str,
-        script: &Path,
-        command: &str,
-        arguments: &JsonValue,
-        class: EvalClass,
-    ) -> core::result::Result<JsonValue, EngineError> {
-        let state = ScriptState::new(&self.bridge(class)).map_err(EngineError::Lua)?;
-        state
-            .run(source, &script.display().to_string())
-            .map_err(EngineError::Lua)?;
-        let function = state
-            .function(command)
-            .ok_or_else(|| EngineError::MissingCommand(command.to_string()))?;
-        let positional = positional_arguments(&state, arguments, command)?;
-        let answer = function
-            .call::<Value>(Variadic::from(positional))
-            .map_err(|error| EngineError::Lua(error.to_string()))?;
-        json_of(answer).map_err(|message| EngineError::Arguments {
-            command: command.to_string(),
-            message,
-        })
     }
 }
 
@@ -250,22 +242,25 @@ impl LuaEngine {
 // region:    --- LuaEngine: Support
 
 impl LuaEngine {
-    /// The host side one evaluation of `class` reads.
-    pub(super) fn bridge(&self, class: EvalClass) -> BridgeHost {
+    /// The host side one declared script's bridges answer from, reading the
+    /// call's interrupt flag from `interrupt`.
+    pub(super) fn bridge(&self, interrupt: InterruptCell) -> BridgeHost {
         BridgeHost {
             services: self.inner.host.clone(),
             sink: Arc::clone(&self.inner.sink),
             cwd: self.inner.cwd.clone(),
-            interrupt: self.interrupt(class),
+            interrupt,
+            plugin_dir: None,
         }
     }
 
-    /// Remember `path` as the script this engine evaluates.
+    /// Hold `state` as the script this engine evaluates, with `interrupt` the
+    /// cell its bridges read the call's flag from.
     ///
     /// The declaration is the one moment the host hands the engine its script,
     /// so it is also the moment the engine learns what its eval faces run.
-    pub(super) fn record_script(&self, path: &Path) {
-        self.inner.script.record(path);
+    pub(super) fn record_state(&self, state: ScriptState, interrupt: InterruptCell) {
+        self.inner.script.record(state, interrupt);
     }
 
     /// The gate one evaluation of `class` takes, when the host installed one.
@@ -313,6 +308,26 @@ impl ClosureEvaluator for LuaEngine {
 // endregion: --- ClosureEvaluator
 
 // region:    --- Support
+
+/// One evaluation on the resident state: bind `arguments` to the command's
+/// parameters, and answer the JSON its function produced.
+fn dispatch(
+    state: &ScriptState,
+    command: &str,
+    arguments: &JsonValue,
+) -> core::result::Result<JsonValue, EngineError> {
+    let function = state
+        .function(command)
+        .ok_or_else(|| EngineError::MissingCommand(command.to_string()))?;
+    let positional = positional_arguments(state, arguments, command)?;
+    let answer = function
+        .call::<Value>(Variadic::from(positional))
+        .map_err(|error| EngineError::Lua(error.to_string()))?;
+    json_of(answer).map_err(|message| EngineError::Arguments {
+        command: command.to_string(),
+        message,
+    })
+}
 
 /// The positional values `arguments` names, in alphabetical order of their
 /// names.

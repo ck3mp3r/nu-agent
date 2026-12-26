@@ -42,22 +42,22 @@ const REX: &str = "REX_BLOCK";
 
 // region:    --- Fixtures
 
-/// The plugin directory the twin scripts live in, from the workspace root this
-/// crate sits two levels below.
-fn plugin_dir() -> PathBuf {
+/// The shipped plugin directory, from the workspace root this crate sits two levels
+/// below.
+fn plugins_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../")
-        .join("plugins/terminal-report")
+        .join("plugins")
 }
 
 /// The Lua entry script the plugin-lua backend loads.
 pub(super) fn lua_script() -> PathBuf {
-    plugin_dir().join("init.lua")
+    plugins_dir().join("lua/terminal-report/init.lua")
 }
 
 /// The Nushell script the Lua port mirrors.
 fn nu_script() -> PathBuf {
-    plugin_dir().join("mod.nu")
+    plugins_dir().join("nu/terminal-report/mod.nu")
 }
 
 /// The capability names the plugin's manifest declares, in order.

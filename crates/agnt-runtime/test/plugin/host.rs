@@ -295,8 +295,8 @@ async fn test_plugin_host_handler_deadline_reads_the_plugins_table() -> Result<(
 // endregion: --- Tests
 
 /// A plugin's `mod.nu` is loaded from its own path, so its `use` of a sibling
-/// helper resolves in the plugin's directory. The session's cwd holds no helper,
-/// so a load that resolved the `use` anywhere else would skip the plugin.
+/// helper resolves in the plugin's own directory. The session's cwd holds no
+/// helper, so a load that resolved the `use` anywhere else would skip the plugin.
 #[tokio::test]
 async fn test_plugin_host_loads_a_plugin_that_uses_a_sibling_helper() -> Result<()> {
     // -- Setup & Fixtures

@@ -72,9 +72,10 @@ When each handler runs:
 
 Each `config-<scenario>.toml` is a real `config.toml`. Its `[plugins].path` names
 the plugin directory this scenario loads, relative to the config file's own
-directory. Every subdirectory of that directory holding a `mod.nu` is one plugin
-of the scenario, and discovery answers them sorted by name, so a scenario that
-needs an order names its plugin directories accordingly.
+directory. The scan walks that directory, and every directory holding a `mod.nu`
+at its root is one plugin of the scenario; the collected paths are answered in
+lexicographic order, so a scenario that needs an order names its plugin
+directories accordingly.
 
 `[permissions]` sets `"*" = "allow"`, so a journey tests plugins and not the
 permission UI.

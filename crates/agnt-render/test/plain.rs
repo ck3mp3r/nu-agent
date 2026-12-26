@@ -76,6 +76,31 @@ fn test_plain_backend_identity_rail_replaces_the_summary() -> Result<()> {
     Ok(())
 }
 
+/// WHEN a settled plugin call carries a measure, THEN the plain row SHALL carry
+/// the measure tail beside the identity rail.
+#[test]
+fn test_plain_backend_row_carries_the_measure_tail() -> Result<()> {
+    // -- Setup & Fixtures
+    let mut entry = plugin_entry(Some(code_display()));
+    let TranscriptEntry::Tool(tool) = &mut entry else {
+        return Err("entry must be a tool entry".into());
+    };
+    tool.elapsed_millis = Some(1_240);
+    let planned = planned(&entry, EntryFamily::ToolCard, 40);
+    let mut backend = PlainBackend::default();
+
+    // -- Exec
+    backend.paint_item(&planned, &Theme::default());
+
+    // -- Check
+    assert_eq!(
+        backend.output(),
+        ["write_diagram ⏱ 1.2s", "", "fn a() {}", ""],
+        "the plain baseline row carries the measure tail"
+    );
+    Ok(())
+}
+
 /// WHEN the same call carries no content, THE row SHALL keep the summary span:
 /// the rail is where its arguments have to show.
 #[test]

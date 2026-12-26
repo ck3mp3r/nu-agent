@@ -1,7 +1,9 @@
 //! Transcript entry tests: the tool entry's payload and the user turn's surface.
 
 use super::{BannerEntry, MessageEntry, NoticeEntry, TaskEntry, ToolEntry, TranscriptEntry};
-use crate::transcript::ir::{MessageRole, NoticeKind, RowSurface, ToolName};
+use crate::transcript::ir::{
+    ContentKind, Display, DisplaySection, MessageRole, NoticeKind, RowSurface, StyleHint, ToolName,
+};
 use crate::transcript::renderer::ItemStatus;
 use agnt_kernel::{BuiltinKind, ToolCall, ToolKind, ToolSource};
 
@@ -153,6 +155,129 @@ fn test_entry_nu_summary_prints_the_measure_or_the_bound() -> Result<()> {
         elapsed_millis: Some(1_200),
     };
     assert_eq!(read.nu_summary(), None);
+    Ok(())
+}
+
+/// Every settled non-`nu` rail carries the producer's measure as one trailing
+/// muted segment — beside the summary and beside the identity rail — while a
+/// running call carries none and the `nu` rail still prints exactly one segment.
+#[test]
+fn test_entry_call_row_appends_the_measure_tail_to_every_non_nu_rail() -> Result<()> {
+    // -- Setup & Fixtures
+    let entry = |name: &str,
+                 source: ToolSource,
+                 arguments: &str,
+                 result: Option<Display>,
+                 elapsed_millis| ToolEntry {
+        call: ToolCall::new(ToolName(name.to_string()), source, arguments),
+        preview: None,
+        result,
+        status: ItemStatus::Done,
+        elapsed_millis,
+    };
+    let text = |entry: &ToolEntry| -> String {
+        entry
+            .call_row()
+            .spans
+            .iter()
+            .map(|span| span.text.as_str())
+            .collect()
+    };
+    let display = || Display {
+        title: None,
+        sections: vec![DisplaySection {
+            label: None,
+            kind: ContentKind::Code {
+                language: "text".to_string(),
+            },
+            content: "rendered".to_string(),
+            stats: None,
+        }],
+    };
+
+    // -- Exec & Check: a plugin rail with content takes the identity rail, and the
+    // measure rides beside it as one muted span.
+    let identity = entry(
+        "render_mermaid",
+        ToolSource::Unknown,
+        r#"{"content":"graph TD"}"#,
+        Some(display()),
+        Some(1_240),
+    );
+    let line = identity.call_row();
+    assert_eq!(
+        text(&identity),
+        "render_mermaid ⏱ 1.2s",
+        "the identity rail carries the measure tail"
+    );
+    let tail = line.spans.last().ok_or("the tail is a span")?;
+    assert_eq!(
+        tail.hint,
+        StyleHint::Muted,
+        "the measure tail is one muted segment"
+    );
+
+    // -- Exec & Check: a plugin rail with no content keeps the summary row, and the
+    // measure rides after the summary.
+    let summary = entry(
+        "render_mermaid",
+        ToolSource::Unknown,
+        r#"{"content":"graph TD"}"#,
+        None,
+        Some(40),
+    );
+    assert_eq!(
+        text(&summary),
+        r#"render_mermaid → {"content":"graph TD"} ⏱ 40ms"#,
+        "the summary row carries the measure tail"
+    );
+
+    // -- Exec & Check: a builtin other than `nu` carries the tail after its summary.
+    let read = entry(
+        "read",
+        ToolSource::Builtin,
+        r#"{"path":"a.rs"}"#,
+        None,
+        Some(1_200),
+    );
+    assert_eq!(
+        text(&read),
+        "read → a.rs ⏱ 1.2s",
+        "a builtin summary carries the measure tail"
+    );
+
+    // -- Exec & Check: a running call carries no tail.
+    let running = entry(
+        "render_mermaid",
+        ToolSource::Unknown,
+        r#"{"content":"graph TD"}"#,
+        None,
+        None,
+    );
+    assert_eq!(
+        text(&running),
+        r#"render_mermaid → {"content":"graph TD"}"#,
+        "a running call carries no measure tail"
+    );
+
+    // -- Exec & Check: the `nu` rail keeps its own single segment.
+    let nu = entry(
+        "nu",
+        ToolSource::Builtin,
+        r#"{"command":"ls","timeout_seconds":30}"#,
+        None,
+        Some(1_200),
+    );
+    let nu_text = text(&nu);
+    assert_eq!(
+        nu_text.matches('⏱').count(),
+        1,
+        "the `nu` rail must carry exactly one measure segment: {nu_text:?}"
+    );
+    assert!(
+        nu_text.ends_with("⏱ 1.2s"),
+        "the `nu` rail keeps its measure in its own summary: {nu_text:?}"
+    );
     Ok(())
 }
 

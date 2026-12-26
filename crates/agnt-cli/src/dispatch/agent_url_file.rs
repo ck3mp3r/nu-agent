@@ -6,7 +6,7 @@
 //! the cache root, and the spawn flow polls that file and probes the card
 //! endpoint while the pane comes up.
 //!
-//! The root follows the plugin's own ladder (`plugins/teams/state.nu`): the
+//! The root follows the plugin's own ladder (`plugins/nu/teams/state.nu`): the
 //! `NU_AGENT_CACHE_HOME` override first, else the XDG cache base. The joined
 //! application directory is the plain `nu-agent`, never the `-dev` split of
 //! `APP_DIR_NAME`: the plugin joins that one literal name whatever binary wrote
