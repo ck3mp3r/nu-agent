@@ -81,30 +81,25 @@ async fn test_mock_expect_get_error() {
 }
 
 #[tokio::test]
-async fn test_mock_no_response_registered() {
+async fn test_mock_no_response_registered() -> Result<()> {
     let mock = MockHttpClient::default();
 
     let result = mock
         .post_json("http://example.com/unknown", serde_json::json!({}))
         .await;
-    assert!(result.is_err());
+    let err = result.err().ok_or("an unregistered POST must fail")?;
     assert!(
-        result
-            .unwrap_err()
-            .to_string()
-            .contains("no mock response registered"),
+        err.to_string().contains("no mock response registered"),
         "Should get 'no mock response registered' error"
     );
 
     let result2 = mock.get_bytes("http://example.com/unknown").await;
-    assert!(result2.is_err());
+    let err = result2.err().ok_or("an unregistered GET must fail")?;
     assert!(
-        result2
-            .unwrap_err()
-            .to_string()
-            .contains("no mock response registered"),
+        err.to_string().contains("no mock response registered"),
         "Should get 'no mock response registered' error"
     );
+    Ok(())
 }
 
 #[tokio::test]

@@ -1,10 +1,10 @@
 use serde_json::Value as JsonValue;
 use std::path::Path;
 
-use super::{ErrorRecord, ToolErrorKind, builtin_tool::BuiltinTool};
+use super::builtin_tool::{BlockingTool, CancelProbe};
+use super::{ErrorRecord, ToolErrorKind};
 use crate::tools::fs::core::{numbered_lines, split_lines_preserving_terminators};
 use crate::types::{ToolOutput, ToolResultContent};
-use agnt_kernel::bus::CancelTx;
 
 #[derive(Debug, serde::Deserialize)]
 struct ReadArgs {
@@ -17,14 +17,10 @@ struct ReadArgs {
 
 pub struct ReadTool;
 
-impl BuiltinTool for ReadTool {
+impl BlockingTool for ReadTool {
     const NAME: &'static str = "read";
 
-    async fn execute(
-        args: &JsonValue,
-        cwd: &Path,
-        _cancel: &CancelTx,
-    ) -> Result<ToolOutput, ErrorRecord> {
+    fn run(args: &JsonValue, cwd: &Path, _stop: &CancelProbe) -> Result<ToolOutput, ErrorRecord> {
         let args: ReadArgs = serde_json::from_value(args.clone()).map_err(|e| {
             ErrorRecord::new(
                 ToolErrorKind::InvalidArgs,

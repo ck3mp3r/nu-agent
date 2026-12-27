@@ -61,6 +61,7 @@ mod validation;
 
 use super::*;
 use crate::tools::handler::ToolErrorKind;
+use crate::tools::handler::builtin_tool::CancelProbe;
 use agnt_kernel::bus::CancelTx;
 
 use support::*;

@@ -79,7 +79,10 @@ fn test_interaction_abort_cancel_queue_less_confirms_on_the_second_press() -> Re
     );
     assert_eq!(state.phase, UiPhase::Idle);
     assert!(!state.abort.pending);
-    assert!(state.status.message.status_line().is_empty());
+    assert_eq!(
+        state.status.message.status_line(),
+        ESC_CANCEL_PENDING_STATUS
+    );
     assert_eq!(state.input.mode, InputMode::Insert);
     assert!(
         state.prompt_items().is_empty(),
@@ -279,7 +282,10 @@ fn test_interaction_abort_cancel_queue_less_queue_cycle_arms_confirms_and_restor
     );
     assert_eq!(state.phase, UiPhase::Idle);
     assert!(!state.abort.pending);
-    assert!(state.status.message.status_line().is_empty());
+    assert_eq!(
+        state.status.message.status_line(),
+        ESC_CANCEL_PENDING_STATUS
+    );
     assert_eq!(state.input.mode, InputMode::Insert);
     assert_eq!(
         state.pending_prompt_count(),

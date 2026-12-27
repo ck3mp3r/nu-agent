@@ -112,7 +112,7 @@ async fn journey_tool_result_truncated_at_configured_limit() -> Result<()> {
 // Gap 2B (wiring): Config::max_tool_result_bytes → BuiltinToolAdapter
 // ---------------------------------------------------------------------------
 
-/// Register a `grep` tool backed by a real `make_dynamic_tool::<GrepTool>` using the
+/// Register a `grep` tool backed by a real `make_blocking_tool::<GrepTool>` using the
 /// provided `max_tool_result_bytes` limit and temp directory (caller creates the file
 /// content inside `cwd`).  This is the only builtin-tool path we can exercise in
 /// `agnt-runtime` tests.
@@ -120,7 +120,7 @@ async fn grep_via_builtin_adapter(
     max_tool_result_bytes: usize,
     cwd: std::path::PathBuf,
 ) -> Result<ToolInfra> {
-    use crate::tools::handler::builtin_tool::make_dynamic_tool;
+    use crate::tools::handler::builtin_tool::make_blocking_tool;
     use crate::tools::handler::grep::GrepTool;
     use crate::types::ToolDefinition;
 
@@ -138,7 +138,7 @@ async fn grep_via_builtin_adapter(
     };
     let bus = crate::bus::Bus::default();
     let handle = rig::tool::server::ToolServer::new().run();
-    handle.add_dynamic_tool(make_dynamic_tool::<GrepTool>(
+    handle.add_dynamic_tool(make_blocking_tool::<GrepTool>(
         tool_def,
         cwd.clone(),
         max_tool_result_bytes,

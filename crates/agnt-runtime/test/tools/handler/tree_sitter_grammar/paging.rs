@@ -32,10 +32,10 @@ async fn paging_pages_concatenate_for_every_row_mode() -> Result<()> {
 
     // -- Exec & Check
     for mode in ["query", "refs", "nodes", "outline", "definitions"] {
-        let full = run_mode(mode, path, None, &stores, dir.path()).await?;
-        let page0 = run_mode(mode, path, Some((0, 2)), &stores, dir.path()).await?;
-        let page1 = run_mode(mode, path, Some((2, 2)), &stores, dir.path()).await?;
-        let capped = run_mode_legacy(mode, path, 2, &stores, dir.path()).await?;
+        let full = run_mode(mode, path, None, &stores, dir.path())?;
+        let page0 = run_mode(mode, path, Some((0, 2)), &stores, dir.path())?;
+        let page1 = run_mode(mode, path, Some((2, 2)), &stores, dir.path())?;
+        let capped = run_mode_legacy(mode, path, 2, &stores, dir.path())?;
 
         let full_rows = rows(mode, &full)?;
         let page0_rows = rows(mode, &page0)?;
@@ -81,9 +81,13 @@ async fn paging_past_the_end_is_an_empty_page() -> Result<()> {
         "language": "rust",
         "offset": 100
     });
-    let output = AstTool::run(&args, dir.path(), &CancelTx::new("test", 8), &stores)
-        .await
-        .map_err(|e| format!("definitions must succeed: {e:?}"))?;
+    let output = AstTool::run(
+        &args,
+        dir.path(),
+        &CancelProbe::new(&CancelTx::new("test", 8)),
+        &stores,
+    )
+    .map_err(|e| format!("definitions must succeed: {e:?}"))?;
     let face = <AstTool as GrammarTool>::model_face(&args, output.as_content());
     let found = tool_json(output)?;
 
@@ -115,9 +119,13 @@ async fn paging_an_outline_keeps_the_orphaned_entry_depth() -> Result<()> {
     });
 
     // -- Exec
-    let output = AstTool::run(&args, dir.path(), &CancelTx::new("test", 8), &stores)
-        .await
-        .map_err(|e| format!("outline must succeed: {e:?}"))?;
+    let output = AstTool::run(
+        &args,
+        dir.path(),
+        &CancelProbe::new(&CancelTx::new("test", 8)),
+        &stores,
+    )
+    .map_err(|e| format!("outline must succeed: {e:?}"))?;
     let face = <AstTool as GrammarTool>::model_face(&args, output.as_content());
     let found = tool_json(output)?;
 
@@ -152,9 +160,13 @@ async fn paging_at_the_max_offset_is_an_empty_page() -> Result<()> {
         let mut args = mode_args(mode, path)?;
         args["offset"] = serde_json::json!(usize::MAX - 1);
         args["limit"] = serde_json::json!(10);
-        let output = AstTool::run(&args, dir.path(), &CancelTx::new("test", 8), &stores)
-            .await
-            .map_err(|e| format!("case {mode}: the call must succeed: {e:?}"))?;
+        let output = AstTool::run(
+            &args,
+            dir.path(),
+            &CancelProbe::new(&CancelTx::new("test", 8)),
+            &stores,
+        )
+        .map_err(|e| format!("case {mode}: the call must succeed: {e:?}"))?;
         let found = tool_json(output)?;
 
         assert_eq!(rows(mode, &found)?.len(), 0, "case {mode}: empty page");
@@ -168,7 +180,7 @@ async fn paging_at_the_max_offset_is_an_empty_page() -> Result<()> {
 
 /// One row mode's answer for one page, or for the whole sequence when `page`
 /// is `None`.
-async fn run_mode(
+fn run_mode(
     mode: &str,
     path: &str,
     page: Option<(usize, usize)>,
@@ -180,11 +192,11 @@ async fn run_mode(
         args["offset"] = serde_json::json!(offset);
         args["limit"] = serde_json::json!(limit);
     }
-    run(args, stores, cwd).await
+    run(args, stores, cwd)
 }
 
 /// One row mode's answer under the legacy `max_matches` name.
-async fn run_mode_legacy(
+fn run_mode_legacy(
     mode: &str,
     path: &str,
     limit: usize,
@@ -193,17 +205,21 @@ async fn run_mode_legacy(
 ) -> Result<serde_json::Value> {
     let mut args = mode_args(mode, path)?;
     args["max_matches"] = serde_json::json!(limit);
-    run(args, stores, cwd).await
+    run(args, stores, cwd)
 }
 
-async fn run(
+fn run(
     args: serde_json::Value,
     stores: &GrammarStores,
     cwd: &std::path::Path,
 ) -> Result<serde_json::Value> {
-    let output = AstTool::run(&args, cwd, &CancelTx::new("test", 8), stores)
-        .await
-        .map_err(|e| format!("the call must succeed: {e:?}"))?;
+    let output = AstTool::run(
+        &args,
+        cwd,
+        &CancelProbe::new(&CancelTx::new("test", 8)),
+        stores,
+    )
+    .map_err(|e| format!("the call must succeed: {e:?}"))?;
     tool_json(output)
 }
 

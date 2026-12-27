@@ -26,6 +26,6 @@ pub(crate) use records::prompt_facts;
 pub(crate) use support::VISUAL_REQUIRES_TRANSCRIPT_FOCUS_STATUS;
 
 #[cfg(test)]
-pub(crate) use support::{ESC_ABORT_CONFIRM_STATUS, ESC_SETTLED_STATUS};
+pub(crate) use support::{ESC_ABORT_CONFIRM_STATUS, ESC_CANCEL_PENDING_STATUS, ESC_SETTLED_STATUS};
 
 // endregion: --- Modules

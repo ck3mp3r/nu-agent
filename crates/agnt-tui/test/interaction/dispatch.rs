@@ -30,7 +30,7 @@ use crate::{
     interaction::{
         cancel::CancelController,
         input::{TerminalEvent, TerminalKey, TerminalMouse},
-        reducer::{ESC_ABORT_CONFIRM_STATUS, ESC_SETTLED_STATUS},
+        reducer::{ESC_ABORT_CONFIRM_STATUS, ESC_CANCEL_PENDING_STATUS, ESC_SETTLED_STATUS},
     },
     state::{
         ActivePicker, AppState, InfoPanel, InputMode, InputState, McpServerState,

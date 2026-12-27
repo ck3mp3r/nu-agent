@@ -5,8 +5,8 @@ use agnt_kernel::bus::CancelTx;
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
-#[tokio::test]
-async fn read_execute_table() -> Result<()> {
+#[test]
+fn read_execute_table() -> Result<()> {
     // -- Setup & Fixtures
     struct Case {
         name: &'static str,
@@ -74,9 +74,7 @@ async fn read_execute_table() -> Result<()> {
         let mut args = case.args.clone();
         args["path"] = serde_json::json!(path.to_str().ok_or("temp path must be UTF-8")?);
 
-        let result = ReadTool::execute(&args, dir.path(), &CancelTx::new("test", 8))
-            .await
-            .map_err(|e| format!("{e:?}"))?;
+        let result = ReadTool::run(&args, dir.path(), &probe()).map_err(|e| format!("{e:?}"))?;
         let result = result
             .as_json()
             .ok_or("read must answer with one JSON block")?;
@@ -124,8 +122,8 @@ async fn read_execute_table() -> Result<()> {
 
 /// Line numbers are 1-based, so there is no line zero: the handler rejects the
 /// offset before it reads the file.
-#[tokio::test]
-async fn read_offset_zero_is_rejected() -> Result<()> {
+#[test]
+fn read_offset_zero_is_rejected() -> Result<()> {
     // -- Setup & Fixtures
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("test.txt");
@@ -136,8 +134,7 @@ async fn read_offset_zero_is_rejected() -> Result<()> {
     });
 
     // -- Exec
-    let error = ReadTool::execute(&args, dir.path(), &CancelTx::new("test", 8))
-        .await
+    let error = ReadTool::run(&args, dir.path(), &probe())
         .err()
         .ok_or("offset zero must be rejected")?;
 
@@ -151,14 +148,19 @@ async fn read_offset_zero_is_rejected() -> Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-async fn read_missing_file_returns_runtime_error() -> Result<()> {
+#[test]
+fn read_missing_file_returns_runtime_error() -> Result<()> {
+    // -- Setup & Fixtures
     let dir = tempfile::tempdir()?;
     let args = serde_json::json!({ "path": "/nonexistent/path/file.txt" });
-    let result = ReadTool::execute(&args, dir.path(), &CancelTx::new("test", 8)).await;
-    assert!(result.is_err());
-    assert_eq!(result.unwrap_err().kind, super::super::ToolErrorKind::Other);
 
+    // -- Exec
+    let error = ReadTool::run(&args, dir.path(), &probe())
+        .err()
+        .ok_or("a missing file must fail the call")?;
+
+    // -- Check
+    assert_eq!(error.kind, super::super::ToolErrorKind::Other);
     Ok(())
 }
 
@@ -323,6 +325,11 @@ fn read_model_face_falls_back_for_a_foreign_shape() -> Result<()> {
 }
 
 // region:    --- Test Support
+
+/// A probe over a fresh cancel channel nothing publishes on.
+fn probe() -> CancelProbe {
+    CancelProbe::new(&CancelTx::new("test", 8))
+}
 
 /// One structured read result, shaped exactly as the handler answers.
 fn read_payload(

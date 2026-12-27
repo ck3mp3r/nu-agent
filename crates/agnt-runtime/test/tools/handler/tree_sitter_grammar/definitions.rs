@@ -67,10 +67,9 @@ async fn definitions_entries_carry_positions() -> Result<()> {
     let found = AstTool::run(
         &serde_json::json!({"mode": "definitions", "path": path, "language": "rust"}),
         dir.path(),
-        &CancelTx::new("test", 8),
+        &CancelProbe::new(&CancelTx::new("test", 8)),
         &stores,
     )
-    .await
     .map_err(|e| format!("definitions must succeed: {e:?}"))?;
     let found = tool_json(found)?;
 
@@ -108,10 +107,9 @@ async fn definitions_headers_collapse_to_one_line() -> Result<()> {
     let found = AstTool::run(
         &serde_json::json!({"mode": "definitions", "path": path, "language": "rust"}),
         dir.path(),
-        &CancelTx::new("test", 8),
+        &CancelProbe::new(&CancelTx::new("test", 8)),
         &stores,
     )
-    .await
     .map_err(|e| format!("definitions must succeed: {e:?}"))?;
     let found = tool_json(found)?;
 
@@ -142,10 +140,9 @@ async fn definitions_lists_the_impl_method_with_its_header() -> Result<()> {
     let found = AstTool::run(
         &serde_json::json!({"mode": "definitions", "path": path, "language": "rust"}),
         dir.path(),
-        &CancelTx::new("test", 8),
+        &CancelProbe::new(&CancelTx::new("test", 8)),
         &stores,
     )
-    .await
     .map_err(|e| format!("definitions must succeed: {e:?}"))?;
     let found = tool_json(found)?;
 
@@ -184,10 +181,9 @@ async fn definitions_excludes_a_struct_expression() -> Result<()> {
     let found = AstTool::run(
         &serde_json::json!({"mode": "definitions", "path": path, "language": "rust"}),
         dir.path(),
-        &CancelTx::new("test", 8),
+        &CancelProbe::new(&CancelTx::new("test", 8)),
         &stores,
     )
-    .await
     .map_err(|e| format!("definitions must succeed: {e:?}"))?;
     let found = tool_json(found)?;
 
@@ -229,9 +225,13 @@ async fn definitions_caps_entries_and_reports_truncation() -> Result<()> {
     });
 
     // -- Exec
-    let output = AstTool::run(&args, dir.path(), &CancelTx::new("test", 8), &stores)
-        .await
-        .map_err(|e| format!("definitions must succeed: {e:?}"))?;
+    let output = AstTool::run(
+        &args,
+        dir.path(),
+        &CancelProbe::new(&CancelTx::new("test", 8)),
+        &stores,
+    )
+    .map_err(|e| format!("definitions must succeed: {e:?}"))?;
     let face = <AstTool as GrammarTool>::model_face(&args, output.as_content());
     let found = tool_json(output)?;
 
@@ -267,10 +267,9 @@ async fn definitions_under_the_default_cap_report_no_truncation() -> Result<()> 
     let output = AstTool::run(
         &serde_json::json!({"mode": "definitions", "path": path, "language": "rust"}),
         dir.path(),
-        &CancelTx::new("test", 8),
+        &CancelProbe::new(&CancelTx::new("test", 8)),
         &stores,
     )
-    .await
     .map_err(|e| format!("definitions must succeed: {e:?}"))?;
     let found = tool_json(output)?;
 

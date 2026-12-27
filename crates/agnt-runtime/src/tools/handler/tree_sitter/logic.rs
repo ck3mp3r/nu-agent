@@ -3,22 +3,28 @@ use std::path::Path;
 use serde_json::Value as JsonValue;
 use tree_sitter::{Query, QueryCursor, StreamingIterator};
 
-use agnt_kernel::bus::CancelTx;
+use super::super::builtin_tool::CancelProbe;
 
 use super::super::{ErrorRecord, ToolErrorKind, resolve_fs_path};
 use super::args::{NodesArgs, QueryArgs, RefsArgs, TreeArgs};
 use super::grammar::GrammarStores;
-use super::walk::{SourceFile, WalkTally, cancel_probe, walk_language_files};
+use super::walk::{SourceFile, WalkOutcome, WalkTally, walk_language_files};
 
 mod definitions;
 
 pub(super) use definitions::{definitions_logic, outline_logic};
 
+/// The record a stopped walk answers: the call produced no result, so no partial
+/// row list rides back.
+pub(super) fn cancelled() -> ErrorRecord {
+    ErrorRecord::new(ToolErrorKind::Cancelled, "ast cancelled by user")
+}
+
 pub(super) fn query_logic(
     stores: &GrammarStores,
     args: &QueryArgs,
     cwd: &Path,
-    cancel: &CancelTx,
+    stop: &CancelProbe,
 ) -> Result<JsonValue, ErrorRecord> {
     let resolved = resolve_fs_path(&args.path, cwd);
     let language = args.language.as_str();
@@ -43,12 +49,12 @@ pub(super) fn query_logic(
             })?),
             None => None,
         };
-        walk_language_files(
+        let outcome = walk_language_files(
             stores,
             &resolved,
             language,
             &mut tally,
-            &mut cancel_probe(cancel),
+            &mut || stop.stop(),
             |file, text, tree, tally| {
                 if let Some(query) = &query {
                     let parsed = SourceFile {
@@ -60,6 +66,9 @@ pub(super) fn query_logic(
                 }
             },
         );
+        if matches!(outcome, WalkOutcome::Cancelled) {
+            return Err(cancelled());
+        }
         return Ok(serde_json::json!({
             "file": args.path,
             "language": language,
@@ -179,7 +188,7 @@ pub(super) fn nodes_logic(
     stores: &GrammarStores,
     args: &NodesArgs,
     cwd: &Path,
-    cancel: &CancelTx,
+    stop: &CancelProbe,
 ) -> Result<JsonValue, ErrorRecord> {
     let resolved = resolve_fs_path(&args.path, cwd);
     let language = args.language.as_str();
@@ -190,12 +199,12 @@ pub(super) fn nodes_logic(
 
     if resolved.is_dir() {
         let mut tally = WalkTally::capped(limit);
-        walk_language_files(
+        let outcome = walk_language_files(
             stores,
             &resolved,
             language,
             &mut tally,
-            &mut cancel_probe(cancel),
+            &mut || stop.stop(),
             |file, text, tree, tally| {
                 let parsed = SourceFile {
                     file: Some(file),
@@ -205,6 +214,9 @@ pub(super) fn nodes_logic(
                 nodes_file(args, &parsed, include_text, tally, &mut nodes);
             },
         );
+        if matches!(outcome, WalkOutcome::Cancelled) {
+            return Err(cancelled());
+        }
         return Ok(serde_json::json!({
             "file": args.path,
             "language": language,
@@ -289,7 +301,7 @@ pub(super) fn refs_logic(
     stores: &GrammarStores,
     args: &RefsArgs,
     cwd: &Path,
-    cancel: &CancelTx,
+    stop: &CancelProbe,
 ) -> Result<JsonValue, ErrorRecord> {
     let resolved = resolve_fs_path(&args.path, cwd);
     let language = args.language.as_str();
@@ -299,12 +311,12 @@ pub(super) fn refs_logic(
 
     if resolved.is_dir() {
         let mut tally = WalkTally::capped(limit);
-        walk_language_files(
+        let outcome = walk_language_files(
             stores,
             &resolved,
             language,
             &mut tally,
-            &mut cancel_probe(cancel),
+            &mut || stop.stop(),
             |file, text, tree, tally| {
                 let parsed = SourceFile {
                     file: Some(file),
@@ -314,6 +326,9 @@ pub(super) fn refs_logic(
                 refs_file(args, &parsed, tally, &mut matches);
             },
         );
+        if matches!(outcome, WalkOutcome::Cancelled) {
+            return Err(cancelled());
+        }
         return Ok(serde_json::json!({
             "file": args.path,
             "language": language,

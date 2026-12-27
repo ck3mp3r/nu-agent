@@ -43,7 +43,10 @@ fn test_input_matrix_confirming_escape_cancels_and_restores() -> Result<()> {
     assert_eq!(state.phase, UiPhase::Idle);
     assert!(!state.input_locked);
     assert_eq!(state.input.restored_input_text.as_deref(), Some("queued"));
-    assert!(state.status.message.status_line().is_empty());
+    assert_eq!(
+        state.status.message.status_line(),
+        ESC_CANCEL_PENDING_STATUS
+    );
     Ok(())
 }
 

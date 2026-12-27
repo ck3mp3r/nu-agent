@@ -27,7 +27,10 @@ fn busy_escape_abort_table() -> Result<()> {
     );
     assert!(changed);
     assert!(cancel_controller.is_cancel_requested());
-    assert!(state.status.message.status_line().is_empty());
+    assert_eq!(
+        state.status.message.status_line(),
+        ESC_CANCEL_PENDING_STATUS
+    );
 
     // The first escape in busy normal sets abort pending with the exact status text.
     let (mut state, cancel_controller) = busy_state_with_controller();
@@ -51,7 +54,10 @@ fn busy_escape_abort_table() -> Result<()> {
     assert!(changed);
     assert!(cancel_controller.is_cancel_requested());
     assert_eq!(state.input.mode, InputMode::Insert);
-    assert!(state.status.message.status_line().is_empty());
+    assert_eq!(
+        state.status.message.status_line(),
+        ESC_CANCEL_PENDING_STATUS
+    );
     Ok(())
 }
 
@@ -96,7 +102,10 @@ fn test_interaction_abort_cancel_esc_with_card_arms_then_confirms() -> Result<()
     assert!(cancel_controller.is_cancel_requested());
     assert_eq!(state.phase, UiPhase::Idle);
     assert!(!state.abort.pending);
-    assert!(state.status.message.status_line().is_empty());
+    assert_eq!(
+        state.status.message.status_line(),
+        ESC_CANCEL_PENDING_STATUS
+    );
     assert!(
         !state.permission.has_prompt(),
         "confirming the cancel must close the card immediately"

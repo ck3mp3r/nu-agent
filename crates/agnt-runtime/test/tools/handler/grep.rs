@@ -1,6 +1,7 @@
 use super::*;
+use crate::bus::Bus;
 use crate::types::ToolResultContent;
-use agnt_kernel::bus::CancelTx;
+use agnt_kernel::bus::{CancelEvent, CancelTx};
 use std::io::Write;
 use tempfile::tempdir;
 
@@ -9,8 +10,8 @@ type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 const TEN_MATCH_LINES: &str = "match line 1\nmatch line 2\nmatch line 3\nmatch line 4\nmatch line 5\n\
      match line 6\nmatch line 7\nmatch line 8\nmatch line 9\nmatch line 10\n";
 
-#[tokio::test]
-async fn grep_search_behavior_table() -> Result<()> {
+#[test]
+fn grep_search_behavior_table() -> Result<()> {
     // -- Setup & Fixtures
     struct Case {
         name: &'static str,
@@ -124,9 +125,7 @@ async fn grep_search_behavior_table() -> Result<()> {
         let mut args = case.args.clone();
         args["path"] = serde_json::json!(dir.path().to_str().ok_or("temp path must be UTF-8")?);
 
-        let result = GrepTool::execute(&args, dir.path(), &CancelTx::new("test", 8))
-            .await
-            .map_err(|e| format!("{e:?}"))?;
+        let result = GrepTool::run(&args, dir.path(), &probe()).map_err(|e| format!("{e:?}"))?;
         let result = result
             .as_json()
             .ok_or("grep must answer with one JSON block")?;
@@ -173,30 +172,28 @@ async fn grep_search_behavior_table() -> Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-async fn grep_invalid_regex_returns_validation_error() -> Result<()> {
+#[test]
+fn grep_invalid_regex_returns_validation_error() -> Result<()> {
     let dir = tempdir()?;
     let args = serde_json::json!({"pattern": "[invalid", "path": dir.path().to_str().ok_or("temp path must be UTF-8")?});
-    let err = GrepTool::execute(&args, dir.path(), &CancelTx::new("test", 8))
-        .await
-        .unwrap_err();
+    let err = GrepTool::run(&args, dir.path(), &probe())
+        .err()
+        .ok_or("an invalid regex must fail")?;
     assert_eq!(err.kind, ToolErrorKind::InvalidArgs);
     assert!(err.message.contains("Invalid regex pattern"));
 
     Ok(())
 }
 
-#[tokio::test]
-async fn grep_searches_subdirectories_recursively() -> Result<()> {
+#[test]
+fn grep_searches_subdirectories_recursively() -> Result<()> {
     let dir = tempdir()?;
     let sub = dir.path().join("subdir");
     std::fs::create_dir(&sub)?;
     std::fs::write(sub.join("nested.rs"), "deep_match\n")?;
 
     let args = serde_json::json!({"pattern": "deep_match", "path": dir.path().to_str().ok_or("temp path must be UTF-8")?});
-    let result = GrepTool::execute(&args, dir.path(), &CancelTx::new("test", 8))
-        .await
-        .map_err(|e| format!("{e:?}"))?;
+    let result = GrepTool::run(&args, dir.path(), &probe()).map_err(|e| format!("{e:?}"))?;
     let result = result
         .as_json()
         .ok_or("grep must answer with one JSON block")?;
@@ -214,20 +211,53 @@ async fn grep_searches_subdirectories_recursively() -> Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-async fn grep_skips_binary_files_without_error() -> Result<()> {
+#[test]
+fn grep_skips_binary_files_without_error() -> Result<()> {
     let dir = tempdir()?;
     let mut f = std::fs::File::create(dir.path().join("binary.bin"))?;
     f.write_all(&[0u8, 1u8, 2u8, 0u8])?;
     std::fs::write(dir.path().join("normal.rs"), "no match here\n")?;
 
     let args = serde_json::json!({"pattern": "anything", "path": dir.path().to_str().ok_or("temp path must be UTF-8")?});
-    let result = GrepTool::execute(&args, dir.path(), &CancelTx::new("test", 8)).await;
+    let result = GrepTool::run(&args, dir.path(), &probe());
     assert!(
         result.is_ok(),
         "should not error on binary files: {result:?}"
     );
 
+    Ok(())
+}
+
+/// A cancel published while the search runs stops it at the next entry: the
+/// answer is the not-run kind, not a partial match list.
+#[tokio::test]
+async fn grep_stops_on_a_cancel() -> Result<()> {
+    // -- Setup & Fixtures
+    let dir = tempdir()?;
+    std::fs::write(dir.path().join("match.rs"), "needle\n")?;
+    let bus = Bus::default();
+    let stop = CancelProbe::new(bus.cancel());
+    bus.cancel()
+        .send(CancelEvent::Requested)
+        .await
+        .map_err(|error| format!("the cancel must reach the probe: {error}"))?;
+    let args = serde_json::json!({
+        "pattern": "needle",
+        "path": dir.path().to_str().ok_or("temp path must be UTF-8")?,
+    });
+
+    // -- Exec
+    let error = GrepTool::run(&args, dir.path(), &stop)
+        .err()
+        .ok_or("a stopped grep must answer an error")?;
+
+    // -- Check
+    assert_eq!(error.kind, ToolErrorKind::Cancelled, "kind: {error:?}");
+    assert!(
+        error.message.contains("grep cancelled by user"),
+        "message must carry the cancel, got: {}",
+        error.message
+    );
     Ok(())
 }
 
@@ -319,7 +349,65 @@ fn grep_model_face_falls_back_for_a_foreign_shape() -> Result<()> {
     Ok(())
 }
 
+/// The walk honours ignore files and skips hidden entries by default; the
+/// `include_ignored` flag turns both filters off, `.git/` included.
+#[test]
+fn grep_include_ignored_table() -> Result<()> {
+    // -- Setup & Fixtures
+    let dir = tempdir()?;
+    std::fs::create_dir_all(dir.path().join(".hidden"))?;
+    std::fs::create_dir_all(dir.path().join(".git"))?;
+    std::fs::write(dir.path().join("kept.rs"), "needle\n")?;
+    std::fs::write(dir.path().join("ignored.rs"), "needle\n")?;
+    std::fs::write(dir.path().join(".hidden/x.rs"), "needle\n")?;
+    std::fs::write(dir.path().join(".git/o.rs"), "needle\n")?;
+    std::fs::write(dir.path().join(".ignore"), "ignored.rs\n")?;
+    let root = dir.path().to_str().ok_or("temp path must be UTF-8")?;
+
+    let cases: Vec<(&str, Option<bool>, Vec<&str>)> = vec![
+        ("flag absent", None, vec!["kept.rs"]),
+        ("flag off", Some(false), vec!["kept.rs"]),
+        (
+            "flag on",
+            Some(true),
+            vec![".git/o.rs", ".hidden/x.rs", "ignored.rs", "kept.rs"],
+        ),
+    ];
+
+    // -- Exec & Check
+    for (name, include_ignored, expected) in cases {
+        let mut args = serde_json::json!({"pattern": "needle", "path": root});
+        if let Some(flag) = include_ignored {
+            args["include_ignored"] = serde_json::json!(flag);
+        }
+        let result = GrepTool::run(&args, dir.path(), &probe()).map_err(|e| format!("{e:?}"))?;
+        let result = result
+            .as_json()
+            .ok_or("grep must answer with one JSON block")?;
+        let mut files: Vec<&str> = result["matches"]
+            .as_array()
+            .ok_or("matches must be an array")?
+            .iter()
+            .map(|hit| hit["file"].as_str().ok_or("file must be a string"))
+            .collect::<core::result::Result<_, _>>()?;
+        files.sort();
+
+        assert_eq!(files, expected, "case '{name}': files");
+    }
+    Ok(())
+}
+
+// The ignore-file cases live in their own file: this one has reached the
+// test-file size limit.
+#[path = "grep/ignore.rs"]
+mod ignore;
+
 // region:    --- Test Support
+
+/// A probe over a fresh cancel channel nothing publishes on.
+fn probe() -> CancelProbe {
+    CancelProbe::new(&CancelTx::new("test", 8))
+}
 
 /// One structured grep result, shaped exactly as the handler answers.
 fn grep_payload(

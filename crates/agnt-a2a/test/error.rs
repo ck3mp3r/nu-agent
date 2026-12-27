@@ -1,6 +1,8 @@
 use super::*;
 use serde_json::json;
 
+type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
+
 // ---------------------------------------------------------------------------
 // A2aError — Display output for every variant
 // ---------------------------------------------------------------------------
@@ -83,16 +85,18 @@ fn display_internal() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn from_serde_json_error() {
+fn from_serde_json_error() -> Result<()> {
     let invalid = r#"not valid json"#;
-    let json_err: serde_json::Error =
-        serde_json::from_str::<serde_json::Value>(invalid).unwrap_err();
+    let json_err: serde_json::Error = serde_json::from_str::<serde_json::Value>(invalid)
+        .err()
+        .ok_or("invalid json must fail to parse")?;
     let a2a_err: A2aError = json_err.into();
     assert!(
         a2a_err.to_string().contains("serialization error:"),
         "expected serialization error prefix, got: {}",
         a2a_err
     );
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------

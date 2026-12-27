@@ -63,8 +63,8 @@ fn edit_model_face_falls_back_for_a_foreign_shape() -> Result<()> {
 /// WHEN any edit failure record routes through `IntoExecutionError`, THEN the
 /// model output is the record's own sentence as plain text: no JSON envelope
 /// around it, and nothing else in the face.
-#[tokio::test]
-async fn edit_failures_give_the_model_the_plain_sentence() -> Result<()> {
+#[test]
+fn edit_failures_give_the_model_the_plain_sentence() -> Result<()> {
     // -- Setup & Fixtures: a miss, a version on a search_replace, a create
     // conflict, and an io failure — the four shapes the failure paths produce.
     enum Fixture {
@@ -135,8 +135,7 @@ async fn edit_failures_give_the_model_the_plain_sentence() -> Result<()> {
             }),
         };
 
-        let record = EditTool::execute(&args, dir.path(), &CancelTx::new("test", 8))
-            .await
+        let record = EditTool::run(&args, dir.path(), &probe())
             .err()
             .ok_or("this edit must fail the tool call")?;
         let message = record.message.clone();

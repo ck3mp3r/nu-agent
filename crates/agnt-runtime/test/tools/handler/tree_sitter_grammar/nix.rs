@@ -39,10 +39,9 @@ async fn definitions_reports_bindings_through_the_field_shape_row() -> Result<()
     let found = AstTool::run(
         &serde_json::json!({"mode": "definitions", "path": path, "language": NIX}),
         dir.path(),
-        &CancelTx::new("test", 8),
+        &CancelProbe::new(&CancelTx::new("test", 8)),
         &stores,
     )
-    .await
     .map_err(|e| format!("definitions must succeed: {e:?}"))?;
     let found = tool_json(found)?;
 
@@ -91,10 +90,9 @@ async fn outline_reports_bindings_through_the_field_shape_row() -> Result<()> {
     let outline = AstTool::run(
         &serde_json::json!({"mode": "outline", "path": path, "language": NIX}),
         dir.path(),
-        &CancelTx::new("test", 8),
+        &CancelProbe::new(&CancelTx::new("test", 8)),
         &stores,
     )
-    .await
     .map_err(|e| format!("outline must succeed: {e:?}"))?;
     let outline = tool_json(outline)?;
 

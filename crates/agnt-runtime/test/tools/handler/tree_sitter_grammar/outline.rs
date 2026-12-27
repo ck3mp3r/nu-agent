@@ -80,10 +80,9 @@ async fn outline_entries_carry_positions() -> Result<()> {
     let outline = AstTool::run(
         &serde_json::json!({"mode": "outline", "path": path, "language": "rust"}),
         dir.path(),
-        &CancelTx::new("test", 8),
+        &CancelProbe::new(&CancelTx::new("test", 8)),
         &stores,
     )
-    .await
     .map_err(|e| format!("outline must succeed: {e:?}"))?;
     let outline = tool_json(outline)?;
 
@@ -121,10 +120,9 @@ async fn outline_descends_through_an_unnamed_container() -> Result<()> {
     let outline = AstTool::run(
         &serde_json::json!({"mode": "outline", "path": path, "language": "rust"}),
         dir.path(),
-        &CancelTx::new("test", 8),
+        &CancelProbe::new(&CancelTx::new("test", 8)),
         &stores,
     )
-    .await
     .map_err(|e| format!("outline must succeed: {e:?}"))?;
     let outline = tool_json(outline)?;
 
@@ -162,10 +160,9 @@ async fn outline_excludes_a_declaration_without_a_body() -> Result<()> {
     let outline = AstTool::run(
         &serde_json::json!({"mode": "outline", "path": path, "language": "rust"}),
         dir.path(),
-        &CancelTx::new("test", 8),
+        &CancelProbe::new(&CancelTx::new("test", 8)),
         &stores,
     )
-    .await
     .map_err(|e| format!("outline must succeed: {e:?}"))?;
     let outline = tool_json(outline)?;
 
@@ -205,10 +202,9 @@ async fn outline_excludes_a_struct_expression() -> Result<()> {
     let outline = AstTool::run(
         &serde_json::json!({"mode": "outline", "path": path, "language": "rust"}),
         dir.path(),
-        &CancelTx::new("test", 8),
+        &CancelProbe::new(&CancelTx::new("test", 8)),
         &stores,
     )
-    .await
     .map_err(|e| format!("outline must succeed: {e:?}"))?;
     let outline = tool_json(outline)?;
 
@@ -259,9 +255,13 @@ async fn outline_caps_entries_across_nesting_levels() -> Result<()> {
             "language": "rust",
             "max_matches": cap
         });
-        let output = AstTool::run(&args, dir.path(), &CancelTx::new("test", 8), &stores)
-            .await
-            .map_err(|e| format!("outline must succeed: {e:?}"))?;
+        let output = AstTool::run(
+            &args,
+            dir.path(),
+            &CancelProbe::new(&CancelTx::new("test", 8)),
+            &stores,
+        )
+        .map_err(|e| format!("outline must succeed: {e:?}"))?;
         let face = <AstTool as GrammarTool>::model_face(&args, output.as_content());
         let found = tool_json(output)?;
         let entries = definitions(&found)?;

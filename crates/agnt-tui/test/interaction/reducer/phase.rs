@@ -74,7 +74,10 @@ fn abort_flow_table() {
     assert!(!state.abort.pending);
     assert_eq!(state.input.mode, InputMode::Insert);
     assert_eq!(state.scroll.pane_focus, PaneFocus::Input);
-    assert!(state.status.message.status_line().is_empty());
+    assert_eq!(
+        state.status.message.status_line(),
+        ESC_CANCEL_PENDING_STATUS
+    );
     // cancel no longer pushes a spacer — the unified rule separates blocks
     assert_eq!(state.transcript.len(), before_markers);
 

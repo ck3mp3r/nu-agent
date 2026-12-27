@@ -24,7 +24,7 @@ mod range;
 // endregion: --- Modules
 
 use super::*;
-use crate::tools::handler::builtin_tool::{BuiltinTool, Previewable};
+use crate::tools::handler::builtin_tool::{BlockingTool, CancelProbe, Previewable};
 use crate::types::ToolResultContent;
 use agnt_kernel::bus::CancelTx;
 
@@ -32,3 +32,8 @@ type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
 // A sub-file's `super::` is this module root, so the imports and the `Result`
 // alias the three suites share are declared here.
+
+/// A probe over a fresh cancel channel nothing publishes on.
+fn probe() -> CancelProbe {
+    CancelProbe::new(&CancelTx::new("test", 8))
+}

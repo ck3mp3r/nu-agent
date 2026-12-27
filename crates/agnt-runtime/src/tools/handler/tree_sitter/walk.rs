@@ -9,8 +9,6 @@ use std::path::Path;
 
 use tree_sitter::Tree;
 
-use agnt_kernel::bus::CancelTx;
-
 use super::grammar::GrammarStores;
 use super::languages::language_for_extension;
 use super::page::Page;
@@ -94,6 +92,17 @@ impl WalkTally {
     }
 }
 
+/// Whether the walk reached its last entry or a cancel stopped it.
+///
+/// The cap ends the walk with a truncated answer; a cancel ends the call with the
+/// kernel's cancelled error, so the caller tells the two apart.
+pub(super) enum WalkOutcome {
+    /// The walk ran out of entries, or the cap ended it: the answer is returned.
+    Finished,
+    /// The cancel probe said stop: the call answers `Cancelled`.
+    Cancelled,
+}
+
 /// One parsed file a row mode reads: its path relative to the walk root (`None`
 /// in a single-file answer), its source text, and its parsed tree.
 pub(super) struct SourceFile<'a> {
@@ -106,21 +115,13 @@ pub(super) struct SourceFile<'a> {
 
 // region:    --- Functions
 
-/// The cancel check a walk runs before each file.
-///
-/// The probe subscribes first, so a request published after the walk starts is
-/// observed; a request published before the walk began is not replayed.
-pub(super) fn cancel_probe(cancel: &CancelTx) -> impl FnMut() -> bool + '_ {
-    let mut rx = cancel.subscribe();
-    move || rx.try_recv().is_ok()
-}
-
 /// Walk `root` and hand every file whose extension maps to `language` to
 /// `collect`.
 ///
 /// A file that does not read, decode, or parse counts in `unreadable` and the
-/// walk moves on. `stop` is polled before each file: when it says stop, or the
-/// cap is already met, the walk ends and `truncated` records it.
+/// walk moves on. `stop` is polled before each file: when it says stop the walk
+/// ends, records the stop in `truncated`, and answers `Cancelled`; when the cap
+/// is already met the walk ends with a truncated answer.
 pub(super) fn walk_language_files<F, S>(
     stores: &GrammarStores,
     root: &Path,
@@ -128,7 +129,8 @@ pub(super) fn walk_language_files<F, S>(
     tally: &mut WalkTally,
     stop: &mut S,
     mut collect: F,
-) where
+) -> WalkOutcome
+where
     F: FnMut(&str, &str, &Tree, &mut WalkTally),
     S: FnMut() -> bool,
 {
@@ -136,11 +138,17 @@ pub(super) fn walk_language_files<F, S>(
 
     let mut walk = WalkBuilder::new(root);
     walk.standard_filters(true);
+    // An ignore file applies outside a git repository too.
+    walk.require_git(false);
 
     for entry in walk.build() {
-        if tally.full() || stop() {
+        if stop() {
             tally.truncated = true;
-            return;
+            return WalkOutcome::Cancelled;
+        }
+        if tally.full() {
+            tally.truncated = true;
+            return WalkOutcome::Finished;
         }
         let Ok(entry) = entry else { continue };
         if entry.file_type().is_some_and(|ft| ft.is_dir()) {
@@ -167,6 +175,7 @@ pub(super) fn walk_language_files<F, S>(
     if tally.total > tally.kept {
         tally.truncated = true;
     }
+    WalkOutcome::Finished
 }
 
 // endregion: --- Functions

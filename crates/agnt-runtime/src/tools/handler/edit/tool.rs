@@ -4,7 +4,8 @@ use std::path::Path;
 
 use serde_json::Value as JsonValue;
 
-use super::super::{ErrorRecord, ToolErrorKind, builtin_tool::BuiltinTool};
+use super::super::builtin_tool::{BlockingTool, CancelProbe};
+use super::super::{ErrorRecord, ToolErrorKind};
 use super::errors::{create_conflict_error, map_mutate_error};
 use super::misses::search_miss_error;
 use super::resolve::resolve_edit_operation;
@@ -12,7 +13,6 @@ use super::response::{edit_preview_diff, embed_diff};
 use super::types::{EditArgs, EditToolMode, ResolvedEditOperation, parse_edit_mode};
 use crate::tools::fs::core::apply_search_replace_edit;
 use crate::types::{ToolOutput, ToolResultContent};
-use agnt_kernel::bus::CancelTx;
 
 pub struct EditTool;
 
@@ -31,14 +31,10 @@ fn edit_shape(content: &[ToolResultContent]) -> Option<EditFace> {
     serde_json::from_value(value.clone()).ok()
 }
 
-impl BuiltinTool for EditTool {
+impl BlockingTool for EditTool {
     const NAME: &'static str = "edit";
 
-    async fn execute(
-        args: &JsonValue,
-        cwd: &Path,
-        _cancel: &CancelTx,
-    ) -> Result<ToolOutput, ErrorRecord> {
+    fn run(args: &JsonValue, cwd: &Path, stop: &CancelProbe) -> Result<ToolOutput, ErrorRecord> {
         let edit_args: EditArgs = serde_json::from_value(args.clone()).map_err(|e| {
             ErrorRecord::new(
                 ToolErrorKind::InvalidArgs,
@@ -65,6 +61,9 @@ impl BuiltinTool for EditTool {
                         .contract_response(&edit_args.path, mode, false, None)
                         .into()),
                     EditToolMode::Apply => {
+                        if stop.stop() {
+                            return Err(cancelled());
+                        }
                         if !plan.would_change {
                             return Err(search_miss_error(
                                 &edit_args.path,
@@ -118,6 +117,9 @@ impl BuiltinTool for EditTool {
                         .contract_response(&edit_args.path, mode, false, None)
                         .into()),
                     EditToolMode::Apply => {
+                        if stop.stop() {
+                            return Err(cancelled());
+                        }
                         let preview_diff = edit_preview_diff(&edit_args.path, &plan);
 
                         let summary = match crate::tools::fs::core::apply_line_range_edit(
@@ -155,6 +157,9 @@ impl BuiltinTool for EditTool {
                         .contract_response(&edit_args.path, mode, false, None)
                         .into()),
                     EditToolMode::Apply => {
+                        if stop.stop() {
+                            return Err(cancelled());
+                        }
                         if plan.conflict {
                             return Err(create_conflict_error(&edit_args.path));
                         }
@@ -195,3 +200,13 @@ impl BuiltinTool for EditTool {
         face.diff
     }
 }
+
+// region:    --- Support
+
+/// The record a stopped edit answers: the call wrote nothing, so no diff rides
+/// back.
+fn cancelled() -> ErrorRecord {
+    ErrorRecord::new(ToolErrorKind::Cancelled, "edit cancelled by user")
+}
+
+// endregion: --- Support

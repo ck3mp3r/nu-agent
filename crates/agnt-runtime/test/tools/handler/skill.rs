@@ -4,8 +4,8 @@ use agnt_kernel::bus::CancelTx;
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
-#[tokio::test]
-async fn skill_lookup_table() -> Result<()> {
+#[test]
+fn skill_lookup_table() -> Result<()> {
     // -- Setup & Fixtures
     let dir = tempfile::tempdir()?;
     let skills_dir = dir.path().join(".agents").join("skills");
@@ -20,9 +20,7 @@ async fn skill_lookup_table() -> Result<()> {
     // -- Exec & Check
     for (name, skill_name, expected_found) in cases {
         let args = serde_json::json!({ "name": skill_name });
-        let result = SkillTool::execute(&args, dir.path(), &CancelTx::new("test", 8))
-            .await
-            .map_err(|e| format!("{e:?}"))?;
+        let result = SkillTool::run(&args, dir.path(), &probe()).map_err(|e| format!("{e:?}"))?;
         let result = result
             .as_json()
             .ok_or("skill must answer with one JSON block")?;
@@ -44,16 +42,19 @@ async fn skill_lookup_table() -> Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-async fn skill_missing_name_arg_returns_validation_error() -> Result<()> {
+#[test]
+fn skill_missing_name_arg_returns_validation_error() -> Result<()> {
+    // -- Setup & Fixtures
     let dir = tempfile::tempdir()?;
     let args = serde_json::json!({});
-    let result = SkillTool::execute(&args, dir.path(), &CancelTx::new("test", 8)).await;
-    assert!(result.is_err());
-    assert_eq!(
-        result.unwrap_err().kind,
-        super::super::ToolErrorKind::InvalidArgs
-    );
+
+    // -- Exec
+    let error = SkillTool::run(&args, dir.path(), &probe())
+        .err()
+        .ok_or("a call without a name must be rejected")?;
+
+    // -- Check
+    assert_eq!(error.kind, super::super::ToolErrorKind::InvalidArgs);
     Ok(())
 }
 
@@ -139,6 +140,11 @@ fn skill_model_face_falls_back_for_a_foreign_shape() -> Result<()> {
 }
 
 // region:    --- Test Support
+
+/// A probe over a fresh cancel channel nothing publishes on.
+fn probe() -> CancelProbe {
+    CancelProbe::new(&CancelTx::new("test", 8))
+}
 
 /// One structured hit, shaped exactly as the handler answers.
 fn skill_found_payload(name: &str, source: &str, path: &str, content: &str) -> ToolResultContent {

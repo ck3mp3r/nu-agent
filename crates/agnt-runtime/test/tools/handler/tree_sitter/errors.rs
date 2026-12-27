@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::tools::handler::ToolErrorKind;
+use crate::tools::handler::builtin_tool::CancelProbe;
 use agnt_kernel::bus::CancelTx;
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
@@ -71,10 +72,14 @@ async fn ast_tool_missing_required_arg_table() -> Result<()> {
         args["path"] = serde_json::json!(path.to_str().ok_or("temp path must be UTF-8")?);
         let stores = GrammarStores::default();
 
-        let err = AstTool::run(&args, dir.path(), &CancelTx::new("test", 8), &stores)
-            .await
-            .err()
-            .ok_or_else(|| format!("case '{}': the call must fail", case.name))?;
+        let err = AstTool::run(
+            &args,
+            dir.path(),
+            &CancelProbe::new(&CancelTx::new("test", 8)),
+            &stores,
+        )
+        .err()
+        .ok_or_else(|| format!("case '{}': the call must fail", case.name))?;
         assert_eq!(
             err.kind,
             ToolErrorKind::InvalidArgs,
@@ -155,10 +160,14 @@ async fn ast_tool_file_error_table() -> Result<()> {
             "language": "rust",
             "query": "(function_item)",
         });
-        let err = AstQueryTool::run(&args, dir.path(), &CancelTx::new("test", 8), &stores)
-            .await
-            .err()
-            .ok_or_else(|| format!("case '{}': the call must fail", case.name))?;
+        let err = AstQueryTool::run(
+            &args,
+            dir.path(),
+            &CancelProbe::new(&CancelTx::new("test", 8)),
+            &stores,
+        )
+        .err()
+        .ok_or_else(|| format!("case '{}': the call must fail", case.name))?;
         assert_eq!(err.kind, ToolErrorKind::Other, "case '{}': kind", case.name);
         for fragment in &case.must_contain {
             assert!(

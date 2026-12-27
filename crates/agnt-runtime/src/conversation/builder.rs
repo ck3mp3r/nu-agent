@@ -111,7 +111,7 @@ pub fn builtin_tool_definitions() -> Result<Vec<ToolDefinition>, EmptyToolName> 
         },        ToolDefinition {
             annotations: ToolAnnotations::default(),
             name: ToolName::new("grep")?,
-            description: "Search file contents recursively using a regex pattern. Respects .gitignore. Returns structured matches with file path, line number, and line content.".to_string(),
+            description: "Search file contents recursively using a regex pattern. Respects ignore files and skips hidden entries unless include_ignored is true. Returns structured matches with file path, line number, and line content.".to_string(),
             parameters: json!({
                 "type": "object",
                 "properties": {
@@ -134,6 +134,10 @@ pub fn builtin_tool_definitions() -> Result<Vec<ToolDefinition>, EmptyToolName> 
                     "max_results": {
                         "type": "integer",
                         "description": "Maximum number of matches to return. Default 200."
+                    },
+                    "include_ignored": {
+                        "type": "boolean",
+                        "description": "If true, also walk hidden entries (dot-directories, including .git) and entries an ignore file excludes. Default false: both are skipped."
                     }
                 },
                 "required": ["pattern"]
@@ -142,7 +146,7 @@ pub fn builtin_tool_definitions() -> Result<Vec<ToolDefinition>, EmptyToolName> 
         ToolDefinition {
             annotations: ToolAnnotations::default(),
             name: ToolName::new("glob")?,
-            description: "Find files matching a glob pattern. Respects .gitignore. Returns matching file paths relative to the search root. Use patterns like '**/*.rs' or 'src/**/*.{ts,tsx}'.".to_string(),
+            description: "Find files matching a glob pattern. Respects ignore files and skips hidden entries unless include_ignored is true. Returns matching file paths relative to the search root. Use patterns like '**/*.rs' or 'src/**/*.{ts,tsx}'.".to_string(),
             parameters: json!({
                 "type": "object",
                 "properties": {
@@ -153,6 +157,14 @@ pub fn builtin_tool_definitions() -> Result<Vec<ToolDefinition>, EmptyToolName> 
                     "path": {
                         "type": "string",
                         "description": "Directory to search, relative to the working directory. Defaults to the working directory."
+                    },
+                    "max_results": {
+                        "type": "integer",
+                        "description": "Maximum number of paths to return. Default 1000."
+                    },
+                    "include_ignored": {
+                        "type": "boolean",
+                        "description": "If true, also walk hidden entries (dot-directories, including .git) and entries an ignore file excludes. Default false: both are skipped."
                     }
                 },
                 "required": ["pattern"]

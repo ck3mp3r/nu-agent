@@ -71,9 +71,13 @@ async fn ast_mode_faces_hold_over_real_answers() -> Result<()> {
     // -- Exec & Check
     for (args, marker) in cases {
         let mode = args["mode"].as_str().ok_or("a case must name its mode")?;
-        let output = AstTool::run(&args, dir.path(), &CancelTx::new("test", 8), &stores)
-            .await
-            .map_err(|e| format!("mode '{mode}' must succeed: {e:?}"))?;
+        let output = AstTool::run(
+            &args,
+            dir.path(),
+            &CancelProbe::new(&CancelTx::new("test", 8)),
+            &stores,
+        )
+        .map_err(|e| format!("mode '{mode}' must succeed: {e:?}"))?;
         let content = output.as_content();
         let face = <AstTool as GrammarTool>::model_face(&args, content);
         assert_ne!(

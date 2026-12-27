@@ -4,13 +4,14 @@ use std::path::Path;
 
 use serde_json::Value as JsonValue;
 
-use agnt_kernel::bus::CancelTx;
+use super::super::super::builtin_tool::CancelProbe;
 
 use super::super::super::{ErrorRecord, resolve_fs_path};
 use super::super::args::{DefinitionsArgs, OutlineArgs};
 use super::super::grammar::GrammarStores;
 use super::super::page::Page;
-use super::super::walk::{SourceFile, WalkTally, cancel_probe, walk_language_files};
+use super::super::walk::{SourceFile, WalkOutcome, WalkTally, walk_language_files};
+use super::cancelled;
 
 /// The entry cap outline and definitions apply when a call names none.
 const DEFAULT_MAX_ENTRIES: usize = 1000;
@@ -19,7 +20,7 @@ pub(in crate::tools::handler::tree_sitter) fn outline_logic(
     stores: &GrammarStores,
     args: &OutlineArgs,
     cwd: &Path,
-    cancel: &CancelTx,
+    stop: &CancelProbe,
 ) -> Result<JsonValue, ErrorRecord> {
     let resolved = resolve_fs_path(&args.path, cwd);
     let language = args.language.as_str();
@@ -29,12 +30,12 @@ pub(in crate::tools::handler::tree_sitter) fn outline_logic(
 
     if resolved.is_dir() {
         let mut tally = WalkTally::capped(limit);
-        walk_language_files(
+        let outcome = walk_language_files(
             stores,
             &resolved,
             language,
             &mut tally,
-            &mut cancel_probe(cancel),
+            &mut || stop.stop(),
             |file, text, tree, tally| {
                 let parsed = SourceFile {
                     file: Some(file),
@@ -49,6 +50,9 @@ pub(in crate::tools::handler::tree_sitter) fn outline_logic(
                 ));
             },
         );
+        if matches!(outcome, WalkOutcome::Cancelled) {
+            return Err(cancelled());
+        }
         return Ok(serde_json::json!({
             "file": args.path,
             "language": language,
@@ -218,7 +222,7 @@ pub(in crate::tools::handler::tree_sitter) fn definitions_logic(
     stores: &GrammarStores,
     args: &DefinitionsArgs,
     cwd: &Path,
-    cancel: &CancelTx,
+    stop: &CancelProbe,
 ) -> Result<JsonValue, ErrorRecord> {
     let resolved = resolve_fs_path(&args.path, cwd);
     let language = args.language.as_str();
@@ -228,12 +232,12 @@ pub(in crate::tools::handler::tree_sitter) fn definitions_logic(
 
     if resolved.is_dir() {
         let mut tally = WalkTally::capped(limit);
-        walk_language_files(
+        let outcome = walk_language_files(
             stores,
             &resolved,
             language,
             &mut tally,
-            &mut cancel_probe(cancel),
+            &mut || stop.stop(),
             |file, text, tree, tally| {
                 let parsed = SourceFile {
                     file: Some(file),
@@ -249,6 +253,9 @@ pub(in crate::tools::handler::tree_sitter) fn definitions_logic(
                 );
             },
         );
+        if matches!(outcome, WalkOutcome::Cancelled) {
+            return Err(cancelled());
+        }
         return Ok(serde_json::json!({
             "file": args.path,
             "language": language,

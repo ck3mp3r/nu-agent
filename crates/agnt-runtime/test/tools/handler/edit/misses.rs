@@ -8,8 +8,8 @@ use super::*;
 /// line, otherwise a literal miss carries up to three numbered candidate lines in
 /// the read face's gutter, and a miss with nothing to point at keeps the plain
 /// sentence.
-#[tokio::test]
-async fn edit_search_miss_hints_table() -> Result<()> {
+#[test]
+fn edit_search_miss_hints_table() -> Result<()> {
     // -- Setup & Fixtures
     struct Case {
         name: &'static str,
@@ -78,8 +78,7 @@ async fn edit_search_miss_hints_table() -> Result<()> {
             "operation": operation,
         });
 
-        let error = EditTool::execute(&args, dir.path(), &CancelTx::new("test", 8))
-            .await
+        let error = EditTool::run(&args, dir.path(), &probe())
             .err()
             .ok_or_else(|| format!("case '{}': the miss must fail the tool call", case.name))?;
 
@@ -116,8 +115,8 @@ async fn edit_search_miss_hints_table() -> Result<()> {
 
 /// A file that changes after the plan but before the write refuses it: the search
 /// is re-run on the file as it is now, and the miss is answered with its hints.
-#[tokio::test]
-async fn edit_search_miss_after_a_pre_write_change() -> Result<()> {
+#[test]
+fn edit_search_miss_after_a_pre_write_change() -> Result<()> {
     // -- Setup & Fixtures
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("target.txt");
@@ -156,8 +155,7 @@ async fn edit_search_miss_after_a_pre_write_change() -> Result<()> {
     );
 
     // The handler, handed the same call, answers the miss with its hints.
-    let error = EditTool::execute(&args, dir.path(), &CancelTx::new("test", 8))
-        .await
+    let error = EditTool::run(&args, dir.path(), &probe())
         .err()
         .ok_or("the changed file must make the edit miss")?;
     assert!(

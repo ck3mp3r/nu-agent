@@ -6,8 +6,8 @@ use super::*;
 
 /// The window a read returns and the range an edit names must be the same lines:
 /// the read's `version` is the guard, and the answer states both line counts.
-#[tokio::test]
-async fn edit_range_replaces_the_window_the_read_returned() -> Result<()> {
+#[test]
+fn edit_range_replaces_the_window_the_read_returned() -> Result<()> {
     // -- Setup & Fixtures
     struct Case {
         name: &'static str,
@@ -56,16 +56,15 @@ async fn edit_range_replaces_the_window_the_read_returned() -> Result<()> {
         std::fs::write(&path, case.seed)?;
         let path_str = path.to_str().ok_or("temp path must be UTF-8")?.to_string();
 
-        let read = crate::tools::handler::read::ReadTool::execute(
+        let read = crate::tools::handler::read::ReadTool::run(
             &serde_json::json!({
                 "path": &path_str,
                 "offset": case.range.0,
                 "limit": case.range.1 - case.range.0 + 1
             }),
             dir.path(),
-            &CancelTx::new("test", 8),
+            &probe(),
         )
-        .await
         .map_err(|e| format!("case '{}': read failed: {e:?}", case.name))?;
         let read = read
             .as_json()
@@ -75,7 +74,7 @@ async fn edit_range_replaces_the_window_the_read_returned() -> Result<()> {
             .ok_or("read must carry a version")?
             .to_string();
 
-        let response = EditTool::execute(
+        let response = EditTool::run(
             &serde_json::json!({
                 "path": &path_str,
                 "expected_version": version,
@@ -86,9 +85,8 @@ async fn edit_range_replaces_the_window_the_read_returned() -> Result<()> {
                 }
             }),
             dir.path(),
-            &CancelTx::new("test", 8),
+            &probe(),
         )
-        .await
         .map_err(|e| format!("case '{}': {e:?}", case.name))?;
         let response = response
             .as_json()
@@ -118,8 +116,8 @@ async fn edit_range_replaces_the_window_the_read_returned() -> Result<()> {
 
 /// A window-hash mismatch fails the call, and the message carries the current
 /// lines with their numbers, so the model reconciles without reading again.
-#[tokio::test]
-async fn edit_range_mismatch_carries_the_current_numbered_lines() -> Result<()> {
+#[test]
+fn edit_range_mismatch_carries_the_current_numbered_lines() -> Result<()> {
     // -- Setup & Fixtures
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("target.txt");
@@ -136,8 +134,7 @@ async fn edit_range_mismatch_carries_the_current_numbered_lines() -> Result<()> 
     });
 
     // -- Exec
-    let error = EditTool::execute(&args, dir.path(), &CancelTx::new("test", 8))
-        .await
+    let error = EditTool::run(&args, dir.path(), &probe())
         .err()
         .ok_or("a stale window token must fail the tool call")?;
 
@@ -167,8 +164,8 @@ async fn edit_range_mismatch_carries_the_current_numbered_lines() -> Result<()> 
 
 /// A range that cannot name lines of the file fails the call, and the message
 /// states the shape and how many lines the file has.
-#[tokio::test]
-async fn edit_range_argument_errors_fail_the_tool_call() -> Result<()> {
+#[test]
+fn edit_range_argument_errors_fail_the_tool_call() -> Result<()> {
     // -- Setup & Fixtures
     struct Case {
         name: &'static str,
@@ -233,8 +230,7 @@ async fn edit_range_argument_errors_fail_the_tool_call() -> Result<()> {
                 serde_json::json!(crate::tools::fs::core::version_token("two\n"));
         }
 
-        let error = EditTool::execute(&args, dir.path(), &CancelTx::new("test", 8))
-            .await
+        let error = EditTool::run(&args, dir.path(), &probe())
             .err()
             .ok_or_else(|| format!("case '{}': the call must fail", case.name))?;
 

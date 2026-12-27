@@ -15,28 +15,28 @@ fn test_extract_prompt_from_string() -> Result<()> {
 }
 
 #[test]
-fn test_extract_prompt_from_empty_string() {
+fn test_extract_prompt_from_empty_string() -> Result<()> {
     let input = Value::test_string("");
     let result = extract_prompt_from_input(&input);
 
-    assert!(result.is_err());
-    let err = result.unwrap_err();
+    let err = result.err().ok_or("an empty prompt must fail")?;
     assert!(err.msg.contains("empty") || err.msg.contains("Empty"));
+    Ok(())
 }
 
 #[test]
-fn test_extract_prompt_from_invalid_type_int() {
+fn test_extract_prompt_from_invalid_type_int() -> Result<()> {
     let input = Value::test_int(42);
     let result = extract_prompt_from_input(&input);
 
-    assert!(result.is_err());
-    let err = result.unwrap_err();
+    let err = result.err().ok_or("an integer input must fail")?;
     // Check that error indicates wrong type
     assert!(err.msg.contains("Invalid input type") || err.msg.contains("Expected a string"));
+    Ok(())
 }
 
 #[test]
-fn test_extract_prompt_from_invalid_type_record() {
+fn test_extract_prompt_from_invalid_type_record() -> Result<()> {
     // Record without 'prompt' field should fail
     let input = Value::test_record(
         vec![("key".to_string(), Value::test_string("value"))]
@@ -45,14 +45,14 @@ fn test_extract_prompt_from_invalid_type_record() {
     );
     let result = extract_prompt_from_input(&input);
 
-    assert!(result.is_err());
-    let err = result.unwrap_err();
+    let err = result.err().ok_or("a record without prompt must fail")?;
     // Check that error indicates missing prompt field
     assert!(
         err.msg.contains("Missing required field") || err.msg.contains("prompt"),
         "Error message should mention missing prompt field, got: {}",
         err.msg
     );
+    Ok(())
 }
 
 #[test]
@@ -115,7 +115,7 @@ fn test_extract_context_from_record_with_context_field() -> Result<()> {
 }
 
 #[test]
-fn test_extract_context_rejects_non_string_context() {
+fn test_extract_context_rejects_non_string_context() -> Result<()> {
     // Context field must be a string
     let input = Value::test_record(
         vec![
@@ -127,13 +127,13 @@ fn test_extract_context_rejects_non_string_context() {
     );
     let result = extract_context_from_input(&input);
 
-    assert!(result.is_err());
-    let err = result.unwrap_err();
+    let err = result.err().ok_or("a non-string context must fail")?;
     assert!(
         err.msg.contains("context") || err.msg.contains("Invalid"),
         "Error should mention context type issue, got: {}",
         err.msg
     );
+    Ok(())
 }
 
 #[test]
@@ -197,7 +197,7 @@ mod record_input_tests {
     }
 
     #[test]
-    fn extract_prompt_from_record_rejects_missing_prompt_field() {
+    fn extract_prompt_from_record_rejects_missing_prompt_field() -> Result<()> {
         // RED: Test that record without prompt field fails
 
         let input = Value::test_record(
@@ -209,18 +209,19 @@ mod record_input_tests {
         let result = extract_prompt_from_input(&input);
 
         // Should fail with clear error about missing prompt
-        assert!(result.is_err(), "Should reject record without prompt field");
-
-        let err = result.unwrap_err();
+        let err = result
+            .err()
+            .ok_or("a record without a prompt field must fail")?;
         assert!(
             err.msg.contains("prompt") || err.msg.contains("required"),
             "Error should mention missing prompt: {}",
             err.msg
         );
+        Ok(())
     }
 
     #[test]
-    fn extract_prompt_from_record_rejects_empty_prompt() {
+    fn extract_prompt_from_record_rejects_empty_prompt() -> Result<()> {
         // RED: Test that record with empty prompt fails
 
         let input = Value::test_record(
@@ -232,14 +233,13 @@ mod record_input_tests {
         let result = extract_prompt_from_input(&input);
 
         // Should fail for empty prompt
-        assert!(result.is_err(), "Should reject empty prompt");
-
-        let err = result.unwrap_err();
+        let err = result.err().ok_or("an empty prompt must fail")?;
         assert!(
             err.msg.contains("empty") || err.msg.contains("prompt"),
             "Error should mention empty prompt: {}",
             err.msg
         );
+        Ok(())
     }
 
     #[test]

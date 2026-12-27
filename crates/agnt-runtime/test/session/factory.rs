@@ -11,7 +11,10 @@ fn store_type_from_str() -> core::result::Result<(), Box<dyn std::error::Error>>
     assert_eq!("Memory".parse::<StoreType>()?, StoreType::Memory);
 
     // -- Case 3: the error mentions the valid values
-    let err = "unknown".parse::<StoreType>().unwrap_err();
+    let err = "unknown"
+        .parse::<StoreType>()
+        .err()
+        .ok_or("an unknown store type must fail to parse")?;
     assert!(
         err.contains("memory"),
         "error should mention 'memory': {err}"

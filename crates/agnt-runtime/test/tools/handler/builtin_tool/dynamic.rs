@@ -1,4 +1,4 @@
-use super::super::BuiltinTool;
+use super::super::{BlockingTool, CancelProbe};
 use super::*;
 use agnt_kernel::bus::CancelTx;
 
@@ -47,7 +47,7 @@ async fn dynamic_tool_grep_face_matches_its_structured_result() -> TestResult<()
     let args = serde_json::json!({ "pattern": "needle" });
 
     let mut toolset = rig::tool::ToolSet::default();
-    add_tool_in::<super::super::super::grep::GrepTool>(
+    add_blocking_tool_in::<super::super::super::grep::GrepTool>(
         &mut toolset,
         "grep",
         "Search file contents",
@@ -56,10 +56,12 @@ async fn dynamic_tool_grep_face_matches_its_structured_result() -> TestResult<()
     )?;
 
     // -- Exec
-    let structured =
-        super::super::super::grep::GrepTool::execute(&args, &cwd, &CancelTx::new("test", 8))
-            .await
-            .map_err(|e| format!("grep must succeed: {e:?}"))?;
+    let structured = super::super::super::grep::GrepTool::run(
+        &args,
+        &cwd,
+        &CancelProbe::new(&CancelTx::new("test", 8)),
+    )
+    .map_err(|e| format!("grep must succeed: {e:?}"))?;
     let mut context = rig::tool::ToolContext::new();
     let result = toolset
         .execute("grep", &args.to_string(), &mut context)
@@ -70,7 +72,7 @@ async fn dynamic_tool_grep_face_matches_its_structured_result() -> TestResult<()
     // -- Check
     assert!(result.is_success(), "Expected success, got: {result:?}");
     let expected =
-        <super::super::super::grep::GrepTool as BuiltinTool>::model_face(structured.as_content());
+        <super::super::super::grep::GrepTool as BlockingTool>::model_face(structured.as_content());
     assert_eq!(
         result.output().as_text(),
         Some(expected.as_str()),
@@ -178,7 +180,7 @@ async fn dynamic_tool_calls_grep_tool() -> TestResult<()> {
     std::fs::create_dir_all(&cwd)?;
 
     let bus = CancelTx::new("test", 8);
-    let dynamic_tool = super::super::make_dynamic_tool::<super::super::super::grep::GrepTool>(
+    let dynamic_tool = super::super::make_blocking_tool::<super::super::super::grep::GrepTool>(
         tool_def,
         cwd.clone(),
         20_000,
@@ -249,7 +251,7 @@ async fn dynamic_tool_truncates_large_output() -> TestResult<()> {
         }),
     };
     let bus = CancelTx::new("test", 8);
-    let dynamic_tool = super::super::make_dynamic_tool::<super::super::super::grep::GrepTool>(
+    let dynamic_tool = super::super::make_blocking_tool::<super::super::super::grep::GrepTool>(
         tool_def,
         cwd.clone(),
         MAX_TOOL_OUTPUT_BYTES,

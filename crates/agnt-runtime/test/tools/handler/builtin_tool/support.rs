@@ -40,6 +40,24 @@ pub(super) fn add_tool_in<T: super::super::BuiltinTool>(
     Ok(())
 }
 
+/// Register blocking tool `T` under `tool_name` with the seam's byte budget at
+/// `max_bytes`, running in `cwd`.
+pub(super) fn add_blocking_tool_in<T: super::super::BlockingTool>(
+    toolset: &mut rig::tool::ToolSet,
+    tool_name: &str,
+    description: &str,
+    cwd: &Path,
+    max_bytes: usize,
+) -> Result<(), EmptyToolName> {
+    toolset.add_dynamic_tool(super::super::make_blocking_tool::<T>(
+        tool_def(tool_name, description)?,
+        cwd.to_path_buf(),
+        max_bytes,
+        &CancelTx::new("test", 8),
+    ));
+    Ok(())
+}
+
 /// Register grammar tool `T` under `tool_name` with the seam's byte budget at
 /// `max_bytes`, against empty grammar stores.
 pub(super) fn add_grammar_tool<T: super::super::GrammarTool>(
@@ -102,10 +120,10 @@ pub(super) struct ArgumentFaceGrammarTool;
 impl super::super::GrammarTool for ArgumentFaceGrammarTool {
     const NAME: &'static str = "argument_face";
 
-    async fn run(
+    fn run(
         _args: &serde_json::Value,
         _cwd: &Path,
-        _cancel: &CancelTx,
+        _stop: &super::super::CancelProbe,
         _stores: &super::super::GrammarStores,
     ) -> core::result::Result<ToolOutput, ErrorRecord> {
         Ok(serde_json::json!({"seen": true}).into())

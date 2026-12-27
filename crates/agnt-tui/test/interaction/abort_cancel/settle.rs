@@ -119,3 +119,42 @@ fn test_interaction_abort_cancel_settle_notice_is_consumed_once() -> Result<()> 
     assert!(!cancel_controller.is_cancel_requested());
     Ok(())
 }
+
+/// WHEN the second Esc confirms the cancel, THE status line SHALL show
+/// `Cancelling…` until the turn ends, and THE turn end SHALL clear it.
+#[test]
+fn test_interaction_abort_cancel_confirm_shows_cancelling_until_turn_end() -> Result<()> {
+    // -- Setup & Fixtures: a running turn in normal mode, armed by one Esc.
+    let (mut state, cancel_controller) = busy_state_with_controller();
+    state.enter_normal_mode();
+    state.reduce_terminal_event(
+        &TerminalEvent::Key(TerminalKey::Esc),
+        Some(&cancel_controller),
+    );
+    assert_eq!(state.phase, UiPhase::AbortPending);
+
+    // -- Exec: the second Esc confirms the cancel.
+    let changed = state.reduce_terminal_event(
+        &TerminalEvent::Key(TerminalKey::Esc),
+        Some(&cancel_controller),
+    );
+
+    // -- Check: the cancel is flagged and the marker is up.
+    assert!(changed);
+    assert!(cancel_controller.is_cancel_requested());
+    assert_eq!(
+        state.status.message.status_line(),
+        ESC_CANCEL_PENDING_STATUS
+    );
+
+    // -- Exec: the turn ends.
+    let settled = fold_turn_completed(&mut state);
+
+    // -- Check: the marker leaves with the turn.
+    assert!(settled);
+    assert!(
+        state.status.message.status_line().is_empty(),
+        "the turn end clears the cancel marker"
+    );
+    Ok(())
+}

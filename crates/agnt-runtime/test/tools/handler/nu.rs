@@ -208,7 +208,7 @@ fn nu_model_face_falls_back_for_a_foreign_shape() -> Result<()> {
 }
 
 #[tokio::test]
-async fn nu_invalid_command_table() {
+async fn nu_invalid_command_table() -> Result<()> {
     // -- Setup & Fixtures
     let cases: Vec<(&str, serde_json::Value)> = vec![
         ("missing command", serde_json::json!({})),
@@ -220,9 +220,11 @@ async fn nu_invalid_command_table() {
     for (name, args) in cases {
         let err = NuTool::execute(&args, Path::new("/tmp"), &cancel)
             .await
-            .unwrap_err();
+            .err()
+            .ok_or("an invalid command argument must fail")?;
         assert_eq!(err.kind, ToolErrorKind::InvalidArgs, "case '{name}': kind");
     }
+    Ok(())
 }
 
 /// A non-zero nu exit must keep the failed disposition and hand the model

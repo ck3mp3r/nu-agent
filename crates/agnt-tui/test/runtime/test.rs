@@ -67,7 +67,7 @@ use crate::test_support::{
 use crate::{
     interaction::{
         input::{TerminalEvent, TerminalKey, TerminalMouse, TerminalResize},
-        reducer::ESC_ABORT_CONFIRM_STATUS,
+        reducer::{ESC_ABORT_CONFIRM_STATUS, ESC_CANCEL_PENDING_STATUS},
     },
     platform::safety::RestoreRunError,
     platform::terminal::{

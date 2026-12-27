@@ -1,9 +1,9 @@
 use serde_json::Value as JsonValue;
 use std::path::Path;
 
-use super::{ErrorRecord, ToolErrorKind, builtin_tool::BuiltinTool};
+use super::builtin_tool::{BlockingTool, CancelProbe};
+use super::{ErrorRecord, ToolErrorKind};
 use crate::types::{ToolOutput, ToolResultContent};
-use agnt_kernel::bus::CancelTx;
 
 #[derive(Debug, serde::Deserialize)]
 struct SkillArgs {
@@ -12,14 +12,10 @@ struct SkillArgs {
 
 pub struct SkillTool;
 
-impl BuiltinTool for SkillTool {
+impl BlockingTool for SkillTool {
     const NAME: &'static str = "skill";
 
-    async fn execute(
-        args: &JsonValue,
-        cwd: &Path,
-        _cancel: &CancelTx,
-    ) -> Result<ToolOutput, ErrorRecord> {
+    fn run(args: &JsonValue, cwd: &Path, _stop: &CancelProbe) -> Result<ToolOutput, ErrorRecord> {
         let args: SkillArgs = serde_json::from_value(args.clone()).map_err(|e| {
             ErrorRecord::new(
                 ToolErrorKind::InvalidArgs,

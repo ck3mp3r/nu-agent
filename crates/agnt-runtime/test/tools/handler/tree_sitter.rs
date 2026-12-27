@@ -1,5 +1,6 @@
 use super::*;
 use crate::tools::handler::ToolErrorKind;
+use crate::tools::handler::builtin_tool::CancelProbe;
 use agnt_kernel::bus::CancelTx;
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
@@ -131,12 +132,19 @@ async fn missing_config_returns_runtime_error() -> Result<()> {
     // Fresh stores have scanned nothing, so the missing config is what they
     // report: a cache another test already filled can no longer hide it.
     let stores = GrammarStores::default();
-    let result = AstTreeTool::run(&args, dir.path(), &CancelTx::new("test", 8), &stores).await;
+    let result = AstTreeTool::run(
+        &args,
+        dir.path(),
+        &CancelProbe::new(&CancelTx::new("test", 8)),
+        &stores,
+    );
     match previous {
         Some(v) => unsafe { std::env::set_var("TREE_SITTER_DIR", v) },
         None => unsafe { std::env::remove_var("TREE_SITTER_DIR") },
     }
-    let err = result.unwrap_err();
+    let err = result
+        .err()
+        .ok_or("a call without a usable grammar must fail")?;
     match err.kind {
         ToolErrorKind::Other => assert!(
             err.message.contains("No tree-sitter config found"),
@@ -323,9 +331,13 @@ async fn ast_tools_end_to_end_table() -> Result<()> {
         let mut args = case.args.clone();
         args["path"] = serde_json::json!(path.to_str().ok_or("path must be UTF-8")?);
 
-        let result = AstTool::run(&args, cwd, &CancelTx::new("test", 8), &stores)
-            .await
-            .map_err(|e| format!("{e:?}"))?;
+        let result = AstTool::run(
+            &args,
+            cwd,
+            &CancelProbe::new(&CancelTx::new("test", 8)),
+            &stores,
+        )
+        .map_err(|e| format!("{e:?}"))?;
         let json = result.as_json().cloned();
         let result = json.ok_or("the AST tool must answer with one JSON block")?;
         match &case.expect {

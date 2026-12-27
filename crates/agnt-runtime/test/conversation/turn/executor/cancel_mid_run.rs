@@ -1,11 +1,11 @@
 //! The cancel-mid-run contract: a stop that lands while a tool call runs
 //! settles the call's own outcome and closes the turn.
 //!
-//! Two bodies, two legs. A body that can await loses the race at the proxy, so
-//! the call settles cancelled without waiting for it. A body that never yields
-//! (a sync walk inside the future's poll) cannot be preempted, so the call runs
-//! to completion and settles its own result. Either way the turn ends on the
-//! cancelled tail.
+//! Two bodies, one leg. A body that can await loses the race at the proxy, so
+//! the call settles cancelled without waiting for it. A body that blocks runs
+//! off the worker's poll, so the proxy still wins that race and the call
+//! settles cancelled the same way. Either way the turn ends on the cancelled
+//! tail.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -26,7 +26,7 @@ use super::test_utils::{
 };
 use super::*;
 use crate::bus::Bus;
-use crate::tools::handler::builtin_tool::make_dynamic_tool;
+use crate::tools::handler::builtin_tool::make_blocking_tool;
 use crate::tools::handler::grep::GrepTool;
 
 // region:    --- Fixtures
@@ -388,11 +388,11 @@ async fn cancel_during_a_yielding_tool_publishes_main_record_sequence() -> Resul
     Ok(())
 }
 
-/// ESC while a tool body that cannot await runs: the sync walk cannot be
-/// preempted, so the call settles its own outcome and the turn still ends on the
-/// cancelled tail.
+/// ESC while a blocking tool body runs: the walk sits off the worker's poll, so
+/// the proxy's cancel race wins and the call settles cancelled without waiting
+/// for the walk to end.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn cancel_during_a_non_yielding_tool_keeps_the_call_outcome() -> Result<()> {
+async fn cancel_during_a_blocking_tool_settles_the_call_as_cancelled() -> Result<()> {
     // -- Setup & Fixtures
     let config = test_config();
     let temp_dir = tempfile::tempdir()?;
@@ -417,7 +417,7 @@ async fn cancel_during_a_non_yielding_tool_keeps_the_call_outcome() -> Result<()
     let mut tool_infra = default_tool_infra(bus.clone());
     tool_infra
         .tool_server_handle
-        .add_dynamic_tool(make_dynamic_tool::<GrepTool>(
+        .add_dynamic_tool(make_blocking_tool::<GrepTool>(
             definition.clone(),
             std::env::current_dir()?,
             50_000,
@@ -446,8 +446,15 @@ async fn cancel_during_a_non_yielding_tool_keeps_the_call_outcome() -> Result<()
     );
     assert_eq!(
         tool_events(&events, "grep"),
-        vec![(None, None, None), (Some(ToolStatus::Success), None, None)],
-        "a body that never yields runs to completion and settles its own result"
+        vec![
+            (None, None, None),
+            (
+                Some(ToolStatus::Cancelled),
+                Some(ToolErrorKind::Cancelled),
+                Some(String::new())
+            ),
+        ],
+        "the cancel must settle the running call as cancelled, with no sentence and no second record"
     );
     assert_cancelled_tail(&events)?;
     Ok(())

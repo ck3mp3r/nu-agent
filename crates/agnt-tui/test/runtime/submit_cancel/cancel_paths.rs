@@ -19,7 +19,10 @@ async fn cancel_paths() -> Result<()> {
         .await?;
 
     // -- Check: the cancel signal is requested.
-    assert!(driver.state().status.message.status_line().is_empty());
+    assert_eq!(
+        driver.state().status.message.status_line(),
+        ESC_CANCEL_PENDING_STATUS
+    );
     assert!(driver.coordinator().take_cancel_requested());
 
     // -- Setup & Fixtures: a busy turn with a queued prompt.
@@ -115,6 +118,9 @@ async fn busy_escape_closes_inline_slash_only() -> Result<()> {
 
     // -- Check
     assert!(driver.coordinator().take_cancel_requested());
-    assert!(driver.state().status.message.status_line().is_empty());
+    assert_eq!(
+        driver.state().status.message.status_line(),
+        ESC_CANCEL_PENDING_STATUS
+    );
     Ok(())
 }

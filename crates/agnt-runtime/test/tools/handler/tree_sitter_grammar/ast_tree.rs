@@ -18,18 +18,16 @@ async fn ast_tree_end_to_end_against_a_compiled_grammar() -> Result<()> {
     let full = AstTreeTool::run(
         &serde_json::json!({"path": path, "language": "rust"}),
         dir.path(),
-        &CancelTx::new("test", 8),
+        &CancelProbe::new(&CancelTx::new("test", 8)),
         &stores,
     )
-    .await
     .map_err(|e| format!("tree must succeed: {e:?}"))?;
     let shallow = AstTreeTool::run(
         &serde_json::json!({"path": path, "language": "rust", "max_depth": 1}),
         dir.path(),
-        &CancelTx::new("test", 8),
+        &CancelProbe::new(&CancelTx::new("test", 8)),
         &stores,
     )
-    .await
     .map_err(|e| format!("tree must succeed: {e:?}"))?;
     let full = tool_json(full)?;
     let shallow = tool_json(shallow)?;
@@ -74,10 +72,9 @@ async fn ast_tree_with_a_deep_max_depth_renders_leaf_nodes() -> Result<()> {
     let deep = AstTreeTool::run(
         &serde_json::json!({"path": path, "language": "rust", "max_depth": 64}),
         dir.path(),
-        &CancelTx::new("test", 8),
+        &CancelProbe::new(&CancelTx::new("test", 8)),
         &stores,
     )
-    .await
     .map_err(|e| format!("tree must succeed: {e:?}"))?;
     let deep = tool_json(deep)?;
 
@@ -119,18 +116,16 @@ async fn ast_tree_bounded_dump_keeps_field_labels() -> Result<()> {
     let full = AstTreeTool::run(
         &serde_json::json!({"path": path, "language": "rust"}),
         dir.path(),
-        &CancelTx::new("test", 8),
+        &CancelProbe::new(&CancelTx::new("test", 8)),
         &stores,
     )
-    .await
     .map_err(|e| format!("tree must succeed: {e:?}"))?;
     let bounded = AstTreeTool::run(
         &serde_json::json!({"path": path, "language": "rust", "max_depth": 64}),
         dir.path(),
-        &CancelTx::new("test", 8),
+        &CancelProbe::new(&CancelTx::new("test", 8)),
         &stores,
     )
-    .await
     .map_err(|e| format!("tree must succeed: {e:?}"))?;
     let full = tool_json(full)?;
     let bounded = tool_json(bounded)?;

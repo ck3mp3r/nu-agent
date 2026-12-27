@@ -1,7 +1,7 @@
 use super::*;
 use agnt_kernel::bus::CancelTx;
 
-/// The real `edit` tool registered through `make_dynamic_tool` must surface a
+/// The real `edit` tool registered through `make_blocking_tool` must surface a
 /// no-op plan as a failed rig `ToolResult`, so the hook chain's
 /// `raw_result.is_success()` is false and the TUI shows `ItemStatus::Failed`.
 #[tokio::test]
@@ -16,7 +16,7 @@ async fn dynamic_tool_edit_noop_surfaces_as_failed_result() -> TestResult<()> {
         description: "Edit a file".to_string(),
         parameters: serde_json::json!({"type": "object", "properties": {}}),
     };
-    let dynamic_tool = super::super::make_dynamic_tool::<super::super::super::edit::EditTool>(
+    let dynamic_tool = super::super::make_blocking_tool::<super::super::super::edit::EditTool>(
         tool_def,
         dir.path().to_path_buf(),
         20_000,

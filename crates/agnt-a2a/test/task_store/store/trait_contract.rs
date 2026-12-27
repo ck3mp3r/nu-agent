@@ -72,8 +72,7 @@ fn test_trait_contract_immemory() -> Result<()> {
 
     // create_task_with_idempotency — duplicate key
     let dup = store.create_task_with_idempotency("trait-key-1", None, None, None);
-    assert!(dup.is_err(), "duplicate key should return Err");
-    let boxed = dup.unwrap_err();
+    let boxed = dup.err().ok_or("a duplicate idempotency key must fail")?;
     let (existing_task, _sender) = *boxed;
     assert_eq!(
         existing_task.id, new_task.id,

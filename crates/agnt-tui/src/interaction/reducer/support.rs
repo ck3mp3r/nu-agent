@@ -11,6 +11,8 @@ use crate::state::{
 
 pub(crate) const ESC_ABORT_CONFIRM_STATUS: &str = "Esc again to cancel";
 
+pub(crate) const ESC_CANCEL_PENDING_STATUS: &str = "Cancelling…";
+
 pub(crate) const ESC_SETTLED_STATUS: &str = "turn already finished — nothing to cancel";
 
 pub(crate) const VISUAL_REQUIRES_TRANSCRIPT_FOCUS_STATUS: &str =
@@ -82,7 +84,7 @@ impl AppState {
             self.cancel_pending_to_input();
             self.permission.close_prompt();
             self.enter_insert_mode();
-            self.status.message.clear();
+            self.status.message.set_message(ESC_CANCEL_PENDING_STATUS);
             return true;
         }
         false

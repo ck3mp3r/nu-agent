@@ -7,8 +7,8 @@ use crate::tools::handler::read::ReadTool;
 /// numbers its lines, the range edit spends that token on exactly those lines, and
 /// the follow-up search_replace is answered "already applied" — so the model never
 /// reads the file again to find out where it stands.
-#[tokio::test]
-async fn edit_chain_read_range_then_search_replace_needs_no_re_read() -> Result<()> {
+#[test]
+fn edit_chain_read_range_then_search_replace_needs_no_re_read() -> Result<()> {
     // -- Setup & Fixtures
     let dir = tempfile::tempdir()?;
     let name = "service.py";
@@ -19,12 +19,11 @@ async fn edit_chain_read_range_then_search_replace_needs_no_re_read() -> Result<
     )?;
 
     // -- Exec: 1. read the window this loop edits
-    let read = crate::tools::handler::read::ReadTool::execute(
+    let read = crate::tools::handler::read::ReadTool::run(
         &serde_json::json!({ "path": name, "offset": 1, "limit": 2 }),
         dir.path(),
-        &CancelTx::new("test", 8),
+        &probe(),
     )
-    .await
     .map_err(|e| format!("read: {e:?}"))?;
     let read = read
         .as_json()
@@ -47,7 +46,7 @@ async fn edit_chain_read_range_then_search_replace_needs_no_re_read() -> Result<
         .to_string();
 
     // -- Exec: 2. replace exactly that window
-    let range = EditTool::execute(
+    let range = EditTool::run(
         &serde_json::json!({
             "path": name,
             "expected_version": version,
@@ -58,9 +57,8 @@ async fn edit_chain_read_range_then_search_replace_needs_no_re_read() -> Result<
             }
         }),
         dir.path(),
-        &CancelTx::new("test", 8),
+        &probe(),
     )
-    .await
     .map_err(|e| format!("range edit: {e:?}"))?;
     let range = range
         .as_json()
@@ -79,7 +77,7 @@ async fn edit_chain_read_range_then_search_replace_needs_no_re_read() -> Result<
     );
 
     // -- Exec: 3. repeat the same change as a search_replace, with no version
-    let error = EditTool::execute(
+    let error = EditTool::run(
         &serde_json::json!({
             "path": name,
             "operation": {
@@ -89,9 +87,8 @@ async fn edit_chain_read_range_then_search_replace_needs_no_re_read() -> Result<
             }
         }),
         dir.path(),
-        &CancelTx::new("test", 8),
+        &probe(),
     )
-    .await
     .err()
     .ok_or("a search whose replacement already landed must fail the tool call")?;
 

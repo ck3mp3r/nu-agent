@@ -1,7 +1,8 @@
 use super::*;
+use agnt_kernel::bus::CancelEvent;
 
-#[tokio::test]
-async fn edit_apply_and_preview_table() -> Result<()> {
+#[test]
+fn edit_apply_and_preview_table() -> Result<()> {
     // -- Setup & Fixtures
     struct Case {
         name: &'static str,
@@ -74,9 +75,7 @@ async fn edit_apply_and_preview_table() -> Result<()> {
             args["mode"] = serde_json::json!(mode);
         }
 
-        let result = EditTool::execute(&args, dir.path(), &CancelTx::new("test", 8))
-            .await
-            .map_err(|e| format!("{e:?}"))?;
+        let result = EditTool::run(&args, dir.path(), &probe()).map_err(|e| format!("{e:?}"))?;
         let result = result
             .as_json()
             .ok_or("edit must answer with one JSON block")?;
@@ -116,8 +115,8 @@ async fn edit_apply_and_preview_table() -> Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-async fn edit_create_preview_conflict_carries_no_diagnostic() -> Result<()> {
+#[test]
+fn edit_create_preview_conflict_carries_no_diagnostic() -> Result<()> {
     // -- Setup & Fixtures
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("target.txt");
@@ -129,9 +128,7 @@ async fn edit_create_preview_conflict_carries_no_diagnostic() -> Result<()> {
     });
 
     // -- Exec
-    let result = EditTool::execute(&args, dir.path(), &CancelTx::new("test", 8))
-        .await
-        .map_err(|e| format!("{e:?}"))?;
+    let result = EditTool::run(&args, dir.path(), &probe()).map_err(|e| format!("{e:?}"))?;
     let result = result
         .as_json()
         .ok_or("edit must answer with one JSON block")?;
@@ -157,8 +154,8 @@ async fn edit_create_preview_conflict_carries_no_diagnostic() -> Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-async fn edit_error_table() -> Result<()> {
+#[test]
+fn edit_error_table() -> Result<()> {
     // -- Setup & Fixtures
     enum VersionSpec {
         Literal(&'static str),
@@ -232,8 +229,7 @@ async fn edit_error_table() -> Result<()> {
             VersionSpec::Omitted => {}
         }
 
-        let error = EditTool::execute(&args, dir.path(), &CancelTx::new("test", 8))
-            .await
+        let error = EditTool::run(&args, dir.path(), &probe())
             .err()
             .ok_or("this edit must fail the tool call")?;
 
@@ -260,8 +256,8 @@ async fn edit_error_table() -> Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-async fn edit_missing_file_returns_error() -> Result<()> {
+#[test]
+fn edit_missing_file_returns_error() -> Result<()> {
     // -- Setup & Fixtures
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("nonexistent.txt");
@@ -275,8 +271,7 @@ async fn edit_missing_file_returns_error() -> Result<()> {
     });
 
     // -- Exec
-    let error = EditTool::execute(&args, dir.path(), &CancelTx::new("test", 8))
-        .await
+    let error = EditTool::run(&args, dir.path(), &probe())
         .err()
         .ok_or("a missing file must fail the tool call")?;
 
@@ -295,8 +290,8 @@ async fn edit_missing_file_returns_error() -> Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-async fn edit_json_shape_preserved() -> Result<()> {
+#[test]
+fn edit_json_shape_preserved() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("test.txt");
     std::fs::write(&path, "hello world\n")?;
@@ -308,9 +303,7 @@ async fn edit_json_shape_preserved() -> Result<()> {
             "replacement": "there"
         }
     });
-    let result = EditTool::execute(&args, dir.path(), &CancelTx::new("test", 8))
-        .await
-        .map_err(|e| format!("{e:?}"))?;
+    let result = EditTool::run(&args, dir.path(), &probe()).map_err(|e| format!("{e:?}"))?;
     let result = result
         .as_json()
         .ok_or("edit must answer with one JSON block")?;
@@ -329,5 +322,53 @@ async fn edit_json_shape_preserved() -> Result<()> {
     ] {
         assert!(result.get(field).is_some(), "missing field: {field}");
     }
+    Ok(())
+}
+
+/// A cancel that lands after the probe subscribed and before the apply call
+/// stops the write: the answer is the not-run kind and the file keeps its
+/// content.
+#[tokio::test]
+async fn edit_apply_stops_on_a_cancel_before_the_write() -> Result<()> {
+    // -- Setup & Fixtures
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("test.txt");
+    std::fs::write(&path, "hello world\n")?;
+    let bus = crate::bus::Bus::default();
+    let stop = CancelProbe::new(bus.cancel());
+    bus.cancel()
+        .send(CancelEvent::Requested)
+        .await
+        .map_err(|error| format!("the cancel must reach the probe: {error}"))?;
+    let args = serde_json::json!({
+        "path": path.to_str().ok_or("temp path must be UTF-8")?,
+        "operation": {
+            "type": "search_replace",
+            "search": "world",
+            "replacement": "there"
+        }
+    });
+
+    // -- Exec
+    let error = EditTool::run(&args, dir.path(), &stop)
+        .err()
+        .ok_or("a stopped edit must answer an error")?;
+
+    // -- Check
+    assert_eq!(
+        error.kind,
+        crate::tools::handler::ToolErrorKind::Cancelled,
+        "kind: {error:?}"
+    );
+    assert!(
+        error.message.contains("edit cancelled by user"),
+        "message must carry the cancel, got: {}",
+        error.message
+    );
+    assert_eq!(
+        std::fs::read_to_string(&path)?,
+        "hello world\n",
+        "a cancelled edit must not write"
+    );
     Ok(())
 }

@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use serde_json::{Map as JsonMap, Value as JsonValue};
 
-use crate::tools::handler::builtin_tool::BuiltinTool;
+use crate::tools::handler::builtin_tool::{BlockingTool, BuiltinTool};
 use crate::tools::handler::glob::GlobTool;
 use crate::tools::handler::grep::GrepTool;
 use crate::tools::handler::nu::NuTool;

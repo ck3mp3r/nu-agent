@@ -1,26 +1,26 @@
-use serde_json::Value as JsonValue;
-use std::path::Path;
-
-use super::{ErrorRecord, ToolErrorKind, builtin_tool::BuiltinTool};
+use super::builtin_tool::{BlockingTool, CancelProbe};
+use super::{ErrorRecord, ToolErrorKind};
 use crate::types::{ToolOutput, ToolResultContent};
-use agnt_kernel::bus::CancelTx;
-
 #[derive(Debug, serde::Deserialize)]
 struct GlobArgs {
     pattern: String,
     #[serde(default)]
     path: Option<String>,
+    #[serde(default)]
+    include_ignored: bool,
+    #[serde(default)]
+    max_results: Option<usize>,
 }
 
 pub struct GlobTool;
 
-impl BuiltinTool for GlobTool {
+impl BlockingTool for GlobTool {
     const NAME: &'static str = "glob";
 
-    async fn execute(
-        args: &JsonValue,
-        cwd: &Path,
-        _cancel: &CancelTx,
+    fn run(
+        args: &serde_json::Value,
+        cwd: &std::path::Path,
+        stop: &CancelProbe,
     ) -> Result<ToolOutput, ErrorRecord> {
         let args: GlobArgs = serde_json::from_value(args.clone()).map_err(|e| {
             ErrorRecord::new(
@@ -33,11 +33,18 @@ impl BuiltinTool for GlobTool {
         } else {
             cwd.to_path_buf()
         };
-        Ok(dispatch_glob(&args.pattern, &search_path)?.into())
+        Ok(dispatch_glob(
+            &args.pattern,
+            &search_path,
+            args.include_ignored,
+            args.max_results.unwrap_or(1000),
+            stop,
+        )?
+        .into())
     }
 
     /// The call's face is one matched path per line, then the count line; a
-    /// search with no match answers the count line alone.
+    /// truncated answer names the truncation on the count line.
     ///
     /// The payload is read by parsing it, never by searching its text. Any shape
     /// the handler never produces falls back to the blocks' own face.
@@ -46,7 +53,12 @@ impl BuiltinTool for GlobTool {
             return crate::tools::limits::blocks_face(content).unwrap_or_default();
         };
         let mut lines = payload.matches;
-        lines.push(format!("{} matches", payload.total));
+        let count = format!("{} matches", payload.total);
+        lines.push(if payload.truncated {
+            format!("{count}, truncated")
+        } else {
+            count
+        });
         lines.join("\n")
     }
 }
@@ -54,6 +66,9 @@ impl BuiltinTool for GlobTool {
 fn dispatch_glob(
     pattern: &str,
     search_path: &std::path::Path,
+    include_ignored: bool,
+    max_results: usize,
+    stop: &CancelProbe,
 ) -> Result<serde_json::Value, ErrorRecord> {
     use ignore::WalkBuilder;
     use ignore::overrides::OverrideBuilder;
@@ -65,23 +80,41 @@ fn dispatch_glob(
             format!("Invalid glob pattern: {e}"),
         )
     })?;
-    let overrides = ob.build().map_err(|e| {
+    let selector = ob.build().map_err(|e| {
         ErrorRecord::new(ToolErrorKind::Other, format!("Failed to build glob: {e}"))
     })?;
 
     let mut matches: Vec<String> = Vec::new();
+    let mut truncated = false;
 
-    for result in WalkBuilder::new(search_path)
-        .standard_filters(true)
-        .overrides(overrides)
+    'walk: for result in WalkBuilder::new(search_path)
+        .standard_filters(!include_ignored)
+        // An ignore file applies outside a git repository too.
+        .require_git(false)
         .build()
     {
+        if stop.stop() {
+            return Err(ErrorRecord::new(
+                ToolErrorKind::Cancelled,
+                "glob cancelled by user",
+            ));
+        }
         let entry = match result {
             Ok(e) => e,
             Err(_) => continue,
         };
         if entry.file_type().is_some_and(|ft| ft.is_dir()) {
             continue;
+        }
+        // The pattern selects among the entries the walk lets through. Handed to
+        // the walk as an override, it would outrank the ignore files and walk
+        // every entry it matches.
+        if selector.matched(entry.path(), false).is_ignore() {
+            continue;
+        }
+        if matches.len() >= max_results {
+            truncated = true;
+            break 'walk;
         }
         let rel = entry
             .path()
@@ -95,17 +128,19 @@ fn dispatch_glob(
     Ok(serde_json::json!({
         "matches": matches,
         "total": total,
+        "truncated": truncated,
     }))
 }
 
 // region:    --- Support
 
 /// The glob answer's payload: the matched paths, relative to the search root,
-/// and how many there are.
+/// how many there are, and whether the cap stopped the walk before it ran out.
 #[derive(Debug, serde::Deserialize)]
 struct GlobPayload {
     matches: Vec<String>,
     total: usize,
+    truncated: bool,
 }
 
 /// Parse the one JSON block into the handler's answer shape; any other shape is

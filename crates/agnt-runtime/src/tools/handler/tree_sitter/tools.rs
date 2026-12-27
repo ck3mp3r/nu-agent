@@ -3,6 +3,7 @@ use std::path::Path;
 use serde_json::Value as JsonValue;
 
 use super::super::ErrorRecord;
+use super::super::builtin_tool::CancelProbe;
 use super::args::{
     AstMode, DefinitionsArgs, ModeArgs, NodesArgs, OutlineArgs, QueryArgs, RefsArgs, TreeArgs,
     parse_args,
@@ -12,10 +13,9 @@ use super::face::{
 };
 use super::grammar::GrammarStores;
 use super::logic::{
-    definitions_logic, nodes_logic, outline_logic, query_logic, refs_logic, tree_logic,
+    cancelled, definitions_logic, nodes_logic, outline_logic, query_logic, refs_logic, tree_logic,
 };
 use crate::types::{ToolOutput, ToolResultContent};
-use agnt_kernel::bus::CancelTx;
 
 /// An AST tool run against the process grammar stores.
 ///
@@ -27,9 +27,9 @@ pub(crate) trait GrammarTool {
     fn run(
         args: &JsonValue,
         cwd: &Path,
-        cancel: &CancelTx,
+        stop: &CancelProbe,
         stores: &GrammarStores,
-    ) -> impl std::future::Future<Output = Result<ToolOutput, ErrorRecord>> + Send;
+    ) -> Result<ToolOutput, ErrorRecord>;
 
     /// The text this tool's answer presents: the one face the model reads, the
     /// settle record stores, and the replay folds.
@@ -50,14 +50,14 @@ pub struct AstQueryTool;
 impl GrammarTool for AstQueryTool {
     const NAME: &'static str = "ast_query";
 
-    async fn run(
+    fn run(
         args: &JsonValue,
         cwd: &Path,
-        cancel: &CancelTx,
+        stop: &CancelProbe,
         stores: &GrammarStores,
     ) -> Result<ToolOutput, ErrorRecord> {
         let args: QueryArgs = parse_args(args)?;
-        Ok(query_logic(stores, &args, cwd, cancel)?.into())
+        Ok(query_logic(stores, &args, cwd, stop)?.into())
     }
 
     /// The call's face is one `match {n}:` head per match, then each capture's
@@ -73,14 +73,14 @@ pub struct AstNodesTool;
 impl GrammarTool for AstNodesTool {
     const NAME: &'static str = "ast_nodes";
 
-    async fn run(
+    fn run(
         args: &JsonValue,
         cwd: &Path,
-        cancel: &CancelTx,
+        stop: &CancelProbe,
         stores: &GrammarStores,
     ) -> Result<ToolOutput, ErrorRecord> {
         let args: NodesArgs = parse_args(args)?;
-        Ok(nodes_logic(stores, &args, cwd, cancel)?.into())
+        Ok(nodes_logic(stores, &args, cwd, stop)?.into())
     }
 
     /// The call's face is one `@ start_row:start_col-end_row:end_col` line per
@@ -96,14 +96,14 @@ pub struct AstRefsTool;
 impl GrammarTool for AstRefsTool {
     const NAME: &'static str = "ast_refs";
 
-    async fn run(
+    fn run(
         args: &JsonValue,
         cwd: &Path,
-        cancel: &CancelTx,
+        stop: &CancelProbe,
         stores: &GrammarStores,
     ) -> Result<ToolOutput, ErrorRecord> {
         let args: RefsArgs = parse_args(args)?;
-        Ok(refs_logic(stores, &args, cwd, cancel)?.into())
+        Ok(refs_logic(stores, &args, cwd, stop)?.into())
     }
 
     /// The call's face is one `name: text @ start_row:start_col-end_row:end_col`
@@ -118,12 +118,15 @@ pub struct AstTreeTool;
 impl GrammarTool for AstTreeTool {
     const NAME: &'static str = "ast_tree";
 
-    async fn run(
+    fn run(
         args: &JsonValue,
         cwd: &Path,
-        _cancel: &CancelTx,
+        stop: &CancelProbe,
         stores: &GrammarStores,
     ) -> Result<ToolOutput, ErrorRecord> {
+        if stop.stop() {
+            return Err(cancelled());
+        }
         let args: TreeArgs = parse_args(args)?;
         Ok(tree_logic(stores, &args, cwd)?.into())
     }
@@ -140,14 +143,14 @@ pub(crate) struct AstOutlineTool;
 impl GrammarTool for AstOutlineTool {
     const NAME: &'static str = "ast_outline";
 
-    async fn run(
+    fn run(
         args: &JsonValue,
         cwd: &Path,
-        cancel: &CancelTx,
+        stop: &CancelProbe,
         stores: &GrammarStores,
     ) -> Result<ToolOutput, ErrorRecord> {
         let args: OutlineArgs = parse_args(args)?;
-        Ok(outline_logic(stores, &args, cwd, cancel)?.into())
+        Ok(outline_logic(stores, &args, cwd, stop)?.into())
     }
 
     /// The call's face is one `kind name @ start_row:start_col` line per
@@ -164,14 +167,14 @@ pub(crate) struct AstDefinitionsTool;
 impl GrammarTool for AstDefinitionsTool {
     const NAME: &'static str = "ast_definitions";
 
-    async fn run(
+    fn run(
         args: &JsonValue,
         cwd: &Path,
-        cancel: &CancelTx,
+        stop: &CancelProbe,
         stores: &GrammarStores,
     ) -> Result<ToolOutput, ErrorRecord> {
         let args: DefinitionsArgs = parse_args(args)?;
-        Ok(definitions_logic(stores, &args, cwd, cancel)?.into())
+        Ok(definitions_logic(stores, &args, cwd, stop)?.into())
     }
 
     /// The call's face is one `kind name @ start_row:start_col` line per
@@ -189,20 +192,20 @@ pub(crate) struct AstTool;
 impl GrammarTool for AstTool {
     const NAME: &'static str = "ast";
 
-    async fn run(
+    fn run(
         args: &JsonValue,
         cwd: &Path,
-        cancel: &CancelTx,
+        stop: &CancelProbe,
         stores: &GrammarStores,
     ) -> Result<ToolOutput, ErrorRecord> {
         let ModeArgs { mode } = parse_args(args)?;
         match mode {
-            AstMode::Query => AstQueryTool::run(args, cwd, cancel, stores).await,
-            AstMode::Nodes => AstNodesTool::run(args, cwd, cancel, stores).await,
-            AstMode::Refs => AstRefsTool::run(args, cwd, cancel, stores).await,
-            AstMode::Tree => AstTreeTool::run(args, cwd, cancel, stores).await,
-            AstMode::Outline => AstOutlineTool::run(args, cwd, cancel, stores).await,
-            AstMode::Definitions => AstDefinitionsTool::run(args, cwd, cancel, stores).await,
+            AstMode::Query => AstQueryTool::run(args, cwd, stop, stores),
+            AstMode::Nodes => AstNodesTool::run(args, cwd, stop, stores),
+            AstMode::Refs => AstRefsTool::run(args, cwd, stop, stores),
+            AstMode::Tree => AstTreeTool::run(args, cwd, stop, stores),
+            AstMode::Outline => AstOutlineTool::run(args, cwd, stop, stores),
+            AstMode::Definitions => AstDefinitionsTool::run(args, cwd, stop, stores),
         }
     }
 

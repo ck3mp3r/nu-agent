@@ -11,20 +11,18 @@ use super::*;
 
 /// Run the edit tool against a seeded file and return the failure record it
 /// answers. A rejected request fails the tool call.
-async fn execute_failure(
+fn execute_failure(
     dir: &std::path::Path,
     args: serde_json::Value,
 ) -> Result<crate::tools::handler::ErrorRecord> {
-    EditTool::execute(&args, dir, &CancelTx::new("test", 8))
-        .await
+    EditTool::run(&args, dir, &probe())
         .err()
         .ok_or_else(|| "a rejected request must fail the tool call".into())
 }
 
 /// Run the edit tool against a seeded file and return its success payload.
-async fn execute(dir: &std::path::Path, args: serde_json::Value) -> Result<serde_json::Value> {
-    let output = EditTool::execute(&args, dir, &CancelTx::new("test", 8))
-        .await
+fn execute(dir: &std::path::Path, args: serde_json::Value) -> Result<serde_json::Value> {
+    let output = EditTool::run(&args, dir, &probe())
         .map_err(|e| format!("the edit tool must answer with a result: {e:?}"))?;
     output
         .as_json()
@@ -34,8 +32,8 @@ async fn execute(dir: &std::path::Path, args: serde_json::Value) -> Result<serde
 
 // endregion: --- Test Support
 
-#[tokio::test]
-async fn edit_invalid_mode_fails_the_tool_call() -> Result<()> {
+#[test]
+fn edit_invalid_mode_fails_the_tool_call() -> Result<()> {
     // -- Setup & Fixtures
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("target.txt");
@@ -47,7 +45,7 @@ async fn edit_invalid_mode_fails_the_tool_call() -> Result<()> {
     });
 
     // -- Exec
-    let error = execute_failure(dir.path(), args).await?;
+    let error = execute_failure(dir.path(), args)?;
 
     // -- Check
     assert_eq!(
@@ -73,8 +71,8 @@ async fn edit_invalid_mode_fails_the_tool_call() -> Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-async fn edit_invalid_operation_type_fails_the_tool_call() -> Result<()> {
+#[test]
+fn edit_invalid_operation_type_fails_the_tool_call() -> Result<()> {
     // -- Setup & Fixtures
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("target.txt");
@@ -85,7 +83,7 @@ async fn edit_invalid_operation_type_fails_the_tool_call() -> Result<()> {
     });
 
     // -- Exec
-    let error = execute_failure(dir.path(), args).await?;
+    let error = execute_failure(dir.path(), args)?;
 
     // -- Check
     assert_eq!(
@@ -107,8 +105,8 @@ async fn edit_invalid_operation_type_fails_the_tool_call() -> Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-async fn edit_missing_operation_fields_fail_the_tool_call() -> Result<()> {
+#[test]
+fn edit_missing_operation_fields_fail_the_tool_call() -> Result<()> {
     // -- Setup & Fixtures
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("target.txt");
@@ -135,7 +133,7 @@ async fn edit_missing_operation_fields_fail_the_tool_call() -> Result<()> {
     // -- Exec & Check
     for (name, operation, expected) in cases {
         let args = serde_json::json!({"path": path_str, "operation": operation});
-        let error = execute_failure(dir.path(), args).await?;
+        let error = execute_failure(dir.path(), args)?;
         assert_eq!(
             error.kind,
             crate::tools::handler::ToolErrorKind::InvalidArgs,
@@ -160,8 +158,8 @@ async fn edit_missing_operation_fields_fail_the_tool_call() -> Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-async fn edit_invalid_match_mode_and_occurrence_fail_the_tool_call() -> Result<()> {
+#[test]
+fn edit_invalid_match_mode_and_occurrence_fail_the_tool_call() -> Result<()> {
     // -- Setup & Fixtures
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("target.txt");
@@ -193,7 +191,7 @@ async fn edit_invalid_match_mode_and_occurrence_fail_the_tool_call() -> Result<(
     // -- Exec & Check
     for (name, operation, expected) in cases {
         let args = serde_json::json!({"path": path_str, "operation": operation});
-        let error = execute_failure(dir.path(), args).await?;
+        let error = execute_failure(dir.path(), args)?;
         assert_eq!(
             error.kind,
             crate::tools::handler::ToolErrorKind::InvalidArgs,
@@ -213,8 +211,8 @@ async fn edit_invalid_match_mode_and_occurrence_fail_the_tool_call() -> Result<(
     Ok(())
 }
 
-#[tokio::test]
-async fn edit_missing_required_arguments_fail_the_tool_call() -> Result<()> {
+#[test]
+fn edit_missing_required_arguments_fail_the_tool_call() -> Result<()> {
     // -- Setup & Fixtures
     let dir = tempfile::tempdir()?;
     let cases: Vec<(&str, serde_json::Value)> = vec![
@@ -230,7 +228,7 @@ async fn edit_missing_required_arguments_fail_the_tool_call() -> Result<()> {
 
     // -- Exec & Check
     for (name, args) in cases {
-        let error = execute_failure(dir.path(), args).await?;
+        let error = execute_failure(dir.path(), args)?;
         assert_eq!(
             error.kind,
             crate::tools::handler::ToolErrorKind::InvalidArgs,
@@ -250,8 +248,8 @@ async fn edit_missing_required_arguments_fail_the_tool_call() -> Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-async fn edit_create_with_missing_parent_directory_fails_the_tool_call() -> Result<()> {
+#[test]
+fn edit_create_with_missing_parent_directory_fails_the_tool_call() -> Result<()> {
     // -- Setup & Fixtures
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("missing-dir").join("target.txt");
@@ -261,7 +259,7 @@ async fn edit_create_with_missing_parent_directory_fails_the_tool_call() -> Resu
     });
 
     // -- Exec
-    let error = execute_failure(dir.path(), args).await?;
+    let error = execute_failure(dir.path(), args)?;
 
     // -- Check
     assert_eq!(error.kind, crate::tools::handler::ToolErrorKind::Other);
@@ -279,8 +277,8 @@ async fn edit_create_with_missing_parent_directory_fails_the_tool_call() -> Resu
     Ok(())
 }
 
-#[tokio::test]
-async fn edit_regex_all_occurrences_replaces_every_match() -> Result<()> {
+#[test]
+fn edit_regex_all_occurrences_replaces_every_match() -> Result<()> {
     // -- Setup & Fixtures
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("target.txt");
@@ -298,7 +296,7 @@ async fn edit_regex_all_occurrences_replaces_every_match() -> Result<()> {
     });
 
     // -- Exec
-    let response = execute(dir.path(), args).await?;
+    let response = execute(dir.path(), args)?;
 
     // -- Check
     assert_eq!(response["applied"], true);

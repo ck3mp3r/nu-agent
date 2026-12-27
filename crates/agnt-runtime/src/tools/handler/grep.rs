@@ -1,10 +1,8 @@
+use super::builtin_tool::{BlockingTool, CancelProbe};
+use super::{ErrorRecord, ToolErrorKind};
+use crate::types::{ToolOutput, ToolResultContent};
 use serde_json::Value as JsonValue;
 use std::path::Path;
-
-use super::{ErrorRecord, ToolErrorKind, builtin_tool::BuiltinTool};
-use crate::types::{ToolOutput, ToolResultContent};
-use agnt_kernel::bus::CancelTx;
-
 #[derive(Debug, serde::Deserialize)]
 struct GrepArgs {
     pattern: String,
@@ -16,18 +14,16 @@ struct GrepArgs {
     case_insensitive: bool,
     #[serde(default)]
     max_results: Option<usize>,
+    #[serde(default)]
+    include_ignored: bool,
 }
 
 pub struct GrepTool;
 
-impl BuiltinTool for GrepTool {
+impl BlockingTool for GrepTool {
     const NAME: &'static str = "grep";
 
-    async fn execute(
-        args: &JsonValue,
-        cwd: &Path,
-        _cancel: &CancelTx,
-    ) -> Result<ToolOutput, ErrorRecord> {
+    fn run(args: &JsonValue, cwd: &Path, stop: &CancelProbe) -> Result<ToolOutput, ErrorRecord> {
         let args: GrepArgs = serde_json::from_value(args.clone()).map_err(|e| {
             ErrorRecord::new(
                 ToolErrorKind::InvalidArgs,
@@ -45,6 +41,8 @@ impl BuiltinTool for GrepTool {
             args.glob.as_deref(),
             args.case_insensitive,
             args.max_results.unwrap_or(200),
+            args.include_ignored,
+            stop,
         )?;
         Ok(response.into())
     }
@@ -79,6 +77,8 @@ fn dispatch_grep(
     glob_filter: Option<&str>,
     case_insensitive: bool,
     max_results: usize,
+    include_ignored: bool,
+    stop: &CancelProbe,
 ) -> Result<serde_json::Value, ErrorRecord> {
     use ignore::WalkBuilder;
     use regex::RegexBuilder;
@@ -93,30 +93,37 @@ fn dispatch_grep(
             )
         })?;
 
-    let mut walk = WalkBuilder::new(search_path);
-    walk.standard_filters(true);
-
-    if let Some(glob) = glob_filter {
-        let mut ob = ignore::overrides::OverrideBuilder::new(search_path);
-        ob.add(glob).map_err(|e| {
-            ErrorRecord::new(
-                ToolErrorKind::InvalidArgs,
-                format!("Invalid glob filter: {e}"),
-            )
-        })?;
-        let overrides = ob.build().map_err(|e| {
-            ErrorRecord::new(
-                ToolErrorKind::Other,
-                format!("Failed to build glob filter: {e}"),
-            )
-        })?;
-        walk.overrides(overrides);
-    }
+    let selector = match glob_filter {
+        Some(glob) => {
+            let mut ob = ignore::overrides::OverrideBuilder::new(search_path);
+            ob.add(glob).map_err(|e| {
+                ErrorRecord::new(
+                    ToolErrorKind::InvalidArgs,
+                    format!("Invalid glob filter: {e}"),
+                )
+            })?;
+            Some(ob.build().map_err(|e| {
+                ErrorRecord::new(
+                    ToolErrorKind::Other,
+                    format!("Failed to build glob filter: {e}"),
+                )
+            })?)
+        }
+        None => None,
+    };
 
     let mut matches: Vec<serde_json::Value> = Vec::new();
     let mut truncated = false;
 
-    'outer: for result in walk.build() {
+    'outer: for result in WalkBuilder::new(search_path)
+        .standard_filters(!include_ignored)
+        // An ignore file applies outside a git repository too.
+        .require_git(false)
+        .build()
+    {
+        if stop.stop() {
+            return Err(cancelled());
+        }
         let entry = match result {
             Ok(e) => e,
             Err(_) => continue,
@@ -125,6 +132,17 @@ fn dispatch_grep(
             continue;
         }
         let path = entry.path();
+        if stop.stop() {
+            return Err(cancelled());
+        }
+        // The glob filter selects among the entries the walk lets through. Handed
+        // to the walk as an override, it would outrank the ignore files and pick
+        // every entry it matches.
+        if let Some(selector) = &selector
+            && selector.matched(path, false).is_ignore()
+        {
+            continue;
+        }
         let content = match std::fs::read_to_string(path) {
             Ok(c) => c,
             Err(_) => continue,
@@ -154,6 +172,12 @@ fn dispatch_grep(
 }
 
 // region:    --- Support
+
+/// The record a stopped search answers: the call produced no result, so no
+/// partial match list rides back.
+fn cancelled() -> ErrorRecord {
+    ErrorRecord::new(ToolErrorKind::Cancelled, "grep cancelled by user")
+}
 
 /// One matched line: the file it sits in, its 1-based line number, and the line
 /// itself.

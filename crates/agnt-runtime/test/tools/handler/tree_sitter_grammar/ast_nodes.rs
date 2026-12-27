@@ -23,10 +23,9 @@ async fn ast_nodes_end_to_end_against_a_compiled_grammar() -> Result<()> {
             "include_text": true
         }),
         dir.path(),
-        &CancelTx::new("test", 8),
+        &CancelProbe::new(&CancelTx::new("test", 8)),
         &stores,
     )
-    .await
     .map_err(|e| format!("nodes must succeed: {e:?}"))?;
     let capped = AstNodesTool::run(
         &serde_json::json!({
@@ -36,10 +35,9 @@ async fn ast_nodes_end_to_end_against_a_compiled_grammar() -> Result<()> {
             "max_matches": 1
         }),
         dir.path(),
-        &CancelTx::new("test", 8),
+        &CancelProbe::new(&CancelTx::new("test", 8)),
         &stores,
     )
-    .await
     .map_err(|e| format!("nodes must succeed: {e:?}"))?;
     let all = tool_json(all)?;
     let capped = tool_json(capped)?;

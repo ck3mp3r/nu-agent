@@ -27,9 +27,13 @@ async fn directory_walk_query_and_definitions() -> Result<()> {
     });
 
     // -- Exec
-    let output = AstTool::run(&args, dir.path(), &CancelTx::new("test", 8), &stores)
-        .await
-        .map_err(|e| format!("query must succeed: {e:?}"))?;
+    let output = AstTool::run(
+        &args,
+        dir.path(),
+        &CancelProbe::new(&CancelTx::new("test", 8)),
+        &stores,
+    )
+    .map_err(|e| format!("query must succeed: {e:?}"))?;
     let face = <AstTool as GrammarTool>::model_face(&args, output.as_content());
     let found = tool_json(output)?;
 
@@ -80,9 +84,13 @@ async fn directory_walk_reports_a_cap_crossed_inside_the_last_file() -> Result<(
     });
 
     // -- Exec
-    let output = AstTool::run(&args, dir.path(), &CancelTx::new("test", 8), &stores)
-        .await
-        .map_err(|e| format!("definitions must succeed: {e:?}"))?;
+    let output = AstTool::run(
+        &args,
+        dir.path(),
+        &CancelProbe::new(&CancelTx::new("test", 8)),
+        &stores,
+    )
+    .map_err(|e| format!("definitions must succeed: {e:?}"))?;
     let found = tool_json(output)?;
 
     // -- Check
@@ -118,9 +126,13 @@ async fn directory_walk_caps_the_global_total() -> Result<()> {
     });
 
     // -- Exec
-    let output = AstTool::run(&args, dir.path(), &CancelTx::new("test", 8), &stores)
-        .await
-        .map_err(|e| format!("definitions must succeed: {e:?}"))?;
+    let output = AstTool::run(
+        &args,
+        dir.path(),
+        &CancelProbe::new(&CancelTx::new("test", 8)),
+        &stores,
+    )
+    .map_err(|e| format!("definitions must succeed: {e:?}"))?;
     let found = tool_json(output)?;
 
     // -- Check

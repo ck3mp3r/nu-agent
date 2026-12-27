@@ -78,7 +78,7 @@ fn apply_persona_model_role_label_default_resolved() -> Result<()> {
 }
 
 #[test]
-fn apply_persona_model_unknown_role_returns_error() {
+fn apply_persona_model_unknown_role_returns_error() -> Result<()> {
     let mut config = Config::default();
     let mut models = HashMap::new();
     models.insert(
@@ -99,8 +99,7 @@ fn apply_persona_model_unknown_role_returns_error() {
 
     let result = super::apply_persona_model(&mut config, Some(&plugin_config), Some("foo"), false);
 
-    assert!(result.is_err());
-    let err = result.unwrap_err();
+    let err = result.err().ok_or("an unknown role must fail")?;
     let msg = err.to_string();
     assert!(
         msg.contains("foo"),
@@ -114,10 +113,11 @@ fn apply_persona_model_unknown_role_returns_error() {
         msg.contains("heavy"),
         "error should list available roles: {msg}"
     );
+    Ok(())
 }
 
 #[test]
-fn apply_persona_model_role_not_configured_returns_error() {
+fn apply_persona_model_role_not_configured_returns_error() -> Result<()> {
     let mut config = Config::default();
     let mut models = HashMap::new();
     models.insert(
@@ -133,10 +133,10 @@ fn apply_persona_model_role_not_configured_returns_error() {
     let result =
         super::apply_persona_model(&mut config, Some(&plugin_config), Some("heavy"), false);
 
-    assert!(result.is_err());
-    let err = result.unwrap_err();
+    let err = result.err().ok_or("an unconfigured role must fail")?;
     let msg = err.to_string();
     assert!(msg.contains("heavy"), "error should mention role: {msg}");
+    Ok(())
 }
 
 #[test]
@@ -173,17 +173,19 @@ fn apply_persona_model_cli_flag_skips_persona() -> Result<()> {
 }
 
 #[test]
-fn apply_persona_model_no_plugin_config_role_label_returns_error() {
+fn apply_persona_model_no_plugin_config_role_label_returns_error() -> Result<()> {
     let mut config = Config::default();
 
     let result = super::apply_persona_model(&mut config, None, Some("heavy"), false);
 
-    assert!(result.is_err());
-    let err = result.unwrap_err();
+    let err = result
+        .err()
+        .ok_or("a role label without a plugin config must fail")?;
     let msg = err.to_string();
     assert!(msg.contains("heavy"), "error should mention role: {msg}");
     assert!(
         msg.contains("plugin config"),
         "error should mention missing plugin config: {msg}"
     );
+    Ok(())
 }

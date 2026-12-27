@@ -1,5 +1,12 @@
 //! Tests for `FilteredToolProxy`'s tool-result mapping (`map_tool_result`).
 
+// region:    --- Modules
+
+#[path = "proxy/blocking_cancel.rs"]
+mod blocking_cancel;
+
+// endregion: --- Modules
+
 use rig::tool::{ToolExecutionError, ToolOutput, ToolResult};
 
 use super::*;

@@ -65,7 +65,7 @@ async fn test_handle_agent_list_with_peers() -> Result<()> {
 }
 
 #[tokio::test]
-async fn test_handle_agent_get_card_not_found() {
+async fn test_handle_agent_get_card_not_found() -> Result<()> {
     let ctx = A2aToolContext {
         cache: Arc::new(PeerCache::default()),
         refresher: None,
@@ -77,6 +77,9 @@ async fn test_handle_agent_get_card_not_found() {
     };
     let params = serde_json::json!({"name": "nonexistent"});
     let result = Tool::GetCard.handle(ctx, params).await;
-    assert!(result.is_err());
-    assert!(result.unwrap_err().contains("not found"));
+    let err = result
+        .err()
+        .ok_or("a get-card call for an unknown agent must fail")?;
+    assert!(err.contains("not found"));
+    Ok(())
 }

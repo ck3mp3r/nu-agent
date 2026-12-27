@@ -67,30 +67,33 @@ fn login_validates_oauth_server_config() {
 }
 
 #[test]
-fn login_errors_when_server_does_not_use_oauth() {
+fn login_errors_when_server_does_not_use_oauth() -> Result<()> {
     let bearer_server = make_bearer_server("bearer-server");
     let result = validate_login_config(&bearer_server);
-    assert!(result.is_err());
-    let err = result.unwrap_err();
+    let err = result.err().ok_or("a bearer server must fail login")?;
     assert!(err.contains("does not use OAuth"));
     assert!(err.contains("bearer-server"));
 
     let none_server = make_none_auth_server("none-server");
     let result = validate_login_config(&none_server);
-    assert!(result.is_err());
-    let err = result.unwrap_err();
+    let err = result
+        .err()
+        .ok_or("a server with no auth must fail login")?;
     assert!(err.contains("does not use OAuth"));
     assert!(err.contains("none-server"));
+    Ok(())
 }
 
 #[test]
-fn login_errors_when_server_has_no_url() {
+fn login_errors_when_server_has_no_url() -> Result<()> {
     let server = make_oauth_server("no-url-server", None);
     let result = validate_login_config(&server);
-    assert!(result.is_err());
-    let err = result.unwrap_err();
+    let err = result
+        .err()
+        .ok_or("an OAuth server without a URL must fail login")?;
     assert!(err.contains("no URL configured"));
     assert!(err.contains("no-url-server"));
+    Ok(())
 }
 
 #[test]

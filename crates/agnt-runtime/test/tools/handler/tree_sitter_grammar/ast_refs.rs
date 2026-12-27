@@ -17,9 +17,13 @@ async fn ast_refs_end_to_end_against_a_compiled_grammar() -> Result<()> {
 
     // -- Exec
     let args = serde_json::json!({"path": path, "language": "rust", "name": "Status"});
-    let all = AstRefsTool::run(&args, dir.path(), &CancelTx::new("test", 8), &stores)
-        .await
-        .map_err(|e| format!("refs must succeed: {e:?}"))?;
+    let all = AstRefsTool::run(
+        &args,
+        dir.path(),
+        &CancelProbe::new(&CancelTx::new("test", 8)),
+        &stores,
+    )
+    .map_err(|e| format!("refs must succeed: {e:?}"))?;
     let all_face = <AstRefsTool as GrammarTool>::model_face(&args, all.as_content());
     let capped_args = serde_json::json!({
         "path": path,
@@ -27,9 +31,13 @@ async fn ast_refs_end_to_end_against_a_compiled_grammar() -> Result<()> {
         "name": "Status",
         "max_matches": 1
     });
-    let capped = AstRefsTool::run(&capped_args, dir.path(), &CancelTx::new("test", 8), &stores)
-        .await
-        .map_err(|e| format!("refs must succeed: {e:?}"))?;
+    let capped = AstRefsTool::run(
+        &capped_args,
+        dir.path(),
+        &CancelProbe::new(&CancelTx::new("test", 8)),
+        &stores,
+    )
+    .map_err(|e| format!("refs must succeed: {e:?}"))?;
     let capped_face = <AstRefsTool as GrammarTool>::model_face(&capped_args, capped.as_content());
     let all = tool_json(all)?;
     let capped = tool_json(capped)?;
