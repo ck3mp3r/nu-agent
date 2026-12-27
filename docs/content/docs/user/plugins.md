@@ -967,9 +967,10 @@ rebalanced back to equal, one cell of slack. The new member answers its
 card inside the same 30-second deadline a spawn uses, and the deadline names the
 member that never answered. A failure after the split takes the new pane back,
 best-effort, and removes that member's URL file, so the team record never names a
-member the tab cannot reach. Adding needs the herdr multiplexer: the rex port
-carries no split or resize verb, and the add refuses rather than place a pane it
-cannot size.
+member the tab cannot reach. Both multiplexers carry the split, resize and close
+verbs: in herdr the new pane is a `pane split` and the widths are evened out with
+`pane resize`; in rex the new block is a `split` and the splits are evened out
+through the server's `session.resize_pane`.
 
 `/team remove <member-name>` removes one member from the live team. The flow
 closes that member's pane best-effort, prunes the member's URL file so no address
@@ -977,7 +978,8 @@ outlives its daemon, rebalances the surviving panes to equal widths, then commit
 the record without the member. A name the record does not hold is refused with
 one sentence naming the members it does hold. The last remaining member is never
 removed: the flow refuses with one sentence pointing at `/team dismiss`. Removal
-needs the herdr multiplexer for the pane close and resize verbs.
+drives the same close and resize verbs on both multiplexers: a herdr `pane close`
+or a rex `block close`, then the rebalance.
 
 Both flows act on the active team in the caller's pane, and refuse in one
 sentence when that pane has none. The member names are the ones `/team status`

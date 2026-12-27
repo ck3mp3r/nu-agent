@@ -2,10 +2,13 @@
 
 # One rex command, fail-fast. The plugin engine's surface has no stream-capture
 # command, so the guard is `try`/`catch`, like the herdr adapter: a non-zero
-# exit carries the command and the child's failure.
+# exit carries the command and the child's failure. The child's stdout is bound
+# first and handed on as the verb's value: a child stream left unbound drains to
+# the session's own output when the caller drops the verb's answer.
 def rex_run [args: list] {
     try {
-        ^rex ...$args
+        let answer = (^rex ...$args)
+        $answer
     } catch {|err|
         error make { msg: $"rex ($args | str join ' ') failed: ($err.msg?) exit ($err.exit_code?)" }
     }
@@ -30,15 +33,99 @@ def rex_session [] {
     $text | lines | where {|line| $line | str starts-with "session:"} | first | str replace "session: " ""
 }
 
+# The window a block sits in: the `window: ` line of the block's own inspection.
+def rex_window_of [session: string, block: string] {
+    let block_text = (rex_run ["block" "inspect" "-s" $session $block])
+    let line = ($block_text | lines | where {|line| $line | str starts-with "window:"} | first)
+    if $line == null {
+        error make { msg: "rex block inspect answered no window line" }
+    }
+    $line | str replace "window: " ""
+}
+
+# Every block a layout node holds, in layout order: its own when it is a block, else
+# both sides'.
+def rex_layout_blocks [node: record] {
+    if ($node.block_id? != null) {
+        [$node.block_id]
+    } else {
+        (rex_layout_blocks $node.split.before) | append (rex_layout_blocks $node.split.after)
+    }
+}
+
+# The block a layout node holds at its left edge.
+def rex_layout_first [node: record] {
+    if ($node.block_id? != null) { $node.block_id } else { rex_layout_first $node.split.before }
+}
+
+# The block a layout node holds at its right edge.
+def rex_layout_last [node: record] {
+    if ($node.block_id? != null) { $node.block_id } else { rex_layout_last $node.split.after }
+}
+
+# The layout tree a pane sits in: the layer of the window's inspection that holds the
+# pane's block.
+def rex_layout [session: string, pane_id: string] {
+    let window_id = (rex_window_of $session $pane_id)
+    let info = (rex_run ["window" "inspect" "-s" $session $window_id "--json"] | from json)
+    let layer = ($info.layers | where {|layer| $layer.blocks | any {|block| $block.block_id == $pane_id} } | first)
+    if $layer == null {
+        error make { msg: $"pane ($pane_id) is missing from the layout" }
+    }
+    $layer.layout
+}
+
+# One split's share of the space: `session.resize_pane` moves the border the pair of
+# blocks picks, so the left part's right edge and the right part's left edge name it.
+# Its `ratio` is the share the BEFORE part gets — the opposite side from the
+# `rex split --ratio` that made the split, which names the new block's share — so
+# the target is the before part's share of the blocks.
+def rex_balance_split [session: string, split: record] {
+    let before = (rex_layout_blocks $split.before | length)
+    let target = ($before / ($before + (rex_layout_blocks $split.after | length)))
+    if ((($target - $split.ratio) | math abs) < 0.001) {
+        return
+    }
+    let args = {
+        after_block_id: (rex_layout_first $split.after)
+        before_block_id: (rex_layout_last $split.before)
+        direction: $split.direction
+        ratio: $target
+    }
+    rex_run ["api" "call" "-s" $session "session.resize_pane" ($args | to json -r)]
+}
+
+# Even out every split of a layout tree, so every block ends up the same size.
+def rex_balance_node [session: string, node: record] {
+    if ($node.block_id? != null) {
+        return
+    }
+    rex_balance_node $session $node.split.before
+    rex_balance_node $session $node.split.after
+    rex_balance_split $session $node.split
+}
+
+# Closing one block is best-effort, on the window close's shape: a block already
+# gone is nothing to close, and the failure the flow reports is its own.
+def rex_close_block [session: string, block_id: string] {
+    let capture = (mktemp)
+    let answer = (try { ^rex block close -s $session $block_id err> $capture } catch { })
+    rm -f $capture
+    $answer
+}
+
 # The rex port: the muxer verbs the flows drive, scoped to this block's session,
 # and the pane key the state file is named after. `window new` starts the labeled
 # window and member 1's shell; members 2..N ride their splits, which rex executes
 # directly as a program (not shell source), so a leading `^` is dropped from their
 # command; member 1's command is written into its shell instead, where `^agent` is
-# the external escape. `close` (best-effort) closes it for good, `abandon` tears it
-# down best-effort. Each member verb answers its refusal instead: adding and
-# removing a member drive the split, resize and close verbs only the herdr port
-# carries.
+# the external escape. `rex split --ratio PCT` gives the new block — the after side
+# — PCT percent of the split, so `mount` hands each split the share the members
+# left still need. `close` (best-effort) closes the window for good, `abandon`
+# tears it down best-effort. The add surface places one more daemon: `split_member`
+# splits the chain's last block, `run_member` writes the daemon into it, `rebalance`
+# restores equal widths, and `close_member` (best-effort) takes the block back out
+# when the add cannot finish.
 export def rex_port [] {
     let session = (rex_session)
     let pane = $"rex:($env.REX_BLOCK)"
@@ -76,8 +163,7 @@ export def rex_port [] {
         }
         verify: {|label: string, panes: list, roster: list|
             let root_block = ($panes | first | get pane_id)
-            let block_text = (rex_run ["block" "inspect" "-s" $session $root_block])
-            let window_id = ($block_text | lines | where {|line| $line | str starts-with "window:"} | first | str replace "window: " "")
+            let window_id = (rex_window_of $session $root_block)
             let info = (rex_run ["window" "inspect" "-s" $session $window_id "--json"] | from json)
             let blocks = ($info.layers | each {|layer| $layer.blocks | length} | math sum)
             let count = ($roster | length)
@@ -86,16 +172,32 @@ export def rex_port [] {
             }
         }
         split_member: {|anchor_pane: string, cwd: string|
-            error make { msg: "adding a member needs the herdr multiplexer" }
+            # the ratio names the new block's own share and is a starting point only:
+            # `rebalance` corrects every off split once the block exists
+            let split = (rex_run ["split" "-s" $session "-b" $anchor_pane "--split" "right" "--ratio" "50" "--focus=false" "-c" $cwd "--json"] | from json)
+            $split.block_ids | first
         }
         run_member: {|pane_id: string, args: list|
-            error make { msg: "adding a member needs the herdr multiplexer" }
+            # the block is a plain shell, so the daemon's words go into it the way
+            # `mount` writes member 1's
+            let command = ((($args | default []) | str join " ") + "\n")
+            rex_run ["block" "call" "-s" $session "-b" $pane_id "write" (({data: $command} | to json -r))]
         }
         rebalance: {|panes: list|
-            error make { msg: "removing a member needs the herdr multiplexer" }
+            # every member must be one of the window's blocks, then every split gives
+            # each side its share of the blocks
+            let layout = (rex_layout $session ($panes | first | get pane_id))
+            let held = (rex_layout_blocks $layout)
+            for pane in $panes {
+                if not ($pane.pane_id in $held) {
+                    error make { msg: $"pane ($pane.pane_id) is missing from the layout" }
+                }
+            }
+            rex_balance_node $session $layout
         }
         close_member: {|pane_id: string|
-            error make { msg: "removing a member needs the herdr multiplexer" }
+            # the failure drains inside rex_close_block; the verb binds the acknowledgment and drops it
+            let closed = (rex_close_block $session $pane_id)
         }
         close: {|workspace_id: string|
             # capture drains the close acknowledgment so it cannot reach the session output

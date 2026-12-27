@@ -7,7 +7,7 @@ use std::path::Path;
 use serde_json::{Value, json};
 
 use super::super::super::support::Result;
-use super::super::fixtures::{EnvGuard, PaneState};
+use super::super::fixtures::{EnvGuard, PaneState, Rex};
 
 // region:    --- Constants
 
@@ -21,6 +21,13 @@ pub(crate) const SOCKET: &str = "/tmp/herdr-flow.sock";
 /// The herdr session marker: the first half of the pane key the state file is
 /// named after.
 pub(crate) const SESSION: &str = "session-flow";
+
+/// The block Rex names the session in across the rex flow legs: the second half of
+/// the pane key the state file is named after.
+pub(crate) const REX_BLOCK: &str = "blk-rex-1";
+
+/// The session the rex stub's own inspection answers.
+pub(crate) const REX_SESSION: &str = "sess-1";
 
 // endregion: --- Constants
 
@@ -48,6 +55,73 @@ pub(crate) fn herdr_markers() -> (EnvGuard, EnvGuard, EnvGuard) {
         EnvGuard::set("HERDR_SESSION", SESSION),
         EnvGuard::remove("REX_BLOCK"),
     )
+}
+
+/// The five markers a rex session carries: the cache root `cache`, no herdr
+/// marker, and `block` as the Rex block marker.
+#[cfg(unix)]
+pub(crate) fn rex_markers(cache: &Path, block: &str) -> [EnvGuard; 5] {
+    [
+        EnvGuard::set("NU_AGENT_CACHE_HOME", cache),
+        EnvGuard::remove("HERDR_SOCKET_PATH"),
+        EnvGuard::remove("HERDR_SESSION"),
+        EnvGuard::remove("HERDR_PANE_ID"),
+        EnvGuard::set("REX_BLOCK", block),
+    ]
+}
+
+/// A rex stub whose session lookup answers the fixture session.
+#[cfg(unix)]
+pub(crate) fn rex_stub(temp: &tempfile::TempDir) -> Result<Rex> {
+    let rex = Rex::new(temp)?;
+    rex.answer(
+        "block inspect session",
+        &format!("session: {REX_SESSION}\n"),
+    )?;
+    Ok(rex)
+}
+
+/// The text `block inspect -s` answers for `block`: the block, the window it sits
+/// in and the session that window belongs to.
+#[cfg(unix)]
+pub(crate) fn block_in_window(block: &str) -> String {
+    format!("block {block}\nwindow: win-1\nsession: {REX_SESSION}\n")
+}
+
+/// The window `window inspect` answers with over `blocks`: the chain the rex
+/// `mount` leaves, its top split at `ratio` and every split under it already even.
+#[cfg(unix)]
+pub(crate) fn rex_window(label: &str, blocks: &[&str], ratio: f64) -> String {
+    let listed: Vec<Value> = blocks
+        .iter()
+        .map(|block| json!({ "block_id": block }))
+        .collect();
+    json!({
+        "label": label,
+        "layers": [{ "blocks": listed, "layout": chain(blocks, ratio) }],
+    })
+    .to_string()
+}
+
+/// A layout chain over `blocks`: one block is its own node, and every more blocks
+/// make one split whose `before` is the chain over the earlier blocks and whose
+/// `after` is the last one. The top split takes `ratio`; the splits under it take
+/// their even half.
+#[cfg(unix)]
+fn chain(blocks: &[&str], ratio: f64) -> Value {
+    match blocks {
+        [] => json!({ "rect": [0, 0.0, 1.0, 1.0] }),
+        [only] => json!({ "rect": [0, 0.0, 1.0, 1.0], "block_id": only }),
+        [rest @ .., last] => json!({
+            "rect": [0, 0.0, 1.0, 1.0],
+            "split": {
+                "direction": "horizontal",
+                "ratio": ratio,
+                "before": chain(rest, 0.5),
+                "after": { "rect": [ratio, 0.0, 1.0 - ratio, 1.0], "block_id": last },
+            },
+        }),
+    }
 }
 
 /// Seed `pane` as an orchestrator session with no active team.

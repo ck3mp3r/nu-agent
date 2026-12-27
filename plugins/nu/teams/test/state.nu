@@ -20,12 +20,27 @@ let cache = (mktemp -d)
 $env.NU_AGENT_CACHE_HOME = $cache
 
 # The rex stub: the rex port reads its session off `rex block inspect` when the
-# port is built, so a child that loads under the rex markers needs the binary on
-# its PATH.
+# port is built, splits a block and reads a window layout, so a child that loads
+# under the rex markers needs the binary on its PATH. Every call's argv lands in
+# the log the child names in REX_LOG.
 let bin = ($cache | path join "bin")
 mkdir $bin
 let rex = ($bin | path join "rex")
-"#!/bin/sh\nprintf 'session: sess-1\\n'\n" | save -f $rex
+r#'
+#!/bin/sh
+if [ -n "$REX_LOG" ]; then
+  line=''
+  for arg in "$@"; do line="$line<$arg>"; done
+  printf '%s\n' "$line" >> "$REX_LOG"
+fi
+case "$1 $2" in
+  "block inspect") printf 'session: sess-1\nwindow: win-1\n' ;;
+  "split -s") printf '{"block_ids":["blk-2"]}' ;;
+  "window inspect") printf '{"label":"Alpha","layers":[{"blocks":[{"block_id":"blk-root"},{"block_id":"blk-2"},{"block_id":"blk-3"}],"layout":{"rect":[0,0,1,1],"split":{"direction":"horizontal","ratio":0.9,"before":{"rect":[0,0,0.9,1],"split":{"direction":"horizontal","ratio":0.5,"before":{"rect":[0,0,0.45,1],"block_id":"blk-root"},"after":{"rect":[0.45,0,0.45,1],"block_id":"blk-2"}}},"after":{"rect":[0.9,0,0.1,1],"block_id":"blk-3"}}}}]}' ;;
+  "api call") printf '{"revision":9}' ;;
+esac
+exit 0
+'# | save -f $rex
 ^chmod +x $rex
 $env.PATH = ($env.PATH | prepend $bin)
 
@@ -36,7 +51,7 @@ source ../mod.nu
 def main [] {
     test_state_path_keys_the_herdr_pane
     test_rex_load_keys_the_rex_pane
-    test_rex_member_verbs_refuse
+    test_rex_member_verbs_drive_rex
     test_load_refuses_without_a_multiplexer
     test_load_refuses_a_herdr_pane_without_a_session
 }
@@ -80,20 +95,24 @@ def test_rex_load_keys_the_rex_pane [] {
     assert equal (open $file | get agent) "maker" "the rex port's own key names the state file"
 }
 
-# WHEN the rex port's member verbs are called, THEN each SHALL raise its pinned
-# sentence: only the herdr port carries the split, resize and close verbs.
-def test_rex_member_verbs_refuse [] {
+# WHEN the rex port's member verbs are called, THEN each SHALL drive the rex
+# binary: the split answers the new block, the daemon goes into that block's
+# shell, the off split is resized to the share its before side holds — the side
+# `session.resize_pane` takes its `ratio` from — and the block is closed.
+def test_rex_member_verbs_drive_rex [] {
     # -- Setup & Fixtures
     let root = (mktemp -d)
+    let log = ($root | path join "rex.log")
     let lines = (child_markers | append [
         "$env.REX_BLOCK = 'blk-rex-1'"
         $"$env.NU_AGENT_CACHE_HOME = '($root)'"
+        $"$env.REX_LOG = '($log)'"
         $"source ($plugin)"
         "let port = $env.TEAMS_PORT"
-        "print (try { do $port.split_member 'blk' '/tmp'; 'raised nothing' } catch {|err| $err.msg })"
-        "print (try { do $port.run_member 'blk' ['x']; 'raised nothing' } catch {|err| $err.msg })"
-        "print (try { do $port.rebalance []; 'raised nothing' } catch {|err| $err.msg })"
-        "print (try { do $port.close_member 'blk'; 'raised nothing' } catch {|err| $err.msg })"
+        "print (do $port.split_member 'blk-root' '/work')"
+        "do $port.run_member 'blk-2' ['^agent' 'a2a' '--agent' 'researcher' '--name' 'alpha-researcher']"
+        "do $port.rebalance [{pane_id: 'blk-root', member: 'alpha-developer'}, {pane_id: 'blk-2', member: 'alpha-researcher'}, {pane_id: 'blk-3', member: 'alpha-reviewer'}]"
+        "do $port.close_member 'blk-2'"
     ])
 
     # -- Exec
@@ -101,13 +120,16 @@ def test_rex_member_verbs_refuse [] {
 
     # -- Check
     assert equal ($answer.exit_code) 0 $answer.stderr
-    let raised = ($answer.stdout | lines | where {|line| $line != "" })
-    assert equal $raised [
-        "adding a member needs the herdr multiplexer"
-        "adding a member needs the herdr multiplexer"
-        "removing a member needs the herdr multiplexer"
-        "removing a member needs the herdr multiplexer"
-    ] "each rex member verb raises its pinned sentence"
+    assert equal ($answer.stdout | lines | where {|line| $line != ""}) ["blk-2"] "the split answers the new block's id"
+    assert equal (open $log | lines) [
+        "<block><inspect><blk-rex-1>"
+        "<split><-s><sess-1><-b><blk-root><--split><right><--ratio><50><--focus=false><-c></work><--json>"
+        '<block><call><-s><sess-1><-b><blk-2><write><{"data":"^agent a2a --agent researcher --name alpha-researcher\n"}>'
+        "<block><inspect><-s><sess-1><blk-root>"
+        "<window><inspect><-s><sess-1><win-1><--json>"
+        '<api><call><-s><sess-1><session.resize_pane><{"after_block_id":"blk-3","before_block_id":"blk-2","direction":"horizontal","ratio":0.6666666666666666}>'
+        "<block><close><-s><sess-1><blk-2>"
+    ] "the member verbs drive the rex binary, in the order the flows call them"
 }
 
 # WHEN the plugin loads with neither the herdr markers nor REX_BLOCK, THEN the load
