@@ -1,19 +1,17 @@
 # ─── state ─────────────────────────────────────────────────────────────────
 
-# One state file per pane key, under the cache root. A herdr pane id is
-# workspace-prefixed per server, so the session qualifies it; outside a
-# multiplexer both parts default to "local". `NU_AGENT_CACHE_HOME` and the XDG
-# ladder both name a cache ROOT, never the application directory: the plain
-# `nu-agent` joins the root on every leg, and `teams` follows it. Unset, the
+# One state file per pane key, under the cache root: the key is the resolved
+# multiplexer port's, `$root/nu-agent/teams/<pane>.json`. `NU_AGENT_CACHE_HOME`
+# and the XDG ladder both name a cache ROOT, never the application directory: the
+# plain `nu-agent` joins the root on every leg, and `teams` follows it. Unset, the
 # ladder ends at `$HOME/.cache`. Build-flavor isolation is not carried, so a dev
 # build shares the plain `nu-agent` teams tree unless its variable points at a
 # dedicated root. The session env passes the process environment through as it
-# is, so no seeding lands here.
+# is, so no seeding lands here: the plugin seeds no env, and the port the load
+# keeps holds in-process closures only — no spawned child ever sees it.
 def teams_state_path [] {
-    let session = ($env.HERDR_SESSION? | default "local")
-    let pane = ($env.HERDR_PANE_ID? | default "local")
     let root = (($env.NU_AGENT_CACHE_HOME? | default ($env.XDG_CACHE_HOME? | default ($env.HOME | path join ".cache"))) | path join "nu-agent")
-    $root | path join "teams" | path join $"($session):($pane).json"
+    $root | path join "teams" | path join $"($env.TEAMS_PORT.pane).json"
 }
 
 # The pane's state: the persona last seen, and the active team. A pane that has

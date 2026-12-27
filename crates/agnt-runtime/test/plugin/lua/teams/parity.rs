@@ -12,8 +12,8 @@ use super::fixtures::{
     nushell_manifest, raised_sentence, read_state, teams_engine_with,
 };
 use super::flows::support::{
-    agents_tree, assert_timestamp, default_agents, herdr_markers, seed_orchestrator, session_cwd,
-    write_member_url,
+    SESSION, agents_tree, assert_timestamp, default_agents, herdr_markers, seed_orchestrator,
+    session_cwd, write_member_url,
 };
 
 // region:    --- Constants
@@ -43,7 +43,7 @@ async fn test_plugin_lua_teams_parity_sweep_walks_every_declared_command() -> Re
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
     let cache = temp.path().join("cache");
-    let pane = PaneState::under(&cache, "session-sweep", "pane-sweep");
+    let pane = PaneState::under(&cache, SESSION, "pane-sweep");
     let _markers = herdr_markers();
     seed_orchestrator(&pane)?;
     let herdr = Herdr::new(&temp)?;
@@ -65,7 +65,7 @@ async fn test_plugin_lua_teams_parity_sweep_walks_every_declared_command() -> Re
         write_member_url(&urls, name, cards.url())?;
     }
     let engine = teams_engine_with(temp.path(), config_a2a(true), &agents)?;
-    let state_file = cache_file(&cache, "session-sweep", "pane-sweep");
+    let state_file = cache_file(&cache, SESSION, "pane-sweep");
     let cwd = session_cwd(&temp)?;
 
     // -- 1. the first handler records the persona

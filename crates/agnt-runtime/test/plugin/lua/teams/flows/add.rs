@@ -11,7 +11,7 @@ use super::super::fixtures::{
     raised_sentence, read_state, teams_engine_with,
 };
 use super::support::{
-    agents_tree, default_agents, herdr_markers, member_url, seed_team, session_cwd,
+    SESSION, agents_tree, default_agents, herdr_markers, member_url, seed_team, session_cwd,
     write_member_url,
 };
 
@@ -27,7 +27,7 @@ async fn test_plugin_lua_teams_add_appends_one_member() -> Result<()> {
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
     let cache = temp.path().join("cache");
-    let pane = PaneState::under(&cache, "session-a1", "pane-a1");
+    let pane = PaneState::under(&cache, SESSION, "pane-a1");
     let _markers = herdr_markers();
     seed_team(
         &pane,
@@ -71,7 +71,7 @@ async fn test_plugin_lua_teams_add_appends_one_member() -> Result<()> {
         "the answer carries the new member"
     );
     assert_eq!(answer["panes"], panes);
-    let state = read_state(&cache_file(&cache, "session-a1", "pane-a1"))?;
+    let state = read_state(&cache_file(&cache, SESSION, "pane-a1"))?;
     assert_eq!(state["team"]["members"], members);
     assert_eq!(
         state["team"]["started_at"],
@@ -122,7 +122,7 @@ async fn test_plugin_lua_teams_add_takes_the_pane_and_url_back_on_failure() -> R
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
     let cache = temp.path().join("cache");
-    let pane = PaneState::under(&cache, "session-a2", "pane-a2");
+    let pane = PaneState::under(&cache, SESSION, "pane-a2");
     let _markers = herdr_markers();
     seed_team(
         &pane,
@@ -173,7 +173,7 @@ async fn test_plugin_lua_teams_add_takes_the_pane_and_url_back_on_failure() -> R
         !member_url(&agents_tree(&cache), "alpha-researcher").exists(),
         "the URL file the member may have left is removed"
     );
-    let state = read_state(&cache_file(&cache, "session-a2", "pane-a2"))?;
+    let state = read_state(&cache_file(&cache, SESSION, "pane-a2"))?;
     assert_eq!(
         state["team"]["members"],
         json!([{ "persona": "developer", "name": "alpha-developer" }]),

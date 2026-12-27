@@ -3,18 +3,10 @@
 -- `plugins/nu/teams/`.
 --
 -- Lua reaches neither the environment nor a process: the binary runs through the
--- `exec` bridge, and the one value the adapter needs from the environment — the
--- block Rex names the session in — is read inside the sh script, so the marker
--- never crosses Lua.
+-- `exec` bridge, and the block Rex names the session in arrives from the muxer
+-- resolution, which is where the environment is read.
 
 local json = require("json")
-
--- The session this block belongs to, resolved once when the port is built. The
--- text form is deliberate: `block inspect --json` carries every method and event
--- schema (~100 KiB), which overruns the pipe.
-local SESSION = [[
-exec rex block inspect "${REX_BLOCK}"
-]]
 
 -- What the child said, trimmed of the whitespace it ends on.
 local function trimmed(text)
@@ -50,9 +42,10 @@ local function rex_close(session, window_id)
 end
 
 -- The session this block belongs to: the `session: ` line of the block's own
--- inspection, which the child runs with the marker it read itself.
-local function rex_session()
-    local answer = exec("sh", { "-c", SESSION, "sh" })
+-- inspection. The text form is deliberate: `block inspect --json` carries every
+-- method and event schema (~100 KiB), which overruns the pipe.
+local function rex_session(block)
+    local answer = exec("rex", { "block", "inspect", block })
     if answer.exit_code ~= 0 then
         local said = trimmed(answer.stderr)
         local sentence = "rex block inspect failed: "
@@ -73,14 +66,23 @@ end
 
 local rex = {}
 
--- The rex port: the muxer verbs the flows drive, scoped to this block's session.
--- `window new` starts the labeled window and member 1's shell; members 2..N ride
--- their splits, which rex executes directly as a program (not shell source), so a
--- leading `^` is dropped from their command; member 1's command is written into
--- its shell instead, where `^agent` is the external escape.
-function rex.port()
-    local session = rex_session()
-    local port = {}
+-- The member verbs the rex port does not carry: adding and removing a member
+-- drive the split, resize and close verbs only the herdr port has.
+local function herdr_only(sentence)
+    return function()
+        error(sentence, 0)
+    end
+end
+
+-- The rex port: the muxer verbs the flows drive, scoped to this block's session,
+-- and the pane key the state file is named after. `window new` starts the labeled
+-- window and member 1's shell; members 2..N ride their splits, which rex executes
+-- directly as a program (not shell source), so a leading `^` is dropped from their
+-- command; member 1's command is written into its shell instead, where `^agent` is
+-- the external escape. Each member verb answers its refusal instead.
+function rex.port(block)
+    local session = rex_session(block)
+    local port = { pane = "rex:" .. block }
 
     -- `window new`: the workspace record the flows hold.
     function port.create(label, cwd)
@@ -220,6 +222,11 @@ function rex.port()
     function port.abandon(workspace_id)
         return rex_close(session, workspace_id)
     end
+
+    port.split_member = herdr_only("adding a member needs the herdr multiplexer")
+    port.run_member = herdr_only("adding a member needs the herdr multiplexer")
+    port.rebalance = herdr_only("removing a member needs the herdr multiplexer")
+    port.close_member = herdr_only("removing a member needs the herdr multiplexer")
 
     return port
 end

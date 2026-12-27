@@ -1,5 +1,4 @@
 use guard.nu *
-use muxer.nu *
 use state.nu *
 
 # ─── personas ──────────────────────────────────────────────────────────────
@@ -156,7 +155,7 @@ export def team_spawn_flow [label: string, personas?: list<string>] {
         let named = (if ($available | is-empty) { "none" } else { $available | str join ', ' })
         error make { msg: $"unknown persona: ($unknown | str join ', '); available personas: ($named)" }
     }
-    let port = (team_muxer)
+    let port = $env.TEAMS_PORT
     # The roster the readiness poll walks holds each member's key: the URL file a
     # daemon publishes is named `<team>-<key>.url`, so two members of one persona
     # are polled apart.
@@ -205,7 +204,7 @@ export def team_add_flow [persona: string] {
         let named = (if ($available | is-empty) { "none" } else { $available | str join ', ' })
         error make { msg: $"unknown persona: ($persona); available personas: ($named)" }
     }
-    let port = (team_add_muxer)
+    let port = $env.TEAMS_PORT
     let prefix = $"($team.name)-"
     let keys = ($team.members | each {|member| $member.name | str substring ($prefix | str length).. })
     let key = (team_member_key $persona $keys)
@@ -263,7 +262,7 @@ export def team_remove_flow [member: string] {
     if ($members | is-empty) {
         error make { msg: "the last member cannot be removed; use /team dismiss" }
     }
-    let port = (team_remove_muxer)
+    let port = $env.TEAMS_PORT
     let panes = ($team.panes | where member != $member)
     let pane = ($team.panes | where member == $member | first)
     if $pane != null {
@@ -294,7 +293,7 @@ export def team_remove_flow [member: string] {
 # close — so the state clear is the flow's only remaining failure.
 export def team_dismiss_flow [] {
     team_guard
-    let port = (team_muxer)
+    let port = $env.TEAMS_PORT
     let state = (teams_state_read)
     let team = ($state.team?)
     if $team == null {

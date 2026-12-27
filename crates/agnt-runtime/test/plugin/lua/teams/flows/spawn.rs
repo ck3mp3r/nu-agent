@@ -11,7 +11,7 @@ use super::super::fixtures::{
     raised_sentence, read_state, teams_engine_with,
 };
 use super::support::{
-    agents_tree, default_agents, herdr_markers, seed_orchestrator, seed_team, session_cwd,
+    SESSION, agents_tree, default_agents, herdr_markers, seed_orchestrator, seed_team, session_cwd,
     write_member_url,
 };
 
@@ -27,7 +27,7 @@ async fn test_plugin_lua_teams_spawn_commits_the_team_record() -> Result<()> {
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
     let cache = temp.path().join("cache");
-    let pane = PaneState::under(&cache, "session-f1", "pane-f1");
+    let pane = PaneState::under(&cache, SESSION, "pane-f1");
     let _markers = herdr_markers();
     seed_orchestrator(&pane)?;
     let herdr = Herdr::new(&temp)?;
@@ -81,7 +81,7 @@ async fn test_plugin_lua_teams_spawn_commits_the_team_record() -> Result<()> {
         }),
         "the answer is the record without its timestamp"
     );
-    let state = read_state(&cache_file(&cache, "session-f1", "pane-f1"))?;
+    let state = read_state(&cache_file(&cache, SESSION, "pane-f1"))?;
     assert_eq!(state["agent"], json!("orchestrator"), "the persona stays");
     assert_eq!(state["team"]["name"], json!("team-alpha"));
     assert_eq!(state["team"]["panes"], panes);
@@ -173,7 +173,7 @@ async fn test_plugin_lua_teams_spawn_refusals_leave_no_tab_behind() -> Result<()
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
     let cache = temp.path().join("cache");
-    let pane = PaneState::under(&cache, "session-f2", "pane-f2");
+    let pane = PaneState::under(&cache, SESSION, "pane-f2");
     let _markers = herdr_markers();
     let herdr = Herdr::new(&temp)?;
     let cards = CardServer::start()?;
@@ -222,7 +222,7 @@ async fn test_plugin_lua_teams_spawn_refusals_leave_no_tab_behind() -> Result<()
         "a refused spawn touches no multiplexer"
     );
     assert_eq!(
-        read_state(&cache_file(&cache, "session-f2", "pane-f2"))?["team"],
+        read_state(&cache_file(&cache, SESSION, "pane-f2"))?["team"],
         json!(null),
         "a refused spawn writes no team"
     );
@@ -238,7 +238,7 @@ async fn test_plugin_lua_teams_spawn_abandons_a_workspace_its_verify_refuses() -
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
     let cache = temp.path().join("cache");
-    let pane = PaneState::under(&cache, "session-f3", "pane-f3");
+    let pane = PaneState::under(&cache, SESSION, "pane-f3");
     let _markers = herdr_markers();
     seed_orchestrator(&pane)?;
     let herdr = Herdr::new(&temp)?;
@@ -279,7 +279,7 @@ async fn test_plugin_lua_teams_spawn_abandons_a_workspace_its_verify_refuses() -
         "the flow abandons the workspace it made"
     );
     assert_eq!(
-        read_state(&cache_file(&cache, "session-f3", "pane-f3"))?["team"],
+        read_state(&cache_file(&cache, SESSION, "pane-f3"))?["team"],
         json!(null),
         "an abandoned spawn writes no team"
     );
@@ -295,7 +295,7 @@ async fn test_plugin_lua_teams_spawn_guards_before_it_reads_the_state_team() -> 
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
     let cache = temp.path().join("cache");
-    let pane = PaneState::under(&cache, "session-f5", "pane-f5");
+    let pane = PaneState::under(&cache, SESSION, "pane-f5");
     let _markers = herdr_markers();
     let herdr = Herdr::new(&temp)?;
     let agents = default_agents(&temp)?;

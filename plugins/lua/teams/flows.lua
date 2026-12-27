@@ -3,7 +3,7 @@
 -- flows in the `team.nu` of `plugins/nu/teams/`.
 
 local json = require("json")
-local muxer = require("muxer")
+local port = require("muxer").port
 local readiness = require("readiness")
 local state = require("state")
 local team = require("team")
@@ -134,7 +134,6 @@ function flows.spawn(label, personas)
             0
         )
     end
-    local port = muxer.spawn()
     local roster = {}
     local members = {}
     for _, persona in ipairs(requested) do
@@ -197,7 +196,6 @@ function flows.add(persona)
             0
         )
     end
-    local port = muxer.add()
     local prefix = held.name .. "-"
     local keys = {}
     for _, member in ipairs(held.members) do
@@ -277,7 +275,6 @@ function flows.remove(member)
     if #members == 0 then
         error("the last member cannot be removed; use /team dismiss", 0)
     end
-    local port = muxer.remove()
     local panes = {}
     local closing = nil
     for _, present in ipairs(held.panes) do
@@ -304,12 +301,11 @@ function flows.remove(member)
     return answer_of(record, panes, members)
 end
 
--- The dismiss flow: authorize, resolve the port, close the workspace best-effort,
--- then clear the team record. The close is best-effort, so the state clear is the
--- flow's only remaining failure.
+-- The dismiss flow: authorize, close the workspace best-effort, then clear the
+-- team record. The close is best-effort, so the state clear is the flow's only
+-- remaining failure.
 function flows.dismiss()
     team.guard()
-    local port = muxer.spawn()
     local pane = state.read()
     local held = pane.team
     if held == json.null then

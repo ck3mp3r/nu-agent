@@ -42,6 +42,9 @@ mod rex;
 #[path = "teams/status.rs"]
 mod status;
 
+#[path = "teams/wiring.rs"]
+mod wiring;
+
 // endregion: --- Modules
 
 // region:    --- Constants
@@ -76,9 +79,14 @@ const TOOLS: [&str; 5] = [
 /// manifest SHALL equal the one the Nushell twin declares, field by field, and
 /// the script SHALL bind only `plugin_manifest`, the five tools and the two
 /// handlers.
+#[cfg(unix)]
 #[test]
+#[serial_test::serial]
 fn test_plugin_lua_teams_manifest_matches_the_nushell_plugin() -> Result<()> {
     // -- Setup & Fixtures
+    let _socket = EnvGuard::set("HERDR_SOCKET_PATH", "/tmp/herdr-state.sock");
+    let _session = EnvGuard::set("HERDR_SESSION", "session-0");
+    let _pane = EnvGuard::set("HERDR_PANE_ID", "pane-0");
     let engine = engine(std::env::temp_dir().as_path())?;
     let expected = nushell_manifest()?;
 
@@ -155,6 +163,7 @@ async fn test_plugin_lua_teams_state_read_answers_the_empty_record() -> Result<(
     let temp = tempfile::tempdir()?;
     let cache = temp.path().join("cache");
     let _root = EnvGuard::set("NU_AGENT_CACHE_HOME", &cache);
+    let _socket = EnvGuard::set("HERDR_SOCKET_PATH", "/tmp/herdr-state.sock");
     let _session = EnvGuard::set("HERDR_SESSION", "session-1");
     let _pane = EnvGuard::set("HERDR_PANE_ID", "pane-7");
     let engine = teams_engine(temp.path())?;
@@ -202,6 +211,7 @@ async fn test_plugin_lua_teams_record_persona_keeps_the_team_and_switched_overwr
     let temp = tempfile::tempdir()?;
     let cache = temp.path().join("cache");
     let _root = EnvGuard::set("NU_AGENT_CACHE_HOME", &cache);
+    let _socket = EnvGuard::set("HERDR_SOCKET_PATH", "/tmp/herdr-state.sock");
     let _session = EnvGuard::set("HERDR_SESSION", "session-2");
     let _pane = EnvGuard::set("HERDR_PANE_ID", "pane-3");
     let file = cache_file(&cache, "session-2", "pane-3");
@@ -270,6 +280,7 @@ async fn test_plugin_lua_teams_state_path_is_cached_after_the_first_use() -> Res
     let first = temp.path().join("first-cache");
     let second = temp.path().join("second-cache");
     let root = EnvGuard::set("NU_AGENT_CACHE_HOME", &first);
+    let _socket = EnvGuard::set("HERDR_SOCKET_PATH", "/tmp/herdr-state.sock");
     let _session = EnvGuard::set("HERDR_SESSION", "session-4");
     let _pane = EnvGuard::set("HERDR_PANE_ID", "pane-5");
     let engine = teams_engine(temp.path())?;

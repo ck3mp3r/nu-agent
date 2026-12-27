@@ -30,15 +30,20 @@ def rex_session [] {
     $text | lines | where {|line| $line | str starts-with "session:"} | first | str replace "session: " ""
 }
 
-# The rex port: the muxer verbs the flows drive, scoped to this block's session.
-# `window new` starts the labeled window and member 1's shell; members 2..N ride
-# their splits, which rex executes directly as a program (not shell source), so a
-# leading `^` is dropped from their command; member 1's command is written into
-# its shell instead, where `^agent` is the external escape. `close` (best-effort)
-# closes it for good, `abandon` tears it down best-effort.
+# The rex port: the muxer verbs the flows drive, scoped to this block's session,
+# and the pane key the state file is named after. `window new` starts the labeled
+# window and member 1's shell; members 2..N ride their splits, which rex executes
+# directly as a program (not shell source), so a leading `^` is dropped from their
+# command; member 1's command is written into its shell instead, where `^agent` is
+# the external escape. `close` (best-effort) closes it for good, `abandon` tears it
+# down best-effort. Each member verb answers its refusal instead: adding and
+# removing a member drive the split, resize and close verbs only the herdr port
+# carries.
 export def rex_port [] {
     let session = (rex_session)
+    let pane = $"rex:($env.REX_BLOCK)"
     {
+        pane: $pane
         create: {|label: string, cwd: string|
             let created = (rex_run ["window" "new" "-s" $session $label "--focus=false" "-c" $cwd "--json"] | from json)
             {
@@ -79,6 +84,18 @@ export def rex_port [] {
             if ($info.label != $label) or ($blocks != $count) {
                 error make { msg: $"rex window ($window_id) shows ($blocks) blocks labelled ($info.label); expected ($count) under ($label)" }
             }
+        }
+        split_member: {|anchor_pane: string, cwd: string|
+            error make { msg: "adding a member needs the herdr multiplexer" }
+        }
+        run_member: {|pane_id: string, args: list|
+            error make { msg: "adding a member needs the herdr multiplexer" }
+        }
+        rebalance: {|panes: list|
+            error make { msg: "removing a member needs the herdr multiplexer" }
+        }
+        close_member: {|pane_id: string|
+            error make { msg: "removing a member needs the herdr multiplexer" }
         }
         close: {|workspace_id: string|
             # capture drains the close acknowledgment so it cannot reach the session output

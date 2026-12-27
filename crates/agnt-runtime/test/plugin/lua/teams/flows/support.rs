@@ -18,6 +18,10 @@ pub(crate) const PERSONAS: [&str; 3] = ["developer", "researcher", "reviewer"];
 /// herdr.
 pub(crate) const SOCKET: &str = "/tmp/herdr-flow.sock";
 
+/// The herdr session marker: the first half of the pane key the state file is
+/// named after.
+pub(crate) const SESSION: &str = "session-flow";
+
 // endregion: --- Constants
 
 // region:    --- Fixtures
@@ -34,13 +38,14 @@ pub(crate) fn default_agents(temp: &tempfile::TempDir) -> Result<std::path::Path
     Ok(dir)
 }
 
-/// The two markers a herdr session adds beside the pane key the [`PaneState`] guard
-/// already holds: the socket, and no REX_BLOCK, so the muxer resolution picks herdr
-/// whatever the test run's own environment carries.
+/// The three markers a herdr session carries beside the pane id the [`PaneState`]
+/// guard holds: the socket, the session name, and no REX_BLOCK, so the muxer
+/// resolution picks herdr whatever the test run's own environment carries.
 #[cfg(unix)]
-pub(crate) fn herdr_markers() -> (EnvGuard, EnvGuard) {
+pub(crate) fn herdr_markers() -> (EnvGuard, EnvGuard, EnvGuard) {
     (
         EnvGuard::set("HERDR_SOCKET_PATH", SOCKET),
+        EnvGuard::set("HERDR_SESSION", SESSION),
         EnvGuard::remove("REX_BLOCK"),
     )
 }

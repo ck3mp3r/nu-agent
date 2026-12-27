@@ -128,6 +128,10 @@ mod run_external_test;
 #[path = "../../../test/plugin/engine/surface.rs"]
 mod surface_test;
 
+#[cfg(all(test, feature = "plugin-nu"))]
+#[path = "../../../test/plugin/nu/teams.rs"]
+mod teams_test;
+
 #[cfg(all(test, feature = "plugin-nu", feature = "integration"))]
 #[path = "../../../test/plugin/engine_integration.rs"]
 mod engine_integration_test;

@@ -1,25 +1,25 @@
-//! The Rex adapter and the muxer resolution: the port records the flows drive when
-//! the session runs in Rex, and which port the environment selects.
+//! The Rex adapter: the port records the flows drive when the session runs in
+//! Rex, and the refusals its member verbs answer.
 
 use serde_json::{Value, json};
 
 use crate::plugin::engine::EvalClass;
 
 use super::super::support::Result;
-use super::fixtures::{
-    EnvGuard, Herdr, Rex, assert_argvs, calls_in, module_engine, probe_engine, raised_sentence,
-};
+use super::fixtures::{Rex, assert_argvs, module_engine, raised_sentence};
 
 // region:    --- Constants
 
-/// The probe plugin over the shipped `rex.lua` module: it builds the port once,
-/// as a flow does, and hands its verbs to the host. The arguments bind in the
-/// alphabetical order of their names, so each probe names its parameters in that
-/// order.
+/// The probe plugin over the shipped `rex.lua` module: it builds the port once
+/// over the block marker the muxer resolution would hand it, and hands its verbs
+/// and pane key to the host. The arguments bind in the alphabetical order of
+/// their names, so each probe names its parameters in that order.
 const PROBE: &str = r#"
 plugin_manifest({ name = "rex-probe", version = "0.1.0", capabilities = {}, tools = {} })
 local rex = require("rex")
-local port = rex.port()
+local port = rex.port("blk-marker")
+
+function probe_pane() return port.pane end
 
 function probe_create(cwd, label) return port.create(label, cwd) end
 
@@ -40,19 +40,33 @@ end
 function probe_abandon(window)
     return port.abandon(window)
 end
-"#;
 
-/// The probe tails the muxer tests append to the shipped entry script: each one
-/// resolves a port and hands its acknowledgment back, so the stub that recorded
-/// the call names the port the environment selected.
-const MUXER_PROBE: &str = "\nlocal muxer = require(\"muxer\")\nfunction probe_muxer()\n    local port = muxer.spawn()\n    port.abandon(\"ws-1\")\n    return \"resolved\"\nend\n";
-const ADD_PROBE: &str = "\nlocal muxer = require(\"muxer\")\nfunction probe_muxer()\n    local port = muxer.add()\n    port.abandon(\"ws-1\")\n    return \"resolved\"\nend\n";
-const REMOVE_PROBE: &str = "\nlocal muxer = require(\"muxer\")\nfunction probe_muxer()\n    local port = muxer.remove()\n    port.abandon(\"ws-1\")\n    return \"resolved\"\nend\n";
+function probe_split_member()
+    port.split_member("blk-root", "/work")
+    return "split"
+end
+
+function probe_run_member()
+    port.run_member("blk-1", { "^agent" })
+    return "ran"
+end
+
+function probe_rebalance()
+    port.rebalance({})
+    return "balanced"
+end
+
+function probe_close_member()
+    port.close_member("blk-1")
+    return "closed"
+end
+"#;
 
 /// The working directory the verbs pass to rex.
 const CWD: &str = "/work";
 
-/// The block Rex names this session in: the marker the session lookup reads.
+/// The block Rex names this session in: the marker the port is built over, and
+/// the block the stub's own session lookup is asked about.
 const MARKER: &str = "blk-marker";
 
 /// The session the stub's own inspection answers.
@@ -72,7 +86,6 @@ async fn test_plugin_lua_teams_rex_create_decodes_the_window() -> Result<()> {
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
     let rex = rex_stub(&temp)?;
-    let _marker = block_marker();
     rex.answer(
         "window new",
         &created_json("win-1", &["blk-root", "blk-other"]),
@@ -125,7 +138,6 @@ async fn test_plugin_lua_teams_rex_mount_splits_and_writes_the_root_command() ->
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
     let rex = rex_stub(&temp)?;
-    let _marker = block_marker();
     rex.answer("block call", "written")?;
     let engine = module_engine(&temp, PROBE)?;
 
@@ -220,7 +232,6 @@ async fn test_plugin_lua_teams_rex_verify_reads_the_window() -> Result<()> {
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
     let rex = rex_stub(&temp)?;
-    let _marker = block_marker();
     rex.answer(
         "block inspect",
         &format!("block blk-root\nwindow: win-1\nsession: {SESSION}\n"),
@@ -263,7 +274,6 @@ async fn test_plugin_lua_teams_rex_close_and_abandon() -> Result<()> {
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
     let rex = rex_stub(&temp)?;
-    let _marker = block_marker();
     rex.fail("window close", 7, Some("no such window"))?;
     let engine = module_engine(&temp, PROBE)?;
 
@@ -312,98 +322,65 @@ async fn test_plugin_lua_teams_rex_close_and_abandon() -> Result<()> {
     Ok(())
 }
 
-/// WHEN the herdr markers are both set, THEN THE spawn resolver SHALL pick herdr
-/// even when REX_BLOCK is set too; WHEN only REX_BLOCK is set, THEN it SHALL pick
-/// rex; WHEN neither is set, THEN it SHALL raise the detected refusal.
+/// WHEN the rex port is built over a block, THEN THE pane key SHALL be
+/// `rex:<block>`, and the four member verbs SHALL each refuse with the sentence
+/// its flow reads.
 #[cfg(unix)]
 #[tokio::test]
 #[serial_test::serial]
-async fn test_plugin_lua_teams_muxer_resolves_from_the_environment() -> Result<()> {
+async fn test_plugin_lua_teams_rex_port_refuses_the_member_verbs() -> Result<()> {
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
-    let herdr = Herdr::new(&temp)?;
     let rex = rex_stub(&temp)?;
-    let engine = probe_engine(&temp, MUXER_PROBE)?;
-    let _bare = no_markers();
-    let herdr_markers = herdr_markers();
+    let engine = module_engine(&temp, PROBE)?;
+    let refusals = [
+        (
+            "probe_split_member",
+            "adding a member needs the herdr multiplexer",
+        ),
+        (
+            "probe_run_member",
+            "adding a member needs the herdr multiplexer",
+        ),
+        (
+            "probe_rebalance",
+            "removing a member needs the herdr multiplexer",
+        ),
+        (
+            "probe_close_member",
+            "removing a member needs the herdr multiplexer",
+        ),
+    ];
 
     // -- Exec
-    let rex_marker = EnvGuard::set("REX_BLOCK", MARKER);
-    let both = engine
-        .eval_command("probe_muxer", json!({}), EvalClass::Tool)
+    let pane = engine
+        .eval_command("probe_pane", json!({}), EvalClass::Tool)
         .await?;
-    let by_herdr = calls_in(herdr.log())?;
-    let by_rex = calls_in(rex.log())?;
-    drop(herdr_markers);
-    let only_rex = engine
-        .eval_command("probe_muxer", json!({}), EvalClass::Tool)
-        .await?;
-    drop(rex_marker);
-    let none = engine
-        .eval_command("probe_muxer", json!({}), EvalClass::Tool)
-        .await
-        .err()
-        .ok_or("a session in no multiplexer must be refused")?;
-
-    // -- Check
-    assert_eq!(both, json!("resolved"));
-    assert_eq!(
-        by_herdr,
-        argvs(&[&["tab", "close", "ws-1"]]),
-        "the herdr markers win over REX_BLOCK"
-    );
-    assert!(
-        by_rex.is_empty(),
-        "the rex port must not be built while herdr is selected: {by_rex:?}"
-    );
-    assert_eq!(only_rex, json!("resolved"));
-    assert_eq!(
-        calls_in(rex.log())?,
-        argvs(&[
-            &["block", "inspect", MARKER],
-            &["window", "close", "-s", SESSION, "ws-1"],
-        ]),
-        "REX_BLOCK alone selects the rex port"
-    );
-    assert_eq!(raised_sentence(&none)?, "no supported multiplexer detected");
-    Ok(())
-}
-
-/// WHEN only REX_BLOCK is set, THEN THE add and remove resolvers SHALL raise
-/// their own refusals: neither flow can drive the rex port.
-#[cfg(unix)]
-#[tokio::test]
-#[serial_test::serial]
-async fn test_plugin_lua_teams_add_and_remove_muxers_refuse_rex() -> Result<()> {
-    // -- Setup & Fixtures
-    let temp = tempfile::tempdir()?;
-    let _rex = rex_stub(&temp)?;
-    let _bare = no_markers();
-    let _marker = EnvGuard::set("REX_BLOCK", MARKER);
-    let add = probe_engine(&temp, ADD_PROBE)?;
-    let remove = probe_engine(&temp, REMOVE_PROBE)?;
-
-    // -- Exec
-    let adding = add
-        .eval_command("probe_muxer", json!({}), EvalClass::Tool)
-        .await
-        .err()
-        .ok_or("adding needs the herdr multiplexer")?;
-    let removing = remove
-        .eval_command("probe_muxer", json!({}), EvalClass::Tool)
-        .await
-        .err()
-        .ok_or("removing needs the herdr multiplexer")?;
+    let mut sentences = Vec::new();
+    for (command, _) in refusals {
+        let failure = engine
+            .eval_command(command, json!({}), EvalClass::Tool)
+            .await
+            .err()
+            .ok_or_else(|| {
+                format!("`{command}` must refuse: the rex port carries no member verbs")
+            })?;
+        sentences.push(raised_sentence(&failure)?);
+    }
 
     // -- Check
     assert_eq!(
-        raised_sentence(&adding)?,
-        "adding a member needs the herdr multiplexer"
+        pane,
+        json!(format!("rex:{MARKER}")),
+        "the pane key the state file is named after is the block's own"
     );
-    assert_eq!(
-        raised_sentence(&removing)?,
-        "removing a member needs the herdr multiplexer"
-    );
+    for ((command, expected), sentence) in refusals.into_iter().zip(sentences) {
+        assert_eq!(
+            sentence, expected,
+            "`{command}` must raise the sentence its flow reads"
+        );
+    }
+    assert_argvs(rex.log(), &[&["block", "inspect", MARKER]])?;
     Ok(())
 }
 
@@ -417,33 +394,6 @@ fn rex_stub(temp: &tempfile::TempDir) -> Result<Rex> {
     let rex = Rex::new(temp)?;
     rex.answer("block inspect session", &format!("session: {SESSION}\n"))?;
     Ok(rex)
-}
-
-/// The two herdr markers, set for the guard's life: the socket and the pane id.
-#[cfg(unix)]
-fn herdr_markers() -> (EnvGuard, EnvGuard) {
-    (
-        EnvGuard::set("HERDR_SOCKET_PATH", "/tmp/herdr.sock"),
-        EnvGuard::set("HERDR_PANE_ID", "pane-root"),
-    )
-}
-
-/// The three markers the resolver reads, taken out for the guards' life: the test
-/// run's own environment may carry the herdr markers, and no case may inherit a
-/// marker it did not set.
-#[cfg(unix)]
-fn no_markers() -> (EnvGuard, EnvGuard, EnvGuard) {
-    (
-        EnvGuard::remove("HERDR_SOCKET_PATH"),
-        EnvGuard::remove("HERDR_PANE_ID"),
-        EnvGuard::remove("REX_BLOCK"),
-    )
-}
-
-/// The rex block marker the session lookup reads, set for the guard's life.
-#[cfg(unix)]
-fn block_marker() -> EnvGuard {
-    EnvGuard::set("REX_BLOCK", MARKER)
 }
 
 /// The JSON `window new` answers with.
@@ -482,14 +432,6 @@ fn panes() -> Value {
         { "pane_id": "blk-split-2", "member": "alpha-researcher" },
         { "pane_id": "blk-split-1", "member": "alpha-reviewer" },
     ])
-}
-
-/// `expected` as the argv log reads: one argv per call, each word a string.
-fn argvs(expected: &[&[&str]]) -> Vec<Vec<String>> {
-    expected
-        .iter()
-        .map(|argv| argv.iter().map(|word| (*word).to_string()).collect())
-        .collect()
 }
 
 // endregion: --- Test Support

@@ -53,15 +53,23 @@ def herdr_close_pane [bin: string, pane_id: string] {
     $answer
 }
 
-# The herdr port: the muxer verbs the flows drive. `create` starts the
-# workspace, `mount` fills it, `verify` checks the layout, `close` (best-effort)
-# closes it for good, `abandon` tears it down best-effort. The add surface places
-# one more daemon: `split_member` splits the chain's last pane, `run_member` runs
-# the daemon in it, `rebalance` restores equal widths, and `close_member`
-# (best-effort) takes the pane back out when the add cannot finish.
+# The herdr port: the muxer verbs the flows drive, scoped to this session's pane.
+# `pane` is the key the state file is named after, so the port refuses to be built
+# where the environment names no `HERDR_SESSION` to build it from. `create` starts
+# the workspace, `mount` fills it, `verify` checks the layout, `close`
+# (best-effort) closes it for good, `abandon` tears it down best-effort. The add
+# surface places one more daemon: `split_member` splits the chain's last pane,
+# `run_member` runs the daemon in it, `rebalance` restores equal widths, and
+# `close_member` (best-effort) takes the pane back out when the add cannot finish.
 export def herdr_port [] {
+    let session = ($env.HERDR_SESSION? | default "")
+    if $session == "" {
+        error make { msg: "the herdr pane state needs HERDR_SESSION" }
+    }
     let bin = ($env.HERDR_BIN_PATH? | default "herdr")
+    let pane = $"($session):($env.HERDR_PANE_ID)"
     {
+        pane: $pane
         create: {|label: string, cwd: string|
             let created = (herdr_run $bin ["tab" "create" "--label" $label "--cwd" $cwd "--no-focus"] | from json)
             {

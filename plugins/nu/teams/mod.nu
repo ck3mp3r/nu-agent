@@ -1,6 +1,14 @@
 use guard.nu *
+use muxer.nu *
 use state.nu *
 use team.nu *
+
+# ─── port ──────────────────────────────────────────────────────────────────
+
+# The composition root: the one place the multiplexer is resolved. The block runs
+# once per load, so a session in no multiplexer — or a herdr pane with no session —
+# fails the load, and every flow and the state key read the port it left behind.
+export-env { $env.TEAMS_PORT = (teams_port) }
 
 def plugin_manifest [] {
     {

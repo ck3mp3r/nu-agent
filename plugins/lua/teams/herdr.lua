@@ -95,7 +95,25 @@ end
 
 -- ─── port ───────────────────────────────────────────────────────────────────
 
--- The herdr port: the muxer verbs the flows drive. `create` starts the
+-- The pane key the state file is named after: the herdr session and the pane in
+-- it, read where the environment is. A session that names no `HERDR_SESSION` has
+-- no key to name its state file by, so the child exits non-zero and the port
+-- refuses.
+local PANE = [[
+[ -n "$HERDR_SESSION" ] || exit 1
+printf '%s:%s\n' "$HERDR_SESSION" "$HERDR_PANE_ID"
+]]
+
+-- The pane key of this session: `$HERDR_SESSION:$HERDR_PANE_ID`.
+local function pane_key()
+    local answer = exec("sh", { "-c", PANE, "sh" })
+    if answer.exit_code ~= 0 then
+        error("the herdr pane state needs HERDR_SESSION", 0)
+    end
+    return (answer.stdout:gsub("%s+$", ""))
+end
+
+-- The herdr verbs: the muxer verbs the flows drive. `create` starts the
 -- workspace, `mount` fills it, `verify` checks the layout, `close` (best-effort)
 -- closes it for good, `abandon` tears it down best-effort. The add surface places
 -- one more daemon: `split_member` splits the chain's last pane, `run_member` runs
@@ -280,6 +298,23 @@ end
 -- `abandon`: the tear-down hands its acknowledgment back, unused.
 function herdr.abandon(tab_id)
     return herdr_close("tab", tab_id)
+end
+
+-- The herdr port: the verbs above, scoped to this session's pane. `pane` is the
+-- key the state file is named after.
+function herdr.port()
+    return {
+        pane = pane_key(),
+        create = herdr.create,
+        mount = herdr.mount,
+        verify = herdr.verify,
+        close = herdr.close,
+        abandon = herdr.abandon,
+        split_member = herdr.split_member,
+        run_member = herdr.run_member,
+        rebalance = herdr.rebalance,
+        close_member = herdr.close_member,
+    }
 end
 
 return herdr

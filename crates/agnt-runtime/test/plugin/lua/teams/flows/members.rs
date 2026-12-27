@@ -8,10 +8,10 @@ use crate::plugin::engine::EvalClass;
 use super::super::super::support::Result;
 use super::super::fixtures::{
     EnvGuard, Herdr, PaneState, Rex, assert_argvs, cache_file, calls_in, config_a2a, layout,
-    raised_sentence, read_state, teams_engine_with,
+    raised_sentence, read_state, teams_engine_with, write_state,
 };
 use super::support::{
-    agents_tree, default_agents, herdr_markers, member_url, seed_team, write_member_url,
+    SESSION, agents_tree, default_agents, herdr_markers, member_url, seed_team, write_member_url,
 };
 
 // region:    --- Tests
@@ -25,7 +25,7 @@ async fn test_plugin_lua_teams_remove_writes_the_record_without_the_member() -> 
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
     let cache = temp.path().join("cache");
-    let pane = PaneState::under(&cache, "session-r1", "pane-r1");
+    let pane = PaneState::under(&cache, SESSION, "pane-r1");
     let _markers = herdr_markers();
     seed_team(
         &pane,
@@ -70,7 +70,7 @@ async fn test_plugin_lua_teams_remove_writes_the_record_without_the_member() -> 
         json!([{ "persona": "developer", "name": "alpha-developer" }]),
         "the answer names the surviving member only"
     );
-    let state = read_state(&cache_file(&cache, "session-r1", "pane-r1"))?;
+    let state = read_state(&cache_file(&cache, SESSION, "pane-r1"))?;
     assert_eq!(
         state["team"]["panes"],
         json!([{ "pane_id": "pane-root", "member": "alpha-developer" }]),
@@ -99,7 +99,7 @@ async fn test_plugin_lua_teams_remove_skips_a_pane_already_gone() -> Result<()> 
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
     let cache = temp.path().join("cache");
-    let pane = PaneState::under(&cache, "session-r2", "pane-r2");
+    let pane = PaneState::under(&cache, SESSION, "pane-r2");
     let _markers = herdr_markers();
     seed_team(
         &pane,
@@ -148,7 +148,7 @@ async fn test_plugin_lua_teams_remove_refusals_touch_no_multiplexer() -> Result<
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
     let cache = temp.path().join("cache");
-    let pane = PaneState::under(&cache, "session-r3", "pane-r3");
+    let pane = PaneState::under(&cache, SESSION, "pane-r3");
     let _markers = herdr_markers();
     let herdr = Herdr::new(&temp)?;
     let agents = default_agents(&temp)?;
@@ -209,7 +209,7 @@ async fn test_plugin_lua_teams_dismiss_clears_the_team_and_keeps_the_persona() -
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
     let cache = temp.path().join("cache");
-    let pane = PaneState::under(&cache, "session-d1", "pane-d1");
+    let pane = PaneState::under(&cache, SESSION, "pane-d1");
     let _markers = herdr_markers();
     let team = json!({
         "name": "alpha",
@@ -232,7 +232,7 @@ async fn test_plugin_lua_teams_dismiss_clears_the_team_and_keeps_the_persona() -
 
     // -- Check
     assert_eq!(answer, team, "the answer is the record the flow removed");
-    let state = read_state(&cache_file(&cache, "session-d1", "pane-d1"))?;
+    let state = read_state(&cache_file(&cache, SESSION, "pane-d1"))?;
     assert_eq!(state["team"], json!(null), "the team is cleared");
     assert_eq!(
         state["agent"],
@@ -252,7 +252,7 @@ async fn test_plugin_lua_teams_member_flows_refuse_a_pane_with_no_team() -> Resu
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
     let cache = temp.path().join("cache");
-    let pane = PaneState::under(&cache, "session-m1", "pane-m1");
+    let pane = PaneState::under(&cache, SESSION, "pane-m1");
     let _markers = herdr_markers();
     let herdr = Herdr::new(&temp)?;
     let agents = default_agents(&temp)?;
@@ -297,7 +297,7 @@ async fn test_plugin_lua_teams_dismiss_rides_a_failing_rex_close() -> Result<()>
     // -- Setup & Fixtures
     let temp = tempfile::tempdir()?;
     let cache = temp.path().join("cache");
-    let pane = PaneState::under(&cache, "session-d2", "pane-d2");
+    let _pane = PaneState::under(&cache, SESSION, "pane-d2");
     let _socket = EnvGuard::remove("HERDR_SOCKET_PATH");
     let _block = EnvGuard::set("REX_BLOCK", "blk-1");
     let rex = Rex::new(&temp)?;
@@ -312,7 +312,11 @@ async fn test_plugin_lua_teams_dismiss_rides_a_failing_rex_close() -> Result<()>
         "members": [],
         "started_at": "2026-12-26T00:00:00+00:00",
     });
-    seed_team(&pane, &team)?;
+    let file = cache_file(&cache, "rex", "blk-1");
+    write_state(
+        &file,
+        &json!({ "agent": "orchestrator", "model": "gpt-5", "team": team }),
+    )?;
     let agents = default_agents(&temp)?;
     let engine = teams_engine_with(temp.path(), config_a2a(true), &agents)?;
 
@@ -326,7 +330,7 @@ async fn test_plugin_lua_teams_dismiss_rides_a_failing_rex_close() -> Result<()>
         answer, team,
         "a failed rex close does not stop the dismissal"
     );
-    let state = read_state(&cache_file(&cache, "session-d2", "pane-d2"))?;
+    let state = read_state(&file)?;
     assert_eq!(state["team"], json!(null), "the team is cleared anyway");
     assert_argvs(
         rex.log(),

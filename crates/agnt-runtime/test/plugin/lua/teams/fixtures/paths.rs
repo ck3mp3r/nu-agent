@@ -59,6 +59,14 @@ pub(crate) fn read_state(path: &Path) -> Result<Value> {
     Ok(serde_json::from_str(&text)?)
 }
 
+/// Write `record` as the state file at `path`.
+pub(crate) fn write_state(path: &Path, record: &Value) -> Result<()> {
+    let dir = path.parent().ok_or("the state file has a directory")?;
+    std::fs::create_dir_all(dir)?;
+    std::fs::write(path, record.to_string())?;
+    Ok(())
+}
+
 /// The context record a lifecycle handler receives, carrying `agent` and
 /// `model` as the producer hands an absent identity over: JSON null.
 pub(crate) fn context_record(agent: Option<&str>, model: Option<&str>) -> Value {
