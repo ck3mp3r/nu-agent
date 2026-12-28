@@ -25,9 +25,9 @@ fn planned_rows(
 // The call row
 // ---------------------------------------------------------------------------
 
-/// WHEN a call carries no card, THEN its row SHALL be the call's own line under
-/// the tool lane's `⚙` head and the settled glyph, with no arguments summary
-/// dropped.
+/// WHEN a call carries no card, THEN its rows SHALL be the call's own name under
+/// the tool lane's `⚙` head and the settled glyph, and the arrowed payload under
+/// it, with no arguments summary dropped.
 #[test]
 fn test_entries_tool_call_row_carries_the_head_and_the_call_line() -> Result<()> {
     // -- Setup & Fixtures
@@ -37,7 +37,7 @@ fn test_entries_tool_call_row_carries_the_head_and_the_call_line() -> Result<()>
     let rows = rows(&entry, WIDTH);
 
     // -- Check
-    assert_eq!(rows, ["  ⚙ ✓ plugin_tool → {\"path\":\"a.rs\"}"]);
+    assert_eq!(rows, ["  ⚙ ✓ plugin_tool", "    → {\"path\":\"a.rs\"}"]);
     Ok(())
 }
 
@@ -207,9 +207,12 @@ fn test_entries_tool_plain_body_opens_no_band_margin() -> Result<()> {
     // -- Exec
     let rows = rows(&entry, WIDTH);
 
-    // -- Check: the body follows the call row directly.
-    assert_eq!(rows.len(), 2, "call + one prose row: {rows:?}");
-    assert_eq!(rows.get(1).map(String::as_str), Some("    fn a() {}"));
+    // -- Check: the body follows the call rows directly.
+    assert_eq!(
+        rows,
+        ["  ⚙ ✓ read", "    → a.rs", "    fn a() {}"],
+        "call rows + one prose row: {rows:?}"
+    );
     Ok(())
 }
 

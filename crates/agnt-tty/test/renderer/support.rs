@@ -71,6 +71,15 @@ pub(crate) fn item(
     }
 }
 
+/// The rows a tool entry draws for its call — the name rail and, where it
+/// splits, the arrowed payload under it. Every other family draws one call row.
+pub(crate) fn call_row_count(entry: &TranscriptEntry) -> usize {
+    match entry {
+        TranscriptEntry::Tool(tool) => tool.call_rows().len(),
+        _ => 1,
+    }
+}
+
 /// `entry`'s block as the drawer writes it.
 pub(crate) fn paint(
     entry: &TranscriptEntry,

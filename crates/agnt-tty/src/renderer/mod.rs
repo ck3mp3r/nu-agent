@@ -69,6 +69,10 @@ pub struct StderrUiRenderer<W: Write> {
     /// A reasoning rail whose call is still thinking: its row carries the shared
     /// running glyph until the call settles.
     rail_open: bool,
+    /// How many terminal lines the live row holds: a call whose rail splits into
+    /// a name line and a payload line paints both, and the repaint clears them
+    /// all before it writes again.
+    live_rows: usize,
     /// The clock the running glyphs animate at: the shared projection takes a
     /// millisecond reading and cycles one frame per 100 ms.
     started_at: Instant,
@@ -149,6 +153,7 @@ impl<W: Write> StderrUiRenderer<W> {
             stream_safe_len: 0,
             streamed: StreamedMarkdown::default(),
             rail_open: false,
+            live_rows: 0,
             started_at: Instant::now(),
             tools_this_turn: 0,
             token_totals: TokenTotals::default(),

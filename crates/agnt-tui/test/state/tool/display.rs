@@ -99,8 +99,8 @@ fn edit_display_renders_one_visual_row_per_line_without_blank_rows() -> Result<(
     let rendered_rows = crate::test_support::entry_rows(entry, 120);
     assert_eq!(
         rendered_rows,
-        display_lines.len() + 3,
-        "the call row and the band's two margin rows bracket exactly one row per display line"
+        display_lines.len() + 4,
+        "the call rows and the band's two margin rows bracket exactly one row per display line"
     );
 
     // No projected display line may carry a raw trailing newline.

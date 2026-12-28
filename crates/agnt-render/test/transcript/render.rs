@@ -106,8 +106,9 @@ fn test_render_tool_rows_stay_flush_when_no_display_bands() -> Result<()> {
     Ok(())
 }
 
-/// WHEN a settled tool entry carries a producer measure, THEN its call row SHALL
-/// carry the measure tail, so the tool family's row stream prints it.
+/// WHEN a settled tool entry carries a producer measure and draws no body under
+/// its rail, THEN its name row SHALL carry the measure beside the name and the
+/// arrowed payload SHALL sit on the row under it.
 #[test]
 fn test_render_tool_rows_carry_the_measure_tail() -> Result<()> {
     // -- Setup & Fixtures
@@ -117,16 +118,20 @@ fn test_render_tool_rows_carry_the_measure_tail() -> Result<()> {
     let rows = settled.rows(&RowContext::new(80, false, 0));
 
     // -- Check
-    let first = rows.first().ok_or("the tool paints its call row")?;
-    let text: String = first
-        .line
-        .spans
+    let texts: Vec<String> = rows
         .iter()
-        .map(|span| span.text.as_str())
+        .map(|row| {
+            row.line
+                .spans
+                .iter()
+                .map(|span| span.text.as_str())
+                .collect()
+        })
         .collect();
-    assert!(
-        text.ends_with("⏱ 40ms"),
-        "the call row carries the settled measure: {text:?}"
+    assert_eq!(
+        texts,
+        ["edit · ⏱ 40ms", "→ src/render.rs (diff)"],
+        "the name row carries the settled measure and the payload row sits under it"
     );
     Ok(())
 }

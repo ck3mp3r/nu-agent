@@ -229,6 +229,6 @@ fn reasoning_records_render_one_settled_row_without_a_tty()
     );
     renderer.flush();
     let stderr_out = String::from_utf8(stderr_bytes)?;
-    assert_eq!(stderr_out, "  ✻ ✓ Thinking · 1.2s\n");
+    assert_eq!(stderr_out, "  ✻ ✓ Thinking · ⏱ 1.2s\n");
     Ok(())
 }

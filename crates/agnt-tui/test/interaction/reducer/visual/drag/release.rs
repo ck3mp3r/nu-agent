@@ -47,18 +47,18 @@ fn test_mouse_stationary_triple_click_release_keeps_the_row_and_copies_it() -> R
     // -- Exec: the third press and its release on the same cell.
     assert!(fold_click(&mut state, 5, content));
 
-    // -- Check: the whole row survives the release, gutter included (Q16), and the
-    // release copies it (Q23, Q3).
+    // -- Check: the whole content row survives the release, gutter excluded, and
+    // the release copies it (Q23, Q3).
     let sel = state
         .scroll
         .cell_selection
         .ok_or("the row selection should survive the release")?;
-    assert_eq!(sel.anchor.column, 0);
+    assert_eq!(sel.anchor.column, 2, "the row's first content column");
     assert_eq!(sel.cursor.column, ROW_WIDTH - 1);
     assert_eq!(
         state.input.take_clipboard_request(),
-        Some("╎ line 2".to_string()),
-        "the row copy takes the gutter and the markers with it"
+        Some("line 2".to_string()),
+        "the row copy takes the content and no rail"
     );
     Ok(())
 }
@@ -111,7 +111,7 @@ fn test_mouse_multi_click_on_a_rail_leaves_the_rail_as_it_found_it() -> Result<(
         .scroll
         .cell_selection
         .ok_or("the row selection should survive the release")?;
-    assert_eq!(sel.anchor.column, 0, "the row takes the gutter");
+    assert_eq!(sel.anchor.column, 6, "the row's first content column");
     assert_eq!(sel.cursor.column, ROW_WIDTH - 1);
     assert!(
         state.input.take_clipboard_request().is_some(),

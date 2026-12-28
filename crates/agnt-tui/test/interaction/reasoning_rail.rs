@@ -196,7 +196,7 @@ fn test_reasoning_rail_one_liner_shows_the_elapsed_measure() -> Result<()> {
     };
 
     // -- Exec & Check
-    assert_eq!(measured.summary(), "1.2s");
+    assert_eq!(measured.summary(), "⏱ 1.2s");
     assert_eq!(unmeasured.summary(), "", "no measure, no one-liner suffix");
     Ok(())
 }

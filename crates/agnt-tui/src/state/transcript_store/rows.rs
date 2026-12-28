@@ -77,6 +77,28 @@ impl TranscriptStore {
         Some(RowCells::from_row(rows.get(row - item.rect.row)?, width))
     }
 
+    /// The columns plan row `row`'s head reserves ahead of its content: the lane's
+    /// gutter and status cell as the measure walk recorded them.
+    ///
+    /// `None` for a row the plan does not cover, and for a store that has not
+    /// measured at a width yet. A spacer row paints no head, so it answers `0`.
+    ///
+    /// The answer reads the plan item's block and one memo slot, so the read
+    /// projects no entry — [`Self::row_cells`] re-projects the whole entry per call.
+    pub(crate) fn row_head_columns(&self, row: usize) -> Option<usize> {
+        self.memo_width?;
+        let item = self
+            .frame_plan
+            .items
+            .iter()
+            .find(|item| row >= item.rect.row && row < item.rect.end())?;
+        if item.entry.is_none() {
+            return Some(0);
+        }
+        let offset = row - item.rect.row;
+        self.memo.head_columns.get(item.index)?.get(offset).copied()
+    }
+
     /// Whether each plan row in `start..=end` soft-wraps the row above it: the same
     /// content line, broken at the wrap budget. One entry projection per block the
     /// range covers, never one per row; a spacer row and a row the plan does not

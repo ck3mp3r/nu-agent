@@ -74,13 +74,14 @@ fn coordinator_hydration_and_tool_rows() -> Result<()> {
         reloaded_turn_end(),
     ]));
 
-    // -- Check: the nu tool's tailored call line.
+    // -- Check: the replayed nu call carries no call text of its own — the
+    // session is replayed, so it reads no timing it never measured.
     let nu_entries = nu.state().transcript.entries();
     let entry = nu_entries.first().ok_or("should have tool entry")?;
     let TranscriptEntry::Tool(tool) = entry else {
         return Err("expected Tool variant".into());
     };
-    assert_eq!(tool.call.call_line(), "⏱ 120s");
+    assert_eq!(tool.call.call_line(), "");
 
     // -- Setup & Fixtures: an edit tool call.
     let mut edit = RuntimeCoordinator::new(120, 30, Some(true));

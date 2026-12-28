@@ -36,8 +36,8 @@ const WIDTH: usize = 200;
 // Tool calls
 // ---------------------------------------------------------------------------
 
-/// WHEN a call settles, THEN the record path's call row is the entry model's
-/// row for the same call: same prefix, same glyph, same call line.
+/// WHEN a call settles, THEN the record path's call rows are the entry model's
+/// rows for the same call: same prefix, same glyph, same name and payload rows.
 #[test]
 fn tool_row_matches_the_entry_model() -> Result<()> {
     // -- Setup & Fixtures
@@ -57,7 +57,8 @@ fn tool_row_matches_the_entry_model() -> Result<()> {
     // -- Check
     let row = rows.first().ok_or("the record draws a call row")?;
     assert_eq!(Some(row.as_str()), entry_rows.first().map(String::as_str));
-    assert_eq!(row, "  ⚙ ✓ read → a.rs ⏱ 3ms");
+    assert_eq!(row, "  ⚙ ✓ read · ⏱ 3ms");
+    assert_eq!(rows.get(1).map(String::as_str), Some("    → a.rs"));
     Ok(())
 }
 
@@ -88,7 +89,7 @@ fn reasoning_row_matches_the_entry_model() -> Result<()> {
     // -- Check
     let row = rows.first().ok_or("the record draws a rail row")?;
     assert_eq!(Some(row.as_str()), entry_rows.first().map(String::as_str));
-    assert_eq!(row, "  ✻ ✓ Thinking · 1.2s");
+    assert_eq!(row, "  ✻ ✓ Thinking · ⏱ 1.2s");
     Ok(())
 }
 

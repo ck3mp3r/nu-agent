@@ -25,12 +25,12 @@ fn test_mouse_double_click_selects_the_word_and_triple_click_the_row() -> Result
     // -- Exec: a third press on the same cell.
     assert!(fold_press(&mut state, 3, row));
 
-    // -- Check: the whole row is the selection, gutter included (Q1, Q16).
+    // -- Check: the whole content row is the selection, gutter excluded (Q1).
     let sel = state
         .scroll
         .cell_selection
         .ok_or("a selection should exist")?;
-    assert_eq!(sel.anchor.column, 0);
+    assert_eq!(sel.anchor.column, 2, "the row's first content column");
     assert_eq!(sel.cursor.column, ROW_WIDTH - 1);
 
     // -- Exec & Check: a fourth press stays on the row rather than starting over.
@@ -39,7 +39,7 @@ fn test_mouse_double_click_selects_the_word_and_triple_click_the_row() -> Result
         .scroll
         .cell_selection
         .ok_or("a selection should exist")?;
-    assert_eq!(sel.anchor.column, 0);
+    assert_eq!(sel.anchor.column, 2, "the row's first content column");
     assert_eq!(sel.cursor.column, ROW_WIDTH - 1);
     Ok(())
 }
@@ -97,13 +97,13 @@ fn test_mouse_drag_after_a_double_or_triple_click_extends_by_unit() -> Result<()
     assert!(fold_drag(&mut state, 5, 6));
 
     // -- Check: the drag extended row by row (Q13): the anchor takes the pressed
-    // row's first column and the cursor the dragged row's last (Q16).
+    // row's first content column and the cursor the dragged row's last.
     let sel = state
         .scroll
         .cell_selection
         .ok_or("a selection should exist")?;
     assert_eq!(sel.anchor.plan_row, 1);
-    assert_eq!(sel.anchor.column, 0);
+    assert_eq!(sel.anchor.column, 2, "the user rail's first content column");
     assert_eq!(sel.cursor.plan_row, 6);
     assert_eq!(sel.cursor.column, ROW_WIDTH - 1);
     Ok(())

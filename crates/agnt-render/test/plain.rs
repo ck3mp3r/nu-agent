@@ -40,7 +40,7 @@ fn test_plain_backend_renders_flat_text() -> Result<()> {
     Ok(())
 }
 
-/// A tool entry is its call line, the band's two margin rows and the preview
+/// A tool entry is its call rows, the band's two margin rows and the preview
 /// content between them — the band's margins are the entry's own rows.
 #[test]
 fn test_plain_backend_tool_renders_call_line_and_preview() -> Result<()> {
@@ -53,7 +53,7 @@ fn test_plain_backend_tool_renders_call_line_and_preview() -> Result<()> {
     backend.paint_item(&planned, &Theme::default());
 
     // -- Check
-    assert_eq!(backend.output(), ["read → a.rs", "", "fn a() {}", ""]);
+    assert_eq!(backend.output(), ["read", "→ a.rs", "", "fn a() {}", ""]);
     Ok(())
 }
 
@@ -77,7 +77,7 @@ fn test_plain_backend_identity_rail_replaces_the_summary() -> Result<()> {
 }
 
 /// WHEN a settled plugin call carries a measure, THEN the plain row SHALL carry
-/// the measure tail beside the identity rail.
+/// the measure behind the identity rail's bullet.
 #[test]
 fn test_plain_backend_row_carries_the_measure_tail() -> Result<()> {
     // -- Setup & Fixtures
@@ -95,14 +95,15 @@ fn test_plain_backend_row_carries_the_measure_tail() -> Result<()> {
     // -- Check
     assert_eq!(
         backend.output(),
-        ["write_diagram ⏱ 1.2s", "", "fn a() {}", ""],
+        ["write_diagram · ⏱ 1.2s", "", "fn a() {}", ""],
         "the plain baseline row carries the measure tail"
     );
     Ok(())
 }
 
-/// WHEN the same call carries no content, THE row SHALL keep the summary span:
-/// the rail is where its arguments have to show.
+/// WHEN the same call carries no content, THE rows SHALL keep the summary span:
+/// the rail is where its arguments have to show, and a rail with no body under
+/// it splits so the arguments sit on their own row.
 #[test]
 fn test_plain_backend_previewless_plugin_keeps_the_summary() -> Result<()> {
     // -- Setup & Fixtures
@@ -113,11 +114,10 @@ fn test_plain_backend_previewless_plugin_keeps_the_summary() -> Result<()> {
     // -- Exec
     backend.paint_item(&planned, &Theme::default());
 
-    // -- Check: the row wraps at the tool lane's own budget, so the summary keeps
-    // its start and continues on the row below.
+    // -- Check: the name alone on the first row, the arrowed payload under it.
     assert_eq!(
         backend.output(),
-        ["write_diagram →", r#"{"content":"graph TD"}"#]
+        ["write_diagram", r#"→ {"content":"graph TD"}"#]
     );
     Ok(())
 }

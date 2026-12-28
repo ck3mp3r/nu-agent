@@ -217,7 +217,12 @@ async fn test_mode_tty_run_paints_the_transcript_and_no_log_rows() -> Result<()>
         Value::String("hello there".to_string()),
         "the turn's response value is the mode's result"
     );
-    for expected in ["╎ hello there", "  the answer", "  ⚙ ✓ read → src/plan.rs"] {
+    for expected in [
+        "╎ hello there",
+        "  the answer",
+        "  ⚙ ✓ read · ⏱ 12ms",
+        "    → src/plan.rs",
+    ] {
         assert!(
             frame.contains(expected),
             "the frame must carry {expected:?}:\n{frame}"

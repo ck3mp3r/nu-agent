@@ -10,7 +10,7 @@ use super::{ErrorRecord, ToolErrorKind, builtin_tool::BuiltinTool};
 use crate::types::{ToolOutput, ToolResultContent};
 use agnt_kernel::bus::{CancelRx, CancelTx};
 
-const DEFAULT_TIMEOUT_SECONDS: u64 = 120;
+use agnt_kernel::builtin::NU_DEFAULT_TIMEOUT_SECONDS;
 
 #[derive(Debug, serde::Deserialize)]
 struct NuArgs {
@@ -49,8 +49,11 @@ impl BuiltinTool for NuTool {
             )
         })?;
 
-        let timeout =
-            Duration::from_secs(nu_args.timeout_seconds.unwrap_or(DEFAULT_TIMEOUT_SECONDS));
+        let timeout = Duration::from_secs(
+            nu_args
+                .timeout_seconds
+                .unwrap_or(NU_DEFAULT_TIMEOUT_SECONDS),
+        );
         // The wall clock covers the whole call, capture drains included: the
         // `nu -c` wrapper can exit while a process it spawned keeps the
         // inherited pipes open, so the wrapper's exit is not the call's end.

@@ -67,6 +67,7 @@ impl TranscriptStore {
         }
         let index = self.entries.len() - 1;
         self.memo.metrics.push(0);
+        self.memo.head_columns.push(Vec::new());
         self.rebuild_plan();
         self.mark_stale(index);
     }
@@ -86,7 +87,7 @@ impl TranscriptStore {
             return;
         };
         let started = Instant::now();
-        let rows = MeasureMemo::measure(entry, width, self.is_reasoning_expanded(index));
+        let columns = MeasureMemo::measure(entry, width, self.is_reasoning_expanded(index));
         self.remeasure_millis = self
             .remeasure_millis
             .saturating_add(started.elapsed().as_millis());
@@ -95,7 +96,11 @@ impl TranscriptStore {
         let Some(slot) = self.memo.metrics.get_mut(index) else {
             return;
         };
-        *slot = rows;
+        *slot = columns.len();
+        let Some(head_slot) = self.memo.head_columns.get_mut(index) else {
+            return;
+        };
+        *head_slot = columns;
         self.rebuild_plan();
         self.remeasured_total = self.remeasured_total.saturating_add(1);
         if let Some(position) = self

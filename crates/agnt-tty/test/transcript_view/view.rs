@@ -49,9 +49,11 @@ fn test_transcript_view_paint_carries_the_transcript() -> Result<()> {
     // -- Check
     for expected in [
         "╎ what changed in the render loop?",
-        "  ✻ ✓ Thinking · 1.2s",
-        "  ⚙ ✓ read → src/plan.rs",
-        "  ⚙ ✓ edit → src/render.rs",
+        "  ✻ ✓ Thinking · ⏱ 1.2s",
+        "  ⚙ ✓ read · ⏱ 12ms",
+        "    → src/plan.rs",
+        "  ⚙ ✓ edit · ⏱ 40ms",
+        "    → src/render.rs (diff)",
         "files=1 +1 -1",
         "  ≡ ✓ Compaction · auto",
         "the swept context",
@@ -147,6 +149,40 @@ fn test_transcript_view_rows_match_the_plain_baseline() -> Result<()> {
 }
 
 // endregion: --- Parity
+
+// region: --- Live row
+
+/// WHEN a call whose rail carries no body runs, THEN the live row the surface
+/// keeps is that call's two rows: the name under the running glyph, and the
+/// arrowed payload in the status column under it.
+#[test]
+fn test_transcript_view_live_row_splits_the_call_rail() -> Result<()> {
+    // -- Setup & Fixtures
+    let mut view =
+        TranscriptView::new(Vec::new(), DEFAULT_WIDTH, false, policy(), Theme::default());
+
+    // -- Exec
+    view.draw(RenderInput::Record(&tool_started(&read_call())));
+    let rows = view.live_row().ok_or("the running call draws a live row")?;
+
+    // -- Check: the glyph animates off the clock, so the name row is read by its
+    // head and its own word, and the payload row by the column it opens on.
+    let name = rows
+        .first()
+        .ok_or("the live row opens on the call's name")?;
+    assert!(
+        name.starts_with("  ⚙ ") && name.ends_with(" read"),
+        "the live row's first row is the call's name under the running glyph: {name:?}"
+    );
+    assert_eq!(
+        rows.get(1).map(String::as_str),
+        Some("    → src/plan.rs"),
+        "the arrowed payload opens in the status column under the name"
+    );
+    Ok(())
+}
+
+// endregion: --- Live row
 
 // region:    --- Test Support
 

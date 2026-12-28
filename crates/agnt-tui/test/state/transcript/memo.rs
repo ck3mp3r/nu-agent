@@ -1,3 +1,10 @@
+// region:    --- Modules
+
+#[path = "memo/head_columns.rs"]
+mod head_columns;
+
+// endregion: --- Modules
+
 use super::*;
 
 // ---------------------------------------------------------------------------

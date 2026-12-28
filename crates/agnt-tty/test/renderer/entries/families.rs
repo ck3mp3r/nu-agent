@@ -123,7 +123,7 @@ fn test_entries_reasoning_closed_rail_is_the_one_line() -> Result<()> {
     let rows = rows(&entry, WIDTH);
 
     // -- Check
-    assert_eq!(rows, ["  ✻ ✓ Thinking · 1.2s"]);
+    assert_eq!(rows, ["  ✻ ✓ Thinking · ⏱ 1.2s"]);
     Ok(())
 }
 

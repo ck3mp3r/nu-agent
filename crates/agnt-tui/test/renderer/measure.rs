@@ -135,8 +135,8 @@ fn test_renderer_measure_plain_display_matches_painted_rows() -> Result<()> {
     // -- Exec
     let (backend, rows) = render_at(&entry, 0)?;
 
-    // -- Check: call row plus one body row, no surface.
-    assert_eq!(rows, 2);
+    // -- Check: the call rows plus one body row, no surface.
+    assert_eq!(rows, 3);
     assert_eq!(painted_rows(&backend), rows);
     Ok(())
 }

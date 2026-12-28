@@ -2,10 +2,18 @@
 //! that keeps them on the painted rows, and the pane's paint of them in every input
 //! mode (Q2), with the keyboard's row highlight left as it was (Q4).
 
+// region:    --- Modules
+
+#[path = "cell/gutter.rs"]
+mod gutter;
+
+// endregion: --- Modules
+
 use super::*;
 
 use crate::interaction::input::TerminalEvent;
 use crate::state::InputMode;
+use crate::state::TranscriptStore;
 use crate::state::selection::{CellAnchor, CellSelection, TranscriptSelection};
 use agnt_render::transcript::entry::{MessageEntry, TranscriptEntry};
 use agnt_render::transcript::ir::MessageRole;
@@ -68,6 +76,7 @@ fn apply_cell_selection_highlight_styles_only_the_selected_columns() -> Result<(
         &mut buf,
         area,
         &selection,
+        &TranscriptStore::default(),
         &window,
         TEST_SELECTION_STYLE,
     );
@@ -96,6 +105,7 @@ fn apply_cell_selection_highlight_single_row_takes_only_its_range() -> Result<()
         &mut buf,
         area,
         &selection,
+        &TranscriptStore::default(),
         &window,
         TEST_SELECTION_STYLE,
     );
@@ -123,6 +133,7 @@ fn apply_cell_selection_highlight_reads_a_reversed_selection_the_same() -> Resul
         &mut buf,
         area,
         &selection,
+        &TranscriptStore::default(),
         &window,
         TEST_SELECTION_STYLE,
     );
@@ -152,6 +163,7 @@ fn apply_cell_selection_highlight_clips_to_the_visible_window() -> Result<()> {
         &mut buf,
         area,
         &selection,
+        &TranscriptStore::default(),
         &window,
         TEST_SELECTION_STYLE,
     );
@@ -180,6 +192,7 @@ fn apply_cell_selection_highlight_rides_the_paint_windows_top_padding() -> Resul
         &mut buf,
         area,
         &selection,
+        &TranscriptStore::default(),
         &window,
         TEST_SELECTION_STYLE,
     );

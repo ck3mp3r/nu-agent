@@ -227,11 +227,11 @@ fn render_loop_renders_tool_blocks_via_layout_with_accounting() -> Result<()> {
         "tool block 2 must render, got:\n{text}"
     );
     // Two tool blocks with no previews: the SM returns 0 separators between
-    // them, so they render as 2 adjacent visual rows, bottom-aligned in the
-    // 6-row viewport (padding 4 → 2 rows above, 2 below).
-    // The measure()-based height index drives scroll math: 2 tool rows, no
+    // them, so each block renders as its name row and its payload row — 4
+    // adjacent visual rows, bottom-aligned in the 6-row viewport.
+    // The measure()-based height index drives scroll math: 4 tool rows, no
     // separator rows (tool → tool).
-    assert_eq!(coord.state.scroll.total_visual_rows, 2);
+    assert_eq!(coord.state.scroll.total_visual_rows, 4);
     assert_eq!(coord.state.scroll.max_scroll, 0);
     Ok(())
 }

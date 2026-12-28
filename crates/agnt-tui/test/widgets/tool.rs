@@ -14,9 +14,9 @@ use crate::test_support::{
 // Call line
 // ---------------------------------------------------------------------------
 
-/// WHEN the tool widget renders a bare call, THE call line SHALL carry the
-/// lane prefix, the status glyph, the name in text and the summary muted — on
-/// no surface at all.
+/// WHEN the tool widget renders a bare call, THE call's rows SHALL carry the
+/// lane prefix, the status glyph and the name in text on the first row and the
+/// arrowed payload muted under it — on no surface at all.
 #[test]
 fn test_widgets_tool_call_line_is_untinted() -> Result<()> {
     // -- Setup & Fixtures
@@ -27,15 +27,17 @@ fn test_widgets_tool_call_line_is_untinted() -> Result<()> {
     let (backend, rows) = render_at(&entry, 0)?;
 
     // -- Check
-    assert_eq!(rows, 1, "a bare call is one row");
-    assert_eq!(row_text(&backend, 0).trim_end(), "  ⚙ ✓ read → a.rs");
+    assert_eq!(rows, 2, "a bare call is its name row and its payload row");
+    assert_eq!(row_text(&backend, 0).trim_end(), "  ⚙ ✓ read");
+    assert_eq!(row_text(&backend, 1).trim_end(), "    → a.rs");
     assert!(
         is_untinted(cell_bg(&backend, 0, 0)),
         "the call line is untinted"
     );
     assert!(is_untinted(cell_bg(&backend, WIDTH - 1, 0)));
+    assert!(is_untinted(cell_bg(&backend, WIDTH - 1, 1)));
     assert_eq!(cell_fg(&backend, 6, 0), Some(terminal(theme.text)));
-    assert_eq!(cell_fg(&backend, 11, 0), Some(terminal(theme.muted)));
+    assert_eq!(cell_fg(&backend, 6, 1), Some(terminal(theme.muted)));
     Ok(())
 }
 
@@ -43,11 +45,11 @@ fn test_widgets_tool_call_line_is_untinted() -> Result<()> {
 // `nu` rail timing line
 // ---------------------------------------------------------------------------
 
-/// WHEN a `nu` call is still running, THE rail SHALL read the bound it was given,
-/// exactly as it did before the measure existed; WHEN the call settles with a
-/// measure, THE rail SHALL read the time it took.
+/// WHEN a `nu` call is still running, THE rail SHALL read the name alone with no
+/// timer; WHEN the call settles with a measure, THE rail SHALL read the time it
+/// took.
 #[test]
-fn test_widgets_tool_nu_rail_reads_the_bound_then_the_measure() -> Result<()> {
+fn test_widgets_tool_nu_rail_reads_the_measure_or_nothing() -> Result<()> {
     // -- Setup & Fixtures: the same call, before and after its measure lands.
     let nu_entry = |elapsed_millis: Option<u64>| {
         TranscriptEntry::Tool(ToolEntry {
@@ -67,26 +69,31 @@ fn test_widgets_tool_nu_rail_reads_the_bound_then_the_measure() -> Result<()> {
     let (running, _) = render_at(&nu_entry(None), 0)?;
     let (settled, _) = render_at(&nu_entry(Some(1_200)), 0)?;
 
-    // -- Check: the running row is main's row, byte for byte.
+    // -- Check: the running row is the name alone — no bound, no counter.
     let running_line = row_text(&running, 0);
+    assert_eq!(
+        running_line.trim_end(),
+        "  ⚙ ✓ nu",
+        "the running rail is the name alone: {running_line:?}"
+    );
     assert!(
-        running_line.contains("nu ⏱ 30s"),
-        "the running rail reads its bound: {running_line:?}"
+        !running_line.contains('⏱'),
+        "the running rail carries no timer: {running_line:?}"
     );
     assert!(
         !running_line.contains('/'),
         "the running rail carries no live counter: {running_line:?}"
     );
 
-    // -- Check: the settle replaces the bound with the call's own time.
+    // -- Check: the settle adds the call's own time behind the bullet.
     let settled_line = row_text(&settled, 0);
     assert!(
-        settled_line.contains("nu ⏱ 1.2s"),
+        settled_line.contains("nu · ⏱ 1.2s"),
         "the settled rail reads its measure: {settled_line:?}"
     );
     assert!(
         !settled_line.contains("30s"),
-        "the settled rail drops the bound: {settled_line:?}"
+        "the settled rail carries no bound: {settled_line:?}"
     );
     Ok(())
 }
@@ -111,13 +118,13 @@ fn test_widgets_tool_code_preview_paints_surface_with_margins() -> Result<()> {
     // -- Exec
     let (backend, rows) = render_at(&entry, 0)?;
 
-    // -- Check: the call row, then the band's margins around the code row.
-    assert_eq!(rows, 4, "call + two margins + one code row");
+    // -- Check: the call rows, then the band's margins around the code row.
+    assert_eq!(rows, 5, "call rows + two margins + one code row");
     assert!(
         is_untinted(cell_bg(&backend, 0, 0)),
         "the call line is untinted"
     );
-    for y in [1u16, 2, 3] {
+    for y in [2u16, 3, 4] {
         assert_eq!(
             cell_bg(&backend, 0, y),
             Some(terminal(theme.code_surface)),
@@ -130,9 +137,9 @@ fn test_widgets_tool_code_preview_paints_surface_with_margins() -> Result<()> {
         );
     }
     assert!(
-        row_text(&backend, 2).contains("ls | select name"),
+        row_text(&backend, 3).contains("ls | select name"),
         "the code body renders: {:?}",
-        row_text(&backend, 2)
+        row_text(&backend, 3)
     );
     Ok(())
 }
@@ -157,33 +164,33 @@ fn test_widgets_tool_diff_preview_paints_line_tints() -> Result<()> {
     // -- Exec
     let (backend, rows) = render_at(&entry, 0)?;
 
-    // -- Check: call, top margin, hunk, removed, added, bottom margin.
-    assert_eq!(rows, 6, "call + two margins + three diff rows");
+    // -- Check: call rows, top margin, hunk, removed, added, bottom margin.
+    assert_eq!(rows, 7, "call rows + two margins + three diff rows");
     assert!(
         is_untinted(cell_bg(&backend, 0, 0)),
         "the call line stays untinted"
     );
-    assert_eq!(cell_bg(&backend, 0, 2), Some(terminal(theme.code_surface)));
+    assert_eq!(cell_bg(&backend, 0, 3), Some(terminal(theme.code_surface)));
     assert_eq!(
-        cell_bg(&backend, 0, 3),
+        cell_bg(&backend, 0, 4),
         Some(terminal(theme.diff_remove_bg))
     );
-    assert_eq!(cell_bg(&backend, 0, 4), Some(terminal(theme.diff_add_bg)));
-    assert_eq!(cell_bg(&backend, 0, 5), Some(terminal(theme.code_surface)));
+    assert_eq!(cell_bg(&backend, 0, 5), Some(terminal(theme.diff_add_bg)));
+    assert_eq!(cell_bg(&backend, 0, 6), Some(terminal(theme.code_surface)));
     assert_eq!(
-        cell_bg(&backend, WIDTH - 1, 4),
+        cell_bg(&backend, WIDTH - 1, 5),
         Some(terminal(theme.diff_add_bg)),
         "the tint covers the whole row"
     );
     assert!(
-        row_text(&backend, 3).contains("│old"),
+        row_text(&backend, 4).contains("│old"),
         "the removed row keeps its line-number gutter: {:?}",
-        row_text(&backend, 3)
+        row_text(&backend, 4)
     );
     assert!(
-        row_text(&backend, 4).contains("│new"),
+        row_text(&backend, 5).contains("│new"),
         "the added row keeps its line-number gutter: {:?}",
-        row_text(&backend, 4)
+        row_text(&backend, 5)
     );
     Ok(())
 }
@@ -315,12 +322,12 @@ fn test_widgets_tool_result_takes_over_the_unified_display_slot() -> Result<()> 
     );
 
     // -- Check: the completion body is a code body, so it keeps the band.
-    assert_eq!(rows, 4, "call + two margins + one body row");
+    assert_eq!(rows, 5, "call rows + two margins + one body row");
     assert!(
         is_untinted(cell_bg(&backend, 0, 0)),
         "the call line stays untinted"
     );
-    for y in 1..u16::try_from(rows)? {
+    for y in 2..u16::try_from(rows)? {
         assert_eq!(
             cell_bg(&backend, 0, y),
             Some(terminal(theme.code_surface)),
@@ -346,31 +353,31 @@ fn test_widgets_tool_completion_diff_keeps_the_band() -> Result<()> {
     // -- Exec
     let (backend, rows) = render_at(&entry, 0)?;
 
-    // -- Check: call, top margin, hunk, removed, added, bottom margin.
-    assert_eq!(rows, 6, "call + two margins + three diff rows");
+    // -- Check: call rows, top margin, hunk, removed, added, bottom margin.
+    assert_eq!(rows, 7, "call rows + two margins + three diff rows");
     assert!(is_untinted(cell_bg(&backend, 0, 0)));
     assert_eq!(
-        cell_bg(&backend, 0, 1),
+        cell_bg(&backend, 0, 2),
         Some(terminal(theme.code_surface)),
         "the top margin paints the code surface"
     );
     assert_eq!(
-        cell_bg(&backend, 0, 2),
+        cell_bg(&backend, 0, 3),
         Some(terminal(theme.code_surface)),
         "the hunk row sits on the code surface"
     );
     assert_eq!(
-        cell_bg(&backend, 0, 3),
+        cell_bg(&backend, 0, 4),
         Some(terminal(theme.diff_remove_bg)),
         "the removed row keeps its tint"
     );
     assert_eq!(
-        cell_bg(&backend, 0, 4),
+        cell_bg(&backend, 0, 5),
         Some(terminal(theme.diff_add_bg)),
         "the added row keeps its tint"
     );
     assert_eq!(
-        cell_bg(&backend, 0, 5),
+        cell_bg(&backend, 0, 6),
         Some(terminal(theme.code_surface)),
         "the bottom margin closes the band"
     );
@@ -393,10 +400,10 @@ fn test_widgets_tool_plain_display_has_no_surface() -> Result<()> {
     let (backend, rows) = render_at(&entry, 0)?;
 
     // -- Check
-    assert_eq!(rows, 2, "call + one plain row");
-    assert!(is_untinted(cell_bg(&backend, 0, 1)));
-    assert!(row_text(&backend, 1).starts_with("    no surface here"));
-    assert_eq!(cell_fg(&backend, 4, 1), Some(terminal(theme.text)));
+    assert_eq!(rows, 3, "call rows + one plain row");
+    assert!(is_untinted(cell_bg(&backend, 0, 2)));
+    assert!(row_text(&backend, 2).starts_with("    no surface here"));
+    assert_eq!(cell_fg(&backend, 4, 2), Some(terminal(theme.text)));
     Ok(())
 }
 
@@ -411,11 +418,11 @@ fn test_widgets_tool_plain_display_renders_stats_row() -> Result<()> {
     // -- Exec
     let (backend, rows) = render_at(&entry, 0)?;
 
-    // -- Check: call, stats row, body row.
-    assert_eq!(rows, 3);
-    assert!(row_text(&backend, 1).contains("files=1 +2 -0"));
-    assert_eq!(cell_fg(&backend, 4, 1), Some(terminal(theme.muted)));
-    assert!(row_text(&backend, 2).contains("body"));
+    // -- Check: call rows, stats row, body row.
+    assert_eq!(rows, 4);
+    assert!(row_text(&backend, 2).contains("files=1 +2 -0"));
+    assert_eq!(cell_fg(&backend, 4, 2), Some(terminal(theme.muted)));
+    assert!(row_text(&backend, 3).contains("body"));
     Ok(())
 }
 
@@ -439,13 +446,13 @@ fn test_widgets_tool_verbatim_preview_bands_one_row_per_line() -> Result<()> {
     // -- Exec
     let (backend, rows) = render_at(&entry, 0)?;
 
-    // -- Check: the call row, the band's two margins, then one row per line.
-    assert_eq!(rows, 7, "call + two margins + four verbatim rows");
+    // -- Check: the call rows, the band's two margins, then one row per line.
+    assert_eq!(rows, 8, "call rows + two margins + four verbatim rows");
     assert!(
         is_untinted(cell_bg(&backend, 0, 0)),
         "the call line stays untinted"
     );
-    for y in 1u16..7 {
+    for y in 2u16..8 {
         assert_eq!(
             cell_bg(&backend, 0, y),
             Some(terminal(theme.code_surface)),
@@ -457,7 +464,7 @@ fn test_widgets_tool_verbatim_preview_bands_one_row_per_line() -> Result<()> {
             "row {y} bands to the pane edge"
         );
     }
-    let body: Vec<String> = (2u16..6).map(|y| row_text(&backend, y)).collect();
+    let body: Vec<String> = (3u16..7).map(|y| row_text(&backend, y)).collect();
     for (row, line) in body
         .iter()
         .zip(["graph TD", "nodes: a, b", "edges:", "  a --> b"])
@@ -468,7 +475,7 @@ fn test_widgets_tool_verbatim_preview_bands_one_row_per_line() -> Result<()> {
         );
     }
     assert_eq!(
-        cell_fg(&backend, 4, 2),
+        cell_fg(&backend, 4, 3),
         Some(terminal(theme.text)),
         "verbatim rows carry no syntax highlight"
     );

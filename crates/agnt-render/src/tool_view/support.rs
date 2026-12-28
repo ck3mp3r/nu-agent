@@ -1,18 +1,36 @@
 //! The tool view's pure support transforms: a display built from a call and the
-//! one datum its producer supplied.
+//! one datum its producer supplied, and the segments a rail is composed from.
 //!
 //! Nothing here reads a call's fields: a transform either takes the arguments
 //! text the call hands it or receives the value a [`ToolView`](super::ToolView)
 //! method derived. The row and card vocabulary lives in
 //! [`super`](crate::tool_view).
 
+use agnt_kernel::builtin::{BuiltinKind, ToolKind};
 use agnt_kernel::{ToolCall, ToolStatus};
 
-use crate::transcript::ir::{Display, DisplayStats};
+use crate::transcript::ir::{ContentLine, Display, DisplayStats, Span, StyleHint};
 
 use super::ToolView;
 
 // region:    --- Functions
+
+/// Whether the call draws a tailored line of its own: the builtins whose rail
+/// names the path, pattern, url or command the call works on, rather than the
+/// generic arguments summary.
+pub(super) fn is_tailored(kind: ToolKind) -> bool {
+    matches!(
+        kind,
+        ToolKind::Builtin(
+            BuiltinKind::Read
+                | BuiltinKind::Edit
+                | BuiltinKind::Glob
+                | BuiltinKind::Grep
+                | BuiltinKind::Http
+                | BuiltinKind::Nu
+        )
+    )
+}
 
 /// The completion body of an `edit`: the unified diff it made, with its stats
 /// row.
@@ -100,6 +118,37 @@ pub(super) fn format_arg_value(value: &serde_json::Value) -> String {
 }
 
 // endregion: --- Functions
+
+// region:    --- Rows
+
+/// Push the row's measure as one muted segment, spaced from what stands before
+/// it.
+pub(super) fn push_measure(spans: &mut Vec<Span>, measure: Option<&str>) {
+    if let Some(measure) = measure {
+        spans.push(Span::new(format!(" {measure}"), StyleHint::Muted));
+    }
+}
+
+/// The name line of a call whose rail stands alone: the name, and the measure
+/// beside it as one `· `-separated segment when the call carries one.
+pub(super) fn name_line(name: &str, measure: Option<&str>) -> ContentLine {
+    let mut spans = vec![Span::new(name.to_string(), StyleHint::Emphasis)];
+    if let Some(measure) = measure {
+        spans.push(Span::new(format!(" · {measure}"), StyleHint::Muted));
+    }
+    ContentLine::from_spans(spans)
+}
+
+/// The payload line of a call that splits: the drawer's arrow and the call's own
+/// text, muted, under the name.
+pub(super) fn payload_line(prefix: &str, summary: &str) -> ContentLine {
+    ContentLine::from_spans(vec![
+        Span::new(prefix.to_string(), StyleHint::Muted),
+        Span::new(format!(" {summary}"), StyleHint::Muted),
+    ])
+}
+
+// endregion: --- Rows
 
 // region:    --- Support
 

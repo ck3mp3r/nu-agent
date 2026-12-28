@@ -4,7 +4,9 @@
 use agnt_render::catalog::LaneKind;
 use agnt_render::{Theme, ThemeName};
 
-use super::support::{DIFF_BODY, band_of, diff_tool_entry, gutter_escape, render_themed};
+use super::support::{
+    DIFF_BODY, band_of, call_row_count, diff_tool_entry, gutter_escape, render_themed,
+};
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -23,6 +25,7 @@ fn test_renderer_backend_diff_rows_carry_the_band_and_its_surface() -> Result<()
     let theme = Theme::from(&ThemeName::CatppuccinMocha.resolve());
     let entry = diff_tool_entry(DIFF_BODY);
     let surface = band_of(theme.code_surface);
+    let call_count = call_row_count(&entry);
 
     // -- Exec
     let plain = render_themed(&entry, 60, false, &theme);
@@ -35,7 +38,7 @@ fn test_renderer_backend_diff_rows_carry_the_band_and_its_surface() -> Result<()
         call_row.contains(&band_of(theme.base)),
         "the call row sits on the pane's base: {call_row:?}"
     );
-    for (plain_row, styled_row) in plain.iter().zip(&styled).skip(1) {
+    for (plain_row, styled_row) in plain.iter().zip(&styled).skip(call_count) {
         if !plain_row.contains('│') {
             assert!(
                 styled_row.contains(&surface),

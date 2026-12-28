@@ -32,6 +32,36 @@ fn cells(lane: LaneKind, content: &str, width: usize) -> RowCells {
     RowCells::from_row(&painted(lane, content), width)
 }
 
+/// The cells of a tool row that draws the cursor slot, the lane's marker, and a
+/// status glyph: its head names the first six columns.
+fn tool_cells(content: &str, width: usize) -> RowCells {
+    let head = LaneLine::new(LaneKind::Tool)
+        .with_cursor()
+        .head(Some("\u{2713}"), false);
+    let row = RowIR {
+        lane: Some(LaneKind::Tool),
+        head,
+        line: ContentLine::single(content.to_string(), StyleHint::Normal),
+        wrapped: false,
+    };
+    RowCells::from_row(&row, width)
+}
+
+/// The cells of a banner row whose head is indented by `indent` columns, the way
+/// the compositor centers a banner: the indent stands ahead of the lane's own
+/// gutter columns.
+fn centered_cells(indent: usize, content: &str, width: usize) -> RowCells {
+    let mut head = LaneLine::new(LaneKind::Banner).head(None, false);
+    head.indent = indent;
+    let row = RowIR {
+        lane: Some(LaneKind::Banner),
+        head,
+        line: ContentLine::single(content.to_string(), StyleHint::Normal),
+        wrapped: false,
+    };
+    RowCells::from_row(&row, width)
+}
+
 /// The first column the pane's own encoder paints `glyph` at: the encoder is the
 /// reference the row cells answer to.
 fn painted_column(row: &RowIR, width: usize, glyph: &str) -> Result<usize> {
@@ -95,21 +125,19 @@ fn test_row_cells_word_run_covers_the_kitty_word_set() -> Result<()> {
 }
 
 #[test]
-fn test_row_cells_blank_run_covers_the_gutter_and_whitespace() -> Result<()> {
+fn test_row_cells_blank_run_covers_whitespace() -> Result<()> {
     // -- Setup & Fixtures: an assistant row with a two-column head and a content
     // that opens on a space.
     let row = cells(LaneKind::Assistant, " ab  cd", 20);
 
-    // -- Exec & Check: the head's columns and the content's own space are one run.
-    assert_eq!(
-        row.blank_range(0),
-        Some((0, 3)),
-        "the head and the space beside it"
-    );
+    // -- Exec & Check: the head's columns are no run, and the space that opens
+    // the content is a run of its own.
+    assert_eq!(row.blank_range(0), None, "a head column is no blank run");
+    assert_eq!(row.blank_range(1), None, "no column of the head answers");
     assert_eq!(
         row.blank_range(2),
-        Some((0, 3)),
-        "any column of the run answers it"
+        Some((2, 3)),
+        "the content's own space, and not the head beside it"
     );
     assert_eq!(row.blank_range(5), Some((5, 7)), "the pair of spaces");
     assert_eq!(row.blank_range(3), None, "a letter is no blank cell");
@@ -122,16 +150,31 @@ fn test_row_cells_blank_run_covers_the_gutter_and_whitespace() -> Result<()> {
     // -- Setup & Fixtures: a row whose head carries the lane's marker glyph.
     let row = cells(LaneKind::User, "ok", 12);
 
-    // -- Exec & Check: the marker glyph sits in the head, so it is blank too (Q22).
-    assert_eq!(
-        row.blank_range(0),
-        Some((0, 2)),
-        "the user rail is one blank run"
-    );
+    // -- Exec & Check: the rail is no blank run, so a double click on it resolves
+    // to the row's first content cell.
+    assert_eq!(row.blank_range(0), None, "the rail's glyph is no run");
+    assert_eq!(row.blank_range(1), None, "the rail's space is no run");
     assert_eq!(
         row.double_click_range(1),
-        (0, 2),
-        "a double click on the rail takes it"
+        (2, 3),
+        "a double click on the rail takes the first content cell"
+    );
+    assert_eq!(
+        row.blank_range(4),
+        Some((4, 12)),
+        "the blank tail after the word"
+    );
+
+    // -- Setup & Fixtures: a centered head whose indent stands inside the head,
+    // with a content that opens on a space.
+    let row = centered_cells(8, " hi", 40);
+
+    // -- Exec & Check: the run opens after the gutter, never inside it.
+    assert_eq!(row.blank_range(0), None, "the indent is no run");
+    assert_eq!(
+        row.blank_range(12),
+        Some((12, 13)),
+        "the content's space, and not the head beside it"
     );
     Ok(())
 }
@@ -227,8 +270,9 @@ fn test_row_cells_clip_at_the_row_width() -> Result<()> {
     // -- Setup & Fixtures: a five-column row whose head takes two of them.
     let row = cells(LaneKind::Assistant, "abcdef", 5);
 
-    // -- Exec & Check: only the columns the encoder paints are cells of the row.
-    assert_eq!(row.row_range(), (0, 5));
+    // -- Exec & Check: only the columns the encoder paints are cells of the row,
+    // and the row range opens on the first one the content owns.
+    assert_eq!(row.row_range(), (2, 5));
     assert_eq!(row.anchor_column(4), 4, "the last painted column");
     assert_eq!(
         row.anchor_column(9),
@@ -245,6 +289,59 @@ fn test_row_cells_clip_at_the_row_width() -> Result<()> {
         row.blank_range(3),
         Some((3, 4)),
         "the dropped glyph leaves a blank cell"
+    );
+    Ok(())
+}
+
+#[test]
+fn test_row_cells_gutter_clamps_anchor_columns() -> Result<()> {
+    // -- Setup & Fixtures: a user row whose head is the rail glyph and a space.
+    let user = cells(LaneKind::User, "ok", 12);
+
+    // -- Exec & Check: every gutter column names the row's first content column.
+    assert_eq!(user.anchor_column(0), 2, "the rail's glyph column");
+    assert_eq!(user.anchor_column(1), 2, "the rail's space column");
+    assert_eq!(user.anchor_column(2), 2, "the first content column");
+
+    // -- Setup & Fixtures: an assistant row whose head is two blank columns.
+    let assistant = cells(LaneKind::Assistant, "word", 20);
+
+    // -- Exec & Check
+    assert_eq!(assistant.anchor_column(0), 2, "a blank head column");
+    assert_eq!(assistant.anchor_column(1), 2, "the head's second column");
+
+    // -- Setup & Fixtures: a tool row that draws the cursor slot, its marker and
+    // a status glyph: six head columns.
+    let tool = tool_cells("ran a command", 30);
+
+    // -- Exec & Check
+    for column in 0..6 {
+        assert_eq!(tool.anchor_column(column), 6, "head column {column}");
+    }
+    assert_eq!(tool.anchor_column(6), 6, "the first content column");
+
+    // -- Exec & Check: a head that covers the whole row leaves the row's last
+    // cell.
+    let narrow = cells(LaneKind::User, "ok", 1);
+    assert_eq!(narrow.anchor_column(0), 0, "the row's only cell");
+    Ok(())
+}
+
+#[test]
+fn test_row_cells_row_range_starts_at_the_content() -> Result<()> {
+    // -- Setup & Fixtures: a user row, a tool row, and a centered banner row.
+    let user = cells(LaneKind::User, "ok", 12);
+    let tool = tool_cells("ran a command", 30);
+    let banner = centered_cells(8, "hello", 40);
+
+    // -- Exec & Check: the range opens on the row's first content column and
+    // reaches the row's last painted column.
+    assert_eq!(user.row_range(), (2, 12));
+    assert_eq!(tool.row_range(), (6, 30));
+    assert_eq!(
+        banner.row_range(),
+        (12, 40),
+        "the indent stands inside the head"
     );
     Ok(())
 }

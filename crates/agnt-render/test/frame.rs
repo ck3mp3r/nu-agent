@@ -128,7 +128,7 @@ fn test_frame_plan_items_tool_row_carries_the_measure_tail() -> Result<()> {
         .map(|span| span.text.as_str())
         .collect();
     assert_eq!(
-        text, "write_diagram ⏱ 1.2s",
+        text, "write_diagram · ⏱ 1.2s",
         "the planned call row carries the measure tail"
     );
     Ok(())

@@ -146,7 +146,7 @@ fn a_settled_rail_prints_the_elapsed_one_liner() -> Result<()> {
     let out = sink.snapshot();
     assert!(out.contains("Thinking"), "got {out:?}");
     assert!(
-        out.contains("· 1.2s"),
+        out.contains("· ⏱ 1.2s"),
         "the elapsed measure prints: {out:?}"
     );
     let expected = ReasoningEntry {
@@ -225,8 +225,9 @@ fn the_live_rows_carry_no_escape_without_color() -> Result<()> {
     Ok(())
 }
 
-/// WHEN a tool call starts, THEN its row carries the family decoration, the
-/// shared running glyph and the tool's own call line.
+/// WHEN a tool call starts, THEN its rows carry the family decoration, the
+/// shared running glyph and the tool's own name, with the arrowed payload on the
+/// row under it.
 #[test]
 fn a_tool_start_row_carries_the_family_decoration_and_glyph() -> Result<()> {
     // -- Setup & Fixtures
@@ -240,13 +241,13 @@ fn a_tool_start_row_carries_the_family_decoration_and_glyph() -> Result<()> {
     // -- Check
     assert_eq!(
         sink.snapshot(),
-        format!("  ⚙ {} read → a.rs\n", first_frame())
+        format!("  ⚙ {} read\n    → a.rs\n", first_frame())
     );
     Ok(())
 }
 
-/// WHEN a tool call completes, THEN its row carries the same decoration with the
-/// call's own disposition glyph.
+/// WHEN a tool call completes, THEN its rows carry the same decoration with the
+/// call's own disposition glyph and the measure beside the name.
 #[test]
 fn a_tool_completion_row_carries_the_done_glyph() -> Result<()> {
     // -- Setup & Fixtures
@@ -261,7 +262,7 @@ fn a_tool_completion_row_carries_the_done_glyph() -> Result<()> {
     let out = sink.snapshot();
     assert!(
         out.starts_with(&format!(
-            "  ⚙ {} read → a.rs",
+            "  ⚙ {} read · ⏱ 3ms\n    → a.rs\n",
             ItemStatus::Done.indicator_char(0)
         )),
         "got {out:?}"

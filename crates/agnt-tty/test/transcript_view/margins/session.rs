@@ -103,8 +103,8 @@ fn test_margins_tool_band_closes_on_its_own_row() -> Result<()> {
 
     // -- Check: the band's own margin closes the card, and it is the card's last row.
     assert_eq!(
-        card.rect.rows, 9,
-        "the card's rect is its nine rows, with no pad row added"
+        card.rect.rows, 10,
+        "the card's rect is its ten rows, with no pad row added"
     );
     assert_eq!(
         rows.get(closing),
@@ -250,11 +250,7 @@ fn test_margins_user_block_rows_carry_the_user_surface() -> Result<()> {
             .collect();
         assert_eq!(
             carrying,
-            if width == NARROW {
-                vec![0, 1, 2, 3, 4, 23, 24, 25, 26, 27]
-            } else {
-                vec![0, 1, 2, 3, 4, 22, 23, 24, 25, 26]
-            },
+            vec![0, 1, 2, 3, 4, 24, 25, 26, 27, 28],
             "width {width}: the user surface rides the blocks' own rows"
         );
     }
@@ -279,7 +275,7 @@ fn test_margins_session_rows_are_the_planned_rows() -> Result<()> {
         let rows = frame(&records, width, false, &Theme::default());
         assert_eq!(
             rows,
-            expected_rows(&footer, width),
+            expected_rows(&footer),
             "the whole frame at width {width}"
         );
     }
@@ -307,11 +303,7 @@ fn test_margins_session_plan_accounts_the_painted_rows() -> Result<()> {
             .filter(|item| item.entry.is_some())
             .map(|item| item.rect.rows)
             .collect();
-        let rects_expected: Vec<usize> = if width == NARROW {
-            vec![5, 1, 10, 1, 1, 5]
-        } else {
-            vec![5, 1, 9, 1, 1, 5]
-        };
+        let rects_expected: Vec<usize> = vec![5, 1, 10, 2, 1, 5];
         assert_eq!(
             rects, rects_expected,
             "width {width}: each block is exactly the rows it carries"
@@ -344,15 +336,11 @@ fn test_margins_session_plan_accounts_the_painted_rows() -> Result<()> {
 // region:    --- Support
 
 /// The master session's whole row vector, with `footer` in both user blocks.
-fn expected_rows(footer: &str, width: usize) -> Vec<String> {
-    let mut card: Vec<String> = if width == NARROW {
-        vec![
-            "  ⚙ ✓ edit → src/render.rs (diff) ⏱".to_string(),
-            "    40ms".to_string(),
-        ]
-    } else {
-        vec!["  ⚙ ✓ edit → src/render.rs (diff) ⏱ 40ms".to_string()]
-    };
+fn expected_rows(footer: &str) -> Vec<String> {
+    let mut card: Vec<String> = vec![
+        "  ⚙ ✓ edit · ⏱ 40ms".to_string(),
+        "    → src/render.rs (diff)".to_string(),
+    ];
     card.extend(
         [
             "",
@@ -376,14 +364,16 @@ fn expected_rows(footer: &str, width: usize) -> Vec<String> {
         "╎ ".to_string(),
         // The pair's one bare gap, then the rail's own row.
         String::new(),
-        "  ✻ ✓ Thinking · 1.2s".to_string(),
+        "  ✻ ✓ Thinking · ⏱ 1.2s".to_string(),
         String::new(),
     ];
     rows.extend(card);
     rows.extend([
-        // The one bare row the manager owes after a banded card.
+        // The one bare row the manager owes after a banded card, then the read
+        // rail's own two rows: the name with its measure, the payload under it.
         String::new(),
-        "  ⚙ ✓ read → src/plan.rs ⏱ 12ms".to_string(),
+        "  ⚙ ✓ read · ⏱ 12ms".to_string(),
+        "    → src/plan.rs".to_string(),
         String::new(),
         "  the reply".to_string(),
         String::new(),

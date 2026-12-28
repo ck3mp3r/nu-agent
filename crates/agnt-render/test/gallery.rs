@@ -77,15 +77,16 @@ fn test_gallery_snapshots_golden() -> Result<()> {
     // -- Setup & Fixtures
     let expected = [
         ("message", "\nWhat changed in the render loop?\n"),
-        ("tool", "read → src/render.rs\nseam 2 now plans the gaps"),
-        ("tool-result", "edit → src/render.rs (diff)\nresult body"),
+        ("tool", "read\n→ src/render.rs\nseam 2 now plans the gaps"),
+        ("tool-result", "edit\n→ src/render.rs (diff)\nresult body"),
         ("task", "Compaction · auto"),
         ("notice", "Compaction skipped: transcript is\nshort"),
         ("banner", "nu-agent"),
         (
             "tool-diff",
             "\
-edit → crates/agnt-render/src/
+edit
+→ crates/agnt-render/src/
 plain.rs (diff)
 
 files=1 +2 -1
@@ -126,7 +127,7 @@ spacing.
 The TTY strips the escapes back to
 the plain rows.",
         ),
-        ("reasoning-rail", "Thinking · 1.2s"),
+        ("reasoning-rail", "Thinking · ⏱ 1.2s"),
     ];
 
     // -- Exec

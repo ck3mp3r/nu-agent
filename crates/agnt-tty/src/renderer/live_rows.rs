@@ -14,7 +14,7 @@ use agnt_render::transcript::entry::ReasoningEntry;
 use agnt_render::transcript::ir::StyleHint;
 use agnt_render::transcript::renderer::ItemStatus;
 
-use crate::view::{TtyView, row_head};
+use crate::view::{TtyView, headed_rows, row_head};
 
 use super::StderrUiRenderer;
 use super::backend::assistant_head;
@@ -23,6 +23,10 @@ use super::streamed_markdown::StreamedMarkdown;
 impl<W: Write> StderrUiRenderer<W> {
     pub(super) fn clear_spinner_line(&mut self) {
         let _ = self.writer.write_all(b"\r\x1b[2K");
+        for _ in 1..self.live_rows {
+            let _ = self.writer.write_all(b"\x1b[1A\r\x1b[2K");
+        }
+        self.live_rows = 0;
     }
 
     /// Paint the streamed block's newly closed rows, styled by the shared
@@ -90,8 +94,9 @@ impl<W: Write> StderrUiRenderer<W> {
     pub(super) fn draw_spinner(&mut self) {
         if self.spinner.is_enabled() && self.spinner.is_active() {
             self.clear_spinner_line();
-            let line = self.running_row();
-            let _ = self.writer.write_all(line.as_bytes());
+            let rows = self.running_rows();
+            self.live_rows = rows.len();
+            let _ = self.writer.write_all(rows.join("\n").as_bytes());
         }
     }
 
@@ -114,28 +119,31 @@ impl<W: Write> StderrUiRenderer<W> {
         self.started_at.elapsed().as_millis()
     }
 
-    /// The one row this surface keeps live while a call runs: the lane's own
-    /// head and the status glyph in front of what the call is doing — the tool's
-    /// own call row, or the reasoning rail's name.
-    fn running_row(&self) -> String {
+    /// The rows this surface keeps live while a call runs: the lane's own head
+    /// and the status glyph in front of what the call is doing — the tool's own
+    /// call rows, or the reasoning rail's name.
+    fn running_rows(&self) -> Vec<String> {
         let now_millis = self.now_millis();
         let glyph = ItemStatus::InProgress.indicator_char(now_millis);
         if let Some(call) = &self.active_call {
-            let line = call.call_row(false, &call.call_line());
-            let row = line.styled_line(self.use_color, &self.theme);
-            let head = row_head(LaneKind::Tool, Some(glyph), false)
-                .with_glyph_hint(ItemStatus::InProgress.hint());
-            let head = line.styled_head(&head, self.use_color, &self.theme);
-            return format!("{head}{row}");
+            let lines = call.call_rows(false, &call.call_text(), None);
+            return headed_rows(
+                &lines,
+                LaneKind::Tool,
+                glyph,
+                ItemStatus::InProgress.hint(),
+                self.use_color,
+                &self.theme,
+            );
         }
         let head = row_head(LaneKind::Reasoning, Some(glyph), false);
         if self.rail_open {
             let line = self.rail_entry().call_row();
             let rail = line.styled_line(self.use_color, &self.theme);
             let head = line.styled_head(&head, self.use_color, &self.theme);
-            return format!("{head}{rail}");
+            return vec![format!("{head}{rail}")];
         }
-        head.gutter()
+        vec![head.gutter()]
     }
 
     /// The rail entry a live record derives: the status this surface knows, and

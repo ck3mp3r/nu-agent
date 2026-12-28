@@ -186,11 +186,13 @@ impl CellHit {
     }
 
     /// The columns the unit under the hit covers: the single cell for a press, the
-    /// run for a word, and the whole row for a line.
+    /// run for a word, and the whole row for a line. Every range names content
+    /// columns: the hit's own column resolves through the row's head first.
     pub(crate) fn unit_range(&self, unit: CellUnit) -> (usize, usize) {
+        let column = self.cells.anchor_column(self.column);
         match unit {
-            CellUnit::Cell => (self.column, self.column.saturating_add(1)),
-            CellUnit::Word => self.cells.double_click_range(self.column),
+            CellUnit::Cell => (column, column.saturating_add(1)),
+            CellUnit::Word => self.cells.double_click_range(column),
             CellUnit::Row => self.cells.row_range(),
         }
     }
@@ -236,8 +238,9 @@ struct RowCell {
 /// `Buffer::set_stringn`, which sizes each extended grapheme cluster — so a wide
 /// or presentation-sequence glyph anchors on its first column and every column it
 /// covers names that anchor, and a pointer anywhere on the glyph resolves to the
-/// same cell (Q1). The row's head — the lane's gutter and the status cell — counts
-/// as blank for a double click's whitespace run (Q22).
+/// same cell (Q1). The row's head — the lane's gutter and the status cell — names
+/// no cell of its own: a pointer, a unit range, or a run that reaches it resolves
+/// at the content's first column.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct RowCells {
     cells: Vec<RowCell>,
@@ -286,9 +289,12 @@ impl RowCells {
     // region:    --- Geometry
 
     /// The anchor column of the cell at `column`: the column itself, or the column
-    /// of the wide grapheme covering it. A column past the row's right edge clamps
-    /// to the row's last cell.
+    /// of the wide grapheme covering it. A column the row's head reserves resolves
+    /// to the row's first content column, and a head that covers the whole row to
+    /// the row's last cell. A column past the row's right edge clamps to the row's
+    /// last cell.
     pub(crate) fn anchor_column(&self, column: usize) -> usize {
+        let column = column.max(self.content_start());
         match self.cells.get(column) {
             Some(cell) => cell.anchor,
             None => self.cells.last().map_or(column, |cell| cell.anchor),
@@ -302,25 +308,29 @@ impl RowCells {
         self.run(column, Self::is_word)
     }
 
-    /// The columns the blank run under `column` covers (Q22): the row's head and any
-    /// whitespace around the cell. `None` for a cell that carries a character.
+    /// The columns the blank run under `column` covers (Q22): any whitespace
+    /// around the cell. `None` for a cell that carries a character, and for a
+    /// column of the row's head.
     pub(crate) fn blank_range(&self, column: usize) -> Option<(usize, usize)> {
         self.run(column, Self::is_blank)
     }
 
-    /// Every column the row paints: a triple click's selection.
+    /// Every content column the row paints: a triple click's selection.
     pub(crate) fn row_range(&self) -> (usize, usize) {
-        (0, self.cells.len())
+        (self.content_start(), self.cells.len())
     }
 
     /// The columns a double click on `column` selects: the word run under a word
-    /// cell, the blank run under a gutter or whitespace cell (Q22), and the one
-    /// cell under a character that is neither.
+    /// cell, the blank run under a whitespace cell (Q22), and the one cell under a
+    /// character that is neither. A column of the row's head selects the row's
+    /// first content cell.
     pub(crate) fn double_click_range(&self, column: usize) -> (usize, usize) {
         self.word_range(column)
             .or_else(|| self.blank_range(column))
             .unwrap_or_else(|| {
-                let at = column.min(self.cells.len().saturating_sub(1));
+                let at = column
+                    .max(self.content_start())
+                    .min(self.cells.len().saturating_sub(1));
                 (at, at.saturating_add(1))
             })
     }
@@ -334,10 +344,16 @@ impl RowCells {
         self.symbol(column).is_some_and(is_word_char)
     }
 
-    /// Whether the cell at `column` is blank: a column of the row's head, or a
-    /// whitespace character.
+    /// Whether the cell at `column` is blank: a whitespace character.
     fn is_blank(&self, column: usize) -> bool {
-        column < self.gutter_columns || self.symbol(column).is_some_and(char::is_whitespace)
+        self.symbol(column).is_some_and(char::is_whitespace)
+    }
+
+    /// The row's first content column: the columns the head reserves name no cell,
+    /// so every geometry answer opens here. A head that covers the whole row
+    /// leaves the row's last cell.
+    fn content_start(&self) -> usize {
+        self.gutter_columns.min(self.cells.len().saturating_sub(1))
     }
 
     fn symbol(&self, column: usize) -> Option<char> {
@@ -345,13 +361,15 @@ impl RowCells {
     }
 
     /// The maximal run of cells `member` accepts around `column`, as a half-open
-    /// column range. `None` when the cell at `column` is no member.
+    /// column range. `None` when the cell at `column` is no member, and for a
+    /// column of the row's head: a run stops at the content's first column.
     fn run(&self, column: usize, member: impl Fn(&Self, usize) -> bool) -> Option<(usize, usize)> {
-        if column >= self.cells.len() || !member(self, column) {
+        let floor = self.content_start();
+        if column < floor || column >= self.cells.len() || !member(self, column) {
             return None;
         }
         let mut start = column;
-        while start > 0 && member(self, start - 1) {
+        while start > floor && member(self, start - 1) {
             start -= 1;
         }
         let mut end = column.saturating_add(1);

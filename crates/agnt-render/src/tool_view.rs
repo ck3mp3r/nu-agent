@@ -13,7 +13,6 @@
 //! arguments is a method here, because a companion trait beside it would be a
 //! second way in to the same data.
 
-use agnt_kernel::builtin::NU_DEFAULT_TIMEOUT_SECONDS;
 use agnt_kernel::{BuiltinKind, ToolCall, ToolKind, ToolStatus};
 use serde_json::Value as JsonValue;
 
@@ -21,7 +20,10 @@ use crate::transcript::ir::{ContentLine, Display, Span, StyleHint};
 
 mod support;
 
-use support::{edit_body, edit_card, format_arg_value, nu_card, verbatim_body, verbatim_card};
+use support::{
+    edit_body, edit_card, format_arg_value, is_tailored, name_line, nu_card, payload_line,
+    push_measure, verbatim_body, verbatim_card,
+};
 
 // region:    --- Types
 
@@ -40,10 +42,16 @@ use support::{edit_body, edit_card, format_arg_value, nu_card, verbatim_body, ve
 /// arguments are the one datum every derived text reads, and they are read here,
 /// where the rows are drawn, rather than in a companion seam beside it.
 pub trait ToolView {
+    /// The drawer's own prefix before the call's text: the arrow on every call
+    /// whose row carries a summary, and nothing on a `nu` call that names a
+    /// command — that row stands on its name and the measure alone, so no surface
+    /// adds or strips a glyph of its own.
+    fn call_prefix(&self) -> Option<&'static str>;
+
     /// The single row a surface draws for the call: the drawer's own prefix and
-    /// the call's own text. The prefix is a per-tool decision — a `nu` call's
-    /// row is its clock, every other tool takes the arrow — so no surface adds
-    /// or strips a glyph of its own.
+    /// the call's own text. The prefix is a per-tool decision — a `nu` call
+    /// naming a command takes none, every other tool takes the arrow — so no
+    /// surface adds or strips a glyph of its own.
     fn call_line(&self) -> String;
 
     /// The call's text, without the drawer's prefix. Every surface that shows a
@@ -70,17 +78,40 @@ pub trait ToolView {
     /// draws [`ToolView::call_line`].
     fn identity_rail(&self, carries_content: bool) -> Option<String>;
 
-    /// The one row a surface draws for the call: the tool's own name and
-    /// `summary`, or the compact identity rail when the content under it takes
-    /// the rail's place.
+    /// The one row a surface draws for the call: the tool's own name, the
+    /// drawer's prefix, the measure and `summary`, or the compact identity rail
+    /// when the content under it takes the rail's place.
     ///
     /// `summary` is the caller's, because only the holder of the call's measure
     /// can answer the timing line: a `nu` call that settled with a measure reads
-    /// its own time, and every other call reads the line it draws. An anonymous
-    /// call — one whose name is empty — has no identity to pair with, so its
-    /// summary stands alone, muted. The composition is here and nowhere else, so
-    /// no surface re-derives the row per kind.
-    fn call_row(&self, carries_content: bool, summary: &str) -> ContentLine;
+    /// its own time, and every other call reads the text it draws. `measure` is
+    /// that same holder's `⏱ {formatted}` segment: where the row carries a
+    /// prefix it is drawn between the prefix and the summary's text, and where
+    /// none stands — an identity rail, or a `nu` call naming a command — it
+    /// follows the name behind the `· ` separator. An empty `summary` is the
+    /// caller saying the call has nothing to add to its name: the row is the name
+    /// line alone, with the measure behind the bullet when there is one and no
+    /// separator when there is not. An anonymous call — one whose name is empty —
+    /// has no identity for a bullet to sit beside, so its summary stands alone,
+    /// muted, and any measure keeps its place behind the prefix. The composition
+    /// is here and nowhere else, so no surface re-derives the row per kind.
+    fn call_row(&self, carries_content: bool, summary: &str, measure: Option<&str>) -> ContentLine;
+
+    /// The rows a surface draws for the call: the name line and, where the rail
+    /// does not carry the call's own text, the arrowed payload line beneath it.
+    ///
+    /// The split is the drawer's, not the surface's: a call with a tailored line
+    /// of its own splits whether or not a body stands under it, and so does a
+    /// call with no body to draw. An identity rail, a `nu` rail naming a command,
+    /// and an anonymous call each keep the one row [`ToolView::call_row`]
+    /// composes. The measure decorates the name line alone, and an unmeasured
+    /// call leaves no separator behind.
+    fn call_rows(
+        &self,
+        carries_content: bool,
+        summary: &str,
+        measure: Option<&str>,
+    ) -> Vec<ContentLine>;
 
     /// The body a surface draws for the tool's result: `content` is the result
     /// text the record carries, the one content face there is, and `status` is
@@ -151,19 +182,6 @@ pub trait ToolView {
             return None;
         }
         Some(command.replace("\r\n", "\n").replace('\r', "\n"))
-    }
-
-    /// The bound a `nu` call gave itself, in seconds: the call's own
-    /// `timeout_seconds`, or the shared default.
-    ///
-    /// `None` when the call names no command: that call has no clock to bound,
-    /// so its rail keeps the generic arguments summary.
-    fn nu_bound(&self) -> Option<usize> {
-        self.nu_command()?;
-        Some(
-            self.argument_number("timeout_seconds")
-                .unwrap_or(NU_DEFAULT_TIMEOUT_SECONDS as usize),
-        )
     }
 
     /// `{path}`, or `{path}:{first}-{last}` when the call names a window. Line
@@ -244,13 +262,15 @@ pub trait ToolView {
         format!("{method} {url}")
     }
 
-    /// `⏱ {timeout}s`: the command renders in the preview block, so the call
-    /// text carries only the time the command is allowed to run for.
+    /// The empty text for a `nu` call that names a command: the command renders
+    /// in the preview block, and the rail composes its timing from the producer's
+    /// measure alone, so the call itself has nothing to say. A `nu` call that
+    /// names no command has no such rail and keeps the generic arguments summary.
     fn nu_text(&self) -> String {
-        let Some(bound) = self.nu_bound() else {
-            return self.arguments_summary();
-        };
-        format!("⏱ {bound}s")
+        if self.nu_command().is_some() {
+            return String::new();
+        }
+        self.arguments_summary()
     }
 }
 
@@ -272,10 +292,17 @@ impl ToolView for ToolCall {
     /// command has no clock to draw and takes the arrowed summary too. The only
     /// thing compared is the call's own kind and whether its arguments name a
     /// command — never a name's text, never a rendered line.
-    fn call_line(&self) -> String {
+    fn call_prefix(&self) -> Option<&'static str> {
         match self.kind() {
-            ToolKind::Builtin(BuiltinKind::Nu) if self.nu_command().is_some() => self.call_text(),
-            ToolKind::Builtin(_) | ToolKind::Other => format!("→ {}", self.call_text()),
+            ToolKind::Builtin(BuiltinKind::Nu) if self.nu_command().is_some() => None,
+            ToolKind::Builtin(_) | ToolKind::Other => Some("→"),
+        }
+    }
+
+    fn call_line(&self) -> String {
+        match self.call_prefix() {
+            Some(prefix) => format!("{prefix} {}", self.call_text()),
+            None => self.call_text(),
         }
     }
 
@@ -328,36 +355,65 @@ impl ToolView for ToolCall {
     /// builtins keep their lines — the path or command they name is already the
     /// identity a reader needs — and a call with no content keeps them too.
     fn identity_rail(&self, carries_content: bool) -> Option<String> {
-        let tailored = matches!(
-            self.kind(),
-            ToolKind::Builtin(
-                BuiltinKind::Read
-                    | BuiltinKind::Edit
-                    | BuiltinKind::Glob
-                    | BuiltinKind::Grep
-                    | BuiltinKind::Http
-                    | BuiltinKind::Nu
-            )
-        );
-        (carries_content && !tailored).then(|| self.name.0.clone())
+        (carries_content && !is_tailored(self.kind())).then(|| self.name.0.clone())
     }
 
-    /// The call's row as every surface prints it: the name's emphasis, the muted
-    /// summary after it, or the identity rail alone when the content under the
-    /// row says what the summary would have. An anonymous call draws the summary
-    /// alone, because there is no identity to pair it with.
-    fn call_row(&self, carries_content: bool, summary: &str) -> ContentLine {
+    /// The call's row as every surface prints it: the name's emphasis, then the
+    /// drawer's prefix, the measure and the muted summary after it, or the
+    /// identity rail alone when the content under the row says what the summary
+    /// would have — the measure rides behind the rail's name, which takes no
+    /// prefix. A rail with no prefix of its own takes the bullet in its place, so
+    /// the measure or the summary stands one `· ` behind the name. An anonymous
+    /// call draws the summary alone, because there is no identity to pair it
+    /// with.
+    fn call_row(&self, carries_content: bool, summary: &str, measure: Option<&str>) -> ContentLine {
         let name = self.name.0.as_str();
-        let mut spans = Vec::new();
         if name.is_empty() {
-            spans.push(Span::new(summary.to_string(), StyleHint::Muted));
-        } else if let Some(identity) = self.identity_rail(carries_content) {
-            spans.push(Span::new(identity, StyleHint::Emphasis));
-        } else {
-            spans.push(Span::new(name.to_string(), StyleHint::Emphasis));
+            let mut spans = Vec::new();
+            if let Some(prefix) = self.call_prefix() {
+                spans.push(Span::new(prefix.to_string(), StyleHint::Muted));
+            }
+            push_measure(&mut spans, measure);
             spans.push(Span::new(format!(" {summary}"), StyleHint::Muted));
+            return ContentLine::from_spans(spans);
         }
+        if let Some(identity) = self.identity_rail(carries_content) {
+            return name_line(&identity, measure);
+        }
+        if summary.is_empty() {
+            return name_line(name, measure);
+        }
+        let mut spans = vec![Span::new(name.to_string(), StyleHint::Emphasis)];
+        let separator = match self.call_prefix() {
+            Some(prefix) => {
+                spans.push(Span::new(format!(" {prefix}"), StyleHint::Muted));
+                " "
+            }
+            None => " · ",
+        };
+        push_measure(&mut spans, measure);
+        spans.push(Span::new(format!("{separator}{summary}"), StyleHint::Muted));
         ContentLine::from_spans(spans)
+    }
+
+    /// A call whose rail is its name alone splits into the name line and the
+    /// arrowed payload under it: every call with a tailored line of its own, and
+    /// every call with no body to draw. The identity rail, the `nu` rail naming a
+    /// command, and the anonymous call keep the one row.
+    fn call_rows(
+        &self,
+        carries_content: bool,
+        summary: &str,
+        measure: Option<&str>,
+    ) -> Vec<ContentLine> {
+        let name = self.name.0.as_str();
+        if !name.is_empty()
+            && (!carries_content || is_tailored(self.kind()))
+            && let Some(prefix) = self.call_prefix()
+        {
+            return vec![name_line(name, measure), payload_line(prefix, summary)];
+        }
+        vec![self.call_row(carries_content, summary, measure)]
     }
 
     fn result_body(&self, content: Option<&str>, status: ToolStatus) -> Option<Display> {

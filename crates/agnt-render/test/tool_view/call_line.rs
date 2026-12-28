@@ -85,16 +85,16 @@ fn test_call_line_render_for_table() -> Result<()> {
             "→ POST https://x.dev",
         ),
         (
-            "nu shows its default timeout",
+            "nu naming a command has no call text of its own",
             "nu",
             r#"{"command":"ls"}"#,
-            "⏱ 120s",
+            "",
         ),
         (
-            "nu shows a named timeout",
+            "nu with a named timeout has no call text either",
             "nu",
             r#"{"command":"ls","timeout_seconds":5}"#,
-            "⏱ 5s",
+            "",
         ),
         (
             "an unknown name falls back to the JSON summary",

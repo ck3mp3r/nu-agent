@@ -15,6 +15,9 @@ use agnt_kernel::{ToolCall, ToolSource, ToolStatus};
 #[path = "tool_view/call_line.rs"]
 mod call_line;
 
+#[path = "tool_view/call_rows.rs"]
+mod call_rows;
+
 #[path = "tool_view/edit.rs"]
 mod edit;
 
@@ -258,16 +261,16 @@ fn test_tool_view_call_text_derives_every_tools_summary() -> Result<()> {
             "POST https://x.dev",
         ),
         (
-            "nu shows its default timeout",
+            "nu naming a command has no call text of its own",
             "nu",
             r#"{"command":"ls"}"#,
-            "⏱ 120s",
+            "",
         ),
         (
-            "nu shows a named timeout",
+            "nu with a named timeout has no call text either",
             "nu",
             r#"{"command":"ls","timeout_seconds":5}"#,
-            "⏱ 5s",
+            "",
         ),
         (
             "an unknown name falls back to the JSON summary",
@@ -294,8 +297,9 @@ fn test_tool_view_call_line_draws_each_tools_own_prefix() -> Result<()> {
     // -- Setup & Fixtures: (case, name, arguments, expected line).
     //
     // The arrow is the drawer's decision per tool, not a uniform prefix: a
-    // `nu` call's line is its clock, because the command itself renders in the
-    // preview block and a timeout is what the row has to say.
+    // `nu` call naming a command takes none and answers no text of its own,
+    // because the command itself renders in the preview block and the rail's
+    // timing comes from the producer's measure alone.
     let cases = [
         ("read", "read", r#"{"path":"a.rs"}"#, "→ a.rs"),
         (
@@ -314,16 +318,16 @@ fn test_tool_view_call_line_draws_each_tools_own_prefix() -> Result<()> {
             "→ GET https://x.dev",
         ),
         (
-            "nu shows its default timeout with no arrow",
+            "nu naming a command takes no arrow and no text",
             "nu",
             r#"{"command":"ls"}"#,
-            "⏱ 120s",
+            "",
         ),
         (
-            "nu shows a named timeout with no arrow",
+            "nu with a named timeout takes no arrow and no text either",
             "nu",
             r#"{"command":"ls","timeout_seconds":5}"#,
-            "⏱ 5s",
+            "",
         ),
         (
             "nu with no command has no clock and takes the arrow",

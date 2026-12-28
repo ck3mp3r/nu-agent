@@ -48,7 +48,7 @@ const MAX_TRANSCRIPT_ENTRIES: usize = 2000;
 #[derive(Debug, Clone, Default)]
 pub struct TranscriptStore {
     pub(crate) entries: Vec<TranscriptEntry>,
-    memo: MeasureMemo,
+    pub(super) memo: MeasureMemo,
     /// The frame the pane paints, the scroll math measures, and a click resolves
     /// against: one block per entry and one per spacer the manager's rules owe.
     /// Rebuilt from the memo whenever the memo moves ([`Self::rebuild_plan`]), so
@@ -219,7 +219,9 @@ impl TranscriptStore {
     /// Whether the plan is valid for `width`: the memo was measured at this width,
     /// and it covers every entry the store holds.
     pub(crate) fn memo_valid(&self, width: usize) -> bool {
-        self.memo_width == Some(width) && self.memo.metrics.len() == self.entries.len()
+        self.memo_width == Some(width)
+            && self.memo.metrics.len() == self.entries.len()
+            && self.memo.head_columns.len() == self.entries.len()
     }
 
     /// Enforce the transcript entry cap: drain the oldest overflow entries,
@@ -242,6 +244,8 @@ impl TranscriptStore {
             if self.memo_width.is_some() {
                 let drained = overflow.min(self.memo.metrics.len());
                 self.memo.metrics.drain(..drained);
+                let heads_drained = drained.min(self.memo.head_columns.len());
+                self.memo.head_columns.drain(..heads_drained);
                 self.rebuild_plan();
             }
         }
@@ -334,6 +338,7 @@ impl TranscriptStore {
         self.stale_entries.retain(|&marked| marked < len);
         if self.memo_width.is_some() {
             self.memo.metrics.truncate(len);
+            self.memo.head_columns.truncate(len);
             self.rebuild_plan();
         }
     }

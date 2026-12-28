@@ -460,7 +460,7 @@ Transcript gutters (columns are list-local; column 0 is the transcript list area
 
 Nu command rendering:
 
-- A tool call row starts with the tool name, and what follows depends on the call. A builtin with a shaped line keeps it — `edit` names its path, `read` its window, `glob` its pattern, `grep` its query, `http` its URL, `nu` its command — and the `nu` call line carries the applied timeout as `⏱ {timeout}s` (120s when the call omits `timeout_seconds`), or the applied time it took once the call settles with a measure; the row reads the same on every surface — the TUI pane, the ANSI drawer, and the plain baseline — because the entry composes it once. The command itself renders only in the entry's display body below it. A tool with no shaped line of its own — a plugin or an MCP tool — shows its arguments as the muted, truncated summary, unless the entry carries content: a permission card or the completion body takes that place, and the row is then the tool name alone (`render_mermaid`), because the content below already says what the arguments would have. The name carries the tool lane's emphasis style; the summary carries the muted style. Every settled tool call that the producer measured — any kind, plugin and MCP tools included — carries its elapsed time as one trailing muted segment `⏱ {measure}` (`9ms`, `1.2s`, `1m05s`), on the summary row and on the identity rail alike; a running call and a replayed session with no measure carry none. The `nu` rail keeps its own single `⏱` segment — the applied timeout while the call runs, the measure alone once it settles — and never a second one.
+- A tool call row starts with the tool name, and what follows depends on the call. A builtin with a shaped line keeps it — `edit` names its path, `read` its window, `glob` its pattern, `grep` its query, `http` its URL, `nu` its command — and the `nu` call line carries the measured time the command took once the call settles, and nothing while the call runs, waits at the permission gate, or replays; the row reads the same on every surface — the TUI pane, the ANSI drawer, and the plain baseline — because the entry composes it once. The command itself renders only in the entry's display body below it. A tool with no shaped line of its own — a plugin or an MCP tool — shows its arguments as the muted, truncated summary, unless the entry carries content: a permission card or the completion body takes that place, and the row is then the tool name alone (`render_mermaid`), because the content below already says what the arguments would have. The name carries the tool lane's emphasis style; the payload carries the muted style. A call with a shaped line of its own is two rows whether or not a body stands under it, and so is a call that draws no body: the tool name on the first, and the drawer's `→` arrow with the payload on the second, the arrow in the status-glyph column and the payload under the tool name (`  ⚙ ✓ read · ⏱ 1.2s` over `    → a.rs`; the `edit` diff preview keeps its body under that payload row) — one composition, so the pane, the ANSI drawer, the plain baseline, the tty transcript view, and the live running row all split the same way. Every settled tool call that the producer measured — any kind, plugin and MCP tools included — carries its elapsed time as one muted segment `⏱ {measure}` (`9ms`, `1.2s`, `1m05s`): on a two-row rail it stands on the name row after a ` · ` separator, and an unmeasured call — a running one, or a replayed session that keeps no timing — carries none and leaves no separator behind; the one-row identity rail takes that same bullet behind the name, where no arrow does (`render_mermaid · ⏱ 1.2s`, or the name alone when unmeasured). The `nu` rail naming a command keeps one row and its own single `⏱` segment behind that bullet (`nu · ⏱ 5ms`) — the measure alone, once the call settles — and never a second one; a `nu` call that carries no measure is the name line alone (`⚙ ✓ nu`), and a `nu` call naming no command takes the arrow and splits like any other call. An anonymous call — one whose name is empty — has no name for a bullet to sit beside, so it keeps one arrowed row with any measure directly behind the arrow (`→ ⏱ 40ms {summary}`).
 - A tool call is one transcript entry for its whole life. The entry holds a gate preview and a completion result, and the body renders whichever is present, `result.or(preview)`. A body carrying code or diff content paints on the code surface with one blank padding row above and below, inside the entry's own rect: the command or the diff is never a companion block, and the call row never carries a background or a margin row.
 - When the agent calls the `nu` tool, the command renders as a syntax-highlighted block (language `nu`) under the tool row. While the call waits at the permission gate the body is the preview, built from the tool-call arguments alone — nothing executes before you approve. The preview arrives before the decision; at completion the result takes over the same slot, and the preview persists when the completion carries no display.
 - The edit tool's diff display renders in the same code surface. Each diff body line carries a muted line-number gutter (old and new columns) followed by the syntax-highlighted code body, on a line-level tint: added lines take the theme's dimmed diff-add tint, removed lines the dimmed diff-remove tint, and context lines stay untinted. Hunk headers (`@@`) are bold in the notice tone; file headers (`---`/`+++`) and the no-newline marker render as muted meta rows.
@@ -532,14 +532,13 @@ The agent exposes the following built-in tools (no MCP server required):
 **Shell execution:**
 - `nu` — stateless Nushell command execution (NOT bash/sh/zsh). The result is plain text: one block holding what the command wrote to stdout, and a second block only when it wrote to stderr. A non-zero exit fails the call and shows the same stream text, followed by a final `Exit code: N` line. Tables render as plain space-separated columns, and a `| to json` pipe turns structured data into JSON instead of rendered text.
 
-  The `nu` rail prints the command's time. While the command runs the rail shows
-  its static bound, `⏱ 30s` — the call's `timeout_seconds`, or the shared
-  default of 120 — and nothing else: there is no live counter and no start
-  marker. When the call settles, the rail replaces the bound with the time the
-  call took, for example `⏱ 1.2s`; a command that runs into its bound lands near
-  it. A call with no measure — a replayed session, or a call whose clock was
-  displaced — keeps the bound-only line. A call whose arguments name no command
-  keeps the arrowed JSON summary instead.
+  The `nu` rail prints the command's measured time once the call settles, for
+  example `⏱ 1.2s`, and nothing before that. While the command runs, while it
+  waits at the permission gate, and when a session replays, the rail is the name
+  alone (`⚙ ✓ nu`): there is no live counter, no start marker, and the timeout
+  the executor allows the command is not a reading. The command still renders in
+  the block under the rail. A call whose arguments name no command keeps the
+  arrowed JSON summary instead.
 
 **Code analysis:**
 - `ast` — inspect source code through a tree-sitter grammar. The `mode` field selects the walk: `query` (run an S-expression query), `nodes` (list nodes of one type), `refs` (find every identifier occurrence of a name by text equality over the grammar's `identifier` and `type_identifier` nodes, the declaration's own name included), `tree` (dump the S-expression parse tree), `outline` (list a file's definitions as a hierarchy with positions), `definitions` (list those declarations flat with their declaration headers)
@@ -1453,7 +1452,7 @@ without flooding the transcript:
 
 - While a call thinks, one rail row spins: `Thinking`.
 - When the call stops thinking, that row becomes a one-line summary with how long
-  the call thought, for example `Thinking · 1.2s`. A redacted block shows
+  the call thought, for example `Thinking · ⏱ 1.2s`. A redacted block shows
   `Thinking · thinking withheld` instead of a duration.
 - `Ctrl-t` expands the current thinking element in place: the full reasoning text
   opens under the one-liner and the transcript re-flows around it. Pressing
@@ -1589,9 +1588,11 @@ gesture while you type leaves the text you were writing where it was.
 - A second press on the same cell within 350 ms widens the press to the word under
   the pointer, and a third press widens it to the whole row. A word is a run of
   letters, digits, or any of `_ - . / @ : ~ ? & = % + #`, and a press on a blank
-  cell takes the run of blanks around it, lane gutter included. Release in place to
-  copy the word or the row, or hold that press and move to extend word by word or
-  row by row. A row selection takes the gutter and the markers with it.
+  cell takes the run of blanks around it, inside the row's content columns: the
+  lane gutter and its markers stay out of the selection. Release in place to copy
+  the word or the row, or hold that press and move to extend word by word or row by
+  row. A row selection covers the row's content columns only, so the gutter columns
+  are never highlighted and never copied.
 - A double- or triple-click on a thinking row selects its word or its row and leaves
   the rail as it found it: only a single click toggles a rail. The first click of
   the gesture toggles the rail and the next press puts it back.
@@ -1599,10 +1600,10 @@ gesture while you type leaves the text you were writing where it was.
   stays where it is and the other end moves to the cell under the pointer.
 - Release the left button to copy the selection — the release of a drag and the
   release of a double- or triple-click alike. The copy is the highlighted cells as
-  the transcript shows them: trailing blank padding is dropped, leading cells stay,
-  rows that one line wraps into join without a newline, and a newline separates two
-  displayed rows. The selection stays highlighted until the next press, `Esc`, or
-  any other key.
+  the transcript shows them: the lane gutter is dropped, trailing blank padding is
+  dropped, leading content cells stay, rows that one line wraps into join without a
+  newline, and a newline separates two displayed rows. The selection stays
+  highlighted until the next press, `Esc`, or any other key.
 - Drag above the transcript's first row or below its last row and the transcript
   scrolls for you. While the button stays held — over the input box or the status
   bar too — the pane scrolls every 30 ms and the selection reaches the edge row

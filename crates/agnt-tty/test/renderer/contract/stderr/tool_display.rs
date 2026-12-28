@@ -282,7 +282,8 @@ fn tool_completion_rows_match_the_tty_backend() -> TestResult {
         &mocha_theme(),
     );
     let painted = backend.output();
-    let margin = painted.get(1).ok_or("the band's opening margin")?;
+    let call_count = crate::renderer::backend::support::call_row_count(&entry);
+    let margin = painted.get(call_count).ok_or("the band's opening margin")?;
     let surface = format!(
         "48;2;{};{};{}",
         mocha_theme().code_surface.r,
@@ -307,7 +308,7 @@ fn tool_completion_rows_match_the_tty_backend() -> TestResult {
         "the closing margin is a row of cells, no word on it: {closing:?}"
     );
     let body = painted
-        .get(2..painted.len().saturating_sub(1))
+        .get(call_count + 1..painted.len().saturating_sub(1))
         .ok_or("the call row, the margins and the body")?;
     let drawn = written(&bytes);
     let block = drawn.get(..body.len()).ok_or("the record draws the body")?;
@@ -345,15 +346,18 @@ fn pending_call_draws_no_preview_row() -> TestResult {
         renderer.flush();
     }
 
-    // -- Check: the start row is the shared call projection under the family
-    // decoration, and no preview block follows it.
+    // -- Check: the start rows are the shared call projection under the family
+    // decoration — the name and the arrowed payload — and no preview block
+    // follows them.
     let rows = written(&bytes);
-    assert_eq!(rows.len(), 1, "the start line alone: {rows:?}");
+    assert_eq!(rows.len(), 2, "the start rows alone: {rows:?}");
     let row = rows.first().ok_or("the start row")?;
     assert!(
-        row.starts_with("  ⚙ ") && row.contains("edit → t.rs (diff)"),
+        row.starts_with("  ⚙ ") && row.contains("edit"),
         "got {row:?}"
     );
+    let payload = rows.get(1).ok_or("the payload row")?;
+    assert_eq!(payload, "    → t.rs (diff)");
     Ok(())
 }
 

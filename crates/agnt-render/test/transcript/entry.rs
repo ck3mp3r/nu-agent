@@ -1,6 +1,8 @@
 //! Transcript entry tests: the tool entry's payload and the user turn's surface.
 
-use super::{BannerEntry, MessageEntry, NoticeEntry, TaskEntry, ToolEntry, TranscriptEntry};
+use super::{
+    BannerEntry, MessageEntry, NoticeEntry, ReasoningEntry, TaskEntry, ToolEntry, TranscriptEntry,
+};
 use crate::transcript::ir::{
     ContentKind, Display, DisplaySection, MessageRole, NoticeKind, RowSurface, StyleHint, ToolName,
 };
@@ -97,10 +99,11 @@ fn test_entry_message_task_notice_banner_payloads() -> Result<()> {
 
 /// The `nu` rail's timing line is a settle-time fact: a call that carries a
 /// measure prints the measured time alone, and one that carries none — the call
-/// still running, or a replayed session — prints the bound it was given. A `nu`
-/// call that names no command, and every other tool, has no timing line here.
+/// still running, at the gate, or a replayed session — prints no timing at all,
+/// because the bound the command was allowed is not a reading. A `nu` call that
+/// names no command, and every other tool, has no timing line here.
 #[test]
-fn test_entry_nu_summary_prints_the_measure_or_the_bound() -> Result<()> {
+fn test_entry_nu_summary_prints_only_a_measure() -> Result<()> {
     // -- Setup & Fixtures: one `nu` entry per measure the drawer can see.
     let nu = |arguments: &str, elapsed_millis: Option<u64>| ToolEntry {
         call: ToolCall::new(ToolName("nu".to_string()), ToolSource::Builtin, arguments),
@@ -117,8 +120,8 @@ fn test_entry_nu_summary_prints_the_measure_or_the_bound() -> Result<()> {
         ),
         (
             nu(r#"{"command":"ls","timeout_seconds":30}"#, None),
-            Some("⏱ 30s".to_string()),
-            "a call with no measure prints the bound it was given",
+            None,
+            "a call with no measure prints no timing, not the bound it was given",
         ),
         (
             nu(r#"{"command":"ls"}"#, Some(2_500)),
@@ -127,8 +130,8 @@ fn test_entry_nu_summary_prints_the_measure_or_the_bound() -> Result<()> {
         ),
         (
             nu(r#"{"command":"ls"}"#, None),
-            Some("⏱ 120s".to_string()),
-            "the shared default bounds a call that names none",
+            None,
+            "a call naming no bound prints no timing either",
         ),
         (
             nu(r#"{"script":"ls"}"#, Some(1_200)),
@@ -158,11 +161,13 @@ fn test_entry_nu_summary_prints_the_measure_or_the_bound() -> Result<()> {
     Ok(())
 }
 
-/// Every settled non-`nu` rail carries the producer's measure as one trailing
-/// muted segment — beside the summary and beside the identity rail — while a
-/// running call carries none and the `nu` rail still prints exactly one segment.
+/// Every row a surface draws for a tool call: a call that draws a tailored line
+/// of its own, and a call with no body under its rail, split in two — the name,
+/// with the producer's measure behind the bullet only when the call was
+/// measured, and the arrowed payload beneath it — while an identity rail, a `nu`
+/// rail naming a command, and an anonymous call keep one row.
 #[test]
-fn test_entry_call_row_appends_the_measure_tail_to_every_non_nu_rail() -> Result<()> {
+fn test_entry_call_rows_split_the_no_preview_rail() -> Result<()> {
     // -- Setup & Fixtures
     let entry = |name: &str,
                  source: ToolSource,
@@ -175,12 +180,11 @@ fn test_entry_call_row_appends_the_measure_tail_to_every_non_nu_rail() -> Result
         status: ItemStatus::Done,
         elapsed_millis,
     };
-    let text = |entry: &ToolEntry| -> String {
+    let rows = |entry: &ToolEntry| -> Vec<String> {
         entry
-            .call_row()
-            .spans
+            .call_rows()
             .iter()
-            .map(|span| span.text.as_str())
+            .map(|line| line.spans.iter().map(|span| span.text.as_str()).collect())
             .collect()
     };
     let display = || Display {
@@ -195,8 +199,67 @@ fn test_entry_call_row_appends_the_measure_tail_to_every_non_nu_rail() -> Result
         }],
     };
 
-    // -- Exec & Check: a plugin rail with content takes the identity rail, and the
-    // measure rides beside it as one muted span.
+    // -- Exec & Check: a measured call with no body carries the measure on the
+    // name row and the arrowed payload on the row under it.
+    let measured = entry(
+        "tasks_send",
+        ToolSource::Unknown,
+        r#"{"target":"coder"}"#,
+        None,
+        Some(3),
+    );
+    assert_eq!(
+        rows(&measured),
+        ["tasks_send · ⏱ 3ms", r#"→ {"target":"coder"}"#],
+        "a measured call with no body splits into the name row and the payload row"
+    );
+    let measured_rows = measured.call_rows();
+    let measure = measured_rows
+        .first()
+        .and_then(|line| line.spans.last())
+        .ok_or("the measure is a span")?;
+    assert_eq!(
+        measure.text, " · ⏱ 3ms",
+        "the measure rides the name row as one `· `-separated segment"
+    );
+    assert_eq!(
+        measure.hint,
+        StyleHint::Muted,
+        "the measure segment is muted"
+    );
+
+    // -- Exec & Check: an unmeasured call still splits, and the name row carries
+    // no dangling separator.
+    let running = entry(
+        "tasks_send",
+        ToolSource::Unknown,
+        r#"{"target":"coder"}"#,
+        None,
+        None,
+    );
+    assert_eq!(
+        rows(&running),
+        ["tasks_send", r#"→ {"target":"coder"}"#],
+        "an unmeasured call with no body splits with the name alone"
+    );
+
+    // -- Exec & Check: a `nu` call naming no command takes the arrow and splits
+    // the same way, and never carries a measure.
+    let nameless_command = entry(
+        "nu",
+        ToolSource::Builtin,
+        r#"{"script":"ls"}"#,
+        None,
+        Some(1_200),
+    );
+    assert_eq!(
+        rows(&nameless_command),
+        ["nu", r#"→ {"script":"ls"}"#],
+        "a `nu` call naming no command splits into the name row and the payload row"
+    );
+
+    // -- Exec & Check: a call with content keeps the identity rail, and the
+    // measure rides behind it as one muted span.
     let identity = entry(
         "render_mermaid",
         ToolSource::Unknown,
@@ -204,63 +267,39 @@ fn test_entry_call_row_appends_the_measure_tail_to_every_non_nu_rail() -> Result
         Some(display()),
         Some(1_240),
     );
-    let line = identity.call_row();
     assert_eq!(
-        text(&identity),
-        "render_mermaid ⏱ 1.2s",
-        "the identity rail carries the measure tail"
+        rows(&identity),
+        ["render_mermaid · ⏱ 1.2s"],
+        "the identity rail is one row, with the measure behind the bullet"
     );
-    let tail = line.spans.last().ok_or("the tail is a span")?;
+    let identity_rows = identity.call_rows();
+    let tail = identity_rows
+        .first()
+        .and_then(|line| line.spans.last())
+        .ok_or("the tail is a span")?;
     assert_eq!(
         tail.hint,
         StyleHint::Muted,
         "the measure tail is one muted segment"
     );
 
-    // -- Exec & Check: a plugin rail with no content keeps the summary row, and the
-    // measure rides after the summary.
-    let summary = entry(
-        "render_mermaid",
-        ToolSource::Unknown,
-        r#"{"content":"graph TD"}"#,
-        None,
-        Some(40),
-    );
-    assert_eq!(
-        text(&summary),
-        r#"render_mermaid → {"content":"graph TD"} ⏱ 40ms"#,
-        "the summary row carries the measure tail"
-    );
-
-    // -- Exec & Check: a builtin other than `nu` carries the tail after its summary.
-    let read = entry(
+    // -- Exec & Check: a builtin with a body of its own splits the same way —
+    // the tailored line is its name and measure, and the payload sits under it.
+    let with_body = entry(
         "read",
         ToolSource::Builtin,
         r#"{"path":"a.rs"}"#,
-        None,
+        Some(display()),
         Some(1_200),
     );
     assert_eq!(
-        text(&read),
-        "read → a.rs ⏱ 1.2s",
-        "a builtin summary carries the measure tail"
+        rows(&with_body),
+        ["read · ⏱ 1.2s", "→ a.rs"],
+        "a tailored call carrying a body splits over it"
     );
 
-    // -- Exec & Check: a running call carries no tail.
-    let running = entry(
-        "render_mermaid",
-        ToolSource::Unknown,
-        r#"{"content":"graph TD"}"#,
-        None,
-        None,
-    );
-    assert_eq!(
-        text(&running),
-        r#"render_mermaid → {"content":"graph TD"}"#,
-        "a running call carries no measure tail"
-    );
-
-    // -- Exec & Check: the `nu` rail keeps its own single segment.
+    // -- Exec & Check: the `nu` rail naming a command keeps one row and exactly
+    // one measure segment, in its own summary.
     let nu = entry(
         "nu",
         ToolSource::Builtin,
@@ -268,16 +307,102 @@ fn test_entry_call_row_appends_the_measure_tail_to_every_non_nu_rail() -> Result
         None,
         Some(1_200),
     );
-    let nu_text = text(&nu);
+    let nu_rows = rows(&nu);
+    let nu_text = nu_rows.join("");
+    assert_eq!(
+        nu_rows,
+        ["nu · ⏱ 1.2s"],
+        "the `nu` rail naming a command keeps one row"
+    );
     assert_eq!(
         nu_text.matches('⏱').count(),
         1,
         "the `nu` rail must carry exactly one measure segment: {nu_text:?}"
     );
-    assert!(
-        nu_text.ends_with("⏱ 1.2s"),
-        "the `nu` rail keeps its measure in its own summary: {nu_text:?}"
+
+    // -- Exec & Check: an unmeasured `nu` rail naming a command is its name row
+    // alone — no timer, no separator, no timer stand-in.
+    let nu_unmeasured = entry(
+        "nu",
+        ToolSource::Builtin,
+        r#"{"command":"ls","timeout_seconds":30}"#,
+        None,
+        None,
     );
+    let unmeasured_rows = rows(&nu_unmeasured);
+    assert_eq!(
+        unmeasured_rows,
+        ["nu"],
+        "an unmeasured `nu` rail is the name row alone"
+    );
+    assert_eq!(
+        unmeasured_rows.join("").matches('⏱').count(),
+        0,
+        "an unmeasured `nu` rail carries no timer: {unmeasured_rows:?}"
+    );
+
+    // -- Exec & Check: an anonymous call has no identity to pair the payload
+    // with, so it keeps the one muted summary row.
+    let anonymous = entry(
+        "",
+        ToolSource::Unknown,
+        r#"{"target":"coder"}"#,
+        None,
+        Some(3),
+    );
+    assert_eq!(
+        rows(&anonymous),
+        [r#"→ ⏱ 3ms {"target":"coder"}"#],
+        "an anonymous call keeps its muted summary alone"
+    );
+    Ok(())
+}
+
+/// WHEN a reasoning rail settles with a producer measure, THEN its one-liner
+/// SHALL carry the `⏱` clock glyph inside the muted summary; a redacted rail
+/// SHALL keep the withheld placeholder, and an unmeasured rail SHALL keep the
+/// name alone.
+#[test]
+fn test_entry_reasoning_call_row_carries_the_clock_glyph() -> Result<()> {
+    // -- Setup & Fixtures
+    let entry = |thinking: Option<&str>, redacted, elapsed_millis| ReasoningEntry {
+        status: ItemStatus::Done,
+        thinking: thinking.map(str::to_string),
+        redacted,
+        elapsed_millis,
+    };
+    let measured = entry(Some("a thought"), false, Some(1_200));
+    let withheld = entry(None, true, Some(700));
+    let unmeasured = entry(Some("a thought"), false, None);
+    let text = |entry: &ReasoningEntry| -> String {
+        entry
+            .call_row()
+            .spans
+            .iter()
+            .map(|span| span.text.as_str())
+            .collect()
+    };
+
+    // -- Exec & Check: the measured rail carries the glyph in its muted summary.
+    let line = measured.call_row();
+    assert_eq!(text(&measured), "Thinking · ⏱ 1.2s");
+    let summary = line.spans.last().ok_or("the summary is a span")?;
+    assert_eq!(
+        summary.hint,
+        StyleHint::Muted,
+        "the measure sits in one muted segment"
+    );
+
+    // -- Exec & Check: a redacted rail keeps the placeholder and no glyph.
+    let withheld_text = text(&withheld);
+    assert_eq!(withheld_text, "Thinking · thinking withheld");
+    assert!(
+        !withheld_text.contains('⏱'),
+        "a withheld rail carries no measure: {withheld_text:?}"
+    );
+
+    // -- Exec & Check: a rail with no measure draws the name alone.
+    assert_eq!(text(&unmeasured), "Thinking");
     Ok(())
 }
 

@@ -142,6 +142,7 @@ impl RuntimeCoordinator {
                 frame.buffer_mut(),
                 transcript_list_area,
                 selection,
+                &self.state.transcript,
                 &window,
                 self.theme.selection_bg,
             );

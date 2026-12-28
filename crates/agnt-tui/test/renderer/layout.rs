@@ -104,8 +104,9 @@ fn test_renderer_layout_coalesced_user_turn_paints_one_row_per_prompt() -> Resul
 
 // region:    --- Tool call line
 
-/// WHEN a tool call has no display body, THE widget SHALL paint the call line
-/// alone: the marker, the derived call line, and no body row.
+/// WHEN a tool call has no display body, THE widget SHALL paint the call's own
+/// two rows: the marker with the derived name, the arrowed payload under it, and
+/// no body row.
 #[test]
 fn test_renderer_layout_tool_without_display_paints_call_line_only() -> Result<()> {
     // -- Setup & Fixtures
@@ -115,17 +116,19 @@ fn test_renderer_layout_tool_without_display_paints_call_line_only() -> Result<(
     let (backend, rows) = render_at(&entry, 0)?;
 
     // -- Check
-    assert_eq!(rows, 1, "a bare call is one row");
-    assert!(
-        row_trimmed(&backend, 0).contains("→ a.rs"),
-        "the call line must render; got {:?}",
-        row_trimmed(&backend, 0)
+    assert_eq!(rows, 2, "a bare call is its name row and its payload row");
+    assert_eq!(row_trimmed(&backend, 0), "  \u{2699} \u{2713} read");
+    assert_eq!(
+        row_trimmed(&backend, 1),
+        "    \u{2192} a.rs",
+        "the arrowed payload must render under the name"
     );
     Ok(())
 }
 
 /// WHEN a tool call paints its line, THE name SHALL carry the body text style
-/// and the summary the muted style — two distinguishable spans after the gutter.
+/// and the arrowed payload the muted style — two distinguishable spans after the
+/// gutter.
 #[test]
 fn test_renderer_layout_tool_call_line_paints_name_and_muted_summary() -> Result<()> {
     // -- Setup & Fixtures
@@ -135,12 +138,14 @@ fn test_renderer_layout_tool_call_line_paints_name_and_muted_summary() -> Result
     // -- Exec
     let backend = render_at(&entry, 0)?.0;
 
-    // -- Check: the gutter is four columns, then the name, then a space and the
-    // summary.
+    // -- Check: the gutter is four columns, then the name; the arrow and its
+    // payload sit on the row under it, in the status column.
     let row = row_text(&backend, 0);
+    assert!(row.starts_with("  \u{2699} \u{2713} edit"), "got {row:?}");
+    let payload = row_text(&backend, 1);
     assert!(
-        row.starts_with("  \u{2699} \u{2713} edit → foo.rs (diff)"),
-        "got {row:?}"
+        payload.starts_with("    \u{2192} foo.rs (diff)"),
+        "got {payload:?}"
     );
     assert_eq!(
         cell_fg(&backend, 6, 0),
@@ -148,14 +153,14 @@ fn test_renderer_layout_tool_call_line_paints_name_and_muted_summary() -> Result
         "the tool name paints the body text style"
     );
     assert_eq!(
-        cell_fg(&backend, 11, 0),
+        cell_fg(&backend, 6, 1),
         Some(terminal(theme.muted)),
-        "the summary paints the muted style"
+        "the payload paints the muted style"
     );
     assert_ne!(
         cell_fg(&backend, 6, 0),
-        cell_fg(&backend, 11, 0),
-        "name and summary must not share one style"
+        cell_fg(&backend, 6, 1),
+        "name and payload must not share one style"
     );
     Ok(())
 }
@@ -186,7 +191,7 @@ fn test_renderer_layout_nameless_tool_paints_summary_only() -> Result<()> {
 }
 
 /// WHEN an in-progress tool call renders, THE widget SHALL paint content (the
-/// gutter, the spinner and the summary).
+/// gutter, the spinner and the arrowed payload under the name).
 #[test]
 fn test_renderer_layout_tool_in_progress_paints_content() -> Result<()> {
     // -- Setup & Fixtures
@@ -204,8 +209,13 @@ fn test_renderer_layout_tool_in_progress_paints_content() -> Result<()> {
     // -- Check
     let row = row_trimmed(&backend, 0);
     assert!(
-        row.contains("\u{280b}") && row.contains("→ x"),
-        "the in-progress call must paint the spinner and the summary; got {row:?}"
+        row.contains("\u{280b}") && row.contains("read"),
+        "the in-progress call must paint the spinner and the name; got {row:?}"
+    );
+    assert_eq!(
+        row_trimmed(&backend, 1),
+        "    \u{2192} x",
+        "the payload sits under the name"
     );
     Ok(())
 }
@@ -214,15 +224,15 @@ fn test_renderer_layout_tool_in_progress_paints_content() -> Result<()> {
 
 /// WHEN a task line and a tool line carry the same amount of text, THEY SHALL
 /// wrap at the same points: the task lane reserves the status indicator exactly
-/// as the tool lane does.
+/// as the tool lane does, and the tool's payload wraps under its own name row.
 #[test]
 fn test_renderer_layout_task_wraps_like_the_tool_line() -> Result<()> {
     // -- Setup & Fixtures: space-free fillers, so the wrap is a character count.
-    // The task's content leads with "Compaction · " (13 columns) where the tool's
-    // leads with "read " (5), so each carries the filler that makes both total
-    // lengths one column past two budgets.
+    // The task's content leads with "Compaction · " (13 columns) and the tool's
+    // payload row with the drawer's arrow and a space (2), so each carries the
+    // filler that makes both texts one column past two budgets.
     const TASK_LEAD: usize = 13;
-    const TOOL_LEAD: usize = 5;
+    const TOOL_LEAD: usize = 2;
     let budget = content_wrap_width(
         usize::from(WIDTH),
         true,
@@ -243,10 +253,12 @@ fn test_renderer_layout_task_wraps_like_the_tool_line() -> Result<()> {
     let tool_rows = measured_rows(&tool)?;
 
     // -- Check: one budget, one wrap; and one column past two budgets needs
-    // three rows on both — a two-column-wider task budget would need two.
+    // three rows on both — a two-column-wider task budget would need two. The
+    // tool carries the call's own name row above its payload.
     assert_eq!(
-        task_rows, tool_rows,
-        "the task lane wraps like the tool lane"
+        task_rows + 1,
+        tool_rows,
+        "the task lane wraps like the tool lane's payload"
     );
     assert_eq!(task_rows, 3, "two budgets plus one column needs three rows");
     Ok(())

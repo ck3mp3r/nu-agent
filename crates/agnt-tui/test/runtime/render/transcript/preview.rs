@@ -38,16 +38,15 @@ fn test_transcript_preview_tool_entry_renders_one_code_surface() -> Result<()> {
     .map_err(|_| "rows must fit u16")?;
     let terminal = render_transcript_pane_to_backend(&mut coord, columns, rows, true, 0);
 
-    // -- Check: row 0 is the untinted call line; from the top margin below it
-    // every row paints the code surface out to the list edge.
+    // -- Check: row 0 is the untinted call line — the name alone, no timer —
+    // and from the top margin below it every row paints the code surface out to
+    // the list edge.
     let base = coord.theme.base;
     let surface = coord.theme.surface0;
+    let call_line: String = (0..columns).map(|x| cell_symbol(&terminal, x, 0)).collect();
     assert!(
-        (0..columns)
-            .map(|x| cell_symbol(&terminal, x, 0))
-            .collect::<String>()
-            .contains("⏱ 120s"),
-        "the call line carries the derived timeout line"
+        call_line.contains("nu") && !call_line.contains('⏱'),
+        "the gated call line is the name alone, with no timer: {call_line:?}"
     );
     assert_eq!(
         cell_bg(&terminal, 1, 0),

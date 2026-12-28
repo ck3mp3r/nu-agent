@@ -125,20 +125,54 @@ fn test_hit_test_rejects_points_outside_the_pane_and_on_chrome() -> Result<()> {
 }
 
 #[test]
-fn test_hit_test_names_a_column_inside_the_lane_head_gutter() -> Result<()> {
+fn test_hit_test_resolves_a_gutter_column_to_the_content() -> Result<()> {
     // -- Setup & Fixtures: a user line, whose lane head takes the first two columns.
     let store = store_of_count(1);
     let scroll = scroll_over(&store);
 
-    // -- Exec
-    let hit = scroll
-        .hit_test(&store, 0, 0)
-        .ok_or("the gutter is inside the pane")?;
+    // -- Exec & Check: every gutter column names the row's first content column.
+    for column in 0..2u16 {
+        let hit = scroll
+            .hit_test(&store, column, 0)
+            .ok_or("the gutter is inside the pane")?;
+        assert_eq!(hit.column, 2, "gutter column {column}");
+        assert_eq!(hit.plan_row, 0);
+        assert_eq!(hit.entry, 0);
+    }
+    Ok(())
+}
 
-    // -- Check: a gutter column is a cell of the row, not a rejection (Q16).
-    assert_eq!(hit.column, 0);
-    assert_eq!(hit.plan_row, 0);
-    assert_eq!(hit.entry, 0);
+#[test]
+fn test_cell_hit_gutter_columns_resolve_to_content() -> Result<()> {
+    // -- Setup & Fixtures: a user line whose head takes the first two columns and
+    // whose content opens on a word.
+    let store = store_of(&["word tail"]);
+    let scroll = scroll_over(&store);
+    let row = u16::try_from(content_row(&store, 0)?)?;
+
+    // -- Exec & Check: a hit on either gutter column names a content column and
+    // answers each unit inside the content.
+    for column in 0..2u16 {
+        let hit = scroll
+            .hit_test(&store, column, row)
+            .ok_or("the gutter is inside the pane")?;
+        assert_eq!(hit.column, 2, "gutter column {column}");
+        assert_eq!(
+            hit.unit_range(CellUnit::Cell),
+            (2, 3),
+            "one press names the first content cell"
+        );
+        assert_eq!(
+            hit.unit_range(CellUnit::Word),
+            (2, 6),
+            "two presses name the word run"
+        );
+        assert_eq!(
+            hit.unit_range(CellUnit::Row),
+            (2, ROW_WIDTH),
+            "three presses open on the content and reach the row's edge"
+        );
+    }
     Ok(())
 }
 
@@ -185,8 +219,8 @@ fn test_hit_test_unit_range_covers_the_cell_the_word_and_the_row() -> Result<()>
     );
     assert_eq!(
         hit.unit_range(CellUnit::Row),
-        (0, ROW_WIDTH),
-        "three presses name the row"
+        (2, ROW_WIDTH),
+        "three presses name the row's content"
     );
     Ok(())
 }
@@ -270,9 +304,9 @@ fn test_press_cell_at_word_and_row_units_cover_their_runs() -> Result<()> {
     let mut whole = scroll_over(&store);
     assert!(whole.press_cell_at(&hit, CellUnit::Row, false));
 
-    // -- Check: the selection spans the whole row, gutter included (Q16).
+    // -- Check: the selection spans the row's content, gutter excluded.
     let selection = whole.cell_selection.ok_or("a selection should exist")?;
-    assert_eq!(selection.anchor.column, 0);
+    assert_eq!(selection.anchor.column, 2, "the row's first content column");
     assert_eq!(
         selection.cursor.column,
         ROW_WIDTH - 1,

@@ -204,9 +204,12 @@ fn pending_edit_card_resolves_against_the_session_cwd() -> TestResult {
         "the card plans the create: {rows:?}"
     );
     assert_eq!(
-        written(&unresolved).len(),
-        1,
-        "an unresolvable path draws the call line alone"
+        written(&unresolved),
+        [
+            format!("  ⚙ {} edit", ItemStatus::InProgress.indicator_char(0)),
+            "    → new.txt (diff)".to_string()
+        ],
+        "an unresolvable path draws the call rows alone"
     );
     std::fs::remove_dir_all(&base)?;
     Ok(())
@@ -245,21 +248,21 @@ fn pending_preview_takes_the_line_from_the_running_glyph() -> TestResult {
     Ok(())
 }
 
-/// WHEN the arguments form no card, THEN the pending call draws its call line
+/// WHEN the arguments form no card, THEN the pending call draws its call rows
 /// only: a builtin with no card, an unparseable argument string, and an `edit`
 /// with no plan all answer the same.
 #[test]
-fn pending_call_without_a_card_draws_the_call_line_only() -> TestResult {
+fn pending_call_without_a_card_draws_the_call_rows_only() -> TestResult {
     // -- Setup & Fixtures
     let cases = [
-        ("read", r#"{"path":"t.rs"}"#),
-        ("edit", r#"{"path":"t.rs"}"#),
-        ("edit", "{not json"),
-        ("mcp__list_prs", r#"{"path":"t.rs"}"#),
+        ("read", r#"{"path":"t.rs"}"#, "t.rs"),
+        ("edit", r#"{"path":"t.rs"}"#, "t.rs (diff)"),
+        ("edit", "{not json", "{not json"),
+        ("mcp__list_prs", r#"{"path":"t.rs"}"#, r#"{"path":"t.rs"}"#),
     ];
 
     // -- Exec & Check
-    for (name, arguments) in cases {
+    for (name, arguments, payload) in cases {
         let mut bytes = Vec::new();
         {
             let mut renderer = build(&mut bytes, false).with_cwd("/tmp");
@@ -275,9 +278,12 @@ fn pending_call_without_a_card_draws_the_call_line_only() -> TestResult {
         }
         let rows = written(&bytes);
         assert_eq!(
-            rows.len(),
-            1,
-            "case '{name}': the call line alone: {rows:?}"
+            rows,
+            [
+                format!("  ⚙ {} {name}", ItemStatus::InProgress.indicator_char(0)),
+                format!("    → {payload}")
+            ],
+            "case '{name}': the call rows alone"
         );
     }
     Ok(())

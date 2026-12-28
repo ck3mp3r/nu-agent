@@ -65,7 +65,8 @@ fn test_widgets_tool_rail_keeps_the_summary_without_content() -> Result<()> {
 }
 
 /// WHEN a tailored builtin carries its card, THE rail SHALL keep the tailored
-/// line: the path it names is already the identity a reader needs.
+/// line: the path it names is already the identity a reader needs, and it sits
+/// on the payload row under the name.
 #[test]
 fn test_widgets_tool_rail_keeps_the_tailored_line_for_edit() -> Result<()> {
     // -- Setup & Fixtures
@@ -75,6 +76,7 @@ fn test_widgets_tool_rail_keeps_the_tailored_line_for_edit() -> Result<()> {
     let (backend, _rows) = render_at(&entry, 0)?;
 
     // -- Check
-    assert_eq!(row_text(&backend, 0).trim_end(), "  ⚙ ✓ read → a.rs");
+    assert_eq!(row_text(&backend, 0).trim_end(), "  ⚙ ✓ read");
+    assert_eq!(row_text(&backend, 1).trim_end(), "    → a.rs");
     Ok(())
 }

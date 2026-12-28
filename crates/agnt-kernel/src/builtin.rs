@@ -8,7 +8,7 @@
 use std::str::FromStr;
 
 /// The `nu` tool's default run time, in seconds. It is inventory: the tool's own
-/// default and the drawer's call line both read it from here.
+/// default, read by the runtime's nu handler from here.
 pub const NU_DEFAULT_TIMEOUT_SECONDS: u64 = 120;
 
 // region:    --- Types

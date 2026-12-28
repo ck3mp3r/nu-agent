@@ -25,7 +25,7 @@ use agnt_render::transcript::renderer::ItemStatus;
 
 use crate::formatter::ToolEndView;
 use crate::policy::Verbosity;
-use crate::view::TtyView;
+use crate::view::{TtyView, headed_rows};
 
 use agnt_render::catalog::{LaneKind, LaneLine};
 
@@ -41,28 +41,27 @@ impl<W: Write> StderrUiRenderer<W> {
                 if !self.policy.shows_tool_calls() || self.spinner.is_enabled() {
                     None
                 } else {
-                    // The row the entry-model backends draw for a running call:
-                    // the family decoration, the shared running glyph, and the
-                    // tool's own call line. The head is a cell of the row, painted
-                    // over the row's own background. The source joins it at the
-                    // verbose levels, where it is a diagnostic.
-                    let line = call.call_row(false, &call.call_line());
-                    let head = LaneLine::new(LaneKind::Tool)
-                        .head(
-                            Some(ItemStatus::InProgress.indicator_char(self.now_millis())),
-                            false,
-                        )
-                        .with_glyph_hint(ItemStatus::InProgress.hint());
-                    let source = if self.policy.verbosity >= Verbosity::Verbose {
-                        format!(" ({})", call.source.label())
-                    } else {
-                        String::new()
-                    };
-                    Some(format!(
-                        "{}{row}{source}",
-                        line.styled_head(&head, self.use_color, &self.theme),
-                        row = line.styled_line(self.use_color, &self.theme)
-                    ))
+                    // The rows the entry-model backends draw for a running
+                    // call: the family decoration, the shared running glyph, and
+                    // the tool's own call rows. The head is a cell of the row,
+                    // painted over the row's own background. The source joins
+                    // the first row at the verbose levels, where it is a
+                    // diagnostic.
+                    let lines = call.call_rows(false, &call.call_text(), None);
+                    let mut rows = headed_rows(
+                        &lines,
+                        LaneKind::Tool,
+                        ItemStatus::InProgress.indicator_char(self.now_millis()),
+                        ItemStatus::InProgress.hint(),
+                        self.use_color,
+                        &self.theme,
+                    );
+                    if self.policy.verbosity >= Verbosity::Verbose
+                        && let Some(first) = rows.first_mut()
+                    {
+                        first.push_str(&format!(" ({})", call.source.label()));
+                    }
+                    Some(rows.join("\n"))
                 }
             }
             RenderInput::Record(SessionRecord::Tool(ToolRecord::Completed {
@@ -87,15 +86,16 @@ impl<W: Write> StderrUiRenderer<W> {
                         status: outcome.status().status(),
                         elapsed_millis: *elapsed_millis,
                     };
-                    let line = entry.call_row();
-                    let head = LaneLine::new(LaneKind::Tool)
-                        .head(Some(outcome.status().status().indicator_char(0)), false)
-                        .with_glyph_hint(outcome.status().status().hint());
-                    let row = format!(
-                        "{}{}",
-                        line.styled_head(&head, self.use_color, &self.theme),
-                        line.styled_line(self.use_color, &self.theme)
-                    );
+                    let lines = entry.call_rows();
+                    let row = headed_rows(
+                        &lines,
+                        LaneKind::Tool,
+                        outcome.status().status().indicator_char(0),
+                        outcome.status().status().hint(),
+                        self.use_color,
+                        &self.theme,
+                    )
+                    .join("\n");
                     Some(
                         ToolEndView {
                             row: &row,

@@ -52,6 +52,10 @@ impl AppState {
     /// trailing blank padding; a row that soft-wraps the one above it joins that row
     /// without a newline, and a newline separates the rows a source line opens.
     ///
+    /// A covered row's head names no cell, so the payload opens on the row's first
+    /// content column — the store's recorded head columns — and a row the selection
+    /// covers only in its head contributes nothing.
+    ///
     /// `None` when no selection is active or it covers no painted cell. The payload
     /// is read from the selection as it stands, so a frame that paints later cannot
     /// move it (Q11).
@@ -75,11 +79,16 @@ impl AppState {
         let mut text = String::new();
         let mut started = false;
         for offset in 0..rows {
-            let Some((column_start, column_end)) =
-                selection.columns_on_row(first_row + offset, width)
-            else {
+            let row = first_row + offset;
+            let Some((mut column_start, column_end)) = selection.columns_on_row(row, width) else {
                 continue;
             };
+            if let Some(head) = self.transcript.row_head_columns(row) {
+                column_start = column_start.max(head);
+            }
+            if column_start > column_end {
+                continue;
+            }
             let Some(cell_line) = self.row_text(&buffer, offset, column_start, column_end) else {
                 continue;
             };

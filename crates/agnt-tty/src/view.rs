@@ -15,6 +15,7 @@
 use agnt_render::Color;
 use agnt_render::Theme;
 use agnt_render::catalog::{LaneKind, LaneLine, RowHead};
+use agnt_render::transcript::ir::{ContentLine, StyleHint};
 use agnt_render::transcript::renderer::ItemStatus;
 
 use crate::tty_loop::LoopPaint;
@@ -25,6 +26,42 @@ use crate::tty_loop::LoopPaint;
 /// this surface draws into text and the pane draws into cells.
 pub(crate) fn row_head(lane: LaneKind, glyph: Option<&'static str>, continuation: bool) -> RowHead {
     LaneLine::new(lane).head(glyph, continuation)
+}
+
+/// The rows a surface draws for `lines` on one lane: the lane's head carrying
+/// `glyph` and its hint on the first row, and the lane's continuation head on
+/// every row after it, each painted in the surface's own ink.
+///
+/// The payload row a split call rail carries therefore opens in the status
+/// glyph's column, because the lane's continuation head is the only indent this
+/// surface adds.
+pub(crate) fn headed_rows(
+    lines: &[ContentLine],
+    lane: LaneKind,
+    glyph: &'static str,
+    hint: StyleHint,
+    use_color: bool,
+    theme: &Theme,
+) -> Vec<String> {
+    let lane_line = LaneLine::new(lane);
+    lines
+        .iter()
+        .enumerate()
+        .map(|(index, line)| {
+            let head = if index == 0 {
+                lane_line
+                    .head(Some(glyph), false)
+                    .with_glyph_hint(hint.clone())
+            } else {
+                lane_line.head(None, true)
+            };
+            format!(
+                "{}{}",
+                line.styled_head(&head, use_color, theme),
+                line.styled_line(use_color, theme)
+            )
+        })
+        .collect()
 }
 
 // endregion: --- Functions

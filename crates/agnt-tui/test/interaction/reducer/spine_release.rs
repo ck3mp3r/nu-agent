@@ -265,7 +265,7 @@ fn test_failed_turn_release_leaves_a_settled_rail_done() -> Result<()> {
         ItemStatus::Done,
         "settled content keeps its status"
     );
-    assert_eq!(rails[0].summary(), "1.2s", "the one-liner survives");
+    assert_eq!(rails[0].summary(), "⏱ 1.2s", "the one-liner survives");
     Ok(())
 }
 

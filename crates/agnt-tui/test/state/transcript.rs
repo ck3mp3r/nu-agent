@@ -35,6 +35,9 @@ mod reasoning_collapse;
 #[path = "transcript/reasoning_release.rs"]
 mod reasoning_release;
 
+#[path = "transcript/row_heads.rs"]
+mod row_heads;
+
 #[path = "transcript/shift_indices.rs"]
 mod shift_indices;
 

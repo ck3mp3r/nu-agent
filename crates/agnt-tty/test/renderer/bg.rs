@@ -15,7 +15,7 @@ use agnt_render::transcript::renderer::ItemStatus;
 use agnt_render::{Color, Theme};
 use agnt_runtime::protocol::events::ToolCall;
 
-use super::support::{bg_runs, paint};
+use super::support::{bg_runs, call_row_count, paint};
 
 // ---------------------------------------------------------------------------
 // The user turn
@@ -142,6 +142,7 @@ fn test_renderer_bg_diff_rows_carry_their_tint_over_the_surface() -> Result<()> 
     let add = band_of(theme.diff_add_bg);
     let remove = band_of(theme.diff_remove_bg);
     let code = band_of(theme.code_surface);
+    let call_count = call_row_count(&entry);
 
     // -- Exec & Check
     let call_row = rows.first().ok_or("the call row opens the entry")?;
@@ -151,7 +152,7 @@ fn test_renderer_bg_diff_rows_carry_their_tint_over_the_surface() -> Result<()> 
             .all(|run| *run == band_of(theme.base)),
         "the call row sits on the pane's base: {call_row:?}"
     );
-    for (plain_row, row) in plain.iter().zip(&rows).skip(1) {
+    for (plain_row, row) in plain.iter().zip(&rows).skip(call_count) {
         let body = plain_row.trim_start();
         let expected = if body.starts_with('+') && !body.starts_with("+++ ") {
             &add

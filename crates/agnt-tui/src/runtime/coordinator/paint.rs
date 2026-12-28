@@ -10,8 +10,8 @@ use crate::runtime::render::bottom_box::stacked_messages_height;
 use crate::runtime::render::clock_cells::{ClockCell, PaintedFrame};
 use crate::runtime::render::transcript::PaintWindow;
 use crate::runtime::status::status_right_content;
-use crate::state::PickerRenderKind;
 use crate::state::selection::CellSelection;
+use crate::state::{PickerRenderKind, TranscriptStore};
 use ratatui::layout::{Constraint, Direction, Layout, Margin, Rect};
 use ratatui::style::Style;
 use ratatui::text::Line;
@@ -59,10 +59,15 @@ impl RuntimeCoordinator {
     /// where the paint put them — the window's `top` padding included — and the
     /// chrome's own rows, which name no plan row, stay unpainted. The selection
     /// anchors on content and paints in every input mode (Q2, Q7).
+    ///
+    /// A covered row's head names no cell, so the highlight opens on the row's
+    /// first content column — the store's recorded head columns — and a range that
+    /// covers no content column paints nothing.
     pub(crate) fn apply_cell_selection_highlight(
         buffer: &mut ratatui::buffer::Buffer,
         area: ratatui::layout::Rect,
         selection: &CellSelection,
+        store: &TranscriptStore,
         window: &PaintWindow<'_>,
         selection_style: ratatui::style::Style,
     ) {
@@ -78,9 +83,15 @@ impl RuntimeCoordinator {
             if !window.contains(row) {
                 continue;
             }
-            let Some((column_start, column_end)) = selection.columns_on_row(row, width) else {
+            let Some((mut column_start, column_end)) = selection.columns_on_row(row, width) else {
                 continue;
             };
+            if let Some(head) = store.row_head_columns(row) {
+                column_start = column_start.max(head);
+            }
+            if column_start > column_end {
+                continue;
+            }
             let Ok(buffer_row) = u16::try_from(window.buffer_row(row)) else {
                 continue;
             };

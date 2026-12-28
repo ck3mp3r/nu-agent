@@ -5,13 +5,13 @@ use super::*;
 // ---------------------------------------------------------------------------
 
 /// The call line depends on the tool and the call's own arguments: `nu`
-/// renders its command in the preview block and carries only its timeout,
+/// renders its command in the preview block and carries no call text of its own,
 /// other tools keep the arrow summary, and long summaries truncate.
 #[test]
 fn tool_start_call_line_summary_matrix() -> Result<()> {
     // -- Setup & Fixtures
     enum Expect {
-        Timeout,
+        Empty,
         Arrow,
         TruncatedArrow,
     }
@@ -20,7 +20,7 @@ fn tool_start_call_line_summary_matrix() -> Result<()> {
         (
             "nu raw command",
             started("nu", r#"{"command":"ls | select name type size"}"#),
-            Expect::Timeout,
+            Expect::Empty,
         ),
         (
             "nu multi-line command",
@@ -28,7 +28,7 @@ fn tool_start_call_line_summary_matrix() -> Result<()> {
                 "nu",
                 r#"{"command":"ls | where size > 1mb\n| select name type\n| sort-by modified"}"#,
             ),
-            Expect::Timeout,
+            Expect::Empty,
         ),
         (
             "nu without command key",
@@ -54,7 +54,7 @@ fn tool_start_call_line_summary_matrix() -> Result<()> {
         let entry = tool_entry_at(&state, 0)?;
         let summary = call_line_of(entry);
         match expect {
-            Expect::Timeout => assert_eq!(summary, "⏱ 120s", "{label}"),
+            Expect::Empty => assert_eq!(summary, "", "{label}"),
             Expect::Arrow => assert!(summary.starts_with("→ "), "{label}: {summary}"),
             Expect::TruncatedArrow => {
                 assert!(summary.starts_with("→ "), "{label}");

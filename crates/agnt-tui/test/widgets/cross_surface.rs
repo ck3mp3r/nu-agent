@@ -98,8 +98,8 @@ fn test_cross_surface_row_heads_are_the_compositor_s() -> Result<()> {
 /// WHEN one `nu` call renders, THEN the pane, the drawer and the plain baseline
 /// SHALL draw one call row for it: the tool's identity and the entry's own
 /// summary. A call that settled with a measure reads the time it took on every
-/// surface, and a call with no measure reads the bound on every surface — one
-/// record, three backends, one row.
+/// surface, and a call with no measure reads the name alone — one record, three
+/// backends, one row.
 #[test]
 fn test_cross_surface_nu_call_row_is_one_row_on_three_backends() -> Result<()> {
     // -- Setup & Fixtures
@@ -108,7 +108,7 @@ fn test_cross_surface_nu_call_row_is_one_row_on_three_backends() -> Result<()> {
     let head = "  ⚙ ✓ ";
 
     // -- Exec & Check
-    for (elapsed_millis, summary) in [(Some(1_200), "⏱ 1.2s"), (None, "⏱ 120s")] {
+    for (elapsed_millis, expected) in [(Some(1_200), "nu · ⏱ 1.2s"), (None, "nu")] {
         let entry = nu_entry(elapsed_millis);
         let pane = pane_rows(&entry, width, &theme);
         let text = tty_rows(&entry, width, &theme);
@@ -132,8 +132,7 @@ fn test_cross_surface_nu_call_row_is_one_row_on_three_backends() -> Result<()> {
             "the drawer and the baseline draw one call row: {text_row:?} vs {plain_row:?}"
         );
         assert_eq!(
-            plain_row,
-            &format!("nu {summary}"),
+            plain_row, expected,
             "the row reads the entry's own summary: {plain_row:?}"
         );
     }

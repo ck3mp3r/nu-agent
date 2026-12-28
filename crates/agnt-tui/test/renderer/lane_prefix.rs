@@ -21,7 +21,8 @@ fn test_renderer_lane_prefix_tool_marker_and_done_indicator_are_spaced() -> Resu
 
     // -- Check
     let row = row_trimmed(&backend, 0);
-    assert_eq!(row, "  \u{2699} \u{2713} read \u{2192} a.rs");
+    assert_eq!(row, "  \u{2699} \u{2713} read");
+    assert_eq!(row_trimmed(&backend, 1), "    \u{2192} a.rs");
     assert!(
         !row.contains("\u{2699}\u{2713}"),
         "the marker and the checkmark must not be adjacent"
@@ -41,7 +42,8 @@ fn test_renderer_lane_prefix_tool_marker_and_spinner_are_spaced() -> Result<()> 
 
     // -- Check
     let row = row_trimmed(&backend, 0);
-    assert_eq!(row, "  \u{2699} \u{280b} read \u{2192} a.rs");
+    assert_eq!(row, "  \u{2699} \u{280b} read");
+    assert_eq!(row_trimmed(&backend, 1), "    \u{2192} a.rs");
     assert!(
         !row.contains("\u{2699}\u{280b}"),
         "the marker and the spinner must not be adjacent"

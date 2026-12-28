@@ -50,8 +50,9 @@ fn test_renderer_backend_tool_row_carries_prefix_indicator_and_call_line() -> Re
     // -- Exec
     let rows = render(&entry, 40, false);
 
-    // -- Check
-    assert_eq!(rows, ["  ⚙ ✓ read → a.rs", "    fn a() {}"]);
+    // -- Check: the tailored rail splits into the name row and the arrowed
+    // payload under it, and the supplied body keeps its rows below.
+    assert_eq!(rows, ["  ⚙ ✓ read", "    → a.rs", "    fn a() {}"]);
     Ok(())
 }
 
@@ -110,13 +111,13 @@ fn test_renderer_backend_indicator_animates_with_the_clock() -> Result<()> {
     let second = render_at(&entry, 100);
 
     // -- Check
-    assert_eq!(first, ["  ⚙ ⠋ t → t"]);
+    assert_eq!(first, ["  ⚙ ⠋ t", "    → t"]);
     assert_eq!(
         second,
-        [format!(
-            "  ⚙ {} t → t",
-            ItemStatus::InProgress.indicator_char(100)
-        )]
+        [
+            format!("  ⚙ {} t", ItemStatus::InProgress.indicator_char(100)),
+            "    → t".to_string()
+        ]
     );
     assert_ne!(first, second, "the indicator must animate across 100 ms");
     Ok(())

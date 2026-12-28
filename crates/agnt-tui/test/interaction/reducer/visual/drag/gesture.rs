@@ -67,10 +67,11 @@ fn test_mouse_release_after_a_drag_finalizes_and_toggles_no_rail() -> Result<()>
     let mut state = rail_state()?;
     let rail_row = u16::try_from(block_row(&state, 0)?)?;
 
-    // -- Exec: a press on the rail, a drag along it, and the release.
-    assert!(fold_press(&mut state, 1, rail_row));
-    assert!(fold_drag(&mut state, 4, rail_row));
-    fold_release(&mut state, 4, rail_row);
+    // -- Exec: a press inside the rail's head, a drag along its content, and the
+    // release.
+    assert!(fold_press(&mut state, 4, rail_row));
+    assert!(fold_drag(&mut state, 8, rail_row));
+    fold_release(&mut state, 8, rail_row);
 
     // -- Check: the rail stayed shut (Q10) and the selection finalized (Q1).
     assert!(!state.transcript.is_reasoning_expanded(0));
@@ -79,8 +80,8 @@ fn test_mouse_release_after_a_drag_finalizes_and_toggles_no_rail() -> Result<()>
         .cell_selection
         .ok_or("a selection should exist")?;
     assert_eq!(sel.anchor.plan_row, usize::from(rail_row));
-    assert_eq!(sel.anchor.column, 1);
-    assert_eq!(sel.cursor.column, 4);
+    assert_eq!(sel.anchor.column, 6, "the row's first content column");
+    assert_eq!(sel.cursor.column, 8);
     assert_eq!(state.input.mode, InputMode::Normal);
     Ok(())
 }

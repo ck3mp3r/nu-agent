@@ -47,8 +47,10 @@ impl FamilyRender for MessageEntry {
 }
 
 impl FamilyRender for ToolEntry {
-    /// The call row, then the display body it opens onto: a banded body opens
-    /// and closes on a margin row of its own surface, and its rows sit between.
+    /// The call rows — the name line, and the payload line a call with no body
+    /// under its rail carries — then the display body it opens onto: a banded
+    /// body opens and closes on a margin row of its own surface, and its rows
+    /// sit between.
     ///
     /// The close is the card's, not the current display's: a card whose preview
     /// banded keeps its closing margin when the completion replaces the body with
@@ -59,7 +61,7 @@ impl FamilyRender for ToolEntry {
         let status = Some(self.status);
         let mut rows = content_rows(
             lane,
-            &[self.call_row()],
+            &self.call_rows(),
             lane.content_budget(ctx.width),
             |continuation| head_with_glyph(lane_line, status, ctx.now_millis, continuation),
         );

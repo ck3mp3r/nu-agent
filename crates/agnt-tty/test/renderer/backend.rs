@@ -126,7 +126,7 @@ fn test_renderer_backend_call_without_a_display_keeps_its_arguments() -> Result<
     let rows = render(&entry, 40, false);
 
     // -- Check
-    assert_eq!(rows, ["  ⚙ ✓ plugin_tool → {\"path\":\"a.rs\"}"]);
+    assert_eq!(rows, ["  ⚙ ✓ plugin_tool", "    → {\"path\":\"a.rs\"}"]);
     Ok(())
 }
 

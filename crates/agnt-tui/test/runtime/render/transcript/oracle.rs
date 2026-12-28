@@ -91,11 +91,15 @@ fn test_oracle_banded_cards_are_one_bare_row_apart() -> Result<()> {
     let records = two_cards();
     let pane = pane_rows(&records)?;
 
-    // -- Exec
-    let second = pane
+    // -- Exec: the card's call rows are its name row and the arrowed payload
+    // under it, so the payload's own path names the card that owns it.
+    let payload = pane
         .iter()
-        .position(|row| row.text.contains("edit → src/planner.rs"))
-        .ok_or_else(|| format!("the second card's call row is painted: {pane:?}"))?;
+        .position(|row| row.text.contains("→ src/planner.rs (diff)"))
+        .ok_or_else(|| format!("the second card's payload row is painted: {pane:?}"))?;
+    let second = payload
+        .checked_sub(1)
+        .ok_or_else(|| format!("the second card paints no name row: {pane:?}"))?;
     let gap = second
         .checked_sub(1)
         .and_then(|index| pane.get(index))
@@ -122,22 +126,30 @@ fn test_oracle_banded_cards_are_one_bare_row_apart() -> Result<()> {
 
 /// WHEN a bare call stands below a banded card, THEN the pane SHALL paint one bare
 /// row between the card's band edge and the call; WHEN two bare calls stand in
-/// turn, THEN they SHALL stand flush, their call rows adjacent.
+/// turn, THEN they SHALL stand flush, the second call's name row directly under
+/// the first call's payload row.
 #[test]
 fn test_oracle_bare_calls_below_a_banded_card_stand_flush() -> Result<()> {
     // -- Setup & Fixtures
     let records = card_then_bare_calls();
     let pane = pane_rows(&records)?;
 
-    // -- Exec
-    let first_bare = pane
+    // -- Exec: each bare call is its name row and the arrowed payload row under
+    // it, so the payload's path names the call that owns it.
+    let first_payload = pane
         .iter()
-        .position(|row| row.text.contains("read → a.rs"))
-        .ok_or_else(|| format!("the first bare call's row is painted: {pane:?}"))?;
-    let second_bare = pane
+        .position(|row| row.text.contains("→ a.rs"))
+        .ok_or_else(|| format!("the first bare call's payload row is painted: {pane:?}"))?;
+    let second_payload = pane
         .iter()
-        .position(|row| row.text.contains("read → b.rs"))
-        .ok_or_else(|| format!("the second bare call's row is painted: {pane:?}"))?;
+        .position(|row| row.text.contains("→ b.rs"))
+        .ok_or_else(|| format!("the second bare call's payload row is painted: {pane:?}"))?;
+    let first_bare = first_payload
+        .checked_sub(1)
+        .ok_or_else(|| format!("the first bare call paints no name row: {pane:?}"))?;
+    let second_bare = second_payload
+        .checked_sub(1)
+        .ok_or_else(|| format!("the second bare call paints no name row: {pane:?}"))?;
     let gap = first_bare
         .checked_sub(1)
         .and_then(|index| pane.get(index))
@@ -147,7 +159,7 @@ fn test_oracle_bare_calls_below_a_banded_card_stand_flush() -> Result<()> {
         .and_then(|index| pane.get(index))
         .ok_or_else(|| format!("the card paints no rows above the bare call: {pane:?}"))?;
 
-    // -- Check: the card's band edge, the manager's bare row, the call row.
+    // -- Check: the card's band edge, the manager's bare row, the call rows.
     assert!(
         band.text.is_empty() && band.on_surface && !band.user_surface,
         "the row above the gap is the card's own band edge: {band:?}"
@@ -157,10 +169,10 @@ fn test_oracle_bare_calls_below_a_banded_card_stand_flush() -> Result<()> {
         "one bare row on the pane's base stands between the card and the call: {gap:?}"
     );
 
-    // -- Check: the two bare calls are one block, their call rows adjacent.
+    // -- Check: the two bare calls are one block, their rows adjacent.
     assert_eq!(
         second_bare,
-        first_bare + 1,
+        first_payload + 1,
         "two bare calls stand flush: {pane:?}"
     );
 

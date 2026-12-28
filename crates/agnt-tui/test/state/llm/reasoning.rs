@@ -116,7 +116,7 @@ fn test_state_llm_reasoning_settle_morphs_the_rail_in_place() -> Result<()> {
     assert_eq!(rails[0].status, ItemStatus::Done, "the spinner stops");
     assert_eq!(
         rails[0].summary(),
-        "1.2s",
+        "⏱ 1.2s",
         "the one-liner is the elapsed time, not the text length"
     );
     assert_eq!(
@@ -212,7 +212,7 @@ fn test_state_llm_reasoning_lane_truncates_with_the_text_retry() -> Result<()> {
     let rails = rails(&state);
     assert_eq!(rails.len(), 1, "a retried call leaves one settled rail");
     assert_eq!(rails[0].status, ItemStatus::Done);
-    assert_eq!(rails[0].summary(), "1.5s");
+    assert_eq!(rails[0].summary(), "⏱ 1.5s");
     Ok(())
 }
 

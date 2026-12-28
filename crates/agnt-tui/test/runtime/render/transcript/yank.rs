@@ -1,3 +1,10 @@
+// region:    --- Modules
+
+#[path = "yank/gutter.rs"]
+mod gutter;
+
+// endregion: --- Modules
+
 use super::*;
 use crate::state::InputMode;
 use crate::state::selection::{CellAnchor, CellSelection, TranscriptSelection};
@@ -288,6 +295,8 @@ fn mouse_copy_joins_wrapped_rows_and_splits_distinct_ones() -> Result<()> {
         .map(|item| item.rect.row)
         .ok_or("the notice has a planned row")?;
     let displayed = displayed_rows(&mut coord, total)?;
+    let first = content_only(&coord, &displayed, wrapped_pair.0)?;
+    let second = content_only(&coord, &displayed, wrapped_pair.1)?;
 
     // -- Exec: a selection across the wrapped pair only.
     coord.state.scroll.cell_selection =
@@ -300,7 +309,7 @@ fn mouse_copy_joins_wrapped_rows_and_splits_distinct_ones() -> Result<()> {
     // -- Check: the two rows of one displayed row join with no newline.
     assert_eq!(
         joined,
-        format!("{}{}", displayed[wrapped_pair.0], displayed[wrapped_pair.1]),
+        format!("{first}{second}"),
         "a wrapped continuation joins its own row without a newline"
     );
     assert!(
@@ -318,19 +327,33 @@ fn mouse_copy_joins_wrapped_rows_and_splits_distinct_ones() -> Result<()> {
 
     // -- Check: two displayed rows are separated by a newline, and the first keeps
     // its line whole.
+    let first = content_only(&coord, &displayed, notice_row)?;
+    let second = content_only(&coord, &displayed, notice_row + 1)?;
     assert_eq!(
         split,
-        format!("{}\n{}", displayed[notice_row], displayed[notice_row + 1]),
+        format!("{first}\n{second}"),
         "a newline separates two displayed rows"
     );
     Ok(())
 }
 
-/// WHEN the selection covers gutter cells and runs past a row's text, THEN the
-/// payload keeps the gutter, keeps the leading cells as painted, and holds no
-/// trailing blank padding (Q9, Q16).
+/// The displayed row `row` as the mouse copy reads it: its content columns only,
+/// with the lane head dropped.
+fn content_only(coord: &RuntimeCoordinator, displayed: &[String], row: usize) -> Result<String> {
+    let head = coord
+        .state
+        .transcript
+        .row_head_columns(row)
+        .ok_or("the row has head columns")?;
+    let text = displayed.get(row).ok_or("the row is displayed")?;
+    Ok(text.chars().skip(head).collect())
+}
+
+/// WHEN the selection covers a row's head and runs past its text, THEN the payload
+/// drops the gutter, keeps the content from its first column, and holds no
+/// trailing blank padding (Q9).
 #[test]
-fn mouse_copy_keeps_the_gutter_and_trims_the_trailing_padding() -> Result<()> {
+fn mouse_copy_excludes_the_gutter_and_trims_the_trailing_padding() -> Result<()> {
     // -- Setup & Fixtures: one short assistant line, whose painted row is padded to
     // the pane's width.
     let mut coord = RuntimeCoordinator::new(COPY_COLUMNS, COPY_ROWS, None);
@@ -354,32 +377,31 @@ fn mouse_copy_keeps_the_gutter_and_trims_the_trailing_padding() -> Result<()> {
         .map(|item| item.rect.row)
         .ok_or("the entry has a planned row")?;
 
-    // -- Exec: the whole painted width of that row, padding included.
+    // -- Exec: the whole painted width of that row, head and padding included.
     coord.state.scroll.cell_selection = Some(whole_rows(content_row, content_row, list_width - 1));
     let payload = coord
         .state
         .cell_selection_text()
         .ok_or("the row carries text")?;
 
-    // -- Check: the painted row as displayed, its lane head included and its blank
+    // -- Check: the painted row's content, its lane head dropped and its blank
     // padding gone.
-    assert_eq!(payload, displayed[content_row]);
+    assert_eq!(payload, content_only(&coord, &displayed, content_row)?);
     assert!(
         payload.ends_with("alpha beta"),
         "the trailing padding is dropped: {payload:?}"
     );
     assert!(
-        !payload.ends_with(' ') && payload.trim_start().len() < payload.len(),
-        "the lane's leading gutter is kept as painted: {payload:?}"
+        !payload.ends_with(' ') && !payload.starts_with(' '),
+        "the lane's blank head columns are dropped: {payload:?}"
     );
 
-    // -- Exec: a range that starts after the gutter keeps the leading blanks of its
-    // own columns.
+    // -- Exec: a range that opens inside the content and runs to the row's edge.
     coord.state.scroll.cell_selection = Some(CellSelection {
         anchor: CellAnchor {
             entry_id: 0,
             plan_row: content_row,
-            column: 1,
+            column: 3,
         },
         cursor: CellAnchor {
             entry_id: 0,
@@ -392,10 +414,10 @@ fn mouse_copy_keeps_the_gutter_and_trims_the_trailing_padding() -> Result<()> {
         .cell_selection_text()
         .ok_or("the row carries text")?;
 
-    // -- Check: the leading blank column of the range is kept, the tail still gone.
+    // -- Check: the range's own first cell is kept, the tail still gone.
     assert_eq!(
         shifted,
-        displayed[content_row].chars().skip(1).collect::<String>(),
+        displayed[content_row].chars().skip(3).collect::<String>(),
         "the range's own leading cells stay as painted"
     );
     Ok(())

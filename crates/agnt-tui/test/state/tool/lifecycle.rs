@@ -35,13 +35,15 @@ fn test_state_tool_settle_measure_lands_on_the_entry() -> Result<()> {
     let entry = tool_entry_at(&state, 0)?;
     assert_eq!(entry.status, ItemStatus::Done);
     assert_eq!(entry.elapsed_millis, Some(5));
-    let row: String = entry
-        .call_row()
+    let rows = entry.call_rows();
+    let row: String = rows
+        .first()
+        .ok_or("the entry draws its rail row")?
         .spans
         .iter()
         .map(|span| span.text.as_str())
         .collect();
-    assert_eq!(row, "nu ⏱ 5ms", "the entry's own row reads the measure");
+    assert_eq!(row, "nu · ⏱ 5ms", "the entry's own row reads the measure");
     Ok(())
 }
 

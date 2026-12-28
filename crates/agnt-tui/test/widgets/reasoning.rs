@@ -61,6 +61,7 @@ fn test_widgets_reasoning_collapsed_line_shows_the_elapsed_measure() -> Result<(
     assert_eq!(settled_count, 1, "a closed rail is one line");
     let line = row_text(&settled_rows, 0);
     assert!(line.contains("Thinking"), "line: {line:?}");
+    assert!(line.contains("⏱"), "line: {line:?}");
     assert!(line.contains("1.2s"), "line: {line:?}");
     assert!(
         !line.contains("private"),

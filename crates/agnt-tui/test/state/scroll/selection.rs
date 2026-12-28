@@ -108,6 +108,43 @@ fn test_scroll_state_drag_cell_at_extends_the_selection() -> Result<()> {
 }
 
 #[test]
+fn test_press_and_drag_at_gutter_columns_anchor_content() -> Result<()> {
+    // -- Setup & Fixtures: a tail-following pane of user lines whose lane head
+    // takes the first two columns of every row.
+    let store = store_of(10);
+    let mut scroll = scroll_over(&store);
+    let gutter_press = press(&store, &scroll, 0, 2)?;
+    let gutter_drag = press(&store, &scroll, 1, 5)?;
+
+    // -- Exec: a press on the gutter of the third row.
+    assert!(scroll.press_cell_at(&gutter_press, CellUnit::Cell, false));
+
+    // -- Check: the anchor is the row's first content column.
+    let sel = scroll.cell_selection.ok_or("a selection should exist")?;
+    assert_eq!(sel.anchor.plan_row, 2);
+    assert_eq!(sel.anchor.column, 2, "the row's first content column");
+    assert_eq!(sel.cursor, sel.anchor);
+
+    // -- Exec: a drag on the gutter of a lower row.
+    assert!(scroll.drag_cell_at(&gutter_drag, CellUnit::Cell));
+
+    // -- Check: the cursor names that row's first content column too.
+    let sel = scroll.cell_selection.ok_or("a selection should exist")?;
+    assert_eq!(sel.anchor.column, 2);
+    assert_eq!(sel.cursor.plan_row, 5);
+    assert_eq!(sel.cursor.column, 2, "the row's first content column");
+
+    // -- Exec: a triple click on the gutter of the anchored row.
+    assert!(scroll.press_cell_at(&gutter_press, CellUnit::Row, false));
+
+    // -- Check: the row selection opens on the content and reaches the row's edge.
+    let sel = scroll.cell_selection.ok_or("a selection should exist")?;
+    assert_eq!(sel.anchor.column, 2);
+    assert_eq!(sel.cursor.column, ROW_WIDTH - 1);
+    Ok(())
+}
+
+#[test]
 fn test_scroll_state_drag_cell_at_without_a_selection_changes_nothing() -> Result<()> {
     // -- Setup & Fixtures: five scrollable rows with no selection active.
     let store = store_of(5);

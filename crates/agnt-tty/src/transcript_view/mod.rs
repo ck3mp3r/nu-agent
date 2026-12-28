@@ -31,7 +31,7 @@ use crate::TtyBackend;
 use crate::policy::UiPolicy;
 use crate::renderer::{RenderInput, UiRenderer};
 use crate::spinner::SpinnerState;
-use crate::view::{RowInk, TtyView, row_head};
+use crate::view::{RowInk, TtyView, headed_rows, row_head};
 
 // region:    --- Types
 
@@ -62,9 +62,10 @@ pub struct TranscriptView<W: Write> {
     spinner: SpinnerState,
     started_at: Instant,
     last_live_paint: Option<Instant>,
-    /// Whether a live row currently holds the terminal line: only a row that was
-    /// painted is cleared, so a piped run writes no cursor escape.
-    live_painted: bool,
+    /// How many terminal rows the live row holds: only rows that were painted
+    /// are cleared, so a piped run writes no cursor escape, and a call whose
+    /// rail splits into a name row and a payload row gives both back.
+    live_rows: usize,
     /// How many rows of the frame past the frontier were already handed out as
     /// finished. A row is answered once, so a surface that scrolls them never
     /// paints one twice.
@@ -97,7 +98,7 @@ impl<W: Write> TranscriptView<W> {
             spinner: SpinnerState::new(is_terminal && policy.allows_spinner()),
             started_at: Instant::now(),
             last_live_paint: None,
-            live_painted: false,
+            live_rows: 0,
             answered: 0,
         }
     }
@@ -226,13 +227,13 @@ impl<W: Write> UiRenderer for TranscriptView<W> {
         if !self.spinner.is_active() || !self.live_row_due() {
             return;
         }
-        let Some(row) = self.live_row() else {
+        let Some(rows) = self.live_row() else {
             return;
         };
-        let _ = self.writer.write_all(b"\r\x1b[2K");
-        let _ = self.writer.write_all(row.as_bytes());
+        self.erase_live_rows();
+        let _ = self.writer.write_all(rows.join("\n").as_bytes());
         let _ = self.writer.flush();
-        self.live_painted = true;
+        self.live_rows = rows.len();
     }
 
     fn stream(&mut self) -> Option<StreamedRows> {
@@ -307,33 +308,31 @@ impl<W: Write> TranscriptView<W> {
         (planned.rect.row + planned.rect.rows.saturating_sub(1)).min(rows)
     }
 
-    /// The one row this surface keeps live while a call runs: the lane's own
-    /// head and the running glyph, in front of the call's own projection — the
-    /// same head and the same glyph the settled frame draws.
-    fn live_row(&self) -> Option<String> {
+    /// The rows this surface keeps live while a call runs: the lane's own head
+    /// and the running glyph, in front of the call's own projection — the same
+    /// head and the same glyph the settled frame draws.
+    fn live_row(&self) -> Option<Vec<String>> {
         let entry = self.fold.running()?;
         let now_millis = self.now_millis();
         let glyph = ItemStatus::InProgress.indicator_char(now_millis);
         Some(match entry {
-            TranscriptEntry::Tool(tool) => {
-                let line = tool.call_row();
-                let head = row_head(LaneKind::Tool, Some(glyph), false)
-                    .with_glyph_hint(ItemStatus::InProgress.hint());
-                format!(
-                    "{}{}",
-                    line.styled_head(&head, self.use_color, &self.theme),
-                    line.styled_line(self.use_color, &self.theme)
-                )
-            }
+            TranscriptEntry::Tool(tool) => headed_rows(
+                &tool.call_rows(),
+                LaneKind::Tool,
+                glyph,
+                ItemStatus::InProgress.hint(),
+                self.use_color,
+                &self.theme,
+            ),
             TranscriptEntry::Reasoning(reasoning) => {
                 let line = reasoning.call_row();
                 let head = row_head(LaneKind::Reasoning, Some(glyph), false)
                     .with_glyph_hint(ItemStatus::InProgress.hint());
-                format!(
+                vec![format!(
                     "{}{}",
                     line.styled_head(&head, self.use_color, &self.theme),
                     line.styled_line(self.use_color, &self.theme)
-                )
+                )]
             }
             // A compaction line carries no live row of its own: the sweep's own
             // rows are the task line and the summary it streams.
@@ -344,13 +343,22 @@ impl<W: Write> TranscriptView<W> {
         })
     }
 
-    /// Give the terminal line back to whatever draws next.
+    /// Give the terminal lines back to whatever draws next.
     fn clear_live_row(&mut self) {
-        if !self.live_painted {
+        if self.live_rows == 0 {
             return;
         }
-        self.live_painted = false;
+        self.erase_live_rows();
+    }
+
+    /// Clear the terminal rows the live row holds, from the last one up, so the
+    /// cursor lands on the first column of the row's own first line.
+    fn erase_live_rows(&mut self) {
         let _ = self.writer.write_all(b"\r\x1b[2K");
+        for _ in 1..self.live_rows {
+            let _ = self.writer.write_all(b"\x1b[1A\r\x1b[2K");
+        }
+        self.live_rows = 0;
     }
 
     /// Whether the live row's repaint interval has come round.

@@ -174,7 +174,7 @@ pub(super) const PROBES: [Probe; 20] = [
     },
     Probe {
         role: "Muted on the tool lane",
-        needle: "→ src/planner.rs",
+        needle: "⏱ 40ms",
     },
     Probe {
         role: "Muted, the diff line-number gutter",
