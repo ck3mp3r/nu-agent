@@ -6,7 +6,7 @@ use super::super::providers::{
     CachedProviderClient, ClientCacheKey, build_anthropic_client, build_copilot_client,
     build_ollama_client, build_openai_client,
 };
-use crate::config::models_cache::ModelCost;
+use crate::config::models_cache::{ModelCost, ModelsCache};
 use crate::config::pricing::PricingView;
 use crate::config::{Config, ModelRoleConfig, PluginConfig};
 use crate::conversation::providers::clients::build_http_client;
@@ -440,6 +440,23 @@ impl ProviderManager for ProviderState {
 
     fn startup_plugin_config(&self) -> Option<&PluginConfig> {
         self.startup_plugin_config.as_ref()
+    }
+
+    /// Install `cache` into the startup snapshot, so the next switch resolves
+    /// and the next model build prices against the rows it carries.
+    ///
+    /// Nothing is installed when no startup snapshot is held. The cached client
+    /// is dropped when the cache value changed, so the build that follows binds
+    /// the ladder over the new rows.
+    fn set_startup_models_cache(&mut self, cache: Option<ModelsCache>) {
+        let Some(config) = &mut self.startup_plugin_config else {
+            return;
+        };
+        if config.models_cache == cache {
+            return;
+        }
+        config.models_cache = cache;
+        self.invalidate_cache();
     }
 }
 

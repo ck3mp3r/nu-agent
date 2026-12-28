@@ -11,6 +11,12 @@ impl AppState {
         self.picker.close();
         self.info_panel = Some(panel);
         self.info_panel_scroll = 0;
+        if panel == InfoPanel::Skills {
+            self.pending_skill_catalog_refresh = true;
+        }
+        if panel == InfoPanel::Tools {
+            self.begin_tools_panel_refresh();
+        }
     }
 
     pub fn close_info_panel(&mut self) {

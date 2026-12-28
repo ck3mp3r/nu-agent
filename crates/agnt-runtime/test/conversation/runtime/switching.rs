@@ -1,11 +1,16 @@
 //! `ModelSwitching` and `McpManagement` tests driven through the real
 //! `AgentConversationRuntime`.
+//!
+//! The switch path's read of the models.dev cache lives in the `fresh_cache`
+//! sub-module.
 
+use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 
 use super::harness::*;
 use super::switch_support::*;
 use super::*;
+use crate::config::models_cache::ProviderSpec;
 use crate::conversation::state::provider::ProviderState;
 use crate::protocol::McpManagement;
 use crate::protocol::contracts::McpUsabilityState;
@@ -470,3 +475,10 @@ async fn mcp_management_enabling_an_unconfigured_server_reports_failed() -> Resu
     assert_eq!(state, McpUsabilityState::Failed);
     Ok(())
 }
+
+// region:    --- Modules
+
+#[path = "switching/fresh_cache.rs"]
+mod fresh_cache;
+
+// endregion: --- Modules

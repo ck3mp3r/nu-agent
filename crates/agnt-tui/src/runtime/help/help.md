@@ -37,7 +37,7 @@
 - Suggestions are non-modal and independent of the command palette popup/table/state.
 - If the slash prefix is removed, suggestions close cleanly without falling back to command palette.
 - Up/Down selects a suggestion; `Enter` submits the selected slash command.
-- Supported commands: `/compact`, `/uncompact`, `/mcp`, `/help`, `/stats`, `/status`, `/models`, `/agent`, `/new`, `/session`, `/theme`, `/skills`, `/plugins`.
+- Supported commands: `/compact`, `/uncompact`, `/mcp`, `/help`, `/stats`, `/status`, `/models`, `/agent`, `/new`, `/session`, `/theme`, `/skills`, `/plugins`, `/tools`.
 - `/help`, `/status`, `/mcp`, `/skills`, and `/plugins` map to the same handlers as Ctrl-P actions.
 - `/models` and Ctrl-P `Models` use the same shared model-picker action path.
 - Unknown slash commands warn deterministically and continue the loop.

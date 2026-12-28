@@ -52,6 +52,7 @@ impl FactRecord {
             Self::CommandAvailability(_) => (11, None),
             Self::PluginLoaded { name, .. } => (12, Some(name.clone())),
             Self::PluginSkipped { name, .. } => (13, Some(name.clone())),
+            Self::ToolPermissions { .. } => (14, None),
         }
     }
 }
@@ -118,3 +119,11 @@ impl Default for Facts {
         Self::new()
     }
 }
+
+// region:    --- Tests
+
+#[cfg(test)]
+#[path = "../../test/bus/tool_permissions.rs"]
+mod tool_permissions_test;
+
+// endregion: --- Tests

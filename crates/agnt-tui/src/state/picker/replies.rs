@@ -1,9 +1,11 @@
 //! The picker's reply hands: the refresh requests the orchestrator answers, the
 //! drain that applies the answers, and the row install both catalogs land in.
 
+use crate::runtime::coordinator::projections::skill_rows_projection;
 use crate::state::AppState;
 use agnt_runtime::orchestrator::events::{
-    PickerReply, RefreshAgentPickerResult, RefreshSessionPickerResult,
+    PickerReply, RefreshAgentPickerResult, RefreshModelPickerResult, RefreshSessionPickerResult,
+    RefreshSkillCatalogResult,
 };
 use agnt_runtime::protocol::picker::AgentPickerOption;
 
@@ -45,6 +47,23 @@ impl AppState {
         std::mem::take(&mut self.pending_agent_picker_refresh).then(|| self.agent_picker_tx.clone())
     }
 
+    /// Take the pending model-picker refresh request, if one is queued.
+    /// Repeated opens before a drain collapse into one request.
+    pub fn take_next_model_picker_refresh_request(
+        &mut self,
+    ) -> Option<PickerReply<RefreshModelPickerResult>> {
+        std::mem::take(&mut self.pending_model_picker_refresh).then(|| self.model_picker_tx.clone())
+    }
+
+    /// Take the pending skill-catalog refresh request, if one is queued.
+    /// Repeated opens before a drain collapse into one request.
+    pub(crate) fn take_next_skill_catalog_refresh_request(
+        &mut self,
+    ) -> Option<PickerReply<RefreshSkillCatalogResult>> {
+        std::mem::take(&mut self.pending_skill_catalog_refresh)
+            .then(|| self.skill_catalog_tx.clone())
+    }
+
     /// Drain every picker answer that arrived since the last poll.
     ///
     /// Both failure modes end the drain: an empty hand has nothing more to
@@ -59,6 +78,14 @@ impl AppState {
         }
         while let Ok(result) = self.agent_picker_rx.try_recv() {
             self.apply_agent_picker_result(result);
+            changed = true;
+        }
+        while let Ok(rows) = self.model_picker_rx.try_recv() {
+            self.apply_model_picker_result(rows);
+            changed = true;
+        }
+        while let Ok(result) = self.skill_catalog_rx.try_recv() {
+            self.apply_skill_catalog_result(result);
             changed = true;
         }
         changed
@@ -88,6 +115,27 @@ impl AppState {
                     summaries.iter().map(AgentPickerOption::from).collect();
                 self.set_picker_options(ActivePicker::Agent, catalog);
             }
+            Err(message) => self.status.message.set_warning(message),
+        }
+    }
+
+    /// The model catalog this surface received. An empty reply keeps the rows
+    /// the picker already holds: a refresh never empties a picker.
+    fn apply_model_picker_result(&mut self, rows: RefreshModelPickerResult) {
+        if rows.is_empty() {
+            return;
+        }
+        self.set_picker_options(ActivePicker::Model, rows);
+    }
+
+    /// The skill catalog this surface received. A failed scan keeps the rows
+    /// the panel already holds and reaches the user as the warning.
+    fn apply_skill_catalog_result(&mut self, result: RefreshSkillCatalogResult) {
+        match result {
+            Ok(skills) => self
+                .status
+                .mcp
+                .set_discoverable_skills(skill_rows_projection(skills)),
             Err(message) => self.status.message.set_warning(message),
         }
     }

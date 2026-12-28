@@ -23,10 +23,12 @@ impl RuntimeCoordinator {
                 InfoPanel::Mcps => ModalPanelKind::Mcps,
                 InfoPanel::Plugins => ModalPanelKind::Plugins,
                 InfoPanel::Skills => ModalPanelKind::Skills,
+                InfoPanel::Tools => ModalPanelKind::Tools,
             },
         );
 
         match panel {
+            InfoPanel::Tools => self.render_tools_panel(frame, popup),
             InfoPanel::Mcps => self.render_mcp_panel(frame, popup),
             InfoPanel::Plugins => self.render_plugins_panel(frame, popup),
             _ => self.render_scroll_panel(frame, popup, panel),
@@ -48,6 +50,11 @@ impl RuntimeCoordinator {
             InfoPanel::Plugins => (
                 "Plugins",
                 // Handled by the dedicated Plugins arm above; empty is never rendered.
+                Vec::new(),
+            ),
+            InfoPanel::Tools => (
+                "Tools",
+                // Handled by the dedicated Tools arm above; empty is never rendered.
                 Vec::new(),
             ),
         };

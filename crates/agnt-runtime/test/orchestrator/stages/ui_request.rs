@@ -20,8 +20,14 @@ mod dispatch;
 #[path = "ui_request/queue.rs"]
 mod queue;
 
+#[path = "ui_request/skill_catalog.rs"]
+mod skill_catalog;
+
 #[path = "ui_request/support.rs"]
 mod support;
+
+#[path = "ui_request/tools_refresh.rs"]
+mod tools_refresh;
 
 // The monolith resolved `super::<item>` against `crate::orchestrator::stages`.
 // Sub-files now resolve `super::` against this module root, so the shared

@@ -90,6 +90,10 @@ impl crate::conversation::contracts::RuntimeAccess for AgentConversationRuntime 
         self.plugin_host.preview_refresher()
     }
 
+    fn fresh_model_catalog(&self) -> Vec<crate::protocol::picker::ModelPickerOption> {
+        crate::catalog::PickerCatalogSource::picker_catalog(self).list_models()
+    }
+
     fn spawn<F>(&self, future: F) -> tokio::task::JoinHandle<F::Output>
     where
         F: std::future::Future + Send + 'static,

@@ -1,9 +1,11 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use agnt_kernel::ToolPermissionRow;
 use agnt_render::footer::UsageFacts;
 use agnt_runtime::bus::{CommandFacts, CompactionAvailability, FactRecord, McpServerUsability};
 use agnt_runtime::llm::SessionCost;
+use agnt_runtime::protocol::fuzzy::fuzzy_matches;
 use agnt_runtime::protocol::slash::SlashCommand;
 
 use crate::view::TuiView;
@@ -18,6 +20,9 @@ pub struct StatusState {
     pub(crate) mcp: McpSkillsState,
     /// The plugins the host reported, loaded or skipped.
     pub(crate) plugin: PluginState,
+    /// The active persona's tools, as the newest `ToolPermissions` fact delivered
+    /// them.
+    pub(crate) tools: ToolsPanelState,
     /// Whether each gated command can run now: the runtime's answer, published as
     /// one fact, and the one input every gated command's availability derives from
     /// — so the row a surface offers and the refusal it prints cannot disagree
@@ -184,6 +189,145 @@ impl IdentityState {
     }
 }
 
+/// The active persona's tools panel: the rows the newest `ToolPermissions` fact
+/// delivered, and the selection the surface reads them with.
+///
+/// The rows carry the kernel's action enum and the visibility flag as they came
+/// off the bus: the state stores data, and the words a panel prints are derived
+/// when the row is drawn.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct ToolsPanelState {
+    pub(crate) rows: Vec<ToolPermissionRow>,
+    /// Row index the surface draws the selection on.
+    pub(crate) selection: usize,
+    /// Type-to-filter query; empty means every row shows.
+    pub(crate) query: String,
+}
+
+impl ToolsPanelState {
+    /// Replace the rows with the fact's rows and keep the selection inside them.
+    fn set_rows(&mut self, rows: Vec<ToolPermissionRow>) {
+        self.rows = rows;
+        self.selection = self.selection.min(self.rows.len().saturating_sub(1));
+    }
+
+    /// Drop what an earlier fact delivered: a fresh open cycle shows no row until
+    /// the fresh fact lands, and starts unfiltered.
+    fn clear(&mut self) {
+        self.rows.clear();
+        self.selection = 0;
+        self.query.clear();
+    }
+
+    /// The active type-to-filter query. Empty means every tool row shows.
+    pub(crate) fn query(&self) -> &str {
+        &self.query
+    }
+
+    /// Tool rows matching the active query, in catalog order.
+    pub(crate) fn rows_filtered(&self) -> Vec<&ToolPermissionRow> {
+        self.filtered_indices()
+            .into_iter()
+            .filter_map(|idx| self.rows.get(idx))
+            .collect()
+    }
+
+    /// Append a filter character and re-filter from the top row.
+    pub(crate) fn append_query_char(&mut self, ch: char) {
+        self.query.push(ch);
+        self.selection = 0;
+        self.clamp_selection();
+    }
+
+    /// Drop the last filter character. Returns false when the query is already
+    /// empty, so a caller can skip the repaint.
+    pub(crate) fn backspace_query_char(&mut self) -> bool {
+        if self.query.pop().is_none() {
+            return false;
+        }
+        self.selection = 0;
+        self.clamp_selection();
+        true
+    }
+
+    pub(crate) fn clear_query(&mut self) {
+        self.query.clear();
+        self.clamp_selection();
+    }
+
+    /// Clamp the selection into the filtered rows.
+    pub(crate) fn clamp_selection(&mut self) {
+        let len = self.filtered_indices().len();
+        if len == 0 {
+            self.selection = 0;
+        } else if self.selection >= len {
+            self.selection = len.saturating_sub(1);
+        }
+    }
+
+    /// Move the filtered selection one row up, wrapping onto the last row.
+    pub(crate) fn move_up(&mut self) {
+        let len = self.filtered_indices().len();
+        if len == 0 {
+            self.selection = 0;
+            return;
+        }
+
+        self.selection = if self.selection == 0 {
+            len.saturating_sub(1)
+        } else {
+            self.selection.saturating_sub(1)
+        };
+    }
+
+    /// Move the filtered selection one row down, wrapping onto the first row.
+    pub(crate) fn move_down(&mut self) {
+        let len = self.filtered_indices().len();
+        if len == 0 {
+            self.selection = 0;
+            return;
+        }
+
+        self.selection = (self.selection + 1) % len;
+    }
+
+    /// Move the filtered selection one page up, clamped to the first row.
+    pub(crate) fn page_up(&mut self) {
+        let len = self.filtered_indices().len();
+        if len == 0 {
+            self.selection = 0;
+            return;
+        }
+
+        self.selection = self.selection.saturating_sub(PANEL_PAGE_LINES).min(len - 1);
+    }
+
+    /// Move the filtered selection one page down, clamped to the last row.
+    pub(crate) fn page_down(&mut self) {
+        let len = self.filtered_indices().len();
+        if len == 0 {
+            self.selection = 0;
+            return;
+        }
+
+        self.selection = self.selection.saturating_add(PANEL_PAGE_LINES).min(len - 1);
+    }
+
+    /// Indices of the tool rows the query keeps, in catalog order.
+    fn filtered_indices(&self) -> Vec<usize> {
+        if self.query.is_empty() {
+            return (0..self.rows.len()).collect();
+        }
+        let q = self.query.to_ascii_lowercase();
+        self.rows
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| fuzzy_matches(&q, &row.name.to_ascii_lowercase()))
+            .map(|(idx, _)| idx)
+            .collect()
+    }
+}
+
 impl StatusState {
     /// Fold one kernel-state snapshot. Returns whether it changed the display.
     pub fn reduce_fact_record(&mut self, fact: FactRecord) -> bool {
@@ -255,9 +399,34 @@ impl StatusState {
             FactRecord::WorkerPhase(_)
             | FactRecord::PermissionGate(_)
             | FactRecord::SessionUsage(_) => false,
+            FactRecord::ToolPermissions { rows } => {
+                self.tools.set_rows(rows);
+                true
+            }
         }
     }
 }
+
+// region:    --- Tools panel
+
+impl AppState {
+    /// Open a fresh Tools panel cycle: drop the rows an earlier fact delivered and
+    /// queue the snapshot request. The panel stays empty until the fresh fact
+    /// lands, so no row of the previous fact returns in between.
+    pub(crate) fn begin_tools_panel_refresh(&mut self) {
+        self.status.tools.clear();
+        self.pending_tools_refresh = true;
+    }
+
+    /// Take the pending Tools refresh concern, if one is queued. The concern is a
+    /// single flag: repeated queuings collapse into one request, and a second
+    /// drain without a new concern publishes nothing.
+    pub(crate) fn take_next_tools_refresh_request(&mut self) -> bool {
+        std::mem::take(&mut self.pending_tools_refresh)
+    }
+}
+
+// endregion: --- Tools panel
 
 // region:    --- Availability
 
@@ -307,7 +476,8 @@ impl CommandAvailability for SlashCommand {
             | Self::Session
             | Self::Theme
             | Self::Skills
-            | Self::Plugins => Availability::Available,
+            | Self::Plugins
+            | Self::Tools => Availability::Available,
         }
     }
 }

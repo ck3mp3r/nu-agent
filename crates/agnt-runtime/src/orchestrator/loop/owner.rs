@@ -108,6 +108,7 @@ where
         + PickerCatalogSource
         + crate::plugin::PluginLoadSource
         + crate::plugin::PluginLoadTarget
+        + crate::protocol::ToolPermissionSnapshot
         + Send
         + 'static,
     F: FnOnce(mpsc::Sender<OrchestratorEvent>) + Send + 'static,
@@ -456,6 +457,7 @@ where
         + PickerCatalogSource
         + crate::plugin::PluginLoadSource
         + crate::plugin::PluginLoadTarget
+        + crate::protocol::ToolPermissionSnapshot
         + Send
         + 'static,
     F: FnOnce(mpsc::Sender<OrchestratorEvent>) + Send + 'static,

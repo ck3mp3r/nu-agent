@@ -92,6 +92,7 @@ pub enum SharedUiAction {
     Skills,
     Plugins,
     RenderStats,
+    Tools,
 }
 
 /// One ordered, complete lifecycle sequence.
@@ -311,6 +312,33 @@ pub enum FactRecord {
     /// `error` is content, not classification: the variant says the plugin is
     /// not running, and the layer that prints the reason owns its sentence.
     PluginSkipped { name: String, error: String },
+    /// The active persona's tool catalog, one row per actionable tool.
+    ///
+    /// Each row carries the kernel's own action enum and a visibility flag:
+    /// the words a panel prints are the drawer's, never the producer's.
+    ToolPermissions { rows: Vec<ToolPermissionRow> },
+}
+
+/// One tool the active persona's catalog holds, as a panel row.
+///
+/// The action is the kernel's enum and `visible` is the permission
+/// visibility: a drawer derives every word from the two.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ToolPermissionRow {
+    pub name: String,
+    pub action: ToolPermissionAction,
+    pub visible: bool,
+}
+
+/// What the effective permissions do with one tool.
+///
+/// The variant is the whole disposition: no wire word travels, because each
+/// surface owns the word it prints.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ToolPermissionAction {
+    Allow,
+    Ask,
+    Deny,
 }
 
 /// What the worker is doing now.

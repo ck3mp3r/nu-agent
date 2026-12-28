@@ -1,15 +1,20 @@
-//! The picker catalogs: the personas a surface offers and the sessions it can
-//! switch to.
+//! The picker catalogs: the personas a surface offers, the sessions it can
+//! switch to, and the models it can serve.
 //!
-//! Both reads are stateless over handles a runtime already holds, so a picker
-//! refresh is answered from here instead of through the worker: the catalog
-//! fills while a turn runs.
+//! All three reads are stateless over handles a runtime already holds, so a
+//! picker refresh is answered from here instead of through the worker: the
+//! catalog fills while a turn runs.
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use crate::config::AgentsConfig;
+use agnt_kernel::ActiveModel;
+
+use crate::config::models_cache::{ModelsCache, ModelsCacheError};
+use crate::config::{AgentsConfig, PluginConfig};
 use crate::protocol::persona::{FsPersonaResolver, PersonaLister, PersonaSummary};
+use crate::protocol::picker::ModelPickerOption;
+use crate::protocol::skills::DiscoverableSkill;
 use crate::session::prefix::SessionsInCwd as _;
 use crate::session::{CachedMemory, RigStoreConfig, SessionInfo};
 
@@ -34,6 +39,16 @@ pub struct PickerCatalog {
     /// [`Self::with_current_session`] on the switch spine row, so a surface
     /// switch and a peer attach both keep it current.
     current_session: Option<String>,
+    /// The configuration the runtime started on, which the model read derives
+    /// its rows over.
+    ///
+    /// The provider blocks are the ones the session holds: a fresh read
+    /// re-reads the models.dev cache, never the configuration file.
+    startup_config: Option<Arc<PluginConfig>>,
+    /// The models.dev cache file a model read re-opens.
+    ///
+    /// `None` keeps the snapshot the held configuration carries.
+    models_cache_path: Option<PathBuf>,
 }
 
 /// Runtime capability: the reader that answers a picker refresh.
@@ -59,6 +74,8 @@ impl Default for PickerCatalog {
             agents_config: AgentsConfig::default(),
             memory: Arc::new(CachedMemory::new(RigStoreConfig::in_memory())),
             current_session: None,
+            startup_config: None,
+            models_cache_path: None,
         }
     }
 }
@@ -83,6 +100,8 @@ impl PickerCatalog {
             agents_config,
             memory,
             current_session,
+            startup_config: None,
+            models_cache_path: None,
         }
     }
 
@@ -104,6 +123,19 @@ impl PickerCatalog {
         self.current_session = current;
         self
     }
+
+    /// The same catalog with the configuration its model read derives over.
+    pub(crate) fn with_startup_config(mut self, config: Option<Arc<PluginConfig>>) -> Self {
+        self.startup_config = config;
+        self
+    }
+
+    /// The same catalog with the models.dev cache file its model read
+    /// re-opens.
+    pub(crate) fn with_models_cache_path(mut self, path: Option<PathBuf>) -> Self {
+        self.models_cache_path = path;
+        self
+    }
 }
 
 // endregion: --- Constructors
@@ -111,6 +143,40 @@ impl PickerCatalog {
 // region:    --- Read
 
 impl PickerCatalog {
+    /// The model catalog: the held provider blocks joined with a fresh read of
+    /// the models.dev cache, so a model the file gained or re-priced since
+    /// startup is listed as the file has it now.
+    ///
+    /// Only the cache is re-read: a provider block stays the one the session
+    /// holds, so the read never adds a provider the configuration does not
+    /// declare. A file that is missing keeps the last known-good catalog in
+    /// silence; one that cannot be read or parsed keeps it and logs a warning.
+    /// A catalog with no configuration behind it lists nothing.
+    pub fn list_models(&self) -> Vec<ModelPickerOption> {
+        let Some(config) = self.startup_config.as_deref() else {
+            return Vec::new();
+        };
+        let fresh =
+            self.models_cache_path
+                .as_deref()
+                .and_then(|path| match ModelsCache::load_from(path) {
+                    Ok(cache) => Some(cache),
+                    Err(ModelsCacheError::NotFound(_)) => None,
+                    Err(error) => {
+                        log::warn!(
+                            "failed to load the models cache for the picker refresh: {error}"
+                        );
+                        None
+                    }
+                });
+        let mut config = config.clone();
+        // The clone carries the held snapshot, so only a fresh read replaces it.
+        if let Some(cache) = fresh {
+            config.models_cache = Some(cache);
+        }
+        config.model_picker_catalog_with(&ActiveModel::new(""), config.models_cache.as_ref())
+    }
+
     /// The agent catalog: a fresh persona scan of the cwd chain and the persona
     /// directory, so a persona added or deleted since startup is listed.
     pub(crate) fn list_agents(&self) -> Vec<PersonaSummary> {
@@ -120,6 +186,13 @@ impl PickerCatalog {
             self.agents_config.clone(),
         );
         resolver.list_available()
+    }
+
+    /// The skill catalog: a fresh discovery scan of this catalog's working
+    /// directory chain and the home skills root, so a skill added or removed
+    /// since startup is listed as the disk has it now.
+    pub fn list_skills(&self) -> Vec<DiscoverableSkill> {
+        crate::protocol::skills::discover_skill_catalog_for_cwd(&self.cwd)
     }
 
     /// The session catalog for this catalog's working directory.

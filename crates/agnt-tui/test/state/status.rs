@@ -1,8 +1,11 @@
 use std::time::{Duration, Instant};
 
+use crate::interaction::cancel::CancelController;
 use crate::state::*;
-use crate::test_support::{fold_narration, system_message};
+use crate::test_support::{deliver_outbound, fold_narration, system_message};
+use agnt_kernel::{ToolPermissionAction, ToolPermissionRow};
 use agnt_runtime::bus::{FactRecord, McpServerUsability};
+use agnt_runtime::orchestrator::events::{OrchestratorEvent, UiRequest};
 use agnt_runtime::protocol::events::{NoticeKind, Usage};
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
@@ -314,3 +317,160 @@ fn status_message_pending_lifecycle() -> Result<()> {
     assert!(!state.status.message.is_pending());
     Ok(())
 }
+
+// region:    --- Tools panel
+
+/// WHEN the palette reads the Tools action, THE mapping SHALL resolve position 9
+/// to the Tools row and its info panel, and the first nine positions SHALL keep
+/// their current actions.
+#[test]
+fn palette_tools_maps_position_nine() -> Result<()> {
+    // -- Setup & Fixtures
+    let action = CommandPaletteAction::Tools;
+
+    // -- Exec
+    let panel = action.info_panel();
+    let label = action.label();
+
+    // -- Check
+    assert_eq!(panel, Some(InfoPanel::Tools));
+    assert_eq!(label, "Tools", "position 9 is the launcher's Tools row");
+    assert_eq!(
+        CommandPaletteAction::PALETTE_ACTIONS,
+        &[
+            CommandPaletteAction::Help,
+            CommandPaletteAction::Status,
+            CommandPaletteAction::Mcps,
+            CommandPaletteAction::Skills,
+            CommandPaletteAction::Plugins,
+            CommandPaletteAction::Models,
+            CommandPaletteAction::Agents,
+            CommandPaletteAction::Sessions,
+            CommandPaletteAction::Theme,
+            CommandPaletteAction::Tools,
+        ]
+    );
+    Ok(())
+}
+
+/// WHEN a fresh Tools panel cycle begins over a state carrying earlier fact rows,
+/// THE panel SHALL drop every earlier row and queue the refresh concern.
+#[test]
+fn begin_tools_panel_refresh_clears() -> Result<()> {
+    // -- Setup & Fixtures: an earlier fact filled the panel.
+    let mut state = AppState::default();
+    state
+        .status
+        .reduce_fact_record(FactRecord::ToolPermissions { rows: tools_rows() });
+    assert_eq!(state.status.tools.rows.len(), 3);
+
+    // -- Exec
+    state.begin_tools_panel_refresh();
+
+    // -- Check: no row of the earlier fact survives the open cycle, and the
+    // concern is queued.
+    assert!(state.status.tools.rows.is_empty());
+    assert_eq!(state.status.tools.selection, 0);
+    assert!(state.pending_tools_refresh);
+    Ok(())
+}
+
+/// WHEN the refresh concern is queued and the drain runs, THE drain SHALL publish
+/// exactly one `RefreshToolsPanel` request; repeated queuings collapse into the one
+/// concern, and a second drain without a new concern publishes nothing.
+#[test]
+fn tools_refresh_request_published() -> Result<()> {
+    // -- Setup & Fixtures: two queuings before any drain.
+    let mut state = AppState::default();
+    let cancel = CancelController::default();
+    state.begin_tools_panel_refresh();
+    state.begin_tools_panel_refresh();
+
+    // -- Exec
+    let first = deliver_outbound(&mut state, &cancel);
+    let second = deliver_outbound(&mut state, &cancel);
+
+    // -- Check
+    assert_eq!(
+        tools_refresh_requests(&first),
+        1,
+        "the repeated queuings publish one request"
+    );
+    assert_eq!(
+        tools_refresh_requests(&second),
+        0,
+        "a drain with no new concern publishes nothing"
+    );
+    Ok(())
+}
+
+/// WHEN a `ToolPermissions` fact is reduced, THE panel state SHALL replace its
+/// rows with the fact's rows, keeping each row's name, action, and visibility.
+#[test]
+fn tool_permissions_fact_reduced() -> Result<()> {
+    // -- Setup & Fixtures: a first fact, then the fresh rows of a second one.
+    let mut state = AppState::default();
+    let earlier = vec![tool_row("write", ToolPermissionAction::Deny, false)];
+    let fresh = tools_rows();
+    state
+        .status
+        .reduce_fact_record(FactRecord::ToolPermissions {
+            rows: earlier.clone(),
+        });
+    assert_eq!(state.status.tools.rows, earlier);
+
+    // -- Exec
+    let changed = state
+        .status
+        .reduce_fact_record(FactRecord::ToolPermissions {
+            rows: fresh.clone(),
+        });
+
+    // -- Check: the fresh rows replace the earlier ones whole, as the fact carried
+    // them.
+    assert!(changed);
+    assert_eq!(state.status.tools.rows, fresh);
+    assert_eq!(
+        state.status.tools.rows,
+        vec![
+            tool_row("read", ToolPermissionAction::Allow, true),
+            tool_row("bash", ToolPermissionAction::Ask, true),
+            tool_row("write", ToolPermissionAction::Deny, false),
+        ]
+    );
+    Ok(())
+}
+
+// endregion: --- Tools panel
+
+// region:    --- Test Support
+
+fn tool_row(name: &str, action: ToolPermissionAction, visible: bool) -> ToolPermissionRow {
+    ToolPermissionRow {
+        name: name.to_string(),
+        action,
+        visible,
+    }
+}
+
+fn tools_rows() -> Vec<ToolPermissionRow> {
+    vec![
+        tool_row("read", ToolPermissionAction::Allow, true),
+        tool_row("bash", ToolPermissionAction::Ask, true),
+        tool_row("write", ToolPermissionAction::Deny, false),
+    ]
+}
+
+fn tools_refresh_requests(events: &[OrchestratorEvent]) -> usize {
+    events
+        .iter()
+        .filter(|event| {
+            matches!(
+                event,
+                OrchestratorEvent::UiRequest(UiRequest::RefreshToolsPanel)
+            )
+        })
+        .count()
+}
+
+// endregion: --- Test Support

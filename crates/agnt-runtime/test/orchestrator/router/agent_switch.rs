@@ -42,6 +42,7 @@ impl LongRunningAgentRuntime {
 
 impl crate::plugin::PluginLoadSource for LongRunningAgentRuntime {}
 impl crate::plugin::PluginLoadTarget for LongRunningAgentRuntime {}
+impl crate::protocol::ToolPermissionSnapshot for LongRunningAgentRuntime {}
 
 impl CoreRuntime for LongRunningAgentRuntime {
     async fn execute_turn(

@@ -9,6 +9,7 @@
 use std::sync::mpsc::Receiver;
 
 use agnt_kernel::plugin::PluginCommand;
+use agnt_runtime::protocol::picker::AgentPickerOption;
 use agnt_tty::policy::{ContentTier, UiPolicy, Verbosity};
 use agnt_tty::{LoopPosting, LoopStatus, PluginCell, SelectorKind};
 
@@ -214,24 +215,43 @@ async fn test_mode_slash_help_names_the_loop_rows() -> Result<()> {
 }
 
 /// WHEN a picker-backed command is confirmed with text the palette's rows no
-/// longer cover, THEN the mode opens the pool the command names.
+/// longer cover, THEN the mode posts the fresh pool the command reads and then
+/// opens the picker it names; `/theme` keeps its open-only answer.
 #[tokio::test]
 async fn test_mode_slash_picker_commands_open_their_pool() -> Result<()> {
     // -- Setup & Fixtures
     let mut runtime = TranscriptRuntime::new(Vec::new());
+    let agents = fresh_agents().iter().map(AgentPickerOption::from).collect();
 
     // -- Exec & Check
-    for (text, kind) in [
-        ("/models", SelectorKind::Model),
-        ("/agent", SelectorKind::Agent),
-        ("/session", SelectorKind::Session),
-        ("/theme", SelectorKind::Theme),
+    for (text, expected) in [
+        (
+            "/models",
+            vec![
+                LoopPosting::ModelPool(fresh_models()),
+                LoopPosting::Open(SelectorKind::Model),
+            ],
+        ),
+        (
+            "/agent",
+            vec![
+                LoopPosting::AgentPool(agents),
+                LoopPosting::Open(SelectorKind::Agent),
+            ],
+        ),
+        (
+            "/session",
+            vec![
+                LoopPosting::SessionPool(Vec::new()),
+                LoopPosting::Open(SelectorKind::Session),
+            ],
+        ),
+        ("/theme", vec![LoopPosting::Open(SelectorKind::Theme)]),
     ] {
         let postings = served(&mut runtime, text).await?;
         assert_eq!(
-            postings,
-            vec![LoopPosting::Open(kind)],
-            "{text} opens the pool it names"
+            postings, expected,
+            "{text} answers with the postings it names"
         );
     }
     Ok(())

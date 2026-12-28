@@ -36,6 +36,16 @@ const PLUGINS_STATE_COLUMN: usize = 12;
 /// The width the skills goldens are measured at: wide enough for one row per skill.
 const SKILLS_TABLE: usize = 80;
 
+/// The width the tools goldens are measured at: wide enough for the full table and a
+/// controls line the head holds whole.
+const TOOLS_TABLE: usize = 70;
+
+/// The tools table's columns at [`TOOLS_TABLE`] less the marker: the name column takes
+/// what the permission's ten cells, the visibility's seven, and the two gaps leave.
+const TOOLS_NAME_COLUMN: usize = 49;
+const TOOLS_PERMISSION_COLUMN: usize = 10;
+const TOOLS_VISIBLE_COLUMN: usize = 7;
+
 /// The paint a surface that may colour uses.
 pub(super) fn painted() -> LoopPaint {
     LoopPaint {
@@ -58,6 +68,11 @@ pub(super) fn plugins_width() -> usize {
 /// The width a skills golden is measured at.
 pub(super) fn skills_width() -> usize {
     SKILLS_TABLE
+}
+
+/// The width a tools golden is measured at.
+pub(super) fn tools_width() -> usize {
+    TOOLS_TABLE
 }
 
 /// One server's lifecycle, as the runtime projects it.
@@ -179,6 +194,36 @@ pub(super) fn plugins_row_marked(marker: &str, name: &str, version: &str, state:
 /// The plugins panel's head row: its label and the controls line the panel carries.
 pub(super) fn plugins_head() -> String {
     "Plugins (↑/↓ select · type to filter · Esc close)".to_string()
+}
+
+/// The tools panel's head row: its label and the controls line the panel carries.
+pub(super) fn tools_head() -> String {
+    "Tools (↑/↓ select · type to filter · Esc close)".to_string()
+}
+
+/// The tools table's column names over the cells they name, under the blanks of an
+/// unhighlighted row.
+pub(super) fn tools_header() -> String {
+    format!(
+        "{PLAIN}{:<TOOLS_NAME_COLUMN$} {:<TOOLS_PERMISSION_COLUMN$} {:<TOOLS_VISIBLE_COLUMN$}",
+        "Tool", "Permission", "Visible"
+    )
+    .trim_end()
+    .to_string()
+}
+
+/// One tool row's bytes under `marker`.
+pub(super) fn tools_row_marked(
+    marker: &str,
+    name: &str,
+    permission: &str,
+    visible: &str,
+) -> String {
+    format!(
+        "{marker}{name:<TOOLS_NAME_COLUMN$} {permission:<TOOLS_PERMISSION_COLUMN$} {visible:<TOOLS_VISIBLE_COLUMN$}"
+    )
+    .trim_end()
+    .to_string()
 }
 
 // endregion:    --- Fixtures

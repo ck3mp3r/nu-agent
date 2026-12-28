@@ -86,6 +86,7 @@ where
         + SessionState
         + GateChannelSource
         + agnt_runtime::plugin::PluginLoadTarget
+        + agnt_runtime::protocol::ToolPermissionSnapshot
         + Send,
     W: Write + Send + 'static,
     L: LoopRun<W> + Send + 'static,
@@ -122,6 +123,7 @@ where
         + SessionState
         + GateChannelSource
         + agnt_runtime::plugin::PluginLoadTarget
+        + agnt_runtime::protocol::ToolPermissionSnapshot
         + Send,
     W: Write + Send + 'static,
     L: LoopRun<W> + Send + 'static,

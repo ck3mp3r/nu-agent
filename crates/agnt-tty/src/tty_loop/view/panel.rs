@@ -1,11 +1,11 @@
 //! The info panel's rows: the table its kind draws, in the composer's place.
 //!
 //! One composition serves every panel, and the kind's own read decides which table it is:
-//! `/mcp` and `/plugins` draw their interactive tables with the row the highlight covers
-//! marked, `/skills` draws its catalog, `/help` draws the loop's own commands and keys, and
-//! `/status` draws the session's facts. What every kind has in common is the place — the
-//! panel stands where the composer would, because it takes the keys the composer would
-//! otherwise take.
+//! `/mcp`, `/plugins`, and `/tools` draw their interactive tables with the row the
+//! highlight covers marked, `/skills` draws its catalog, `/help` draws the loop's own
+//! commands and keys, and `/status` draws the session's facts. What every kind has in
+//! common is the place — the panel stands where the composer would, because it takes the
+//! keys the composer would otherwise take.
 
 // region:    --- Modules
 
@@ -42,6 +42,9 @@ pub(crate) fn view_panel(
             .panel_rows(filter, selected, width, paint),
         PanelData::Plugins(_) => panel
             .visible_plugins()
+            .panel_rows(filter, selected, width, paint),
+        PanelData::Tools(_) => panel
+            .visible_tools()
             .panel_rows(filter, selected, width, paint),
     }
 }

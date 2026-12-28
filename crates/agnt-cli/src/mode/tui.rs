@@ -104,6 +104,7 @@ where
         + PluginSession
         + agnt_runtime::plugin::PluginLoadSource
         + agnt_runtime::plugin::PluginLoadTarget
+        + agnt_runtime::protocol::ToolPermissionSnapshot
         + Send
         + 'static,
 {
@@ -146,6 +147,7 @@ where
         + PluginSession
         + agnt_runtime::plugin::PluginLoadSource
         + agnt_runtime::plugin::PluginLoadTarget
+        + agnt_runtime::protocol::ToolPermissionSnapshot
         + Send
         + 'static,
 {

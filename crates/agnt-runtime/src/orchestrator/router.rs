@@ -50,6 +50,7 @@ impl CommandRouter {
             + SessionState
             + SessionPersistence
             + crate::plugin::PluginLoadTarget
+            + crate::protocol::ToolPermissionSnapshot
             + Send,
         H: AgentSwitchHook,
     {
@@ -201,7 +202,13 @@ impl CommandRouter {
         on_agent_switch: &Option<H>,
         response_tx: mpsc::Sender<UiRequestResponse>,
     ) where
-        R: CoreRuntime + McpManagement + ModelSwitching + SessionState + SessionPersistence + Send,
+        R: CoreRuntime
+            + McpManagement
+            + ModelSwitching
+            + SessionState
+            + SessionPersistence
+            + crate::protocol::ToolPermissionSnapshot
+            + Send,
         H: AgentSwitchHook,
     {
         match request {
@@ -269,10 +276,23 @@ impl CommandRouter {
                     })
                     .await;
             }
+            UiRequest::RefreshToolsPanel => {
+                log::debug!("Router: UiRequest RefreshToolsPanel");
+                // The panel's rows are read here, at serve time: the catalog,
+                // the effective persona permissions and the MCP state as they
+                // are now, never a cache.
+                let rows = runtime.tool_permission_snapshot();
+                let _ = response_tx
+                    .send(UiRequestResponse::ToolsPanel { rows })
+                    .await;
+            }
             // A picker refresh is answered by the loop's catalog reader, never by
             // the worker: the surface's hand is answered while the turn runs, so
             // a refresh reaching the worker is stale surface state.
-            UiRequest::RefreshSessionPicker { .. } | UiRequest::RefreshAgentPicker { .. } => {
+            UiRequest::RefreshSessionPicker { .. }
+            | UiRequest::RefreshAgentPicker { .. }
+            | UiRequest::RefreshModelPicker { .. }
+            | UiRequest::RefreshSkillCatalog { .. } => {
                 log::debug!("Router: UiRequest picker refresh ignored");
             }
         }

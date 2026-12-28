@@ -50,6 +50,7 @@ impl LongRunningRuntime {
 
 impl crate::plugin::PluginLoadSource for LongRunningRuntime {}
 impl crate::plugin::PluginLoadTarget for LongRunningRuntime {}
+impl crate::protocol::ToolPermissionSnapshot for LongRunningRuntime {}
 
 impl CoreRuntime for LongRunningRuntime {
     async fn execute_turn(

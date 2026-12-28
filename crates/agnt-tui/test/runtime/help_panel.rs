@@ -1,5 +1,16 @@
 use super::*;
 
+// region:    --- Modules
+
+#[path = "help_panel/skills_refresh.rs"]
+mod skills_refresh;
+
+#[path = "help_panel/tools_refresh.rs"]
+mod tools_refresh;
+
+// endregion: --- Modules
+
+use crate::state::InfoPanel;
 use crate::view::TuiView;
 
 /// The help panel renders the required sections in contract order, with plain

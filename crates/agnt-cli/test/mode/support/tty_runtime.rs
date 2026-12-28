@@ -12,6 +12,9 @@ use agnt_runtime::protocol::events::{
     CompactionRecord, CompactionSource, PromptRecord, PromptStamps, SessionRecord,
 };
 use agnt_runtime::protocol::model_switching::ModelSwitching;
+use agnt_runtime::protocol::persona::PersonaSummary;
+use agnt_runtime::protocol::picker::ModelPickerOption;
+use agnt_runtime::session::SessionInfo;
 use agnt_runtime::session::management::SessionPersistence;
 use serde_json::Value;
 
@@ -45,6 +48,8 @@ pub(crate) struct TranscriptRuntime {
     /// The turn error the double's sweep narrates, when one is set: the narration a
     /// surface still paints a row for (:954).
     pub(crate) compaction_error: Option<String>,
+    /// The session listing the double answers, or the reason it refuses.
+    pub(crate) sessions: core::result::Result<Vec<SessionInfo>, String>,
 }
 
 /// One rewrite a dispatch performed on this double.
@@ -70,6 +75,7 @@ impl TranscriptRuntime {
             compaction_refusal: None,
             turn_warning: None,
             compaction_error: None,
+            sessions: Ok(Vec::new()),
         }
     }
 
@@ -115,6 +121,18 @@ impl TranscriptRuntime {
     /// The turn error the double's sweep narrates.
     pub(crate) fn with_compaction_error(mut self, text: impl Into<String>) -> Self {
         self.compaction_error = Some(text.into());
+        self
+    }
+
+    /// The sessions the double lists.
+    pub(crate) fn with_sessions(mut self, sessions: Vec<SessionInfo>) -> Self {
+        self.sessions = Ok(sessions);
+        self
+    }
+
+    /// The reason the double's session listing fails with.
+    pub(crate) fn with_session_error(mut self, reason: impl Into<String>) -> Self {
+        self.sessions = Err(reason.into());
         self
     }
 
@@ -231,6 +249,12 @@ impl RuntimeAccess for TranscriptRuntime {
         agnt_runtime::plugin::PreviewRefresher::default()
     }
 
+    /// The fresh catalog the double answers at command time: two rows no boot
+    /// pool carries.
+    fn fresh_model_catalog(&self) -> Vec<ModelPickerOption> {
+        fresh_models()
+    }
+
     fn spawn<F>(&self, future: F) -> tokio::task::JoinHandle<F::Output>
     where
         F: std::future::Future + Send + 'static,
@@ -282,6 +306,14 @@ impl SessionPersistence for TranscriptRuntime {
         self.rewrites.push(Rewrite::Uncompaction);
         Ok(())
     }
+
+    /// The double answers the listing it holds, or the reason it refuses.
+    async fn list_sessions(
+        &self,
+        _cwd: &std::path::Path,
+    ) -> core::result::Result<Vec<SessionInfo>, String> {
+        self.sessions.clone()
+    }
 }
 
 /// The double manages no MCP server: a scripted loop dispatches no toggle.
@@ -289,6 +321,7 @@ impl agnt_runtime::protocol::McpManagement for TranscriptRuntime {}
 
 /// The double carries no plugin host: a scripted loop installs none.
 impl agnt_runtime::plugin::PluginLoadTarget for TranscriptRuntime {}
+impl agnt_runtime::protocol::ToolPermissionSnapshot for TranscriptRuntime {}
 
 /// The double mints the session a `/new` dispatch asks for.
 impl agnt_runtime::session::management::SessionState for TranscriptRuntime {
@@ -297,7 +330,8 @@ impl agnt_runtime::session::management::SessionState for TranscriptRuntime {
     }
 }
 
-/// The double switches nothing: a scripted loop asks for no picker.
+/// The double switches nothing and rescans one fixed persona: a scripted loop asks for
+/// no picker switch.
 impl ModelSwitching for TranscriptRuntime {
     async fn switch_model(
         &mut self,
@@ -316,6 +350,11 @@ impl ModelSwitching for TranscriptRuntime {
 
     fn max_context_tokens(&self) -> Option<u64> {
         None
+    }
+
+    /// The persona the double's live scan finds: one no boot pool carries.
+    fn rescan_available_agents(&self) -> Vec<PersonaSummary> {
+        fresh_agents()
     }
 }
 
@@ -354,6 +393,39 @@ impl agnt_runtime::conversation::contracts::PluginSession for TranscriptRuntime 
 // endregion: --- Trait Implementations
 
 // region:    --- Support
+
+/// The fresh model catalog the double answers at command time: two rows no boot
+/// pool carries.
+pub(crate) fn fresh_models() -> Vec<ModelPickerOption> {
+    vec![model_option("fresh/alpha"), model_option("fresh/beta")]
+}
+
+/// The persona the double's live scan finds: one no boot pool carries.
+pub(crate) fn fresh_agents() -> Vec<PersonaSummary> {
+    vec![PersonaSummary {
+        name: "fresh-agent".to_string(),
+        description: Some("a persona added after boot".to_string()),
+        builtin: false,
+    }]
+}
+
+/// One fresh model catalog row.
+fn model_option(identity: &str) -> ModelPickerOption {
+    let (provider, model) = identity.split_once('/').unwrap_or((identity, identity));
+    ModelPickerOption {
+        provider: provider.to_string(),
+        model: model.to_string(),
+        identity: identity.to_string(),
+        display: format!("{provider} / {model}"),
+        active: false,
+        context_window: None,
+        max_output: None,
+        cost: None,
+        configured: true,
+        provider_display_name: provider.to_string(),
+        levels: Vec::new(),
+    }
+}
 
 /// Every application path, rooted at a directory no test writes to.
 fn test_paths() -> agnt_runtime::config::Paths {

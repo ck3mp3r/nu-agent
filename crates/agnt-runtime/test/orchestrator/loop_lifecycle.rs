@@ -72,6 +72,7 @@ struct CancelFirstRuntime {
 
 impl crate::plugin::PluginLoadSource for CancelFirstRuntime {}
 impl crate::plugin::PluginLoadTarget for CancelFirstRuntime {}
+impl crate::protocol::ToolPermissionSnapshot for CancelFirstRuntime {}
 
 impl CoreRuntime for CancelFirstRuntime {
     async fn execute_turn(
@@ -123,6 +124,7 @@ struct ErrorFirstRuntime {
 
 impl crate::plugin::PluginLoadSource for ErrorFirstRuntime {}
 impl crate::plugin::PluginLoadTarget for ErrorFirstRuntime {}
+impl crate::protocol::ToolPermissionSnapshot for ErrorFirstRuntime {}
 
 impl CoreRuntime for ErrorFirstRuntime {
     async fn execute_turn(

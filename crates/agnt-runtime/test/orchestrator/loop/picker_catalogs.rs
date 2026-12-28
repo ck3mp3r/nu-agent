@@ -1,13 +1,100 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
 use super::*;
 
 use crate::catalog::PickerCatalog;
+use crate::config::{ModelConfig, PluginConfig, ProviderConfig};
 use crate::orchestrator::events::UiRequest;
 use crate::orchestrator::stages::UiRequestHandler;
 use crate::orchestrator::stages::ui_request::UiRequestStage;
+use crate::protocol::picker::{ModelPrice, PriceUnit};
 use crate::session::rig_state::SessionStateStore;
+
+// ---------------------------------------------------------------------------
+// Model catalog fresh read
+// ---------------------------------------------------------------------------
+
+/// The cache file the picker read re-opens: one priced, limited, leveled row.
+const FRESH_CACHE: &str = r#"{
+  "ollama-cloud": {
+    "id": "ollama-cloud", "name": "Ollama Cloud",
+    "models": {
+      "llama3": {
+        "id": "llama3", "name": "Llama 3",
+        "limit": { "context": 200000, "output": 64000 },
+        "cost": { "input": 3.0, "output": 15.0 },
+        "reasoning_options": [{ "type": "effort", "values": ["low", "high"] }]
+      }
+    }
+  }
+}"#;
+
+/// WHEN the models.dev cache on disk reads successfully, THE
+/// PickerCatalog::list_models function SHALL derive its rows from that file
+/// over the held provider blocks and SHALL log no warning.
+///
+/// The held configuration carries no cache at all, so it knows the row
+/// costless, unlimited, and without a reasoning level. Every one of those three
+/// columns must come from the file.
+#[tokio::test]
+async fn test_catalog_list_models_reads_disk() -> Result<()> {
+    // -- Setup & Fixtures
+    testing_logger::setup();
+    let config = PluginConfig {
+        providers: HashMap::from([(
+            "ollama".to_string(),
+            ProviderConfig {
+                catalog: Some("ollama-cloud".to_string()),
+                models: HashMap::from([("llama3".to_string(), ModelConfig::default())]),
+                ..ProviderConfig::default()
+            },
+        )]),
+        ..PluginConfig::default()
+    };
+    let fixture = PickerFixture::new()
+        .await?
+        .with_models_file(config, FRESH_CACHE)?;
+
+    // -- Exec
+    let options = fixture.catalog.list_models();
+
+    // -- Check
+    assert_eq!(options.len(), 1, "one held block, one row: {options:?}");
+    let row = options.first().ok_or("the catalog must hold llama3")?;
+    assert_eq!(row.identity, "ollama/llama3");
+    assert_eq!(
+        row.cost,
+        Some(ModelPrice {
+            input: 3.0,
+            output: 15.0,
+            unit: PriceUnit::PerMillionTokens,
+        }),
+        "the cost column must come from the file"
+    );
+    assert_eq!(
+        row.context_window,
+        Some(200_000),
+        "the limits come from the file"
+    );
+    assert_eq!(
+        row.max_output,
+        Some(64_000),
+        "the limits come from the file"
+    );
+    assert_eq!(
+        row.levels,
+        vec!["low", "high"],
+        "the levels come from the file"
+    );
+    let logged = warnings();
+    assert!(
+        logged.is_empty(),
+        "a clean read logs no warning: {logged:?}"
+    );
+    Ok(())
+}
 
 // ---------------------------------------------------------------------------
 // Picker refreshes while a turn runs
@@ -355,6 +442,33 @@ impl PickerFixture {
             _temp_dir: temp_dir,
         })
     }
+
+    /// The same reader with the model read's inputs: the configuration and the
+    /// written cache file it re-opens.
+    fn with_models_file(mut self, config: PluginConfig, cache: &str) -> Result<Self> {
+        let path = self._temp_dir.path().join("models.json");
+        std::fs::write(&path, cache)?;
+        self.catalog = self
+            .catalog
+            .clone()
+            .with_startup_config(Some(Arc::new(config)))
+            .with_models_cache_path(Some(path));
+        Ok(self)
+    }
+}
+
+/// Every warning record captured on this thread since the test set up, cleared
+/// as it is read.
+fn warnings() -> Vec<String> {
+    let found = std::cell::RefCell::new(Vec::new());
+    testing_logger::validate(|logs| {
+        *found.borrow_mut() = logs
+            .iter()
+            .filter(|log| log.level == log::Level::Warn)
+            .map(|log| log.body.clone())
+            .collect();
+    });
+    found.into_inner()
 }
 
 /// Seed one session with a single message, so the listing counts it.

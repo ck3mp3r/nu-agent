@@ -155,6 +155,9 @@ impl SlashHandler for SlashStage {
             SlashParseResult::Command(SlashCommand::Plugins) => {
                 self.request_panel(SharedUiAction::Plugins, ctx);
             }
+            SlashParseResult::Command(SlashCommand::Tools) => {
+                self.request_panel(SharedUiAction::Tools, ctx);
+            }
             SlashParseResult::Unknown(command) => {
                 // While the session's plugins load, a command a plugin declares is
                 // not registered yet: the refusal names the load rather than
@@ -184,5 +187,9 @@ impl SlashHandler for SlashStage {
 #[cfg(test)]
 #[path = "../../../test/orchestrator/stages/slash.rs"]
 mod slash_test;
+
+#[cfg(test)]
+#[path = "../../../test/orchestrator/stages/slash_tools.rs"]
+mod slash_tools_test;
 
 // endregion: --- Tests

@@ -12,6 +12,7 @@ fn command_palette_order_and_fuzzy_matching() -> Result<()> {
     // -- Exec & Check: the canonical order.
     let canonical = vec![
         "Help", "Status", "MCPs", "Skills", "Plugins", "Models", "Agents", "Sessions", "Theme",
+        "Tools",
     ];
     assert_eq!(palette_ids(&state)?, canonical);
     assert!(palette_ids(&state)?.contains(&"Models".to_string()));
@@ -29,7 +30,7 @@ fn command_palette_order_and_fuzzy_matching() -> Result<()> {
         .query
         .clear();
     type_query(&mut state, "tS")?;
-    assert_eq!(palette_ids(&state)?, vec!["Status", "Agents"]);
+    assert_eq!(palette_ids(&state)?, vec!["Status", "Agents", "Tools"]);
 
     // -- Exec & Check: fuzzy queries match MCPs and Skills.
     state
@@ -70,6 +71,7 @@ fn test_command_palette_action_summaries_name_outcomes() -> Result<()> {
         "Switch the active agent",
         "Switch to an existing session",
         "Change the color theme",
+        "Show the active persona's tools and permissions",
     ];
 
     // -- Exec

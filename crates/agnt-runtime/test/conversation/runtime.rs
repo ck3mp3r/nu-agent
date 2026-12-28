@@ -69,6 +69,8 @@ mod switch_latency;
 mod switch_support;
 #[path = "runtime/switching.rs"]
 mod switching;
+#[path = "runtime/tool_facts.rs"]
+mod tool_facts;
 #[path = "runtime/tools.rs"]
 mod tools;
 #[path = "runtime/turn.rs"]

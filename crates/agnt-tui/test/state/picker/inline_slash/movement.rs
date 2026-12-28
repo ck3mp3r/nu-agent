@@ -27,7 +27,7 @@ fn test_state_picker_inline_slash_moves_skip_unavailable_rows() -> Result<()> {
     // -- Check: the walk skips /compact and wraps onto the last option.
     assert_eq!(
         inline_slash_selection(&state)?,
-        12,
+        13,
         "the walk skips the gated row and wraps"
     );
 

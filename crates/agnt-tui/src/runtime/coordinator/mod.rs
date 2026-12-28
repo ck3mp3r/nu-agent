@@ -32,7 +32,7 @@ mod key_paths;
 mod lifecycle;
 mod paint;
 mod preview;
-mod projections;
+pub(crate) mod projections;
 mod reducers;
 mod render;
 mod terminal;

@@ -84,6 +84,7 @@ impl AppState {
         match panel {
             InfoPanel::Mcps => self.rewrite_mcp_panel_key(key),
             InfoPanel::Plugins => self.rewrite_plugin_panel_key(key),
+            InfoPanel::Tools => self.rewrite_tools_panel_key(key),
             _ => self.rewrite_scroll_panel_key(key),
         }
     }
@@ -194,6 +195,45 @@ impl AppState {
             Key::Backspace => {
                 KeyLens::Consumed(self.status.plugin.backspace_plugin_panel_query_char())
             }
+            _ => KeyLens::Consumed(false),
+        }
+    }
+
+    /// The tools panel lens: the selection moves over the filtered rows and every
+    /// other character filters. The panel is read-only, so Space filters like every
+    /// other character instead of acting on the row.
+    fn rewrite_tools_panel_key(&mut self, key: Key) -> KeyLens {
+        match key {
+            Key::Esc => {
+                self.status.tools.clear_query();
+                KeyLens::Escape
+            }
+            Key::CtrlC => KeyLens::Quit,
+            Key::Up | Key::CtrlP | Key::CtrlK => {
+                let before = self.status.tools.selection;
+                self.status.tools.move_up();
+                KeyLens::Consumed(self.status.tools.selection != before)
+            }
+            Key::Down | Key::CtrlN | Key::CtrlJ => {
+                let before = self.status.tools.selection;
+                self.status.tools.move_down();
+                KeyLens::Consumed(self.status.tools.selection != before)
+            }
+            Key::PageUp | Key::CtrlU => {
+                let before = self.status.tools.selection;
+                self.status.tools.page_up();
+                KeyLens::Consumed(self.status.tools.selection != before)
+            }
+            Key::PageDown | Key::CtrlD => {
+                let before = self.status.tools.selection;
+                self.status.tools.page_down();
+                KeyLens::Consumed(self.status.tools.selection != before)
+            }
+            Key::Char(ch) => {
+                self.status.tools.append_query_char(ch);
+                KeyLens::Consumed(true)
+            }
+            Key::Backspace => KeyLens::Consumed(self.status.tools.backspace_query_char()),
             _ => KeyLens::Consumed(false),
         }
     }

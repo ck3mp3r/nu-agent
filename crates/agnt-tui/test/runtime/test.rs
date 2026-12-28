@@ -34,6 +34,7 @@ mod submit_cancel;
 mod support;
 mod terminal_restore;
 mod thinking_rail;
+mod tools_panel;
 mod transcript_hydration;
 
 use support::*;

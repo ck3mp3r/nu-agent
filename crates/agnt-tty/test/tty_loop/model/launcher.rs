@@ -11,7 +11,7 @@ use super::support::typed;
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
 /// WHEN `Ctrl-P` arrives with nothing open, THEN the launcher opens over the palette's
-/// nine actions, in its order, with a query of its own.
+/// ten actions, in its order, with a query of its own.
 #[test]
 fn test_model_launcher_ctrl_p_opens_the_action_rows() -> Result<()> {
     // -- Setup & Fixtures
@@ -41,6 +41,7 @@ fn test_model_launcher_ctrl_p_opens_the_action_rows() -> Result<()> {
             ("Agents", "/agent"),
             ("Sessions", "/session"),
             ("Theme", "/theme"),
+            ("Tools", "/tools"),
         ],
         "each action draws its own words and serves the command its slash row carries"
     );

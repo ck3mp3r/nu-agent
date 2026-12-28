@@ -186,6 +186,35 @@ pub const SANCTIONED_GROWTH: &[SanctionedGrowth] = &[
         ],
         ruling: "user-ruled ACP startup deferral, task 459d08fe, 2026-12-21: `McpToolDefinition` stays `pub` because `McpRuntime::discovered_tools()` returns it and `McpToolRegistry::from_tools` binds it, while its cross-crate consumers use the values without naming the type; the `client` row is a bridge only, and shrinks when task 46faf1c2 removes the test-only accessor",
     },
+    SanctionedGrowth {
+        file: "crates/agnt-testkit/test/architecture/baselines_arch6/agnt_runtime.rs",
+        keys: &[
+            "ARCH-6 agnt-runtime/src/catalog.rs: `list_skills` has no consumer outside `agnt-runtime`",
+        ],
+        ruling: "user-ruled skill-catalog refresh delivery, task 4744ef66, 2026-12-27: user-approved necessary/SOLID growth — `RefreshSkillCatalogResult` is `UiRequest::RefreshSkillCatalog`'s reply payload and `list_skills` the `PickerCatalog` reader that answers it; the consuming TUI surface is task 7cd15560, the rows stay until it consumes them, and then drain. Drained 2026-12-28 by task 7cd15560: the TUI consumes `RefreshSkillCatalogResult`, so its row is gone from the ledger; `list_skills` stays, its only consumer lies inside `agnt-runtime`",
+    },
+    SanctionedGrowth {
+        file: "crates/agnt-testkit/test/architecture/baselines_arch6/agnt_tui.rs",
+        keys: &[
+            "ARCH-6 agnt-tui/src/state/picker/replies.rs: `take_next_model_picker_refresh_request` has no consumer outside `agnt-tui`",
+        ],
+        ruling: "user-ruled models-picker refresh, task 5dbb01c5, 2026-12-28: the take helper is the third member of the session/agent pair (replies.rs:33-54); it drains when a later task consumes it",
+    },
+    SanctionedGrowth {
+        file: "crates/agnt-testkit/test/architecture/baselines_arch6/agnt_render.rs",
+        keys: &[
+            "ARCH-6 agnt-render/src/catalog/panel.rs: `TOOLS_TITLE` has no consumer outside `agnt-render`",
+            "ARCH-6 agnt-render/src/catalog/panel.rs: `TOOLS_HEADER` has no consumer outside `agnt-render`",
+            "ARCH-6 agnt-render/src/catalog/panel.rs: `TOOLS_CONTROLS_LINE` has no consumer outside `agnt-render`",
+            "ARCH-6 agnt-render/src/catalog/panel.rs: `TOOLS_EMPTY_STATE` has no consumer outside `agnt-render`",
+            "ARCH-6 agnt-render/src/catalog/panel.rs: `TOOLS_ACTION_ALLOW` has no consumer outside `agnt-render`",
+            "ARCH-6 agnt-render/src/catalog/panel.rs: `TOOLS_ACTION_ASK` has no consumer outside `agnt-render`",
+            "ARCH-6 agnt-render/src/catalog/panel.rs: `TOOLS_ACTION_DENY` has no consumer outside `agnt-render`",
+            "ARCH-6 agnt-render/src/catalog/panel.rs: `TOOLS_VISIBLE_SHOWN` has no consumer outside `agnt-render`",
+            "ARCH-6 agnt-render/src/catalog/panel.rs: `TOOLS_VISIBLE_HIDDEN` has no consumer outside `agnt-render`",
+        ],
+        ruling: "user-ruled tools-panel shared vocabulary, task 7a707588, 2026-12-28: user-approved necessary/SOLID growth — the nine `TOOLS_*` words are the panel vocabulary `agnt-render/src/catalog/panel.rs` owns, so they have no consumer outside `agnt-render` until the drawer siblings map them; the rows drain when drawer tasks 422544d1 and 6049db3a consume the constants. Drained 2026-12-28 by task 422544d1: the TUI drawer consumes all nine constants — the title, the header, the controls line, the empty state, the three action words, and the two visibility words — so the nine rows are gone from the ledger",
+    },
 ];
 
 // endregion: --- Record

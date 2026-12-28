@@ -660,9 +660,9 @@ step: the composed text is the prompt the turn runs.
 
 A command's name may not repeat a host slash label: `/compact`, `/uncompact`,
 `/mcp`, `/help`, `/stats`, `/status`, `/models`, `/agent`, `/new`, `/session`,
-`/theme`, `/skills`, `/plugins`. It may not repeat a name an earlier plugin
-registered in the session either. Either collision skips the plugin, and a skip
-registers none of that plugin's commands.
+`/theme`, `/skills`, `/plugins`, `/tools`. It may not repeat a name an earlier
+plugin registered in the session either. Either collision skips the plugin, and
+a skip registers none of that plugin's commands.
 
 A name that is empty, or that already carries the `/`, fails the load. So does a
 name the same manifest lists twice.

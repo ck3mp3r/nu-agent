@@ -19,6 +19,7 @@ pub enum SlashCommand {
     Theme,
     Skills,
     Plugins,
+    Tools,
 }
 
 impl SlashCommand {
@@ -37,6 +38,7 @@ impl SlashCommand {
             SlashCommand::Theme => "/theme",
             SlashCommand::Skills => "/skills",
             SlashCommand::Plugins => "/plugins",
+            SlashCommand::Tools => "/tools",
         }
     }
 
@@ -55,6 +57,7 @@ impl SlashCommand {
             SlashCommand::Theme => "Switch color theme",
             SlashCommand::Skills => "List available skills",
             SlashCommand::Plugins => "List loaded and skipped plugins",
+            SlashCommand::Tools => "Show the active persona's tools and permissions",
         }
     }
 }
@@ -143,7 +146,7 @@ pub fn resolve_plugin_prompt(
     resolve_plugin_command(input, registry).map(ResolvedCommand::compose_prompt)
 }
 
-pub const SLASH_COMMAND_ORDER: [SlashCommand; 13] = [
+pub const SLASH_COMMAND_ORDER: [SlashCommand; 14] = [
     SlashCommand::Compact,
     SlashCommand::Uncompact,
     SlashCommand::Mcp,
@@ -157,6 +160,7 @@ pub const SLASH_COMMAND_ORDER: [SlashCommand; 13] = [
     SlashCommand::Theme,
     SlashCommand::Skills,
     SlashCommand::Plugins,
+    SlashCommand::Tools,
 ];
 
 /// One inline-slash row: a host command, or a command a plugin registered.
@@ -240,6 +244,7 @@ pub fn parse_slash_command(input: &str) -> SlashParseResult {
         "/theme" => Some(SlashCommand::Theme),
         "/skills" => Some(SlashCommand::Skills),
         "/plugins" => Some(SlashCommand::Plugins),
+        "/tools" => Some(SlashCommand::Tools),
         _ => {
             // Check for /session <id> prefix match
             if command.starts_with("/session ") {
@@ -256,3 +261,11 @@ pub fn parse_slash_command(input: &str) -> SlashParseResult {
 
     SlashParseResult::Unknown(trimmed.to_string())
 }
+
+// region:    --- Tests
+
+#[cfg(test)]
+#[path = "../../test/protocol/slash_tools.rs"]
+mod slash_tools_test;
+
+// endregion: --- Tests

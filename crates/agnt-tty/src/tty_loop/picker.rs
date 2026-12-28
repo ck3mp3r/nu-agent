@@ -33,7 +33,7 @@ const LEVEL_DEFAULT_LABEL: &str = "Default";
 
 /// The command each launcher row serves, in the rows' own order: an action hands over
 /// the same command line its slash row does, so one handler answers both entries.
-const LAUNCHER_COMMANDS: [SlashCommand; 9] = [
+const LAUNCHER_COMMANDS: [SlashCommand; 10] = [
     SlashCommand::Help,
     SlashCommand::Status,
     SlashCommand::Mcp,
@@ -43,6 +43,7 @@ const LAUNCHER_COMMANDS: [SlashCommand; 9] = [
     SlashCommand::Agent,
     SlashCommand::Session,
     SlashCommand::Theme,
+    SlashCommand::Tools,
 ];
 
 /// The catalog every picker kind draws from, as the mode handed it over.
@@ -108,6 +109,27 @@ impl PickerPools {
     pub(crate) fn launcher(&self) -> SelectorModel {
         SelectorModel::new(SelectorKind::Launcher, self.rows(SelectorKind::Launcher))
     }
+
+    /// The same pools over the model catalog `models` names: only the model pool is
+    /// rebuilt, and the other three keep the rows they hold.
+    pub(crate) fn with_models(mut self, models: &[ModelPickerOption]) -> Self {
+        self.models = model_rows(models);
+        self
+    }
+
+    /// The same pools over the persona catalog `agents` names: only the agent pool is
+    /// rebuilt, and the other three keep the rows they hold.
+    pub(crate) fn with_agents(mut self, agents: &[AgentPickerOption]) -> Self {
+        self.agents = agent_rows(agents);
+        self
+    }
+
+    /// The same pools over the session listing `sessions` names: only the session
+    /// pool is rebuilt, and the other three keep the rows they hold.
+    pub(crate) fn with_sessions(mut self, sessions: &[SessionInfo]) -> Self {
+        self.sessions = session_rows(sessions);
+        self
+    }
 }
 
 // endregion: --- Methods
@@ -143,7 +165,8 @@ impl SlashPicker for SlashCommand {
             | Self::Status
             | Self::New
             | Self::Skills
-            | Self::Plugins => None,
+            | Self::Plugins
+            | Self::Tools => None,
         }
     }
 }

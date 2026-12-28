@@ -1,5 +1,5 @@
-//! The info panels: the rows `/mcp`, `/plugins`, and `/skills` paint, drawn from the cells
-//! the mode read.
+//! The info panels: the rows `/mcp`, `/plugins`, `/skills`, and `/tools` paint, drawn from
+//! the cells the mode read.
 //!
 //! Each panel is one drawer impl on its datum, so these are the tests that hold the line
 //! between what the runtime reported and what the terminal prints: the cells come in, every
@@ -14,5 +14,6 @@ mod mcp;
 mod plugins;
 mod skills;
 mod support;
+mod tools;
 
 // endregion: --- Modules

@@ -1,5 +1,9 @@
 use super::*;
 
+use std::collections::HashMap;
+
+use crate::config::{ModelConfig, PluginConfig, ProviderConfig};
+
 // ---------------------------------------------------------------------------
 // handle_incoming tests
 // ---------------------------------------------------------------------------
@@ -285,4 +289,115 @@ async fn toggle_mcp_dispatches_immediately() -> Result<()> {
     }
     assert!(p.stage.has_pending());
     Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Model picker refresh
+// ---------------------------------------------------------------------------
+
+/// A configuration holding one provider block and one configured model: the
+/// catalog derives one row from it.
+fn model_config() -> PluginConfig {
+    PluginConfig {
+        providers: HashMap::from([(
+            "ollama".to_string(),
+            ProviderConfig {
+                models: HashMap::from([("llama3".to_string(), ModelConfig::default())]),
+                ..ProviderConfig::default()
+            },
+        )]),
+        ..PluginConfig::default()
+    }
+}
+
+/// WHEN the model picker refreshes, THE ui-request stage SHALL answer the hand
+/// with the catalog reader's rows AND SHALL send no worker command.
+#[tokio::test]
+async fn test_model_picker_refresh_serves_on_the_hand() -> Result<()> {
+    // -- Setup & Fixtures
+    let mut h = Harness::new();
+    let p = h.parts();
+    p.ctx_state.catalog =
+        PickerCatalog::default().with_startup_config(Some(Arc::new(model_config())));
+    let (hand_tx, mut hand_rx) = mpsc::channel(4);
+    let mut ctx = make_ctx(
+        p.worker_tx,
+        p.blocking_tx,
+        p.concurrent_tx,
+        p.bus,
+        p.ctx_state,
+    );
+
+    // -- Exec
+    p.stage
+        .handle_incoming(
+            UiRequest::RefreshModelPicker {
+                reply: Some(hand_tx),
+            },
+            &mut ctx,
+        )
+        .await;
+
+    // -- Check
+    let rows = hand_rx
+        .try_recv()
+        .map_err(|_| "the model picker must answer on its reply hand")?;
+    let identities: Vec<&str> = rows.iter().map(|row| row.identity.as_str()).collect();
+    assert_eq!(
+        identities,
+        vec!["ollama/llama3"],
+        "the hand carries the catalog reader's rows"
+    );
+    assert!(
+        recv_command(p.worker_rx).is_none(),
+        "a model picker refresh must send no worker command"
+    );
+    Ok(())
+}
+
+/// WHEN the reply hand is absent, THE ui-request stage SHALL publish nothing
+/// and SHALL dispatch nothing.
+#[tokio::test]
+async fn test_model_picker_refresh_drops_null_hand() -> Result<()> {
+    // -- Setup & Fixtures
+    let mut h = Harness::new();
+    let p = h.parts();
+    let mut ctx = make_ctx(
+        p.worker_tx,
+        p.blocking_tx,
+        p.concurrent_tx,
+        p.bus,
+        p.ctx_state,
+    );
+
+    // -- Exec
+    p.stage
+        .handle_incoming(UiRequest::RefreshModelPicker { reply: None }, &mut ctx)
+        .await;
+
+    // -- Check
+    assert!(
+        recv_command(p.worker_rx).is_none(),
+        "a handless refresh sends no worker command"
+    );
+    assert!(
+        recv_blocking(p.blocking_rx).is_none(),
+        "a handless refresh answers nothing on the blocking lane"
+    );
+    assert!(
+        recv_concurrent(p.concurrent_rx).is_none(),
+        "a handless refresh answers nothing on the concurrent lane"
+    );
+    assert!(
+        take_warnings(p.narration_rx).is_empty(),
+        "a handless refresh publishes nothing"
+    );
+    Ok(())
+}
+
+/// THE UiRequest::kind function SHALL name the model picker refresh.
+#[test]
+fn test_ui_request_model_picker_kind_label() {
+    let label = UiRequest::RefreshModelPicker { reply: None }.kind();
+    assert_eq!(label, "model picker refresh");
 }

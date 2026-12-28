@@ -141,6 +141,17 @@ pub trait RuntimeAccess {
     /// preview type.
     fn preview_refresher(&self) -> crate::plugin::PreviewRefresher;
 
+    /// The fresh models.dev catalog over the held provider blocks.
+    ///
+    /// A surface reads this when a picker opens, so a model the cache file
+    /// gained or re-priced since startup is offered as the file has it now.
+    /// Answers nothing for a runtime that carries no configuration snapshot.
+    /// The read is never an error: a cache it cannot use falls back to the
+    /// catalog the held snapshot carries, so the answer is always drawable.
+    fn fresh_model_catalog(&self) -> Vec<crate::protocol::picker::ModelPickerOption> {
+        Vec::new()
+    }
+
     /// Spawn a future on the runtime's tokio runtime.
     ///
     /// The member exists so a mode that drives a turn through these seams never

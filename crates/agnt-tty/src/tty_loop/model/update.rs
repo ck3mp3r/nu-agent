@@ -56,6 +56,21 @@ impl LoopModel {
                 self.open(kind);
                 Effect::None
             }
+            // A catalog read again: the rows the posting carries rebuild their own
+            // pool and no other, so a picker opened later serves what the runtime
+            // read, while the pools it did not name keep the rows they hold.
+            LoopMsg::ModelPool(models) => {
+                self.pools = core::mem::take(&mut self.pools).with_models(&models);
+                Effect::None
+            }
+            LoopMsg::AgentPool(agents) => {
+                self.pools = core::mem::take(&mut self.pools).with_agents(&agents);
+                Effect::None
+            }
+            LoopMsg::SessionPool(sessions) => {
+                self.pools = core::mem::take(&mut self.pools).with_sessions(&sessions);
+                Effect::None
+            }
             // The loop's own answer to a row it cannot run: it changes no state,
             // so the turn that owns the line keeps it.
             LoopMsg::CommandUnrun(_) => Effect::None,
@@ -118,6 +133,10 @@ impl LoopModel {
             }
             LoopMsg::PluginsBlock(plugins) => {
                 self.open_panel(PanelData::Plugins(plugins));
+                Effect::None
+            }
+            LoopMsg::ToolsBlock(rows) => {
+                self.open_panel(PanelData::Tools(rows));
                 Effect::None
             }
             LoopMsg::Help => {

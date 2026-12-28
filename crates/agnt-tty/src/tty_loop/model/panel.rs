@@ -1,9 +1,9 @@
 //! The info panel: the table a slash command opened, the filter that narrows it, and
 //! the row the highlight covers.
 //!
-//! One state serves every panel — `/mcp`, `/plugins`, `/skills`, `/help`, and
+//! One state serves every panel — `/mcp`, `/plugins`, `/tools`, `/skills`, `/help`, and
 //! `/status` — because the difference between them is what a key may do with one, and
-//! that difference is the kind's own data: the two interactive tables take a filter and
+//! that difference is the kind's own data: the three interactive tables take a filter and
 //! a moving highlight, `/mcp` takes the toggle press, and the three static panels answer
 //! nothing but `Esc`. The filter and the highlight are therefore state for every kind,
 //! and the data decides which press reaches them.
@@ -15,6 +15,7 @@
 
 // region:    --- Modules
 
+use agnt_kernel::ToolPermissionRow;
 use agnt_runtime::protocol::fuzzy::fuzzy_matches;
 use agnt_runtime::protocol::skills::DiscoverableSkill;
 use agnt_runtime::tools::mcp::runtime::McpServerLifecycle;
@@ -39,6 +40,7 @@ pub(crate) enum PanelKind {
     Mcp,
     Skills,
     Plugins,
+    Tools,
 }
 
 /// The rows a panel draws, as the mode read them.
@@ -55,6 +57,7 @@ pub(crate) enum PanelData {
     Mcp(Vec<McpServerLifecycle>),
     Skills(Vec<DiscoverableSkill>),
     Plugins(Vec<PluginCell>),
+    Tools(Vec<ToolPermissionRow>),
 }
 
 /// The server a toggle press names, and the state the press asks for.
@@ -95,6 +98,7 @@ impl PanelData {
             Self::Mcp(_) => PanelKind::Mcp,
             Self::Skills(_) => PanelKind::Skills,
             Self::Plugins(_) => PanelKind::Plugins,
+            Self::Tools(_) => PanelKind::Tools,
         }
     }
 
@@ -106,6 +110,7 @@ impl PanelData {
             Self::Mcp(servers) => servers.len(),
             Self::Skills(skills) => skills.len(),
             Self::Plugins(plugins) => plugins.len(),
+            Self::Tools(rows) => rows.len(),
         }
     }
 
@@ -122,6 +127,9 @@ impl PanelData {
             Self::Plugins(plugins) => plugins
                 .get(index)
                 .is_some_and(|plugin| fuzzy_matches(filter, &plugin.name().to_lowercase())),
+            Self::Tools(rows) => rows
+                .get(index)
+                .is_some_and(|row| fuzzy_matches(filter, &row.name.to_lowercase())),
         }
     }
 }
@@ -156,10 +164,13 @@ impl PanelState {
         (self.interactive() && !self.visible().is_empty()).then_some(self.index)
     }
 
-    /// Whether a key may narrow this panel's rows: the two interactive tables. The
+    /// Whether a key may narrow this panel's rows: the three interactive tables. The
     /// three static panels are read-only, so every key but `Esc` is no press at all.
     pub(crate) fn interactive(&self) -> bool {
-        matches!(self.data, PanelData::Mcp(_) | PanelData::Plugins(_))
+        matches!(
+            self.data,
+            PanelData::Mcp(_) | PanelData::Plugins(_) | PanelData::Tools(_)
+        )
     }
 
     /// The MCP servers the filter leaves, in the order the runtime read them.
@@ -181,6 +192,17 @@ impl PanelState {
         self.visible()
             .into_iter()
             .filter_map(|index| plugins.get(index))
+            .collect()
+    }
+
+    /// The tool rows the filter leaves, in the order the runtime read them.
+    pub(crate) fn visible_tools(&self) -> Vec<&ToolPermissionRow> {
+        let PanelData::Tools(rows) = &self.data else {
+            return Vec::new();
+        };
+        self.visible()
+            .into_iter()
+            .filter_map(|index| rows.get(index))
             .collect()
     }
 }
@@ -304,7 +326,7 @@ impl LoopModel {
         self.overlay().is_some()
     }
 
-    /// The panel's keys: `Esc` closes it, the two interactive tables take the highlight,
+    /// The panel's keys: `Esc` closes it, the three interactive tables take the highlight,
     /// the filter, and — for `/mcp` — the toggle press, and every other key is no press.
     ///
     /// `Esc` closes before the press reaches the draft, because a panel the user opened

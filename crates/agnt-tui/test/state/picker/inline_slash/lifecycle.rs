@@ -42,6 +42,7 @@ fn inline_slash_suggestions_lifecycle() -> Result<()> {
             "/theme",
             "/skills",
             "/plugins",
+            "/tools",
         ]
     );
 

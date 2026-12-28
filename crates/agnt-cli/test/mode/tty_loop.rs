@@ -8,14 +8,17 @@ use std::{fs, sync::mpsc::Receiver};
 use agnt_runtime::orchestrator::events::UiRequest;
 use agnt_runtime::protocol::events::{PromptRecord, PromptStamps, SessionRecord};
 use agnt_runtime::protocol::model_switching::ModelSwitching;
+use agnt_runtime::protocol::picker::AgentPickerOption;
+use agnt_runtime::session::SessionInfo;
 use agnt_runtime::session::management::SessionPersistence;
 use agnt_tty::policy::{ContentTier, UiPolicy, Verbosity};
-use agnt_tty::{LoopPosting, LoopStatus, SwitchReport};
+use agnt_tty::{LoopPosting, LoopStatus, SelectorKind, SwitchReport};
 
 use super::*;
 
 use crate::mode::tty::TtyModeOptions;
 use crate::mode::tty_loop::apply_selection;
+use crate::mode::tty_loop::command::serve_command;
 use crate::mode::tty_loop::location::{SessionLocation, refresh_location};
 
 use super::support::*;
@@ -128,6 +131,18 @@ fn location() -> SessionLocation {
 fn posted(rx: &Receiver<LoopPosting>) -> Result<LoopPosting> {
     rx.try_recv()
         .map_err(|err| format!("the loop was handed no posting: {err}").into())
+}
+
+/// Every posting one typed command answered with, in order.
+async fn served(runtime: &mut TranscriptRuntime, text: &str) -> Result<Vec<LoopPosting>> {
+    let (tx, rx) = std::sync::mpsc::channel::<LoopPosting>();
+    serve_command(runtime, &options(), text, &tx).await;
+    drop(tx);
+    let mut postings = Vec::new();
+    while let Ok(posting) = rx.try_recv() {
+        postings.push(posting);
+    }
+    Ok(postings)
 }
 
 /// One git command in `dir`, answering its trimmed stdout.
@@ -351,6 +366,104 @@ async fn test_mode_tty_loop_refresh_location_posts_a_session_with_no_working_dir
         LoopPosting::Status(LoopStatus::new("test/model", None))
     );
     assert_eq!(location, SessionLocation::default());
+    Ok(())
+}
+
+/// WHEN `/models` is confirmed, THEN the mode posts the fresh catalog read now,
+/// then opens the model picker.
+#[tokio::test]
+async fn test_mode_tty_models_arm_posts_fresh_pool_then_open() -> Result<()> {
+    // -- Setup & Fixtures
+    let mut runtime = TranscriptRuntime::new(Vec::new());
+
+    // -- Exec
+    let postings = served(&mut runtime, "/models").await?;
+
+    // -- Check
+    assert_eq!(
+        postings,
+        vec![
+            LoopPosting::ModelPool(fresh_models()),
+            LoopPosting::Open(SelectorKind::Model),
+        ],
+        "the fresh catalog lands before the picker opens"
+    );
+    assert!(
+        runtime.rewrites.is_empty(),
+        "a fresh read costs no turn and no rewrite"
+    );
+    Ok(())
+}
+
+/// WHEN `/agent` is confirmed, THEN the mode posts the rows of the live persona
+/// scan, then opens the agent picker.
+#[tokio::test]
+async fn test_mode_tty_agent_arm_posts_fresh_pool_then_open() -> Result<()> {
+    // -- Setup & Fixtures
+    let mut runtime = TranscriptRuntime::new(Vec::new());
+    let agents = fresh_agents().iter().map(AgentPickerOption::from).collect();
+
+    // -- Exec
+    let postings = served(&mut runtime, "/agent").await?;
+
+    // -- Check
+    assert_eq!(
+        postings,
+        vec![
+            LoopPosting::AgentPool(agents),
+            LoopPosting::Open(SelectorKind::Agent),
+        ],
+        "the rescanned personas land before the picker opens"
+    );
+    Ok(())
+}
+
+/// WHEN `/session` is confirmed and the listing succeeds, THEN the mode posts the
+/// store's rows, then opens the session picker.
+#[tokio::test]
+async fn test_mode_tty_session_arm_posts_fresh_pool_then_open() -> Result<()> {
+    // -- Setup & Fixtures
+    let sessions = vec![SessionInfo {
+        id: "sess-9".to_string(),
+        message_count: 3,
+        last_active: None,
+        title: Some("the plan".to_string()),
+        agent: None,
+    }];
+    let mut runtime = TranscriptRuntime::new(Vec::new()).with_sessions(sessions.clone());
+
+    // -- Exec
+    let postings = served(&mut runtime, "/session").await?;
+
+    // -- Check
+    assert_eq!(
+        postings,
+        vec![
+            LoopPosting::SessionPool(sessions),
+            LoopPosting::Open(SelectorKind::Session),
+        ],
+        "the store's rows land before the picker opens"
+    );
+    Ok(())
+}
+
+/// WHEN `/session`'s listing fails, THEN the mode keeps the pool the loop holds
+/// and posts only the open.
+#[tokio::test]
+async fn test_mode_tty_session_arm_keeps_pool_on_error() -> Result<()> {
+    // -- Setup & Fixtures
+    let mut runtime =
+        TranscriptRuntime::new(Vec::new()).with_session_error("the store is unreadable");
+
+    // -- Exec
+    let postings = served(&mut runtime, "/session").await?;
+
+    // -- Check
+    assert_eq!(
+        postings,
+        vec![LoopPosting::Open(SelectorKind::Session)],
+        "a failed listing posts no pool, so the boot pool stays"
+    );
     Ok(())
 }
 

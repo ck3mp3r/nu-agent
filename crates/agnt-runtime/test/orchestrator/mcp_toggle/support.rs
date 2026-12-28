@@ -12,6 +12,7 @@ pub(super) struct McpToggleRuntime {
 
 impl crate::plugin::PluginLoadSource for McpToggleRuntime {}
 impl crate::plugin::PluginLoadTarget for McpToggleRuntime {}
+impl crate::protocol::ToolPermissionSnapshot for McpToggleRuntime {}
 
 impl CoreRuntime for McpToggleRuntime {
     async fn execute_turn(
@@ -81,6 +82,7 @@ pub(super) struct FailingMcpToggleRuntime {
 
 impl crate::plugin::PluginLoadSource for FailingMcpToggleRuntime {}
 impl crate::plugin::PluginLoadTarget for FailingMcpToggleRuntime {}
+impl crate::protocol::ToolPermissionSnapshot for FailingMcpToggleRuntime {}
 
 impl CoreRuntime for FailingMcpToggleRuntime {
     async fn execute_turn(
@@ -154,6 +156,7 @@ pub(super) struct SequencedMcpToggleRuntime {
 
 impl crate::plugin::PluginLoadSource for SequencedMcpToggleRuntime {}
 impl crate::plugin::PluginLoadTarget for SequencedMcpToggleRuntime {}
+impl crate::protocol::ToolPermissionSnapshot for SequencedMcpToggleRuntime {}
 
 impl CoreRuntime for SequencedMcpToggleRuntime {
     async fn execute_turn(

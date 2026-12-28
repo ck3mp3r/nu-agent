@@ -1,10 +1,12 @@
 //! Event and result types flowing through the orchestrator.
 
-use agnt_kernel::{ActiveModel, CompactionSource, SessionRecord};
+use agnt_kernel::{ActiveModel, CompactionSource, SessionRecord, ToolPermissionRow};
 use tokio::sync::mpsc;
 
 use crate::protocol::event::PermissionDecisionSubmission;
-use crate::protocol::{contracts::McpUsabilityState, persona::PersonaSummary};
+use crate::protocol::{
+    contracts::McpUsabilityState, persona::PersonaSummary, picker::ModelPickerOption,
+};
 use crate::session::SessionInfo;
 
 pub type McpToggleResult = (
@@ -18,6 +20,9 @@ pub type AgentSwitchResult = Result<(String, ActiveModel, Option<u64>, Option<St
 pub type SessionSwitchResult = Result<Vec<SessionRecord>, String>;
 pub type RefreshSessionPickerResult = Result<Vec<SessionInfo>, String>;
 pub type RefreshAgentPickerResult = Result<Vec<PersonaSummary>, String>;
+pub type RefreshModelPickerResult = Vec<ModelPickerOption>;
+pub type RefreshSkillCatalogResult =
+    Result<Vec<crate::protocol::skills::DiscoverableSkill>, String>;
 
 /// The surface's own reply hand for a picker catalog.
 ///
@@ -81,6 +86,15 @@ pub enum UiRequest {
     RefreshAgentPicker {
         reply: Option<PickerReply<RefreshAgentPickerResult>>,
     },
+    RefreshModelPicker {
+        reply: Option<PickerReply<RefreshModelPickerResult>>,
+    },
+    RefreshSkillCatalog {
+        reply: Option<PickerReply<RefreshSkillCatalogResult>>,
+    },
+    /// A Tools panel opened: read the catalog's rows now and answer on the
+    /// concurrent lane.
+    RefreshToolsPanel,
 }
 
 impl UiRequest {
@@ -93,6 +107,9 @@ impl UiRequest {
             Self::ToggleMcp { .. } => "MCP toggle",
             Self::RefreshSessionPicker { .. } => "session picker refresh",
             Self::RefreshAgentPicker { .. } => "agent picker refresh",
+            Self::RefreshModelPicker { .. } => "model picker refresh",
+            Self::RefreshSkillCatalog { .. } => "skill catalog refresh",
+            Self::RefreshToolsPanel => "tools panel refresh",
         }
     }
 }
@@ -115,6 +132,10 @@ pub enum UiRequestResponse {
         total: usize,
         server_count: usize,
         names_by_server: Vec<(String, Vec<String>)>,
+    },
+    /// The fresh panel rows a `RefreshToolsPanel` request read.
+    ToolsPanel {
+        rows: Vec<ToolPermissionRow>,
     },
 }
 

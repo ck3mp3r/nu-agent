@@ -6,7 +6,7 @@
 //!
 //! - **dispatch**: `/compact`, `/uncompact`, `/new` reach the worker through
 //!   [`CommandRouter`], the same vocabulary the orchestrator loop owner uses.
-//! - **text**: `/status`, `/mcp`, `/skills`, `/plugins` read the runtime's
+//! - **text**: `/status`, `/mcp`, `/skills`, `/plugins`, `/tools` read the runtime's
 //!   cells and post them; the surface draws the words.
 //! - **toggle**: `/stats` posts the press alone: the band under the status line is
 //!   a reading of the counters the loop holds, so the mode reads nothing for it.
@@ -38,9 +38,11 @@ use agnt_runtime::orchestrator::events::WorkerCommand;
 use agnt_runtime::orchestrator::turn_outcome::TurnResult;
 use agnt_runtime::orchestrator::{CommandRouter, DispatchSources, NoAgentSwitchHook};
 use agnt_runtime::protocol::McpManagement;
+use agnt_runtime::protocol::ToolPermissionSnapshot;
 use agnt_runtime::protocol::contracts::CoreRuntime;
 use agnt_runtime::protocol::events::{CompactionSource, NarrationEvent, NoticeKind, Usage};
 use agnt_runtime::protocol::model_switching::ModelSwitching;
+use agnt_runtime::protocol::picker::AgentPickerOption;
 use agnt_runtime::protocol::skills::{DiscoverableSkill, discover_skill_catalog_for_cwd};
 use agnt_runtime::protocol::slash::{
     SlashCommand, SlashParseResult, parse_slash_command, resolve_plugin_prompt,
@@ -74,6 +76,7 @@ pub(crate) async fn serve_command<R>(
         + SessionState
         + PluginSession
         + agnt_runtime::plugin::PluginLoadTarget
+        + ToolPermissionSnapshot
         + Send,
 {
     // A command the session's plugins declared is resolved first: it names an
@@ -112,17 +115,40 @@ pub(crate) async fn serve_command<R>(
             send_posting(post, LoopPosting::ToggleStats);
         }
         SlashParseResult::Command(SlashCommand::Help) => send_posting(post, LoopPosting::Help),
-        // A picker-backed command opens the pool the loop already holds. The
-        // palette's own row answers it first, so this arm serves a typed line the
-        // rows no longer cover.
+        // A picker-backed command reads its catalog at command time and posts the
+        // fresh pool before it opens, so the loop draws the rows as they are now.
+        // The palette's own row answers it first, so this arm serves a typed line
+        // the rows no longer cover.
         SlashParseResult::Command(SlashCommand::Models) => {
+            send_posting(post, LoopPosting::ModelPool(runtime.fresh_model_catalog()));
             send_posting(post, LoopPosting::Open(SelectorKind::Model));
         }
         SlashParseResult::Command(SlashCommand::Agent) => {
+            let agents = runtime
+                .rescan_available_agents()
+                .iter()
+                .map(AgentPickerOption::from)
+                .collect();
+            send_posting(post, LoopPosting::AgentPool(agents));
             send_posting(post, LoopPosting::Open(SelectorKind::Agent));
         }
         SlashParseResult::Command(SlashCommand::Session) => {
-            send_posting(post, LoopPosting::Open(SelectorKind::Session));
+            let cwd = runtime.mcp_caller_cwd().map_or_else(
+                || std::path::PathBuf::from("."),
+                std::path::Path::to_path_buf,
+            );
+            match runtime.list_sessions(&cwd).await {
+                Ok(sessions) => {
+                    send_posting(post, LoopPosting::SessionPool(sessions));
+                    send_posting(post, LoopPosting::Open(SelectorKind::Session));
+                }
+                // A listing that cannot be read keeps the pool the loop already
+                // holds, and the reason is logged.
+                Err(reason) => {
+                    log::warn!("the fresh session pool is unavailable: {reason}");
+                    send_posting(post, LoopPosting::Open(SelectorKind::Session));
+                }
+            }
         }
         SlashParseResult::Command(SlashCommand::Theme) => {
             send_posting(post, LoopPosting::Open(SelectorKind::Theme));
@@ -142,6 +168,12 @@ pub(crate) async fn serve_command<R>(
                 .filter_map(agnt_tty::PluginCell::from_fact)
                 .collect();
             send_posting(post, LoopPosting::PluginsBlock(plugins));
+        }
+        // The Tools panel is a fresh read at every open: the catalog the active persona's
+        // effective permissions and the MCP state describe now, never a cached copy.
+        SlashParseResult::Command(SlashCommand::Tools) => {
+            let rows = runtime.tool_permission_snapshot();
+            send_posting(post, LoopPosting::ToolsBlock(rows));
         }
         // A line no host grammar reads: the refusal the stage states, with the
         // line the user typed.
@@ -223,6 +255,7 @@ where
         + McpManagement
         + SessionState
         + agnt_runtime::plugin::PluginLoadTarget
+        + ToolPermissionSnapshot
         + Send,
 {
     let bus = runtime.bus_handle();
@@ -397,3 +430,11 @@ fn send_posting(post: &Sender<LoopPosting>, posting: LoopPosting) {
 }
 
 // endregion: --- Support
+
+// region:    --- Tests
+
+#[cfg(test)]
+#[path = "../../../test/mode/tools_posting.rs"]
+mod tools_posting_test;
+
+// endregion: --- Tests

@@ -52,7 +52,7 @@ pub struct LauncherRow {
 
 /// The launcher's rows, in the order the palette lists them: the actions a surface
 /// answers, which are its own panels and pickers rather than its slash commands.
-pub const LAUNCHER_ROWS: [LauncherRow; 9] = [
+pub const LAUNCHER_ROWS: [LauncherRow; 10] = [
     LauncherRow {
         label: "Help",
         summary: "View key help",
@@ -88,6 +88,10 @@ pub const LAUNCHER_ROWS: [LauncherRow; 9] = [
     LauncherRow {
         label: "Theme",
         summary: "Change the color theme",
+    },
+    LauncherRow {
+        label: "Tools",
+        summary: "Show the active persona's tools and permissions",
     },
 ];
 

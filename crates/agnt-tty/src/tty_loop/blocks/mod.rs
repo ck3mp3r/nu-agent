@@ -21,5 +21,6 @@ mod mcp;
 mod plugins;
 mod skills;
 mod table;
+mod tools;
 
 // endregion: --- Modules

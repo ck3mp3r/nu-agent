@@ -41,6 +41,7 @@ impl CoreRuntime for FakeRuntime {
 
 impl crate::plugin::PluginLoadSource for FakeRuntime {}
 impl crate::plugin::PluginLoadTarget for FakeRuntime {}
+impl crate::protocol::ToolPermissionSnapshot for FakeRuntime {}
 
 impl McpManagement for FakeRuntime {
     async fn set_mcp_server_enabled(
@@ -174,6 +175,7 @@ pub(crate) struct FakeValueRuntime {
 
 impl crate::plugin::PluginLoadSource for FakeValueRuntime {}
 impl crate::plugin::PluginLoadTarget for FakeValueRuntime {}
+impl crate::protocol::ToolPermissionSnapshot for FakeValueRuntime {}
 
 impl CoreRuntime for FakeValueRuntime {
     async fn execute_turn(

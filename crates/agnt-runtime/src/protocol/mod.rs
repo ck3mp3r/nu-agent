@@ -5,6 +5,7 @@
 // region:    --- Modules
 
 mod mcp;
+mod tools;
 
 pub mod agents;
 pub mod contracts;
@@ -19,6 +20,8 @@ pub mod skills;
 pub mod slash;
 
 pub use mcp::{McpManagement, McpUsabilityState};
+pub use tools::ToolPermissionSnapshot;
+pub(crate) use tools::tool_permission_rows;
 
 // endregion: --- Modules
 

@@ -100,6 +100,7 @@ impl Default for AgentSwitchRuntime {
 
 impl crate::plugin::PluginLoadSource for AgentSwitchRuntime {}
 impl crate::plugin::PluginLoadTarget for AgentSwitchRuntime {}
+impl crate::protocol::ToolPermissionSnapshot for AgentSwitchRuntime {}
 
 impl CoreRuntime for AgentSwitchRuntime {
     async fn execute_turn(
@@ -314,6 +315,7 @@ pub(super) struct SwitchSessionRuntime {
 
 impl crate::plugin::PluginLoadSource for SwitchSessionRuntime {}
 impl crate::plugin::PluginLoadTarget for SwitchSessionRuntime {}
+impl crate::protocol::ToolPermissionSnapshot for SwitchSessionRuntime {}
 
 impl CoreRuntime for SwitchSessionRuntime {
     async fn execute_turn(
@@ -405,6 +407,7 @@ pub(super) struct AttachContextRuntime {
 
 impl crate::plugin::PluginLoadSource for AttachContextRuntime {}
 impl crate::plugin::PluginLoadTarget for AttachContextRuntime {}
+impl crate::protocol::ToolPermissionSnapshot for AttachContextRuntime {}
 
 impl CoreRuntime for AttachContextRuntime {
     async fn execute_turn(

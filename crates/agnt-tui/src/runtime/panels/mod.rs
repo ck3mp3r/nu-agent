@@ -8,6 +8,7 @@ mod pickers;
 mod plugins;
 mod scroll;
 mod support;
+mod tools;
 
 pub(in crate::runtime) use bottom_box::{inline_slash_title, render_permission_controls};
 #[cfg(test)]
@@ -40,6 +41,11 @@ pub(crate) use support::{
 };
 pub(in crate::runtime) use support::{
     picker_action_keys, picker_query_line, popup_title, wrap_panel_lines,
+};
+#[cfg(test)]
+pub(crate) use tools::tools_panel_controls_line;
+pub(in crate::runtime) use tools::{
+    TOOLS_TABLE_COLUMN_SPACING, TOOLS_TABLE_COLUMNS, tools_panel_title,
 };
 
 // endregion: --- Modules

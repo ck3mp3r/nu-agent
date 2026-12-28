@@ -91,6 +91,16 @@ pub trait ProviderManager {
 
     /// Return the startup plugin config snapshot (used for model-switch resolution).
     fn startup_plugin_config(&self) -> Option<&PluginConfig>;
+
+    /// Install a freshly read models cache into the startup snapshot, so the
+    /// next model switch resolves and the next build prices against it.
+    ///
+    /// A no-op for a runtime that carries no startup snapshot.
+    fn set_startup_models_cache(
+        &mut self,
+        _cache: Option<crate::config::models_cache::ModelsCache>,
+    ) {
+    }
 }
 
 // endregion: --- ProviderManager

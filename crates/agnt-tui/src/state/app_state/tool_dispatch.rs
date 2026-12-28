@@ -31,6 +31,7 @@ impl AppState {
             SharedUiAction::Models => {
                 self.info_panel = None;
                 self.picker.open(ActivePicker::Model);
+                self.pending_model_picker_refresh = true;
                 self.picker
                     .position_selection(&self.status.identity.active_model.model);
                 self.ensure_invariants();
@@ -84,6 +85,10 @@ impl AppState {
             }
             SharedUiAction::RenderStats => {
                 self.render_stats_visible = !self.render_stats_visible;
+                true
+            }
+            SharedUiAction::Tools => {
+                self.open_info_panel(InfoPanel::Tools);
                 true
             }
         }

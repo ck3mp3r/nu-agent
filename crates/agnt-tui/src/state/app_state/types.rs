@@ -68,6 +68,7 @@ pub enum CommandPaletteAction {
     Agents,
     Sessions,
     Theme,
+    Tools,
 }
 
 impl CommandPaletteAction {
@@ -81,6 +82,7 @@ impl CommandPaletteAction {
         Self::Agents,
         Self::Sessions,
         Self::Theme,
+        Self::Tools,
     ];
 
     /// The launcher row this action draws, as the words the palette's table prints. The
@@ -101,6 +103,7 @@ impl CommandPaletteAction {
             Self::Agents => 6,
             Self::Sessions => 7,
             Self::Theme => 8,
+            Self::Tools => 9,
         };
         agnt_render::catalog::picker::LAUNCHER_ROWS.get(position)
     }
@@ -125,6 +128,7 @@ impl CommandPaletteAction {
             Self::Agents => None,
             Self::Sessions => None,
             Self::Theme => None,
+            Self::Tools => Some(InfoPanel::Tools),
         }
     }
 }
@@ -136,6 +140,7 @@ pub enum InfoPanel {
     Mcps,
     Skills,
     Plugins,
+    Tools,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -209,6 +209,33 @@ pub(crate) fn plugins_painted_details_rows_for_test(
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ToolsTableModelForTest {
+    pub controls_line: String,
+    pub columns: Vec<String>,
+    pub rows: Vec<[String; 3]>,
+    pub selected: Option<usize>,
+    pub overflow_cue: Option<String>,
+}
+
+pub(crate) fn tools_table_model_for_test(
+    state: &AppState,
+    table_width: u16,
+    table_height: u16,
+) -> ToolsTableModelForTest {
+    let model = state
+        .status
+        .tools
+        .tools_table_model(table_width, table_height);
+    ToolsTableModelForTest {
+        controls_line: model.controls_line,
+        columns: model.columns,
+        rows: model.rows,
+        selected: model.selected,
+        overflow_cue: model.overflow_cue,
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct CommandPaletteTableModelForTest {
     pub query_line: String,
     pub columns: Vec<String>,

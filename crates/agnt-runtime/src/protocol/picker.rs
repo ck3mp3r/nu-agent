@@ -3,7 +3,7 @@ use rig::completion::Reasoning;
 use agnt_kernel::ActiveModel;
 
 use crate::config::PluginConfig;
-use crate::config::models_cache::ModelCost;
+use crate::config::models_cache::{ModelCost, ModelsCache};
 use crate::config::pricing::{PricingView, ResolvedPricing};
 use crate::protocol::persona::PersonaSummary;
 
@@ -98,11 +98,25 @@ impl PluginConfig {
     /// provider blocks and its models cache — so a caller needs no second copy
     /// of the cache.
     pub fn model_picker_catalog(&self, active_model: &ActiveModel) -> Vec<ModelPickerOption> {
+        self.model_picker_catalog_with(active_model, self.models_cache.as_ref())
+    }
+
+    /// The same catalog derived over `cache` in place of the configuration's
+    /// own snapshot.
+    ///
+    /// A caller that has just read a fresher models.dev cache names it here,
+    /// so the provider blocks stay the ones this configuration holds while the
+    /// metadata comes from the file.
+    pub(crate) fn model_picker_catalog_with(
+        &self,
+        active_model: &ActiveModel,
+        cache: Option<&ModelsCache>,
+    ) -> Vec<ModelPickerOption> {
         let mut options: Vec<ModelPickerOption> = Vec::new();
         // The cost column reads the pricing ladder, so a model the session prices
         // by a configured price or by its own catalog row shows that price here
         // too.
-        let pricing = self.models_cache.as_ref().map(PricingView::new);
+        let pricing = cache.map(PricingView::new);
         let cost_of = |provider_id: &str, model_id: &str, config_pricing: Option<&ModelCost>| {
             let resolved = match pricing.as_ref() {
                 Some(view) => view.pricing_for(provider_id, model_id, config_pricing),
@@ -122,10 +136,7 @@ impl PluginConfig {
         // way, joined by model id.
         for (provider_id, provider_cfg) in &self.providers {
             let section = self.cache_section(provider_id);
-            let provider_spec = self
-                .models_cache
-                .as_ref()
-                .and_then(|cache| cache.provider_spec(section));
+            let provider_spec = cache.and_then(|cache| cache.provider_spec(section));
             let section_models = provider_spec.map(|spec| &spec.models);
 
             let mut model_ids: Vec<&str> = section_models
@@ -220,5 +231,9 @@ mod picker_test;
 #[cfg(test)]
 #[path = "../../test/protocol/picker/levels.rs"]
 mod levels_test;
+
+#[cfg(test)]
+#[path = "../../test/protocol/picker/list_models.rs"]
+mod list_models_test;
 
 // endregion: --- Tests

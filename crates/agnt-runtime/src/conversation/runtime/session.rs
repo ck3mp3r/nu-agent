@@ -37,6 +37,8 @@ where
             Arc::clone(self.session.memory()),
             self.final_session_id.clone(),
         )
+        .with_startup_config(self.provider.startup_plugin_config().cloned().map(Arc::new))
+        .with_models_cache_path(Some(self.paths.models_cache_path.clone()))
     }
 }
 

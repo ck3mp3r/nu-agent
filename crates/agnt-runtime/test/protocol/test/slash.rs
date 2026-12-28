@@ -138,6 +138,7 @@ fn test_protocol_slash_inline_filter_appends_plugin_rows() -> Result<()> {
             InlineSlashSuggestion::Host(SlashCommand::Status),
             InlineSlashSuggestion::Host(SlashCommand::Agent),
             InlineSlashSuggestion::Host(SlashCommand::Theme),
+            InlineSlashSuggestion::Host(SlashCommand::Tools),
             InlineSlashSuggestion::Plugin(summary("team", TEAM_DESCRIPTION)),
         ],
         "every label holding a t is offered, host rows first"
@@ -180,6 +181,7 @@ fn test_protocol_slash_inline_filter_appends_plugin_rows() -> Result<()> {
             InlineSlashSuggestion::Host(SlashCommand::Status),
             InlineSlashSuggestion::Host(SlashCommand::Agent),
             InlineSlashSuggestion::Host(SlashCommand::Theme),
+            InlineSlashSuggestion::Host(SlashCommand::Tools),
         ]
     );
     Ok(())
@@ -203,6 +205,7 @@ fn slash_command_catalog_exports_expected_labels_and_order() {
             SlashCommand::Theme,
             SlashCommand::Skills,
             SlashCommand::Plugins,
+            SlashCommand::Tools,
         ]
     );
 
@@ -219,6 +222,7 @@ fn slash_command_catalog_exports_expected_labels_and_order() {
     assert_eq!(SlashCommand::Theme.label(), "/theme");
     assert_eq!(SlashCommand::Skills.label(), "/skills");
     assert_eq!(SlashCommand::Plugins.label(), "/plugins");
+    assert_eq!(SlashCommand::Tools.label(), "/tools");
 
     assert!(!SlashCommand::Compact.summary().is_empty());
     assert!(!SlashCommand::Uncompact.summary().is_empty());
@@ -408,7 +412,7 @@ fn command_registry(names: &[&str]) -> BTreeMap<String, PluginCommand> {
 }
 
 /// Each slash row names the outcome the user wants, never the mechanism that
-/// carries it: no "Open … panel" copy, and the thirteen rows in canonical order.
+/// carries it: no "Open … panel" copy, and the fourteen rows in canonical order.
 #[test]
 fn test_slash_command_summaries_name_outcomes() -> Result<()> {
     // -- Setup & Fixtures
@@ -426,6 +430,7 @@ fn test_slash_command_summaries_name_outcomes() -> Result<()> {
         "Switch color theme",
         "List available skills",
         "List loaded and skipped plugins",
+        "Show the active persona's tools and permissions",
     ];
 
     // -- Exec

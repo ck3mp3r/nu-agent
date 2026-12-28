@@ -30,7 +30,8 @@ use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
 use agnt_runtime::orchestrator::events::{
-    OrchestratorEvent, PickerReply, RefreshAgentPickerResult, RefreshSessionPickerResult, UiRequest,
+    OrchestratorEvent, PickerReply, RefreshAgentPickerResult, RefreshModelPickerResult,
+    RefreshSessionPickerResult, RefreshSkillCatalogResult, UiRequest,
 };
 use agnt_runtime::protocol::contracts::SharedUiAction;
 
@@ -81,6 +82,9 @@ pub struct AppState {
     pub(crate) outbound: OutboundQueue,
     pub(crate) pending_session_picker_refresh: bool,
     pub(crate) pending_agent_picker_refresh: bool,
+    pub(crate) pending_tools_refresh: bool,
+    pub(crate) pending_model_picker_refresh: bool,
+    pub(crate) pending_skill_catalog_refresh: bool,
     /// The surface's own reply hands: one mpsc pair per picker kind. The
     /// catalog is surface state, so it comes back here, never on a bus
     /// channel.
@@ -88,6 +92,10 @@ pub struct AppState {
     pub(crate) session_picker_rx: tokio::sync::mpsc::Receiver<RefreshSessionPickerResult>,
     pub(crate) agent_picker_tx: PickerReply<RefreshAgentPickerResult>,
     pub(crate) agent_picker_rx: tokio::sync::mpsc::Receiver<RefreshAgentPickerResult>,
+    pub(crate) model_picker_tx: PickerReply<RefreshModelPickerResult>,
+    pub(crate) model_picker_rx: tokio::sync::mpsc::Receiver<RefreshModelPickerResult>,
+    pub(crate) skill_catalog_tx: PickerReply<RefreshSkillCatalogResult>,
+    pub(crate) skill_catalog_rx: tokio::sync::mpsc::Receiver<RefreshSkillCatalogResult>,
     pub info_panel: Option<InfoPanel>,
     pub info_panel_scroll: usize,
     /// Whether the render-stats popup is showing. `/stats` toggles it.
@@ -120,6 +128,10 @@ impl Default for AppState {
             tokio::sync::mpsc::channel(super::picker::PICKER_REPLY_CAPACITY);
         let (agent_picker_tx, agent_picker_rx) =
             tokio::sync::mpsc::channel(super::picker::PICKER_REPLY_CAPACITY);
+        let (model_picker_tx, model_picker_rx) =
+            tokio::sync::mpsc::channel(super::picker::PICKER_REPLY_CAPACITY);
+        let (skill_catalog_tx, skill_catalog_rx) =
+            tokio::sync::mpsc::channel(super::picker::PICKER_REPLY_CAPACITY);
         Self {
             phase: UiPhase::Idle,
             input_locked: false,
@@ -139,10 +151,17 @@ impl Default for AppState {
             outbound: OutboundQueue::default(),
             pending_session_picker_refresh: false,
             pending_agent_picker_refresh: false,
+            pending_tools_refresh: false,
+            pending_model_picker_refresh: false,
+            pending_skill_catalog_refresh: false,
             session_picker_tx,
             session_picker_rx,
             agent_picker_tx,
             agent_picker_rx,
+            model_picker_tx,
+            model_picker_rx,
+            skill_catalog_tx,
+            skill_catalog_rx,
             info_panel: None,
             info_panel_scroll: 0,
             render_stats_visible: false,
@@ -246,6 +265,9 @@ impl AppState {
                 enable: req.enable,
             }));
         }
+        if self.take_next_tools_refresh_request() {
+            events.push(OrchestratorEvent::UiRequest(UiRequest::RefreshToolsPanel));
+        }
         if let Some(reply) = self.take_next_session_picker_refresh_request() {
             events.push(OrchestratorEvent::UiRequest(
                 UiRequest::RefreshSessionPicker { reply: Some(reply) },
@@ -254,6 +276,16 @@ impl AppState {
         if let Some(reply) = self.take_next_agent_picker_refresh_request() {
             events.push(OrchestratorEvent::UiRequest(
                 UiRequest::RefreshAgentPicker { reply: Some(reply) },
+            ));
+        }
+        if let Some(reply) = self.take_next_model_picker_refresh_request() {
+            events.push(OrchestratorEvent::UiRequest(
+                UiRequest::RefreshModelPicker { reply: Some(reply) },
+            ));
+        }
+        if let Some(reply) = self.take_next_skill_catalog_refresh_request() {
+            events.push(OrchestratorEvent::UiRequest(
+                UiRequest::RefreshSkillCatalog { reply: Some(reply) },
             ));
         }
         if cancel_controller.take_cancel_requested() {

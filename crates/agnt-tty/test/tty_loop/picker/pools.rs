@@ -311,7 +311,7 @@ fn test_picker_pools_palette_commands_name_what_they_open() -> Result<()> {
         .collect();
 
     // -- Check
-    assert_eq!(opens.len(), 13, "every host command is a row");
+    assert_eq!(opens.len(), 14, "every host command is a row");
     assert_eq!(
         opens
             .iter()

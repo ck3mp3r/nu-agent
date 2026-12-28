@@ -44,6 +44,7 @@ impl CancellableBlockingRuntime {
 
 impl crate::plugin::PluginLoadSource for CancellableBlockingRuntime {}
 impl crate::plugin::PluginLoadTarget for CancellableBlockingRuntime {}
+impl crate::protocol::ToolPermissionSnapshot for CancellableBlockingRuntime {}
 
 impl CoreRuntime for CancellableBlockingRuntime {
     async fn execute_turn(

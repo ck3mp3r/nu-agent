@@ -6,6 +6,7 @@ mod pickers;
 mod plugins;
 mod scroll;
 mod sessions;
+mod tools;
 
 #[cfg(test)]
 pub(super) use pickers::{MODEL_PICKER_COLUMN_SPACING, MODEL_PICKER_COLUMNS};

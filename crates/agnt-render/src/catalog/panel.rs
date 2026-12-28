@@ -83,4 +83,41 @@ pub const MCP_STATE_CONNECTING: &str = "connecting";
 /// whole: the reason's head stays on screen, and this says where the rest is.
 pub const MCP_DETAILS_CUT_MARKER: &str = "… full reason in the log";
 
+/// The label the tools panel draws in its title.
+pub const TOOLS_TITLE: &str = "Tools";
+
+/// The column names the tools table draws, in its spelling and order: the tool
+/// name, the permission action its row answers, and whether the persona's
+/// surface shows it.
+pub const TOOLS_HEADER: [&str; 3] = ["Tool", "Permission", "Visible"];
+
+/// The tools panel's controls line: the keys its rows answer.
+pub const TOOLS_CONTROLS_LINE: &str = "↑/↓ select · type to filter · Esc close";
+
+/// What the tools panel says when the active persona's surface carries no tool.
+pub const TOOLS_EMPTY_STATE: &str = "No tools available on the active persona's surface.";
+
+/// The word a tool the session allows reads as in its permission cell.
+pub const TOOLS_ACTION_ALLOW: &str = "allow";
+
+/// The word a tool that asks before it runs reads as in its permission cell.
+pub const TOOLS_ACTION_ASK: &str = "ask";
+
+/// The word a tool the session denies reads as in its permission cell.
+pub const TOOLS_ACTION_DENY: &str = "deny";
+
+/// The word a tool the persona's surface shows reads as in its visibility cell.
+pub const TOOLS_VISIBLE_SHOWN: &str = "shown";
+
+/// The word a tool the persona's surface hides reads as in its visibility cell.
+pub const TOOLS_VISIBLE_HIDDEN: &str = "hidden";
+
 // endregion: --- Types
+
+// region:    --- Tests
+
+#[cfg(test)]
+#[path = "../../test/catalog/tools.rs"]
+mod tools_test;
+
+// endregion: --- Tests

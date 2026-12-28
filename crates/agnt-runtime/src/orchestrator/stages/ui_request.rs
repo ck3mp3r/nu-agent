@@ -65,16 +65,17 @@ impl UiRequestStage {
         }
     }
 
+    /// Dispatch a request the worker answers on the concurrent lane.
+    ///
+    /// The worker serves it without a turn, so a mid-turn request neither waits
+    /// for the turn nor cancels it, and the lane's response clears the entry.
+    /// A closed worker channel answers a toggle with the failure facts; a panel
+    /// refresh publishes nothing, so the panel keeps its empty fresh cycle.
     async fn dispatch_concurrent(
         &mut self,
-        server: String,
-        enable: bool,
+        request: UiRequest,
         ctx: &mut OrchestrationContext<'_>,
     ) {
-        let request = UiRequest::ToggleMcp {
-            server: server.clone(),
-            enable,
-        };
         let response_tx = ctx.concurrent_response_tx.clone();
         if ctx
             .worker_tx
@@ -86,7 +87,7 @@ impl UiRequestStage {
             .is_ok()
         {
             self.pending_concurrent.push(request);
-        } else {
+        } else if let UiRequest::ToggleMcp { server, .. } = request {
             let _ = ctx.facts.publish(FactRecord::McpServerState {
                 server,
                 state: McpServerUsability::Failed,
@@ -161,7 +162,8 @@ impl UiRequestStage {
     /// arrived. A toggle's substitute carries the tool-count facts already
     /// published, so the footer keeps its last-known numbers; `None` for a
     /// request no lane carries (a picker refresh answers on the surface's own
-    /// hand and never waits for the worker).
+    /// hand and never waits for the worker, and a panel refresh substitutes
+    /// nothing, so the open panel stays on its empty fresh cycle).
     fn abandonment(&self, request: &UiRequest) -> Option<UiRequestResponse> {
         let text = || {
             format!(
@@ -192,7 +194,11 @@ impl UiRequestStage {
                     .map(|(srv, names)| (srv.clone(), names.clone()))
                     .collect(),
             }),
-            UiRequest::RefreshSessionPicker { .. } | UiRequest::RefreshAgentPicker { .. } => None,
+            UiRequest::RefreshSessionPicker { .. }
+            | UiRequest::RefreshAgentPicker { .. }
+            | UiRequest::RefreshModelPicker { .. }
+            | UiRequest::RefreshSkillCatalog { .. }
+            | UiRequest::RefreshToolsPanel => None,
         }
     }
 }
@@ -241,8 +247,12 @@ impl UiRequestHandler for UiRequestStage {
                 }
                 // If pending_blocking is Some, ignore silently (no queue, no warning).
             }
-            UiRequest::ToggleMcp { server, enable } => {
-                self.dispatch_concurrent(server, enable, ctx).await;
+            UiRequest::ToggleMcp { .. } => {
+                self.dispatch_concurrent(request, ctx).await;
+            }
+            UiRequest::RefreshToolsPanel => {
+                self.dispatch_concurrent(UiRequest::RefreshToolsPanel, ctx)
+                    .await;
             }
             UiRequest::RefreshSessionPicker { reply } => {
                 let result = ctx.catalog.list_sessions().await;
@@ -259,6 +269,13 @@ impl UiRequestHandler for UiRequestStage {
             }
             UiRequest::RefreshAgentPicker { reply } => {
                 Self::answer_picker(&reply, Ok(ctx.catalog.list_agents()));
+            }
+            UiRequest::RefreshModelPicker { reply } => {
+                Self::answer_picker(&reply, ctx.catalog.list_models());
+            }
+            UiRequest::RefreshSkillCatalog { reply } => {
+                let rows = ctx.catalog.list_skills();
+                Self::answer_picker(&reply, Ok(rows));
             }
         }
     }
@@ -395,6 +412,11 @@ impl UiRequestHandler for UiRequestStage {
                     // reason was recorded.
                     error: failure_reason.or(Some(err)),
                 });
+            }
+            UiRequestResponse::ToolsPanel { rows } => {
+                self.pending_concurrent
+                    .retain(|r| !matches!(r, UiRequest::RefreshToolsPanel));
+                let _ = ctx.facts.publish(FactRecord::ToolPermissions { rows });
             }
             _ => {}
         }

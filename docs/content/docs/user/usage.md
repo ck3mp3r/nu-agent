@@ -955,6 +955,7 @@ CLI flags override config.toml, which overrides built-in defaults.
   - `/theme` — open picker
   - `/stats` — stats toggle
   - `/plugins` — panel
+  - `/tools` — panel
   - any command a loaded plugin declares, as `/<name>` — turn
 - The tty loop serves each of those in exactly one bucket: a dispatch reaches the worker through the command router, a panel reads the runtime's own cells and paints them in the composer's place, an open picker opens the loop's picker over the pool the command names, a panel is the loop's own rows, the stats toggle flips the band under the status line, and a plugin command becomes a turn.
 - `/help`, `/status`, `/mcp`, `/skills`, and `/plugins` route to the same action handlers as Ctrl-P entries. In the tty loop each one opens its panel in the composer's place: the panel's title with its controls line, its column names, one row per entry with the highlighted one marked, and the highlighted entry's details — see [Slash commands in the TTY loop](#slash-commands-in-the-tty-loop).

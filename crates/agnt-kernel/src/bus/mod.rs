@@ -40,7 +40,7 @@ pub use dispositions::Dispositions;
 pub use events::{
     ActiveModel, AgentEvent, CancelEvent, CommandFacts, CompactionAvailability, ControlCommand,
     FactRecord, LifecycleEvent, McpServerUsability, NarrationEvent, PermissionGate, PromptStamps,
-    SharedUiAction, WorkerPhase,
+    SharedUiAction, ToolPermissionAction, ToolPermissionRow, WorkerPhase,
 };
 pub use facts::Facts;
 pub use lifecycle::Lifecycle;

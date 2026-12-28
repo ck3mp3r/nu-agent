@@ -7,7 +7,9 @@ use agnt_kernel::bus::LifecycleEvent;
 
 use super::super::managers::{MultiAgentManager, PersonaManager, ProviderManager, ToolManager};
 use super::AgentRuntime;
+use super::publish_tool_permissions;
 use crate::catalog::PickerCatalogSource;
+use crate::config::models_cache::{ModelsCache, ModelsCacheError};
 use crate::conversation::managers::SessionManager;
 use crate::conversation::state::memory::MemoryOf;
 use crate::error::RuntimeError;
@@ -165,6 +167,17 @@ where
         // Keep the previous config so a switch the session does not fit can be
         // rolled back: the resolver has already committed the new one.
         let previous_config = self.provider.provider_config().clone();
+        // Re-read the models.dev cache so the switch resolves and the next build
+        // prices against the file as it is now. A missing file keeps the held
+        // snapshot in silence; one that cannot be read or parsed keeps it and
+        // logs a warning. The cache never fails the switch.
+        match ModelsCache::load_from(&self.paths.models_cache_path) {
+            Ok(cache) => self.provider.set_startup_models_cache(Some(cache)),
+            Err(ModelsCacheError::NotFound(_)) => {}
+            Err(error) => {
+                log::warn!("failed to refresh the models cache for the switch: {error}");
+            }
+        }
         let identity = self.provider.switch_model(model_spec)?;
         let max_tokens = self.max_context_tokens();
         // The fit is what the session's next request would send, counted the way
@@ -321,6 +334,10 @@ where
         // cells are read from the post-switch state.
         self.agent_context.set_persona(Some(agent_name.to_string()));
         self.agent_context.set_model(self.active_model_identity());
+
+        // The switch replaced the effective permissions and reset the catalog, so
+        // a Tools panel that is already open redraws from the new rows.
+        publish_tool_permissions(self, self.bus.facts());
 
         // Every successful switch publishes, so a hook observes the change.
         // Both sends are best effort: the switch already took effect. A persona

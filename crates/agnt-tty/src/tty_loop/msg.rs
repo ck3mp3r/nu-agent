@@ -6,8 +6,10 @@
 //! loop's because the two surfaces decode independently: a key the TUI learns
 //! tomorrow is a key the loop learns tomorrow, in its own enum.
 
-use agnt_kernel::{PermissionRecord, PromptStamps, Usage};
+use agnt_kernel::{PermissionRecord, PromptStamps, ToolPermissionRow, Usage};
+use agnt_runtime::protocol::picker::{AgentPickerOption, ModelPickerOption};
 use agnt_runtime::protocol::skills::DiscoverableSkill;
+use agnt_runtime::session::SessionInfo;
 use agnt_runtime::tools::mcp::runtime::McpServerLifecycle;
 
 use crate::transcript_view::StreamedRows;
@@ -164,6 +166,15 @@ pub(crate) enum LoopMsg {
     /// loop's own: a pool is data it already holds, and which pool a key opened is
     /// the only fact the decision needs.
     Open(SelectorKind),
+    /// The model catalog the runtime read again: the loop's model pool becomes the
+    /// rows these options build, and every other pool keeps the rows it holds.
+    ModelPool(Vec<ModelPickerOption>),
+    /// The persona catalog the runtime read again: the loop's agent pool becomes the
+    /// rows these options build, and every other pool keeps the rows it holds.
+    AgentPool(Vec<AgentPickerOption>),
+    /// The session listing the runtime read again: the loop's session pool becomes
+    /// the rows these entries build, and every other pool keeps the rows it holds.
+    SessionPool(Vec<SessionInfo>),
     /// The palette confirmed a command this surface does not run, and the label
     /// names which. A typed line the mode refuses arrives the same way.
     ///
@@ -196,6 +207,9 @@ pub(crate) enum LoopMsg {
     SkillsBlock(Vec<DiscoverableSkill>),
     /// The mode read the plugins the session's host loaded or skipped.
     PluginsBlock(Vec<PluginCell>),
+    /// The mode read the active persona's tool catalog, one row per actionable tool: the
+    /// panel takes the composer's place and paints the kernel rows as they are.
+    ToolsBlock(Vec<ToolPermissionRow>),
     /// The mode answered `/help`: the panel paints the rows the loop holds — its own
     /// commands and its own keys.
     Help,
@@ -234,6 +248,8 @@ pub enum LoopPosting {
     SkillsBlock(Vec<DiscoverableSkill>),
     /// The plugins the host loaded or skipped, read for `/plugins`.
     PluginsBlock(Vec<PluginCell>),
+    /// The active persona's tool catalog, read for `/tools`.
+    ToolsBlock(Vec<ToolPermissionRow>),
     /// `/help` was confirmed: the panel paints the rows the loop holds itself.
     Help,
     /// The command this surface does not run, named so the loop states it rather
@@ -253,6 +269,12 @@ pub enum LoopPosting {
     RunTurn(String),
     /// A command the mode serves by opening the picker its pool names.
     Open(SelectorKind),
+    /// The model catalog, read again so the loop's model pool is the fresh one.
+    ModelPool(Vec<ModelPickerOption>),
+    /// The persona catalog, read again so the loop's agent pool is the fresh one.
+    AgentPool(Vec<AgentPickerOption>),
+    /// The session listing, read again so the loop's session pool is the fresh one.
+    SessionPool(Vec<SessionInfo>),
 }
 
 // endregion: --- Types
@@ -301,6 +323,7 @@ impl LoopPosting {
             Self::McpBlock(servers) => LoopMsg::McpBlock(servers),
             Self::SkillsBlock(skills) => LoopMsg::SkillsBlock(skills),
             Self::PluginsBlock(plugins) => LoopMsg::PluginsBlock(plugins),
+            Self::ToolsBlock(rows) => LoopMsg::ToolsBlock(rows),
             Self::Help => LoopMsg::Help,
             Self::CommandUnrun(label) => LoopMsg::CommandUnrun(label),
             Self::Command { rows, usage } => LoopMsg::Command { rows, usage },
@@ -308,8 +331,19 @@ impl LoopPosting {
             Self::Warning(text) => LoopMsg::Warning(text),
             Self::RunTurn(prompt) => LoopMsg::RunTurn(prompt),
             Self::Open(kind) => LoopMsg::Open(kind),
+            Self::ModelPool(models) => LoopMsg::ModelPool(models),
+            Self::AgentPool(agents) => LoopMsg::AgentPool(agents),
+            Self::SessionPool(sessions) => LoopMsg::SessionPool(sessions),
         }
     }
 }
 
 // endregion: --- Impls
+
+// region:    --- Tests
+
+#[cfg(test)]
+#[path = "../../test/tty_loop/msg/tools.rs"]
+mod tools_test;
+
+// endregion: --- Tests

@@ -50,6 +50,9 @@ mod session_refresh;
 #[path = "picker/agent_refresh.rs"]
 mod agent_refresh;
 
+#[path = "picker/models_refresh.rs"]
+mod models_refresh;
+
 #[path = "picker/submit.rs"]
 mod submit;
 

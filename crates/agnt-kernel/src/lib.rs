@@ -29,7 +29,7 @@ pub use plugin::{
 };
 pub use vocabulary::ToolName;
 
-pub use bus::ActiveModel;
+pub use bus::{ActiveModel, ToolPermissionAction, ToolPermissionRow};
 
 pub use records::{
     AutoResolution, CompactionRecord, CompactionSource, ErrorRecord, InferenceId, InferenceRecord,

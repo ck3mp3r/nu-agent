@@ -9,6 +9,7 @@ struct StartupHydrationRuntime {
 
 impl crate::plugin::PluginLoadSource for StartupHydrationRuntime {}
 impl crate::plugin::PluginLoadTarget for StartupHydrationRuntime {}
+impl crate::protocol::ToolPermissionSnapshot for StartupHydrationRuntime {}
 
 impl CoreRuntime for StartupHydrationRuntime {
     async fn execute_turn(

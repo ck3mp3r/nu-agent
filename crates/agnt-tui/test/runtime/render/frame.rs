@@ -82,6 +82,29 @@ fn test_frame_modal_rect_mcps_width_clamp() -> Result<()> {
     Ok(())
 }
 
+/// WHEN the Tools modal resolves its rect, THE rect SHALL match the Mcps
+/// popup's at the same window size.
+#[test]
+fn test_frame_modal_rect_tools_matches_mcps() -> Result<()> {
+    // -- Setup & Fixtures
+    let sizes = [
+        Rect::new(0, 0, 120, 30),
+        Rect::new(0, 0, 60, 30),
+        Rect::new(0, 0, 40, 8),
+    ];
+
+    // -- Exec & Check
+    for area in sizes {
+        let tools = modal_rect_for_panel(area, ModalPanelKind::Tools);
+        let mcps = modal_rect_for_panel(area, ModalPanelKind::Mcps);
+        assert_eq!(
+            tools, mcps,
+            "the Tools popup must resolve like the Mcps popup at {area:?}"
+        );
+    }
+    Ok(())
+}
+
 #[test]
 fn test_frame_modal_rect_other_panels_keep_shared_clamp() -> Result<()> {
     // -- Setup & Fixtures

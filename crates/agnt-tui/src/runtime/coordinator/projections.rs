@@ -62,16 +62,10 @@ impl RuntimeCoordinator {
     }
 
     pub(crate) fn set_skills_projection(&mut self, skills: Vec<ProtocolDiscoverableSkill>) {
-        let mapped = skills
-            .into_iter()
-            .map(|skill| crate::state::DiscoverableSkill {
-                source_priority: skill.source.priority(),
-                source: skill.source.label().to_string(),
-                name: skill.name,
-                description: skill.description,
-            })
-            .collect();
-        self.state.status.mcp.set_discoverable_skills(mapped);
+        self.state
+            .status
+            .mcp
+            .set_discoverable_skills(skill_rows_projection(skills));
     }
 
     pub(crate) fn mark_skills_discovery_failed(&mut self) {
@@ -119,3 +113,23 @@ impl RuntimeCoordinator {
         self.state.status.identity.agent_cycle_names = names;
     }
 }
+
+// region:    --- Functions
+
+/// The protocol skill rows as the surface draws them: one mapping for the boot
+/// path and the refresh path.
+pub(crate) fn skill_rows_projection(
+    skills: Vec<ProtocolDiscoverableSkill>,
+) -> Vec<crate::state::DiscoverableSkill> {
+    skills
+        .into_iter()
+        .map(|skill| crate::state::DiscoverableSkill {
+            source_priority: skill.source.priority(),
+            source: skill.source.label().to_string(),
+            name: skill.name,
+            description: skill.description,
+        })
+        .collect()
+}
+
+// endregion: --- Functions

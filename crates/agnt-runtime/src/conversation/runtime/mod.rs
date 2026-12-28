@@ -12,9 +12,12 @@ mod plugin;
 mod seams;
 mod session;
 mod support;
+mod tool_facts;
+mod tools;
 mod turn;
 
 use support::build_system_preamble;
+use tool_facts::publish_tool_permissions;
 
 // endregion: --- Modules
 

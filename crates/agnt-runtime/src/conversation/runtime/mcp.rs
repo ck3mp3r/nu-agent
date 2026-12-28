@@ -3,6 +3,7 @@
 
 use super::super::managers::{MultiAgentManager, PersonaManager, ProviderManager, ToolManager};
 use super::AgentRuntime;
+use super::publish_tool_permissions;
 use crate::bus::FactRecord;
 use crate::conversation::managers::SessionManager;
 use crate::protocol::McpManagement;
@@ -27,9 +28,14 @@ where
             self.permission_state.clear_session_grants_for_server(name);
         }
         let handle = self.tool_server_handle.clone();
-        self.mcp_state
+        let state = self
+            .mcp_state
             .set_mcp_server_enabled(&handle, name, enabled, self.tools.tool_definitions_mut())
-            .await
+            .await?;
+        // The toggle changed which tools the registry serves, so a Tools panel
+        // that is already open redraws from the new rows.
+        publish_tool_permissions(self, self.bus.facts());
+        Ok(state)
     }
 
     fn attach_mcp_connect_batch(&mut self, batch: McpRuntime) -> Result<(), String> {

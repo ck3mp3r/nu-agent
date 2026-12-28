@@ -1,5 +1,7 @@
 use super::*;
 
+use tokio::sync::mpsc::error::TryRecvError;
+
 // ---------------------------------------------------------------------------
 // abandon_unanswered
 // ---------------------------------------------------------------------------
@@ -465,5 +467,33 @@ async fn blocking_response_drain_applies_the_queued_switch() -> Result<()> {
         }) => assert_eq!(spec, "queued-model", "the queued switch applies now"),
         _ => return Err("the blocking response should drain the queued switch".into()),
     }
+    Ok(())
+}
+
+/// WHEN quit abandons a model picker refresh, THEN the abandonment maps it to `None`.
+#[tokio::test]
+async fn test_abandonment_sends_no_substitute_for_a_model_picker_refresh() -> Result<()> {
+    let mut h = Harness::new();
+    let p = h.parts();
+    let (hand_tx, mut hand_rx) = mpsc::channel(4);
+    let request = UiRequest::RefreshModelPicker {
+        reply: Some(hand_tx),
+    };
+    p.stage.pending_concurrent.push(request);
+    let mut ctx = make_ctx(
+        p.worker_tx,
+        p.blocking_tx,
+        p.concurrent_tx,
+        p.bus,
+        p.ctx_state,
+    );
+    // -- Exec
+    p.stage.abandon_unanswered(&mut ctx).await;
+    // -- Check
+    assert_eq!(hand_rx.try_recv().err(), Some(TryRecvError::Disconnected));
+    let substitute = recv_blocking(p.blocking_rx).is_some()
+        || recv_concurrent(p.concurrent_rx).is_some()
+        || !take_warnings(p.narration_rx).is_empty();
+    assert!(!substitute, "no substitute response and no warning lands");
     Ok(())
 }
