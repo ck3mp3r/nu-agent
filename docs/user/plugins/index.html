@@ -877,9 +877,9 @@ step: the composed text is the prompt the turn runs.</p>
 <h3 id="reserved-names">Reserved names</h3>
 <p>A command's name may not repeat a host slash label: <code>/compact</code>, <code>/uncompact</code>,
 <code>/mcp</code>, <code>/help</code>, <code>/stats</code>, <code>/status</code>, <code>/models</code>, <code>/agent</code>, <code>/new</code>, <code>/session</code>,
-<code>/theme</code>, <code>/skills</code>, <code>/plugins</code>. It may not repeat a name an earlier plugin
-registered in the session either. Either collision skips the plugin, and a skip
-registers none of that plugin's commands.</p>
+<code>/theme</code>, <code>/skills</code>, <code>/plugins</code>, <code>/tools</code>. It may not repeat a name an earlier
+plugin registered in the session either. Either collision skips the plugin, and
+a skip registers none of that plugin's commands.</p>
 <p>A name that is empty, or that already carries the <code>/</code>, fails the load. So does a
 name the same manifest lists twice.</p>
 <p>The parse (<code>crates/agnt-runtime/src/plugin/declaration/mod.rs</code>) rejects the unusable
