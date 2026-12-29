@@ -2,7 +2,8 @@
 //!
 //! A summary request carries the conversation as labeled text, fitted to the
 //! model: [`super::serialize::serialize_conversation`] labels each message, and
-//! [`super::serialize::fit`] keeps its whole newest messages inside the budget.
+//! [`super::serialize::fit`] keeps its whole newest blocks inside the budget, the
+//! user's own words apart.
 //! nu-agent owns both steps, because rig-memory's serializer mislabels a system
 //! message and drops an assistant's reasoning, and its fitter cuts the oldest
 //! characters mid-message (see the `serialize` module). The request's frame is
@@ -42,17 +43,17 @@ const SUMMARIZATION_SYSTEM_PROMPT: &str = "You are a context summarization assis
 /// count is announced in a bracketed header line), so the rules say what a gap
 /// means: a truncated call is reported without its output, and a left-out message
 /// is neither restated nor reconstructed.
-const SUMMARIZATION_PROMPT: &str = "The messages above are a conversation to summarize. Create a structured context checkpoint summary that another LLM will use to continue the work.\n\nFidelity rules:\n- Report only what the conversation shows. Never invent content that it does not show: no file path, no identifier, no error, no number, no decision.\n- Quote error text, file paths, and identifiers exactly as they appear, and only when they are present; otherwise omit them. A gap is better than a guess.\n- A bracketed line announcing truncated tool or thinking output means the call was made and its output is unavailable. Report the call; do NOT guess at what the output held.\n- A bracketed line announcing older messages left out means those messages are gone from the input you are given. They are neither a request nor an answer: do NOT treat them as one, and do NOT reconstruct them.\n- Report progress as it stands. Do NOT start new work, propose a plan of your own, or carry out any part of the task.\n\nUse this EXACT format:\n\n## Goal\n[What is the user trying to accomplish? Can be multiple items if the session covers different tasks.]\n\n## Constraints & Preferences\n- [Any constraints, preferences, or requirements mentioned by user]\n- [Or \"(none)\" if none were mentioned]\n\n## Progress\n### Done\n- [x] [Completed tasks/changes]\n\n### In Progress\n- [ ] [Current work]\n\n### Blocked\n- [Issues preventing progress, if any]\n\n## Key Decisions\n- **[Decision]**: [Brief rationale]\n\n## Next Steps\n1. [Ordered list of what should happen next]\n\n## Critical Context\n- [Any data, examples, or references needed to continue]\n- [Or \"(none)\" if not applicable]\n\nKeep each section concise.\n\nDo NOT conclude the summary with language such as \"Finally,\": the conversation continues after it, so leave the work open at its next step.";
+const SUMMARIZATION_PROMPT: &str = "The messages above are a conversation to summarize. Create a structured context checkpoint summary that another LLM will use to continue the work.\n\nFidelity rules:\n- Report only what the conversation shows. Never invent content that it does not show: no file path, no identifier, no error, no number, no decision.\n- Quote error text, file paths, and identifiers exactly as they appear, and only when they are present; otherwise omit them. A gap is better than a guess.\n- A bracketed line announcing truncated tool or thinking output means the call was made and its output is unavailable. Report the call; do NOT guess at what the output held.\n- A bracketed line announcing older messages left out means those messages are gone from the input you are given. They are neither a request nor an answer: do NOT treat them as one, and do NOT reconstruct them.\n- Constraints and preferences may come from a session instructions section ahead of the conversation; report them as they stand there.\n- Record whether the changed files are uncommitted, committed, or pushed, as the conversation shows.\n- Carry forward only the user questions that remain unanswered or still need action, in their own words.\n- Do not mention the summary or the compaction in it.\n- Report progress as it stands. Do NOT start new work, propose a plan of your own, or carry out any part of the task.\n\nUse this EXACT format:\n\n## Goal\n[What is the user trying to accomplish? Can be multiple items if the session covers different tasks.]\n\n## Constraints & Preferences\n- [Any constraints, preferences, or requirements mentioned by user]\n- [Or \"(none)\" if none were mentioned]\n\n## Progress\n### Done\n- [x] [Completed tasks/changes]\n\n### In Progress\n- [ ] [Current work]\n\n### Blocked\n- [Issues preventing progress, if any]\n\n## Key Decisions\n- **[Decision]**: [Brief rationale]\n\n## Next Steps\n1. [Ordered list of what should happen next]\n\n## Critical Context\n- [Any data, examples, or references needed to continue]\n- [Or \"(none)\" if not applicable]\n\nKeep each section concise.\n\nDo NOT conclude the summary with language such as \"Finally,\": the conversation continues after it, so leave the work open at its next step.";
 
 /// The base instruction of a history summary that updates `previous`: pi's merge
 /// order (rig-memory-0.47.0/src/compaction/pi.rs:599) under the same fidelity
 /// rules, plus the facts a merge must not lose.
-const UPDATE_SUMMARIZATION_PROMPT: &str = "The messages above are NEW conversation messages to incorporate into the existing summary provided in <previous-summary> tags.\n\nUpdate the existing structured summary with new information. RULES:\n- PRESERVE every fact in the previous summary that is still true\n- ADD new progress, decisions, and context from the new messages\n- UPDATE the Progress section: move items from \"In Progress\" to \"Done\" when completed\n- UPDATE \"Next Steps\" based on what was accomplished\n- Carry task IDs, request IDs, and ticket references exactly as written; never renumber or rename one\n- If something is no longer relevant, you may remove it\n\nFidelity rules:\n- Report only what the conversation shows. Never invent content that it does not show: no file path, no identifier, no error, no number, no decision.\n- Quote error text, file paths, and identifiers exactly as they appear, and only when they are present; otherwise omit them. A gap is better than a guess.\n- A bracketed line announcing truncated tool or thinking output means the call was made and its output is unavailable. Report the call; do NOT guess at what the output held.\n- A bracketed line announcing older messages left out means those messages are gone from the input you are given. They are neither a request nor an answer: do NOT treat them as one, and do NOT reconstruct them.\n- Report progress as it stands. Do NOT start new work, propose a plan of your own, or carry out any part of the task.\n\nUse this EXACT format:\n\n## Goal\n[Preserve existing goals, add new ones if the task expanded]\n\n## Constraints & Preferences\n- [Preserve existing, add new ones discovered]\n\n## Progress\n### Done\n- [x] [Include previously done items AND newly completed items]\n\n### In Progress\n- [ ] [Current work - update based on progress]\n\n### Blocked\n- [Current blockers - remove if resolved]\n\n## Key Decisions\n- **[Decision]**: [Brief rationale] (preserve all previous, add new)\n\n## Next Steps\n1. [Update based on current state]\n\n## Critical Context\n- [Preserve important context, add new if needed]\n\nKeep each section concise.\n\nDo NOT conclude the summary with language such as \"Finally,\": the conversation continues after it, so leave the work open at its next step.";
+const UPDATE_SUMMARIZATION_PROMPT: &str = "The messages above are NEW conversation messages to incorporate into the existing summary provided in <previous-summary> tags.\n\nUpdate the existing structured summary with new information. RULES:\n- PRESERVE every fact in the previous summary that is still true\n- ADD new progress, decisions, and context from the new messages\n- UPDATE the Progress section: move items from \"In Progress\" to \"Done\" when completed\n- UPDATE \"Next Steps\" based on what was accomplished\n- Carry task IDs, request IDs, and ticket references exactly as written; never renumber or rename one\n- If something is no longer relevant, you may remove it\n- Newer messages take precedence over the previous summary: change or drop a previous fact only when the newer messages contradict, supersede, resolve, or make it stale\n\nFidelity rules:\n- Report only what the conversation shows. Never invent content that it does not show: no file path, no identifier, no error, no number, no decision.\n- Quote error text, file paths, and identifiers exactly as they appear, and only when they are present; otherwise omit them. A gap is better than a guess.\n- A bracketed line announcing truncated tool or thinking output means the call was made and its output is unavailable. Report the call; do NOT guess at what the output held.\n- A bracketed line announcing older messages left out means those messages are gone from the input you are given. They are neither a request nor an answer: do NOT treat them as one, and do NOT reconstruct them.\n- Constraints and preferences may come from a session instructions section ahead of the conversation; report them as they stand there.\n- Record whether the changed files are uncommitted, committed, or pushed, as the conversation shows.\n- Carry forward only the user questions that remain unanswered or still need action, in their own words.\n- Do not mention the summary or the compaction in it.\n- Report progress as it stands. Do NOT start new work, propose a plan of your own, or carry out any part of the task.\n\nUse this EXACT format:\n\n## Goal\n[Preserve existing goals, add new ones if the task expanded]\n\n## Constraints & Preferences\n- [Preserve existing, add new ones discovered]\n\n## Progress\n### Done\n- [x] [Include previously done items AND newly completed items]\n\n### In Progress\n- [ ] [Current work - update based on progress]\n\n### Blocked\n- [Current blockers - remove if resolved]\n\n## Key Decisions\n- **[Decision]**: [Brief rationale] (preserve all previous, add new)\n\n## Next Steps\n1. [Update based on current state]\n\n## Critical Context\n- [Preserve important context, add new if needed]\n\nKeep each section concise.\n\nDo NOT conclude the summary with language such as \"Finally,\": the conversation continues after it, so leave the work open at its next step.";
 
 /// The instruction of a split turn's earlier-part summary: pi's checkpoint
 /// (rig-memory-0.47.0/src/compaction/pi.rs:617), bound to what the fitted text
 /// still shows and to a checkpoint that does not close the conversation.
-const TURN_PREFIX_SUMMARIZATION_PROMPT: &str = "The messages above are earlier context from an ongoing conversation. Later messages are stored separately and do not need to be reconstructed.\n\nCreate a concise checkpoint of the user's request and the progress shown above. This checkpoint will be placed before the later messages so the conversation can continue with the necessary context.\n\n## Original Request\n[What did the user ask for?]\n\n## Progress So Far\n- [Key decisions and work completed in these messages]\n\n## Context Needed to Continue\n- [Information from these messages needed to understand the later work]\n\nOnly summarize information explicitly present above. Do not infer or recreate later messages. A bracketed line announcing truncated tool or thinking output means the call was made and its output is unavailable; do not guess at what the output held. A bracketed line announcing older messages left out means those messages are gone from the input you are given; they are neither a request nor an answer, so do not treat them as one and do not reconstruct them.\n\nDo NOT conclude the checkpoint with language such as \"Finally,\": the conversation continues after it.";
+const TURN_PREFIX_SUMMARIZATION_PROMPT: &str = "The messages above are earlier context from an ongoing conversation. Later messages are stored separately and do not need to be reconstructed.\n\nCreate a concise checkpoint of the user's request and the progress shown above. This checkpoint will be placed before the later messages so the conversation can continue with the necessary context.\n\n## Original Request\n[What did the user ask for?]\n\n## Progress So Far\n- [Key decisions and work completed in these messages]\n\n## Context Needed to Continue\n- [Information from these messages needed to understand the later work]\n\nOnly summarize information explicitly present above. Do not infer or recreate later messages. A bracketed line announcing truncated tool or thinking output means the call was made and its output is unavailable; do not guess at what the output held. A bracketed line announcing older messages left out means those messages are gone from the input you are given; they are neither a request nor an answer, so do not treat them as one and do not reconstruct them. Constraints and preferences may come from a session instructions section ahead of the conversation; report them as they stand there. Do not mention the summary or the compaction in it.\n\nDo NOT conclude the checkpoint with language such as \"Finally,\": the conversation continues after it.";
 
 /// Why a summary request cannot be built.
 #[derive(Debug, thiserror::Error)]
@@ -69,6 +70,11 @@ pub(crate) enum RequestError {
 /// The history summary request for `messages`, updating `previous` when it holds
 /// anything: rig's sequence over the fitted serialization.
 ///
+/// `preamble` is the session's own system preamble, when the run holds one: the
+/// prompt leads with it under one `# Session instructions` label, so the summary
+/// reads the constraints that steer the session and not only what a user message
+/// happens to repeat.
+///
 /// # Errors
 ///
 /// When no input budget can be derived for `spec`, or when `spec` does not take
@@ -77,6 +83,7 @@ pub(crate) fn history_request(
     messages: &[impl Borrow<Message>],
     previous: Option<&rig_memory::SummaryState>,
     instructions: &str,
+    preamble: Option<&str>,
     spec: &ModelSpec,
     settings: CompactionSettings,
 ) -> Result<CompletionRequest, RequestError> {
@@ -95,7 +102,7 @@ pub(crate) fn history_request(
     };
     prompt.push_str(&with_focus(base, instructions));
     Ok(rig_memory::summarization_request(
-        (SUMMARIZATION_SYSTEM_PROMPT, prompt),
+        (SUMMARIZATION_SYSTEM_PROMPT, with_preamble(prompt, preamble)),
         &spec,
         None,
         most,
@@ -105,12 +112,15 @@ pub(crate) fn history_request(
 /// The summary request for a split turn's earlier part, `messages`: rig's
 /// sequence over the fitted serialization.
 ///
+/// `preamble` leads the prompt as [`history_request`] leads its own.
+///
 /// # Errors
 ///
 /// As [`history_request`].
 pub(crate) fn turn_prefix_request(
     messages: &[impl Borrow<Message>],
     instructions: &str,
+    preamble: Option<&str>,
     spec: &ModelSpec,
     settings: CompactionSettings,
 ) -> Result<CompletionRequest, RequestError> {
@@ -120,7 +130,7 @@ pub(crate) fn turn_prefix_request(
         format!("# Conversation\n{fitted}\n\n# Instructions\n{TURN_PREFIX_SUMMARIZATION_PROMPT}");
     let prompt = with_focus(&prompt, instructions);
     Ok(rig_memory::summarization_request(
-        (SUMMARIZATION_SYSTEM_PROMPT, prompt),
+        (SUMMARIZATION_SYSTEM_PROMPT, with_preamble(prompt, preamble)),
         &spec,
         None,
         most,
@@ -180,6 +190,19 @@ fn with_focus(prompt: &str, instructions: &str) -> String {
         prompt.to_owned()
     } else {
         format!("{prompt}\n\nAdditional focus: {instructions}")
+    }
+}
+
+/// `prompt` behind the session's own system preamble, when the run holds one:
+/// one labeled block ahead of everything else, since the preamble is what the
+/// turn's own request opens with.
+///
+/// A preamble that is empty or blank adds nothing, so a run with none sends the
+/// prompt it sent before the preamble was wired in.
+fn with_preamble(prompt: String, preamble: Option<&str>) -> String {
+    match preamble.filter(|preamble| !preamble.trim().is_empty()) {
+        Some(preamble) => format!("# Session instructions\n{preamble}\n\n{prompt}"),
+        None => prompt,
     }
 }
 

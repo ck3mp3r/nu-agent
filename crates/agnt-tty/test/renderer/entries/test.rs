@@ -201,6 +201,7 @@ pub(super) fn tool(name: &str, arguments: &str, display: Option<Display>) -> Tra
         result: None,
         status: ItemStatus::Done,
         elapsed_millis: None,
+        requested_seconds: None,
     })
 }
 

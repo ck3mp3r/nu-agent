@@ -109,6 +109,44 @@ async fn compact_fits_the_history_request_to_the_models_input_budget() -> Result
     Ok(())
 }
 
+/// WHEN the compactor holds a preamble, THEN the summary request it sends SHALL
+/// lead with that preamble, ahead of the conversation frame.
+#[tokio::test]
+async fn compact_leads_the_summary_request_with_the_compactors_preamble() -> Result<()> {
+    // -- Setup & Fixtures
+    let store = memory_store().await?;
+    seed(&*store)?;
+    let bus = Bus::default();
+    let model = MockCompletionModel::from_stream_turns([vec![
+        MockStreamEvent::Text("preambled summary".to_string()),
+        MockStreamEvent::final_response_with_default_usage(),
+    ]]);
+    let compactor = NuCompactor::new(
+        model.clone().erase(),
+        bus,
+        test_settings(),
+        Some(test_spec()?),
+    );
+    compactor.set_preamble(Some("PREAMBLEMARK: no force pushes".to_string()));
+
+    // -- Exec
+    compactor
+        .compact(Arc::clone(&store), CONV, false, CompactionSource::Auto)
+        .await?;
+
+    // -- Check
+    let requests = model.requests();
+    let history = requests.first().ok_or("the history request is recorded")?;
+    let prompt = request_prompt(history)?;
+    assert!(
+        prompt.starts_with(
+            "# Session instructions\nPREAMBLEMARK: no force pushes\n\n<conversation>\n"
+        ),
+        "the preamble must open the summary prompt, got: {prompt}"
+    );
+    Ok(())
+}
+
 #[test]
 fn test_conversation_compaction_fit_derives_the_input_limit_from_the_window() -> Result<()> {
     // -- Setup & Fixtures: a model that declares no `limit.input` row.
@@ -150,6 +188,7 @@ fn test_conversation_compaction_fit_unknown_window_fails_named() -> Result<()> {
         &[Message::user("only message")],
         None,
         "",
+        None,
         &spec,
         test_settings(),
     );
@@ -167,16 +206,18 @@ fn test_conversation_compaction_fit_unknown_window_fails_named() -> Result<()> {
 
 #[test]
 fn test_conversation_compaction_fit_bounds_the_prompt_without_an_input_row() -> Result<()> {
-    // -- Setup & Fixtures: a slice far over the derived budget.
+    // -- Setup & Fixtures: a slice far over the derived budget, whose oldest
+    // block is an assistant block so the budget walk, not the user-text
+    // admission, decides what the head is.
     let spec = small_window_spec()?;
     let filler = "x".repeat(20_000);
     let messages = [
-        Message::user(format!("OLDESTMARK {filler}")),
+        Message::assistant(format!("OLDESTMARK {filler}")),
         Message::assistant("TAILMARK answer"),
     ];
 
     // -- Exec
-    let request = summary::history_request(&messages, None, "", &spec, test_settings())?;
+    let request = summary::history_request(&messages, None, "", None, &spec, test_settings())?;
 
     // -- Check: the None-limit branch allows 400_000 characters; the derived one
     // allows (5_424 - 2_712) * 3.
@@ -206,7 +247,7 @@ fn test_conversation_compaction_fit_matches_rigs_own_request_when_the_slice_fits
     ];
 
     // -- Exec
-    let ours = summary::history_request(&messages, None, "", &spec, test_settings())?;
+    let ours = summary::history_request(&messages, None, "", None, &spec, test_settings())?;
     let rigs = rig_memory::summary_request(&messages, (None, ""), &spec, None)
         .map_err(|e| format!("rig's builder must build: {e}"))?;
 

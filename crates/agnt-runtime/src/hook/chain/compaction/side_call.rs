@@ -15,6 +15,7 @@ use agnt_kernel::CompactionSource;
 
 use super::super::PendingSummary;
 use crate::conversation::compaction::compactor::NuCompactor;
+use crate::conversation::compaction::file_ops;
 
 /// Prepare the summary alone, ask `model` for it, and stash it for the executor.
 ///
@@ -46,10 +47,11 @@ pub(super) async fn plan_alone(
     compactor.emit_started(source).await;
     match compactor.summarize(model, &preparation, spec, source).await {
         Ok(reply) => {
+            let files = file_ops::file_lists(&preparation.replaces, preparation.previous.as_ref());
             let state = SummaryState {
                 summary: String::new(),
-                read_files: preparation.files.read_files,
-                modified_files: preparation.files.modified_files,
+                read_files: files.read_files,
+                modified_files: files.modified_files,
             };
             pending.stash_side_call(preparation.replaces, state, source, reply);
             true

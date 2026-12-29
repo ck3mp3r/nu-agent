@@ -47,6 +47,57 @@ fn test_state_tool_settle_measure_lands_on_the_entry() -> Result<()> {
     Ok(())
 }
 
+/// WHILE a `nu` call runs live, THE rail SHALL print the bound it was given;
+/// WHEN a replay folds the same call, THE rail SHALL print no timing at all.
+#[test]
+fn test_state_tool_running_nu_rail_prints_the_bound_only_when_live() -> Result<()> {
+    // -- Setup & Fixtures: a live dispatch, and the same record replayed.
+    let arguments = r#"{"command":"ls","timeout_seconds":30}"#;
+    let mut live = AppState::default();
+    let mut replayed = AppState::default();
+
+    // -- Exec
+    reduce_ui(&mut live, started("nu", arguments));
+    replayed.replay_records([started("nu", arguments)]);
+
+    // -- Check: the live entry carries the bound and prints it as the hourglass.
+    let entry = tool_entry_at(&live, 0)?;
+    assert_eq!(
+        entry.requested_seconds,
+        Some(30),
+        "the live bound is stamped"
+    );
+    let row: String = entry
+        .call_rows()
+        .first()
+        .ok_or("the entry draws its rail row")?
+        .spans
+        .iter()
+        .map(|span| span.text.as_str())
+        .collect();
+    assert_eq!(
+        row, "nu · \u{231b}\u{fe0e} 30s",
+        "the live rail reads its bound"
+    );
+
+    // -- Check: the replayed entry carries no bound and prints no timing.
+    let entry = tool_entry_at(&replayed, 0)?;
+    assert_eq!(
+        entry.requested_seconds, None,
+        "a replayed entry carries no bound"
+    );
+    let row: String = entry
+        .call_rows()
+        .first()
+        .ok_or("the entry draws its rail row")?
+        .spans
+        .iter()
+        .map(|span| span.text.as_str())
+        .collect();
+    assert_eq!(row, "nu", "a replayed rail reads the name alone");
+    Ok(())
+}
+
 // ---------------------------------------------------------------------------
 // In-place tool entry mutation (task 7ab65c6a)
 // ---------------------------------------------------------------------------

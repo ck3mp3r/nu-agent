@@ -49,6 +49,7 @@ fn tool_row_matches_the_entry_model() -> Result<()> {
         result: None,
         status: ItemStatus::Done,
         elapsed_millis: Some(3),
+        requested_seconds: None,
     });
 
     // -- Exec

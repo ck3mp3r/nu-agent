@@ -48,6 +48,7 @@ fn gutter_coordinator() -> Result<RuntimeCoordinator> {
             result: None,
             status: ItemStatus::InProgress,
             elapsed_millis: None,
+            requested_seconds: None,
         }));
     coord
         .state

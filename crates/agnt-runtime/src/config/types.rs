@@ -109,7 +109,7 @@ pub struct ModelRoleConfig {
     pub context_warning_threshold: Option<f32>,
     /// Additional provider-specific parameters forwarded verbatim to the completion request.
     pub additional_params: Option<serde_json::Value>,
-    /// Read timeout for HTTP streaming responses in seconds (default: 30).
+    /// Read timeout for HTTP streaming responses in seconds (default: 120).
     pub read_timeout_secs: Option<u64>,
     /// Max retry attempts for transient errors. None = 3.
     pub max_retries: Option<u8>,
@@ -307,9 +307,9 @@ pub struct Config {
     /// Resolved system preamble to prepend before prompt/context
     pub preamble: Option<String>,
 
-    /// Read timeout for HTTP streaming responses in seconds (default: 30).
+    /// Read timeout for HTTP streaming responses in seconds (default: 120).
     /// Only fires when no bytes are received for this duration — safe for long
-    /// but active LLM responses. Set to 0 to disable. None = use default (30s).
+    /// but active LLM responses. Set to 0 to disable. None = use default (120s).
     pub read_timeout_secs: Option<u64>,
 
     /// Maximum bytes of a single tool result before truncation.
@@ -354,7 +354,7 @@ pub struct Config {
     /// Maximum tool calls allowed per sub-turn (single LLM response).
     /// Defense against models that ignore `parallel_tool_calls: false` and emit
     /// many tool calls in one response, causing oversized follow-up requests.
-    /// None = use default (10). Some(0) = unlimited.
+    /// None = use default (25). Some(0) = unlimited.
     pub max_tool_calls_per_subturn: Option<usize>,
 
     /// Additional provider-specific parameters forwarded verbatim to the

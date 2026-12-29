@@ -3,6 +3,35 @@
 # Full provider list: run `agent models list`
 # API keys: run `agent provider auth login <provider>` (stored in the OS keychain, not here)
 
+# ─── Run mode and appearance ──────────────────────────────
+# Top-level keys. A key left commented keeps its built-in default.
+#
+# mode — the surface the run starts in: tui, tty, or headless.
+# Precedence: --mode > AGENT_MODE > this key > built-in "tui".
+# mode = "tui"
+#
+# theme — the default TUI theme, a kebab-case name. Unknown values are ignored.
+# theme = "catppuccin-frappe"
+#
+# clipboard_mode — the clipboard backend a transcript copy writes through:
+# auto, native, or osc52. --clipboard outranks it.
+# clipboard_mode = "auto"
+#
+# highlight_languages — languages the transcript renderer highlights: a list, or
+# ["all"] for every syntax syntect carries.
+# highlight_languages = ["all"]
+#
+# a2a_enabled — reported to plugins as a2a-enabled. It switches nothing on
+# in-process; the mode decides which entry points serve A2A.
+# a2a_enabled = false
+#
+# on_prompt_budget_tokens — token budget the plugins' on_prompt handlers may fill.
+# on_prompt_budget_tokens = 4096
+#
+# cmd_timeout_secs — timeout in seconds for a cmd: reference. The
+# AGENT_CMD_TIMEOUT_SECS variable outranks it.
+# cmd_timeout_secs = 30  # per-cmd:-reference call timeout
+
 {{ACTIVE_MODEL}}
 
 # ─── Templates ───────────────────────────────────────────
@@ -122,5 +151,38 @@
 # [mcp.api.auth]
 # type = "oauth"
 # # run: agent mcp auth login my-api
+
+# ─── Compaction ───────────────────────────────────────────
+# Conversation compaction. The block accepts exactly these three keys, and a
+# key outside them fails the load as unknown. A key left out keeps its default.
+#
+# [compaction]
+# enabled = true               # compact on its own near the window, and after a request the provider refused as too long
+# reserve_tokens = 16384       # tokens of the model's input limit kept free for the reply
+# keep_recent_tokens = 20000   # about how many tokens of the newest messages stay as they are
+
+# ─── Agents ───────────────────────────────────────────────
+# Built-in persona availability, and the persona a run starts on.
+#
+# [agents]
+# planner_enabled = true
+# maker_enabled = true
+# default = "planner"          # default persona at startup
+# fallback = "coder"           # optional .agents/<name>.md persona when the default built-in is disabled
+
+# ─── Session store ────────────────────────────────────────
+# The backend the session store writes through. Precedence:
+# --store > AGENT_SESSION_STORE_TYPE > this key > sqlite.
+#
+# [session_store]
+# store_type = "sqlite"        # "sqlite" (default) or "memory" (nothing persists)
+
+# ─── Plugins ──────────────────────────────────────────────
+# Where a session discovers its plugins, and the deadline one handler is bounded
+# by. path is relative to this file's directory, or absolute; omit it for ./plugins.
+#
+# [plugins]
+# path = "plugins"
+# exec_timeout = 10000         # wall-clock bound one plugin lifecycle handler may take, in milliseconds
 
 # Run `agent models sync` then `agent models list` to see all available providers.

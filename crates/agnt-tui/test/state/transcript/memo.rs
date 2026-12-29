@@ -247,5 +247,6 @@ fn diff_tool_entry() -> TranscriptEntry {
         result: Some(display),
         status: ItemStatus::Done,
         elapsed_millis: None,
+        requested_seconds: None,
     })
 }

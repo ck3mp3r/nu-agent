@@ -31,7 +31,7 @@ use std::collections::{BTreeSet, HashMap};
 
 use agnt_kernel::{
     A2aTaskRecord, ExternalTaskState, InferenceId, NoticeKind as RecordNotice, PromptStamps,
-    SessionRecord, ToolCall, ToolCallId, ToolRecord,
+    SessionLifecycle, SessionRecord, ToolCall, ToolCallId, ToolRecord,
 };
 
 use crate::transcript::entry::TranscriptEntry;
@@ -163,6 +163,11 @@ pub struct TranscriptFold {
     /// lane are independent publications, so a card can reach this fold ahead of
     /// the `Started` record it belongs to; it lands when that record folds.
     pending_cards: HashMap<ToolCallId, Card>,
+    /// Whether the records folding now are a replayed log — a hydration or a
+    /// session switch — rather than this process's live run. A replayed entry
+    /// keeps no timing: the bound a call ran under is the live run's reading
+    /// alone.
+    replay: bool,
 }
 
 // endregion: --- Types
@@ -189,6 +194,9 @@ impl TranscriptFold {
     {
         if !list.claim() {
             return FoldReport::NONE;
+        }
+        if let SessionRecord::Session(lifecycle) = record {
+            self.stamp_lifecycle(lifecycle);
         }
         match record {
             SessionRecord::Prompt(prompt) => {
@@ -358,11 +366,35 @@ impl TranscriptFold {
         self.tools.clear();
         self.pending_cards.clear();
     }
+
+    /// Mark the records folding now as a replayed log, or as this process's own
+    /// live run.
+    ///
+    /// A surface that replays a stored log for its own reasons says so here; the
+    /// record stream's own session boundaries say it too, so a fold that never
+    /// calls this still reads a hydrated start as a replay.
+    pub fn set_replay(&mut self, replay: bool) {
+        self.replay = replay;
+    }
 }
 
 // endregion: --- Fold
 
 // region:    --- Support
+
+/// Take the liveness a session boundary names: a hydrated start and a session
+/// switch replay a stored log, a fresh start is this process's own run.
+impl TranscriptFold {
+    fn stamp_lifecycle(&mut self, lifecycle: &SessionLifecycle) {
+        match lifecycle {
+            SessionLifecycle::Started { hydrated, .. } => self.replay = *hydrated,
+            SessionLifecycle::Switched { .. } => self.replay = true,
+            SessionLifecycle::Ended { .. }
+            | SessionLifecycle::AgentSwitched { .. }
+            | SessionLifecycle::ModelSwitched { .. } => {}
+        }
+    }
+}
 
 /// The single user row a surface draws for a peer task that reached a terminal
 /// state: this drawer's family prefix, the task's short id, the peer's label and

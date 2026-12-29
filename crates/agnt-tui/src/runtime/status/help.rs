@@ -63,12 +63,15 @@ impl TuiView for PickerOption {
             Span::raw(marker)
         };
         let mut spans = match &self.payload {
+            // The list sits over the dimmed transcript, so its own rows read at
+            // full contrast: the command in the bright input ink, its summary in
+            // the muted one, and no dim on either.
             PickerPayload::Slash { command, .. } => vec![
                 marker_span,
                 Span::raw(" "),
-                Span::styled(command.label().to_string(), ctx.theme.subtle_meta),
+                Span::styled(command.label().to_string(), ctx.theme.input_text),
                 Span::raw(" — "),
-                Span::styled(command.summary().to_string(), ctx.theme.tool_meta),
+                Span::styled(command.summary().to_string(), ctx.theme.subtle_meta),
             ],
             // A plugin row names its label and the sentence the host published
             // beside it: one hint, cut at the popup's width, never wrapped.
@@ -81,11 +84,11 @@ impl TuiView for PickerOption {
                 let mut row_spans = vec![
                     marker_span,
                     Span::raw(" "),
-                    Span::styled(label, ctx.theme.subtle_meta),
+                    Span::styled(label, ctx.theme.input_text),
                 ];
                 if let Some(hint) = hint {
                     row_spans.push(Span::raw(" — "));
-                    row_spans.push(Span::styled(hint, ctx.theme.tool_meta));
+                    row_spans.push(Span::styled(hint, ctx.theme.subtle_meta));
                 }
                 row_spans
             }

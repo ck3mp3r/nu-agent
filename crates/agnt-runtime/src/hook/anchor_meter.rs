@@ -1,5 +1,5 @@
 //! The compaction trigger's meter: the usage a provider reported for the last
-//! reply and the entry it counted through.
+//! reply, the entry it counted through, and the request's fixed inputs.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -15,9 +15,14 @@ use rig_memory::Anchor;
 /// through. The cells that make the pair are kept together so the decision reads
 /// one consistent pair and the completion that settles writes the usage the
 /// decision's entry describes.
+///
+/// The request's fixed inputs sit beside them, in a cell of their own: the
+/// session's system preamble and its visible tool definitions, which no
+/// compaction rewrites and so no reset forgets.
 #[derive(Clone, Default)]
 pub struct AnchorMeter {
     cell: Arc<Mutex<MeterCell>>,
+    fixed: Arc<Mutex<FixedInputs>>,
 }
 
 /// The values the decision and the settled completion hand each other.
@@ -27,6 +32,17 @@ struct MeterCell {
     anchor: Option<Anchor>,
     /// The last entry of the conversation that request sent.
     through: Option<MessageId>,
+}
+
+/// The parts of the next request that are no message: the session's system
+/// preamble and its tool definitions, as JSON.
+#[derive(Clone, Default)]
+struct FixedInputs {
+    /// The session's system preamble, `None` when the run carries none.
+    system: Option<String>,
+    /// The visible tool definitions, serialized as JSON, `None` when the agent
+    /// exposes no tool.
+    tools: Option<String>,
 }
 
 // endregion: --- Types
@@ -56,11 +72,30 @@ impl AnchorMeter {
         }
     }
 
+    /// Record the next request's fixed inputs: the session's system preamble,
+    /// and the visible tool definitions as JSON.
+    ///
+    /// The runtime sets them where a turn composes both, so the trigger's
+    /// estimate describes the request the agent sends and not its messages
+    /// alone. `None` is an input the run does not carry.
+    pub(crate) fn set_fixed_inputs(&self, system: Option<String>, tools: Option<String>) {
+        let mut fixed = self.lock_fixed();
+        *fixed = FixedInputs { system, tools };
+    }
+
+    /// The next request's fixed inputs, as the runtime last set them.
+    pub(crate) fn fixed_inputs(&self) -> (Option<String>, Option<String>) {
+        let fixed = self.lock_fixed();
+        (fixed.system.clone(), fixed.tools.clone())
+    }
+
     /// Forget the anchor: a compaction rewrote the context, so the reported
     /// usage no longer describes what the next request sends.
     ///
     /// A switch to another session resets it too: a count belongs to one
-    /// conversation, so it never survives a switch to another.
+    /// conversation, so it never survives a switch to another. The fixed
+    /// inputs stay: a compaction rewrites messages, never the preamble or the
+    /// tool definitions.
     pub fn reset(&self) {
         *self.lock_cell() = MeterCell::default();
     }
@@ -68,6 +103,11 @@ impl AnchorMeter {
     /// The cell, recovered if a writer panicked mid-update.
     fn lock_cell(&self) -> MutexGuard<'_, MeterCell> {
         self.cell.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The fixed inputs, recovered if a writer panicked mid-update.
+    fn lock_fixed(&self) -> MutexGuard<'_, FixedInputs> {
+        self.fixed.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 

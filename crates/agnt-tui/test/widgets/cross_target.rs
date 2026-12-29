@@ -197,6 +197,7 @@ fn tool(name: &str, display: Option<Display>) -> TranscriptEntry {
         result: None,
         status: ItemStatus::Done,
         elapsed_millis: None,
+        requested_seconds: None,
     })
 }
 

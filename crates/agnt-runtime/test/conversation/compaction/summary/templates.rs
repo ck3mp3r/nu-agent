@@ -7,152 +7,25 @@
 //! `summary::history_request` and `summary::turn_prefix_request` build: the
 //! system message in `chat_history[0]`, the prompt in the message after it.
 
-use crate::conversation::compaction::compactor::resolve_model_spec;
-use crate::conversation::compaction::summary;
-use crate::types::{Message, UserContent};
-use rig::catalog::ModelSpec;
-use rig::completion::CompletionRequest;
-use rig_memory::{CompactionSettings, SummaryState};
+use super::summary_support_test::{
+    BRACKET_CLAUSES, FIDELITY_RULES, SECTIONS, assert_in_order, history_request, prompt_text,
+    system_text, turn_prefix_request, update_request,
+};
 
 /// Test result alias per AGENTS.md: tests use `.ok_or("...")?`.
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
-// region:    --- Test Support
-
-/// The spec every request is built against: a registered provider with a window
-/// wide enough for the default reserve and the summary budget.
-fn test_spec() -> Result<ModelSpec> {
-    resolve_model_spec("openai", "gpt-4o", Some(200_000), Some(1_024), None)
-        .ok_or_else(|| "openai should resolve to a registered provider id".into())
-}
-
-/// A short slice whose serialized form fits the spec, so no fit rule fires.
-fn slice() -> [Message; 2] {
-    [
-        Message::user("first question"),
-        Message::assistant("first answer"),
-    ]
-}
-
-/// A previous summary, as the update path receives it.
-fn previous() -> SummaryState {
-    SummaryState {
-        summary: "## Goal\nShip the resolver fix".to_owned(),
-        ..SummaryState::default()
-    }
-}
-
-/// The history request for `slice()` with no previous summary.
-fn history_request() -> Result<CompletionRequest> {
-    Ok(summary::history_request(
-        &slice(),
-        None,
-        "",
-        &test_spec()?,
-        CompactionSettings::default(),
-    )?)
-}
-
-/// The history request for `slice()` updating `previous()`.
-fn update_request() -> Result<CompletionRequest> {
-    let previous = previous();
-    Ok(summary::history_request(
-        &slice(),
-        Some(&previous),
-        "",
-        &test_spec()?,
-        CompactionSettings::default(),
-    )?)
-}
-
-/// The turn-prefix request for `slice()`.
-fn turn_prefix_request() -> Result<CompletionRequest> {
-    Ok(summary::turn_prefix_request(
-        &slice(),
-        "",
-        &test_spec()?,
-        CompactionSettings::default(),
-    )?)
-}
-
-/// The system message's text: `chat_history[0]`,
-fn system_text(request: &CompletionRequest) -> Result<String> {
-    let system = request
-        .chat_history
-        .first()
-        .ok_or("chat_history non-empty")?;
-    let Message::System { content } = &**system else {
-        return Err(format!("expected Message::System first, got {system:?}").into());
-    };
-    Ok(content.clone())
-}
-
-/// The user prompt's text: the last `chat_history` message.
-fn prompt_text(request: &CompletionRequest) -> Result<String> {
-    let prompt = request
-        .chat_history
-        .last()
-        .ok_or("chat_history non-empty")?;
-    let Message::User { content } = &**prompt else {
-        return Err(format!("expected Message::User last, got {prompt:?}").into());
-    };
-    Ok(content
-        .iter()
-        .filter_map(|c| match c {
-            UserContent::Text(t) => Some(t.text.clone()),
-            _ => None,
-        })
-        .collect::<Vec<_>>()
-        .join(" "))
-}
-
-/// Assert `needles` each occur in `haystack`, in this order.
-fn assert_in_order(haystack: &str, needles: &[&str]) -> Result<()> {
-    let mut from = 0;
-    for needle in needles {
-        let at = haystack
-            .get(from..)
-            .and_then(|rest| rest.find(needle))
-            .ok_or_else(|| format!("expected {needle:?} after byte {from} in:\n{haystack}"))?;
-        from += at + needle.len();
-    }
-    Ok(())
-}
-
-/// The six pi sections, in pi's order.
-const SECTIONS: [&str; 9] = [
-    "## Goal",
-    "## Constraints & Preferences",
-    "## Progress",
-    "### Done",
-    "### In Progress",
-    "### Blocked",
-    "## Key Decisions",
-    "## Next Steps",
-    "## Critical Context",
+/// The workflow-state rules the two history templates carry: what became of the
+/// files, which questions are still open, and no word about the compaction.
+const WORKFLOW_RULES: [&str; 3] = [
+    "Record whether the changed files are uncommitted, committed, or pushed",
+    "Carry forward only the user questions that remain unanswered",
+    "Do not mention the summary or the compaction in it",
 ];
 
-/// The rules both written templates carry verbatim.
-const FIDELITY_RULES: [&str; 4] = [
-    "Quote error text, file paths, and identifiers exactly",
-    "otherwise omit them",
-    "Never invent content",
-    "Do NOT start new work",
-];
-
-/// The two bracket clause forms every template carries: truncated tool or
-/// thinking output, and older messages left out of the fitted input.
-const BRACKET_CLAUSES: [&str; 7] = [
-    "A bracketed line announcing truncated tool or thinking output",
-    "the call was made and its output is unavailable",
-    "guess at what the output held",
-    "A bracketed line announcing older messages left out",
-    "those messages are gone from the input you are given",
-    "neither a request nor an answer",
-    "reconstruct them",
-];
-
-// endregion: --- Test Support
+/// The update template's reconciliation rule: a newer message outranks the
+/// previous summary it contradicts.
+const RECONCILIATION_RULE: &str = "Newer messages take precedence over the previous summary";
 
 /// WHEN `summary::history_request` is called with no previous summary, THEN the
 /// system message SHALL forbid continuing the conversation and SHALL frame the
@@ -371,6 +244,72 @@ fn test_conversation_compaction_summary_requests_keep_the_fit_frame_and_no_focus
         assert!(
             !prompt.contains("Additional focus:"),
             "empty instructions must add no focus stanza, got: {prompt}"
+        );
+    }
+    Ok(())
+}
+
+/// WHEN the history or update template is built, THEN it SHALL record workflow
+/// state, carry only open questions forward, and never mention the compaction.
+#[test]
+fn test_conversation_compaction_summary_history_templates_carry_the_workflow_rules() -> Result<()> {
+    // -- Setup & Fixtures
+    let requests = [history_request()?, update_request()?];
+
+    // -- Exec & Check
+    for request in &requests {
+        let prompt = prompt_text(request)?;
+        for clause in WORKFLOW_RULES {
+            assert!(
+                prompt.contains(clause),
+                "the template must carry {clause:?}, got: {prompt}"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// WHEN the update template is built, THEN it SHALL let newer messages outrank
+/// the previous summary; the history and turn-prefix templates SHALL NOT carry
+/// that rule.
+#[test]
+fn test_conversation_compaction_summary_update_template_reconciles_newer_messages() -> Result<()> {
+    // -- Setup & Fixtures
+    let update = prompt_text(&update_request()?)?;
+    let history = prompt_text(&history_request()?)?;
+    let prefix = prompt_text(&turn_prefix_request()?)?;
+
+    // -- Check
+    assert!(
+        update.contains(RECONCILIATION_RULE),
+        "the update template must carry the reconciliation rule, got: {update}"
+    );
+    for (name, prompt) in [("history", &history), ("turn-prefix", &prefix)] {
+        assert!(
+            !prompt.contains(RECONCILIATION_RULE),
+            "the {name} template must not carry the reconciliation rule, got: {prompt}"
+        );
+    }
+    Ok(())
+}
+
+/// WHEN the turn-prefix template is built, THEN it SHALL forbid mentioning the
+/// compaction, and SHALL NOT carry the workflow-state or open-questions rules.
+#[test]
+fn test_conversation_compaction_summary_turn_prefix_template_carries_only_the_silent_rule()
+-> Result<()> {
+    // -- Setup & Fixtures
+    let prompt = prompt_text(&turn_prefix_request()?)?;
+
+    // -- Check
+    assert!(
+        prompt.contains(WORKFLOW_RULES[2]),
+        "the turn-prefix template must forbid mentioning the compaction, got: {prompt}"
+    );
+    for clause in [WORKFLOW_RULES[0], WORKFLOW_RULES[1]] {
+        assert!(
+            !prompt.contains(clause),
+            "the turn-prefix template must not carry {clause:?}, got: {prompt}"
         );
     }
     Ok(())

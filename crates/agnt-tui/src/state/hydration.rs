@@ -62,6 +62,10 @@ impl AppState {
     /// consumed and dropped.
     pub(crate) fn replay_records(&mut self, records: impl IntoIterator<Item = SessionRecord>) {
         let cancel_controller = CancelController::default();
+        // The log's records are a replay, not this process's live run: an entry
+        // they fold keeps no timing, whatever the record stream's session
+        // boundary says.
+        self.record_fold.set_replay(true);
         for record in records {
             match &record {
                 // The records whose fold the log cannot carry as-is. One the replay
@@ -94,5 +98,6 @@ impl AppState {
             self.discard_pending_events(&cancel_controller);
             while self.take_next_launch_request().is_some() {}
         }
+        self.record_fold.set_replay(false);
     }
 }

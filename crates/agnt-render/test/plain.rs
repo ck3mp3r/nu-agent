@@ -206,6 +206,7 @@ fn tool_entry(path: &str, preview: Display) -> TranscriptEntry {
         result: None,
         status: ItemStatus::Done,
         elapsed_millis: None,
+        requested_seconds: None,
     })
 }
 
@@ -222,6 +223,7 @@ fn plugin_entry(preview: Option<Display>) -> TranscriptEntry {
         result: None,
         status: ItemStatus::Done,
         elapsed_millis: None,
+        requested_seconds: None,
     })
 }
 

@@ -14,7 +14,7 @@ use ratatui::{
 use super::paint_popup_backdrop;
 use crate::rendering::theme::TuiTheme;
 use crate::runtime::render::frame::{ModalPanelKind, modal_rect_for_panel};
-use crate::runtime::render::render_modal_frame;
+use crate::runtime::render::{render_modal_frame, render_modal_frame_over};
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -278,6 +278,41 @@ fn test_popup_backdrop_covers_every_modal_panel_kind() -> Result<()> {
             usize::from(SWEEP_WIDTH * SWEEP_HEIGHT - popup.width * popup.height),
             "{kind:?} dims every cell outside its {popup:?} popup"
         );
+    }
+    Ok(())
+}
+
+/// WHEN a popup frame draws over one region, THEN only that region SHALL dim:
+/// every cell of it outside the popup carries the backdrop style, the cells
+/// under it keep their own style, and the popup rect stays undimmed.
+#[test]
+fn test_popup_backdrop_over_a_region_dims_that_region_alone() -> Result<()> {
+    // -- Setup & Fixtures: a transcript band above a composer band, and a list
+    // popup that reaches across both.
+    let theme = TuiTheme::default();
+    let screen = Rect::new(0, 0, WIDTH, HEIGHT);
+    let transcript = Rect::new(0, 0, WIDTH, 5);
+    let popup = Rect::new(2, 2, 10, 4);
+    let mut terminal = Terminal::new(TestBackend::new(WIDTH, HEIGHT))?;
+
+    // -- Exec
+    terminal.draw(|frame| {
+        frame.render_widget(Block::default().style(transcript_style()), screen);
+        render_modal_frame_over(frame, popup, "Commands", &theme, transcript);
+    })?;
+    let buffer = terminal.backend().buffer();
+
+    // -- Check: the transcript dims outside the popup, and nowhere else does.
+    for y in screen.top()..screen.bottom() {
+        for x in screen.left()..screen.right() {
+            let dim = buffer[(x, y)].modifier.contains(Modifier::DIM);
+            let position = Position::new(x, y);
+            let expected = transcript.contains(position) && !popup.contains(position);
+            assert_eq!(
+                dim, expected,
+                "the cell ({x}, {y}) dims exactly when it sits in the transcript outside the popup"
+            );
+        }
     }
     Ok(())
 }

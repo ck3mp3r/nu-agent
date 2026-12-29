@@ -84,6 +84,7 @@ impl Gallery {
                     result: None,
                     status: ItemStatus::Done,
                     elapsed_millis: None,
+                    requested_seconds: None,
                 }),
             },
             GallerySample {
@@ -118,6 +119,7 @@ impl Gallery {
                     }),
                     status: ItemStatus::Done,
                     elapsed_millis: None,
+                    requested_seconds: None,
                 }),
             },
             GallerySample {
@@ -192,6 +194,7 @@ impl Gallery {
                     }),
                     status: ItemStatus::Done,
                     elapsed_millis: None,
+                    requested_seconds: None,
                 }),
             },
             GallerySample {

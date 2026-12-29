@@ -28,6 +28,7 @@ fn test_entry_tool_entry_carries_call_preview_result_and_status() -> Result<()> 
         result: None,
         status: ItemStatus::InProgress,
         elapsed_millis: None,
+        requested_seconds: None,
     });
 
     // -- Exec & Check
@@ -97,44 +98,65 @@ fn test_entry_message_task_notice_banner_payloads() -> Result<()> {
     Ok(())
 }
 
-/// The `nu` rail's timing line is a settle-time fact: a call that carries a
-/// measure prints the measured time alone, and one that carries none — the call
-/// still running, at the gate, or a replayed session — prints no timing at all,
-/// because the bound the command was allowed is not a reading. A `nu` call that
-/// names no command, and every other tool, has no timing line here.
+/// The `nu` rail's timing line reads three ways: a call the producer measured
+/// prints `⏱ {measured}`, a call still running live prints the hourglass — the
+/// exact two-codepoint sequence U+231B HOURGLASS and U+FE0E, the
+/// text-presentation selector — with the bound it was given, and a call that
+/// carries neither, a settled call with no measure or a replayed session, prints
+/// no timing at all. A `nu` call that names no command, and every other tool, has
+/// no timing line here.
 #[test]
-fn test_entry_nu_summary_prints_only_a_measure() -> Result<()> {
-    // -- Setup & Fixtures: one `nu` entry per measure the drawer can see.
-    let nu = |arguments: &str, elapsed_millis: Option<u64>| ToolEntry {
+fn test_entry_nu_summary_prints_the_measure_or_the_bound() -> Result<()> {
+    // -- Setup & Fixtures: one `nu` entry per timing the drawer can see.
+    let nu = |arguments: &str, elapsed_millis: Option<u64>, requested: Option<u64>| ToolEntry {
         call: ToolCall::new(ToolName("nu".to_string()), ToolSource::Builtin, arguments),
         preview: None,
         result: None,
         status: ItemStatus::Done,
         elapsed_millis,
+        requested_seconds: requested,
     };
     let cases = [
         (
-            nu(r#"{"command":"ls","timeout_seconds":30}"#, Some(1_200)),
+            nu(
+                r#"{"command":"ls","timeout_seconds":30}"#,
+                Some(1_200),
+                None,
+            ),
             Some("⏱ 1.2s".to_string()),
             "a settled call prints the producer's measure alone",
         ),
         (
-            nu(r#"{"command":"ls","timeout_seconds":30}"#, None),
-            None,
-            "a call with no measure prints no timing, not the bound it was given",
+            nu(
+                r#"{"command":"ls","timeout_seconds":30}"#,
+                Some(1_200),
+                Some(30),
+            ),
+            Some("⏱ 1.2s".to_string()),
+            "the measure outranks the bound once the call settled",
         ),
         (
-            nu(r#"{"command":"ls"}"#, Some(2_500)),
+            nu(r#"{"command":"ls","timeout_seconds":30}"#, None, Some(30)),
+            Some("\u{231b}\u{fe0e} 30s".to_string()),
+            "a call still running live prints the bound it was given",
+        ),
+        (
+            nu(r#"{"command":"ls"}"#, None, Some(120)),
+            Some("\u{231b}\u{fe0e} 120s".to_string()),
+            "a running call naming no bound prints the shared default",
+        ),
+        (
+            nu(r#"{"command":"ls","timeout_seconds":30}"#, None, None),
+            None,
+            "a call with no measure and no bound prints no timing",
+        ),
+        (
+            nu(r#"{"command":"ls"}"#, Some(2_500), None),
             Some("⏱ 2.5s".to_string()),
             "a call naming no bound still prints its own measure",
         ),
         (
-            nu(r#"{"command":"ls"}"#, None),
-            None,
-            "a call naming no bound prints no timing either",
-        ),
-        (
-            nu(r#"{"script":"ls"}"#, Some(1_200)),
+            nu(r#"{"script":"ls"}"#, Some(1_200), Some(30)),
             None,
             "a call naming no command keeps the arrowed summary",
         ),
@@ -156,8 +178,45 @@ fn test_entry_nu_summary_prints_only_a_measure() -> Result<()> {
         result: None,
         status: ItemStatus::Done,
         elapsed_millis: Some(1_200),
+        requested_seconds: None,
     };
     assert_eq!(read.nu_summary(), None);
+    Ok(())
+}
+
+/// WHEN the `nu` rail prints the bound a running call was given, THEN the
+/// hourglass SHALL be the exact two-codepoint sequence U+231B HOURGLASS and
+/// U+FE0E, the text-presentation selector: the bare hourglass draws coloured in
+/// an emoji-capable terminal.
+#[test]
+fn test_entry_nu_summary_hourglass_is_the_text_presentation_sequence() -> Result<()> {
+    // -- Setup & Fixtures
+    let entry = ToolEntry {
+        call: ToolCall::new(
+            ToolName("nu".to_string()),
+            ToolSource::Builtin,
+            r#"{"command":"ls"}"#,
+        ),
+        preview: None,
+        result: None,
+        status: ItemStatus::InProgress,
+        elapsed_millis: None,
+        requested_seconds: Some(120),
+    };
+
+    // -- Exec
+    let summary = entry
+        .nu_summary()
+        .ok_or("a running `nu` call prints the bound it was given")?;
+
+    // -- Check
+    let glyph = summary.chars().take(2).collect::<Vec<_>>();
+    assert_eq!(
+        glyph,
+        ['\u{231b}', '\u{fe0e}'],
+        "the hourglass is U+231B followed by U+FE0E, got {summary:?}"
+    );
+    assert_eq!(summary, "\u{231b}\u{fe0e} 120s");
     Ok(())
 }
 
@@ -179,6 +238,7 @@ fn test_entry_call_rows_split_the_no_preview_rail() -> Result<()> {
         result,
         status: ItemStatus::Done,
         elapsed_millis,
+        requested_seconds: None,
     };
     let rows = |entry: &ToolEntry| -> Vec<String> {
         entry

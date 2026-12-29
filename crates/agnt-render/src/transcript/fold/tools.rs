@@ -36,6 +36,13 @@ impl TranscriptFold {
         L: TranscriptList + ?Sized,
         D: Door + ?Sized,
     {
+        // The bound a `nu` call runs under is derived from its own arguments,
+        // and only a live run reads it: a replayed log keeps no timing.
+        let requested_seconds = if self.replay {
+            None
+        } else {
+            call.nu_bound().and_then(|bound| u64::try_from(bound).ok())
+        };
         let index = self.push_open(
             list,
             TranscriptEntry::Tool(ToolEntry {
@@ -44,6 +51,7 @@ impl TranscriptFold {
                 result: None,
                 status: ItemStatus::InProgress,
                 elapsed_millis: None,
+                requested_seconds,
             }),
         );
         self.tools.insert(call.id().clone(), index);
@@ -87,6 +95,9 @@ impl TranscriptFold {
         if let Some(elapsed_millis) = elapsed_millis {
             entry.elapsed_millis = Some(elapsed_millis);
         }
+        // The call settled: the bound it ran under is no longer a reading, and a
+        // settled call shows only the producer's measure or nothing.
+        entry.requested_seconds = None;
         // The call has settled: nothing a later record carries changes its row.
         self.close(index);
         FoldReport::CHANGED

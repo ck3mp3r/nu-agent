@@ -91,6 +91,7 @@ fn test_transcript_layout_status_indicator_wraps_within_pane_width() -> Result<(
         result: None,
         status: ItemStatus::InProgress,
         elapsed_millis: None,
+        requested_seconds: None,
     });
 
     for width in [80usize, 120] {

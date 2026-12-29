@@ -13,6 +13,7 @@
 //! arguments is a method here, because a companion trait beside it would be a
 //! second way in to the same data.
 
+use agnt_kernel::builtin::NU_DEFAULT_TIMEOUT_SECONDS;
 use agnt_kernel::{BuiltinKind, ToolCall, ToolKind, ToolStatus};
 use serde_json::Value as JsonValue;
 
@@ -182,6 +183,19 @@ pub trait ToolView {
             return None;
         }
         Some(command.replace("\r\n", "\n").replace('\r', "\n"))
+    }
+
+    /// The bound a `nu` call gave itself, in seconds: the call's own
+    /// `timeout_seconds`, or the shared default.
+    ///
+    /// `None` when the call names no command: that call has no clock to bound,
+    /// so its rail keeps the generic arguments summary.
+    fn nu_bound(&self) -> Option<usize> {
+        self.nu_command()?;
+        Some(
+            self.argument_number("timeout_seconds")
+                .unwrap_or(NU_DEFAULT_TIMEOUT_SECONDS as usize),
+        )
     }
 
     /// `{path}`, or `{path}:{first}-{last}` when the call names a window. Line

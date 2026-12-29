@@ -193,6 +193,7 @@ pub(super) fn tool_entry(
         result,
         status,
         elapsed_millis: None,
+        requested_seconds: None,
     })
 }
 
@@ -213,6 +214,7 @@ pub(super) fn plugin_entry(
         result,
         status,
         elapsed_millis: None,
+        requested_seconds: None,
     })
 }
 

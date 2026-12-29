@@ -85,6 +85,7 @@ impl<W: Write> StderrUiRenderer<W> {
                         result: display,
                         status: outcome.status().status(),
                         elapsed_millis: *elapsed_millis,
+                        requested_seconds: None,
                     };
                     let lines = entry.call_rows();
                     let row = headed_rows(

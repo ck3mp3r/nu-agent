@@ -151,3 +151,116 @@ pub(super) fn shared_handle(
 ) -> std::sync::Arc<std::sync::Mutex<rig::DynModel<rig::operation::Completion>>> {
     std::sync::Arc::new(std::sync::Mutex::new(model.erase()))
 }
+
+// ---------------------------------------------------------------------------
+// The two-run turn's fixtures
+// ---------------------------------------------------------------------------
+
+/// Test result alias per AGENTS.md: tests use `.ok_or("...")?`.
+type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
+
+pub(super) const CONV: &str = "conv-1";
+pub(super) const SUMMARY: &str = "the older turns, summarized";
+pub(super) const ANSWER: &str = "the answer to the turn";
+pub(super) const FINAL: &str = "pass one's real answer";
+/// The tool pass two calls to cancel the turn.
+pub(super) const CANCELLING_TOOL: &str = "test_cancel_tool";
+
+/// The spec the turn's model runs with: a 60k window, so a conversation of five
+/// 40k-character turns is over its input limit less the reserve.
+pub(super) fn turn_spec() -> Result<rig::catalog::ModelSpec> {
+    crate::conversation::compaction::compactor::resolve_model_spec(
+        "openai",
+        "gpt-4o",
+        Some(60_000),
+        Some(1_024),
+        None,
+    )
+    .ok_or_else(|| "openai must resolve to a registered provider id".into())
+}
+
+/// Seed the session's rig store with a conversation over the turn's limit.
+pub(super) async fn seed_conversation(
+    memory: &crate::conversation::state::memory::MemoryOf,
+) -> Result<()> {
+    seed_turns(memory, 5).await
+}
+
+/// Seed the session's rig store with `turns` messages over the turn's limit.
+pub(super) async fn seed_turns(
+    memory: &crate::conversation::state::memory::MemoryOf,
+    turns: usize,
+) -> Result<()> {
+    let store = memory
+        .rig_store(CONV)
+        .await
+        .map_err(|e| format!("rig store should open: {e:?}"))?;
+    let mut conversation = rig_memory::load(&*store, CONV)?;
+    conversation.extend(
+        (0..turns)
+            .map(|i| crate::types::Message::user(format!("message {i} {}", "q".repeat(40_000)))),
+    );
+    rig_memory::save(&*store, CONV, &mut conversation)?;
+    Ok(())
+}
+
+/// Every user text the stored conversation holds.
+pub(super) fn user_texts(conversation: &rig::conversation::Conversation) -> Vec<String> {
+    conversation
+        .messages()
+        .iter()
+        .filter_map(|message| match &**message {
+            crate::types::Message::User { content } => Some(
+                content
+                    .iter()
+                    .filter_map(|item| match item {
+                        crate::types::UserContent::Text(text) => Some(text.text.clone()),
+                        _ => None,
+                    })
+                    .collect::<String>(),
+            ),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The ids of every tool call the stored conversation holds.
+pub(super) fn tool_call_ids(conversation: &rig::conversation::Conversation) -> Vec<String> {
+    conversation
+        .messages()
+        .iter()
+        .filter_map(|message| match &**message {
+            crate::types::Message::Assistant(turn) => Some(
+                turn.content
+                    .iter()
+                    .filter_map(|item| match item {
+                        crate::types::AssistantContent::ToolCall(call) => Some(call.id.to_string()),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>(),
+            ),
+            _ => None,
+        })
+        .flatten()
+        .collect()
+}
+
+/// Every assistant text the stored conversation holds.
+pub(super) fn assistant_texts(conversation: &rig::conversation::Conversation) -> Vec<String> {
+    conversation
+        .messages()
+        .iter()
+        .filter_map(|message| match &**message {
+            crate::types::Message::Assistant(turn) => Some(
+                turn.content
+                    .iter()
+                    .filter_map(|item| match item {
+                        crate::types::AssistantContent::Text(text) => Some(text.text.clone()),
+                        _ => None,
+                    })
+                    .collect::<String>(),
+            ),
+            _ => None,
+        })
+        .collect()
+}

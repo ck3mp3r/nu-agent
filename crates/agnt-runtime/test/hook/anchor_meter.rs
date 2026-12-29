@@ -75,6 +75,30 @@ fn test_hook_anchor_meter_reset_forgets_the_anchor() -> Result<()> {
     Ok(())
 }
 
+/// WHEN the runtime records the request's fixed inputs, THE meter SHALL answer
+/// them, and SHALL keep them across a reset: a compaction rewrites messages,
+/// never the preamble or the tool definitions.
+#[test]
+fn test_hook_anchor_meter_keeps_the_fixed_inputs_across_a_reset() -> Result<()> {
+    // -- Setup & Fixtures
+    let meter = AnchorMeter::default();
+    meter.record_request(MessageId::default());
+    meter.record_usage(usage(1_000, 10));
+
+    // -- Exec
+    meter.set_fixed_inputs(Some("PREAMBLE".to_string()), Some("[]".to_string()));
+    meter.reset();
+
+    // -- Check
+    assert!(meter.anchor().is_none(), "the anchor is forgotten");
+    assert_eq!(
+        meter.fixed_inputs(),
+        (Some("PREAMBLE".to_string()), Some("[]".to_string())),
+        "the fixed inputs survive the reset"
+    );
+    Ok(())
+}
+
 /// WHEN one clone records, THE meter those clones share SHALL answer it: the
 /// turn executor, the hook chain and the runtime each hold one.
 #[test]

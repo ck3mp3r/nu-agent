@@ -24,7 +24,7 @@ pub const MEMBER_ROWS: &[&str] = &[
     "ARCH-6 agnt-render/src/catalog/mod.rs:206: `with_cursor` has no consumer outside `agnt-render`",
     "ARCH-6 agnt-render/src/gallery.rs:50: `WIDTH` has no consumer outside `agnt-render`",
     "ARCH-6 agnt-render/src/gallery.rs:53: `samples` has no consumer outside `agnt-render`",
-    "ARCH-6 agnt-render/src/gallery.rs:225: `snapshots` has no consumer outside `agnt-render`",
+    "ARCH-6 agnt-render/src/gallery.rs:228: `snapshots` has no consumer outside `agnt-render`",
     "ARCH-6 agnt-render/src/plain.rs:28: `line_count` has no consumer outside `agnt-render`",
     "ARCH-6 agnt-render/src/plain.rs:33: `to_text` has no consumer outside `agnt-render`",
     "ARCH-6 agnt-render/src/transcript/ir/mod.rs:37: `language` has no consumer outside `agnt-render`",

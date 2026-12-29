@@ -45,13 +45,13 @@ fn test_widgets_tool_call_line_is_untinted() -> Result<()> {
 // `nu` rail timing line
 // ---------------------------------------------------------------------------
 
-/// WHEN a `nu` call is still running, THE rail SHALL read the name alone with no
-/// timer; WHEN the call settles with a measure, THE rail SHALL read the time it
-/// took.
+/// WHEN a `nu` call is still running live, THE rail SHALL read the bound it was
+/// given; WHEN the call settles with a measure, THE rail SHALL read the time it
+/// took; WHEN it carries neither, THE rail SHALL read the name alone.
 #[test]
-fn test_widgets_tool_nu_rail_reads_the_measure_or_nothing() -> Result<()> {
-    // -- Setup & Fixtures: the same call, before and after its measure lands.
-    let nu_entry = |elapsed_millis: Option<u64>| {
+fn test_widgets_tool_nu_rail_reads_the_measure_or_the_bound() -> Result<()> {
+    // -- Setup & Fixtures: the same call, running, settled, and quiet.
+    let nu_entry = |status: ItemStatus, elapsed_millis: Option<u64>, requested: Option<u64>| {
         TranscriptEntry::Tool(ToolEntry {
             call: ToolCall::new(
                 ToolName("nu".to_string()),
@@ -60,21 +60,24 @@ fn test_widgets_tool_nu_rail_reads_the_measure_or_nothing() -> Result<()> {
             ),
             preview: None,
             result: None,
-            status: ItemStatus::Done,
+            status,
             elapsed_millis,
+            requested_seconds: requested,
         })
     };
 
     // -- Exec
-    let (running, _) = render_at(&nu_entry(None), 0)?;
-    let (settled, _) = render_at(&nu_entry(Some(1_200)), 0)?;
+    let (running, _) = render_at(&nu_entry(ItemStatus::InProgress, None, Some(30)), 0)?;
+    let (settled, _) = render_at(&nu_entry(ItemStatus::Done, Some(1_200), None), 0)?;
+    let (quiet, _) = render_at(&nu_entry(ItemStatus::Done, None, None), 0)?;
 
-    // -- Check: the running row is the name alone — no bound, no counter.
+    // -- Check: the running row reads the bound it was given, and no clock.
+    // The hourglass is a wide glyph: the buffer holds its second cell as an
+    // empty symbol, so the row's cells read the hourglass and `30s` apart.
     let running_line = row_text(&running, 0);
-    assert_eq!(
-        running_line.trim_end(),
-        "  ⚙ ✓ nu",
-        "the running rail is the name alone: {running_line:?}"
+    assert!(
+        running_line.contains("nu · \u{231b}") && running_line.contains("30s"),
+        "the running rail reads its bound: {running_line:?}"
     );
     assert!(
         !running_line.contains('⏱'),
@@ -94,6 +97,14 @@ fn test_widgets_tool_nu_rail_reads_the_measure_or_nothing() -> Result<()> {
     assert!(
         !settled_line.contains("30s"),
         "the settled rail carries no bound: {settled_line:?}"
+    );
+
+    // -- Check: a call with neither reads the name alone.
+    let quiet_line = row_text(&quiet, 0);
+    assert_eq!(
+        quiet_line.trim_end(),
+        "  ⚙ ✓ nu",
+        "a rail with no measure and no bound is the name alone: {quiet_line:?}"
     );
     Ok(())
 }

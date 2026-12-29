@@ -40,6 +40,7 @@ fn push_tool_entry(state: &mut AppState, arguments: &str) {
         result: None,
         status: agnt_render::transcript::renderer::ItemStatus::Done,
         elapsed_millis: None,
+        requested_seconds: None,
     });
     state.transcript.push_entry(entry);
 }

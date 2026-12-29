@@ -195,12 +195,18 @@ where
         }
         let stream = runner.stream();
 
-        let result = drive_stream(stream, bus.clone(), cancel_grace, stop_ledger.clone()).await?;
+        let result = drive_stream(stream, bus.clone(), cancel_grace, stop_ledger.clone()).await;
 
-        // The splice slot: pass one's run ended, so the store holds its exchange,
-        // and this write is what the next run loads. A cancelled turn gets no
+        // The splice slot: pass one's run ended — answered, or refused as too
+        // long — so the store holds what it wrote, and this write is what the
+        // next run loads. A refused pass is when the summary matters most: the
+        // turn's own request no longer fits without it. A cancelled turn gets no
         // second run, and the turn-end sweep clears the slots.
-        if pass == 1 && !result.cancelled {
+        let cancelled = match &result {
+            Ok(turn) => turn.cancelled,
+            Err(error) => error.is_cancelled(),
+        };
+        if pass == 1 && !cancelled {
             let mut spliced = false;
             if let Some(supersede) = pending.take_settled() {
                 if let (Some(store), Some(log)) = (&state_store, &state_session) {
@@ -220,6 +226,26 @@ where
                     // the length the turn's own write left, so recovery does not
                     // read it as another writer's move.
                     if let Landed::Summary { messages, .. } = landed {
+                        // The splice keeps the prompt pass one sent, and pass
+                        // two sends that prompt again: the stored copy goes, so
+                        // the post-compaction request carries the request once.
+                        let messages =
+                            match crate::conversation::compaction::supersede::drop_kept_prompt(
+                                Arc::clone(store),
+                                log.clone(),
+                                prompt.clone(),
+                            )
+                            .await
+                            {
+                                Ok(kept) => kept,
+                                Err(error) => {
+                                    log::warn!("compaction splice kept the turn's prompt: {error}");
+                                    messages
+                                }
+                            };
+                        // The splice rewrote the log too: the next pass starts
+                        // from the length the turn's own write left, so recovery
+                        // does not read it as another writer's move.
                         attempt_start.restart_at(messages);
                     }
                 }
@@ -232,6 +258,9 @@ where
         }
         break result;
     };
+    // A pass that failed with no summary to land fails the turn; a pass two
+    // answers or fails in its own right.
+    let result = result?;
 
     // rig saved the conversation at run end. Write the host-owned state records
     // and refresh the listing, so `SavedAgent::model()`/`title()` and the session

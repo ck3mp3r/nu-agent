@@ -103,7 +103,7 @@ fn test_runtime_status_slash_availability_dims_the_unavailable_row() -> Result<(
     assert!(
         other_spans
             .iter()
-            .any(|(span, style)| span.contains("/uncompact") && *style == theme.subtle_meta),
+            .any(|(span, style)| span.contains("/uncompact") && *style == theme.input_text),
         "the row's own answer keeps its label undimmed: {other:?}"
     );
     Ok(())
@@ -148,7 +148,7 @@ fn test_runtime_status_slash_availability_reads_the_uncompact_arm() -> Result<()
     assert!(
         compact_spans
             .iter()
-            .any(|(span, style)| span.contains("/compact") && *style == theme.subtle_meta),
+            .any(|(span, style)| span.contains("/compact") && *style == theme.input_text),
         "the sweep's row stays offered: {compact:?}"
     );
     Ok(())
@@ -184,7 +184,7 @@ fn test_runtime_status_slash_availability_leaves_available_rows_undimmed() -> Re
     assert!(
         spans
             .iter()
-            .any(|(span, style)| span.contains("/compact") && *style == theme.subtle_meta),
+            .any(|(span, style)| span.contains("/compact") && *style == theme.input_text),
         "an available command's label renders in the label style: {text:?}"
     );
     assert!(
@@ -284,13 +284,13 @@ fn test_runtime_status_plugin_command_row_shows_label_and_description() -> Resul
     assert!(
         spans
             .iter()
-            .any(|(span, style)| span == "/weather" && *style == theme.subtle_meta),
+            .any(|(span, style)| span == "/weather" && *style == theme.input_text),
         "the label keeps the row's label style: {spans:?}"
     );
     assert!(
         spans
             .iter()
-            .any(|(span, style)| span == WEATHER_DESCRIPTION && *style == theme.tool_meta),
+            .any(|(span, style)| span == WEATHER_DESCRIPTION && *style == theme.subtle_meta),
         "the hint takes the summary style: {spans:?}"
     );
     Ok(())

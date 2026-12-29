@@ -208,6 +208,7 @@ fn nu_entry(elapsed_millis: Option<u64>) -> TranscriptEntry {
         result: None,
         status: ItemStatus::Done,
         elapsed_millis,
+        requested_seconds: None,
     })
 }
 

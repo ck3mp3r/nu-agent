@@ -6,114 +6,6 @@ use super::*;
 use crate::conversation::turn::executor::{ExecuteInput, ExecuteOutcome, TurnExecutor};
 use rig_memory::summary_author;
 
-const CONV: &str = "conv-1";
-const SUMMARY: &str = "the older turns, summarized";
-const ANSWER: &str = "the answer to the turn";
-const FINAL: &str = "pass one's real answer";
-/// The tool pass two calls to cancel the turn.
-const CANCELLING_TOOL: &str = "test_cancel_tool";
-
-// region:    --- Test Support
-
-/// The spec the turn's model runs with: a 60k window, so a conversation of five
-/// 40k-character turns is over its input limit less the reserve.
-fn turn_spec() -> Result<rig::catalog::ModelSpec> {
-    crate::conversation::compaction::compactor::resolve_model_spec(
-        "openai",
-        "gpt-4o",
-        Some(60_000),
-        Some(1_024),
-        None,
-    )
-    .ok_or_else(|| "openai must resolve to a registered provider id".into())
-}
-
-/// Seed the session's rig store with a conversation over the turn's limit.
-async fn seed_conversation(memory: &crate::conversation::state::memory::MemoryOf) -> Result<()> {
-    seed_turns(memory, 5).await
-}
-
-/// Seed the session's rig store with `turns` messages over the turn's limit.
-async fn seed_turns(
-    memory: &crate::conversation::state::memory::MemoryOf,
-    turns: usize,
-) -> Result<()> {
-    let store = memory
-        .rig_store(CONV)
-        .await
-        .map_err(|e| format!("rig store should open: {e:?}"))?;
-    let mut conversation = rig_memory::load(&*store, CONV)?;
-    conversation.extend(
-        (0..turns)
-            .map(|i| crate::types::Message::user(format!("message {i} {}", "q".repeat(40_000)))),
-    );
-    rig_memory::save(&*store, CONV, &mut conversation)?;
-    Ok(())
-}
-
-/// Every user text the stored conversation holds.
-fn user_texts(conversation: &rig::conversation::Conversation) -> Vec<String> {
-    conversation
-        .messages()
-        .iter()
-        .filter_map(|message| match &**message {
-            crate::types::Message::User { content } => Some(
-                content
-                    .iter()
-                    .filter_map(|item| match item {
-                        crate::types::UserContent::Text(text) => Some(text.text.clone()),
-                        _ => None,
-                    })
-                    .collect::<String>(),
-            ),
-            _ => None,
-        })
-        .collect()
-}
-
-/// The ids of every tool call the stored conversation holds.
-fn tool_call_ids(conversation: &rig::conversation::Conversation) -> Vec<String> {
-    conversation
-        .messages()
-        .iter()
-        .filter_map(|message| match &**message {
-            crate::types::Message::Assistant(turn) => Some(
-                turn.content
-                    .iter()
-                    .filter_map(|item| match item {
-                        crate::types::AssistantContent::ToolCall(call) => Some(call.id.to_string()),
-                        _ => None,
-                    })
-                    .collect::<Vec<_>>(),
-            ),
-            _ => None,
-        })
-        .flatten()
-        .collect()
-}
-
-/// Every assistant text the stored conversation holds.
-fn assistant_texts(conversation: &rig::conversation::Conversation) -> Vec<String> {
-    conversation
-        .messages()
-        .iter()
-        .filter_map(|message| match &**message {
-            crate::types::Message::Assistant(turn) => Some(
-                turn.content
-                    .iter()
-                    .filter_map(|item| match item {
-                        crate::types::AssistantContent::Text(text) => Some(text.text.clone()),
-                        _ => None,
-                    })
-                    .collect::<String>(),
-            ),
-            _ => None,
-        })
-        .collect()
-}
-
-// endregion: --- Test Support
-
 /// WHEN the threshold decision asks for the summary on its own, THE execute_turn
 /// loop SHALL splice it between the two runs AND SHALL answer with pass two's
 /// text.
@@ -338,6 +230,182 @@ async fn spliced_turn_persists_a_cancelled_pass_two() -> Result<()> {
     assert!(
         calls.iter().any(|id| id == "tc-cancel"),
         "pass two's committed call must be recovered into the store; calls: {calls:?}"
+    );
+    Ok(())
+}
+
+/// WHEN the splice landed between the two runs, THEN the prompt the turn sent
+/// SHALL reach pass two's request once: the splice keeps pass one's copy in the
+/// store, and the loop drops it before pass two sends the prompt again.
+#[tokio::test]
+async fn pass_two_sends_the_turn_prompt_once() -> Result<()> {
+    let (temp_dir, memory) = make_compacting_memory();
+    let _keep_alive = temp_dir;
+    seed_conversation(&memory).await?;
+    let store = memory
+        .rig_store(CONV)
+        .await
+        .map_err(|e| format!("rig store should open: {e:?}"))?;
+    let model = MockCompletionModel::from_stream_turns([
+        vec![
+            MockStreamEvent::Text(SUMMARY.to_string()),
+            MockStreamEvent::final_response_with_default_usage(),
+        ],
+        vec![
+            MockStreamEvent::Text(FINAL.to_string()),
+            MockStreamEvent::final_response_with_default_usage(),
+        ],
+        vec![
+            MockStreamEvent::Text(ANSWER.to_string()),
+            MockStreamEvent::final_response_with_default_usage(),
+        ],
+    ])
+    .priced_as(turn_spec()?);
+    let model_handle = model.clone();
+    let bus = crate::bus::Bus::default();
+    let conversation = TurnConversation {
+        memory,
+        conversation_id: CONV.to_string(),
+        agent: String::new(),
+        has_session: true,
+        dyn_model: shared_handle(model),
+        compaction: test_compaction_config(bus.clone()),
+    };
+    let input = TurnInput {
+        prompt: "Hello".to_string(),
+        preamble: None,
+        augmentation: None,
+        context: None,
+        max_turns: None,
+    };
+    let tool_infra = executor::ToolInfra {
+        store_latch: Default::default(),
+        pending_summary: Default::default(),
+        closure_registry: Arc::new(ClosureRegistry::default()),
+        mcp_registry: Arc::new(McpToolRegistry::empty()),
+        tool_server_handle: rig::tool::server::ToolServer::new().run(),
+        visible_tool_definitions: vec![],
+        circuit_breaker: default_circuit_breaker(),
+        doom_state: default_doom_state(),
+        output_repetition: default_output_repetition(),
+        repetition_guard: default_repetition_guard(),
+        meter: default_meter(),
+        turn_usage: crate::hook::TurnUsage::default(),
+        session_usage: crate::hook::TurnUsage::default(),
+        bus: bus.clone(),
+        cwd: std::path::PathBuf::from("/tmp"),
+    };
+    let config = Config::default();
+    let ctx = TurnContext::new(conversation, input, tool_infra, &config);
+
+    let result = execute_turn(ctx, MockResolver(PermissionDecision::Allow))
+        .await
+        .map_err(|e| format!("execute_turn should succeed: {e:?}"))?;
+    let _ = result;
+
+    let conversation = rig_memory::load(&*store, CONV)?;
+    let hellos = user_texts(&conversation)
+        .iter()
+        .filter(|text| text.as_str() == "Hello")
+        .count();
+    let requests = model_handle.requests();
+    let last = requests.last().ok_or("a request was recorded")?;
+    let last_hellos = last
+        .chat_history
+        .iter()
+        .filter(|message| {
+            matches!(&***message, crate::types::Message::User { content }
+                if content.iter().any(|item| matches!(item, crate::types::UserContent::Text(t) if t.text == "Hello")))
+        })
+        .count();
+    assert_eq!(
+        last_hellos, 1,
+        "pass two's request must carry the turn's prompt once"
+    );
+    assert_eq!(
+        hellos, 1,
+        "the stored conversation must carry the turn's prompt once"
+    );
+    Ok(())
+}
+
+/// WHEN the provider refused the previous turn's request as too long, THEN the
+/// next turn SHALL land the stashed summary, answer from the summarized context,
+/// and leave the store leading with that summary.
+#[tokio::test]
+async fn overflow_refusal_recovers_on_the_next_turn() -> Result<()> {
+    let (temp_dir, memory) = make_compacting_memory();
+    let _keep_alive = temp_dir;
+    seed_conversation(&memory).await?;
+    let store = memory
+        .rig_store(CONV)
+        .await
+        .map_err(|e| format!("rig store should open: {e:?}"))?;
+    let model = MockCompletionModel::from_stream_turns([
+        vec![
+            MockStreamEvent::Text(SUMMARY.to_string()),
+            MockStreamEvent::final_response_with_default_usage(),
+        ],
+        vec![MockStreamEvent::error("context_length_exceeded")],
+        vec![
+            MockStreamEvent::Text(ANSWER.to_string()),
+            MockStreamEvent::final_response_with_default_usage(),
+        ],
+    ])
+    .priced_as(turn_spec()?);
+    let bus = crate::bus::Bus::default();
+    let compaction = test_compaction_config(bus.clone());
+    compaction.mark_overflowed();
+    let conversation = TurnConversation {
+        memory,
+        conversation_id: CONV.to_string(),
+        agent: String::new(),
+        has_session: true,
+        dyn_model: shared_handle(model),
+        compaction,
+    };
+    let input = TurnInput {
+        prompt: "Hello".to_string(),
+        preamble: None,
+        augmentation: None,
+        context: None,
+        max_turns: None,
+    };
+    let tool_infra = executor::ToolInfra {
+        store_latch: Default::default(),
+        pending_summary: Default::default(),
+        closure_registry: Arc::new(ClosureRegistry::default()),
+        mcp_registry: Arc::new(McpToolRegistry::empty()),
+        tool_server_handle: rig::tool::server::ToolServer::new().run(),
+        visible_tool_definitions: vec![],
+        circuit_breaker: default_circuit_breaker(),
+        doom_state: default_doom_state(),
+        output_repetition: default_output_repetition(),
+        repetition_guard: default_repetition_guard(),
+        meter: default_meter(),
+        turn_usage: crate::hook::TurnUsage::default(),
+        session_usage: crate::hook::TurnUsage::default(),
+        bus: bus.clone(),
+        cwd: std::path::PathBuf::from("/tmp"),
+    };
+    let config = Config::default();
+    let ctx = TurnContext::new(conversation, input, tool_infra, &config);
+
+    let outcome = execute_turn(ctx, MockResolver(PermissionDecision::Allow)).await;
+    let conversation = rig_memory::load(&*store, CONV)?;
+    let first_is_summary = conversation
+        .entries()
+        .next()
+        .is_some_and(|entry| entry.author == Some(&summary_author()));
+    let outcome = outcome.map_err(|e| format!("the turn after the refusal must answer: {e:?}"))?;
+    assert!(
+        outcome.text.contains(ANSWER),
+        "pass two answers the turn over the summarized context, got {:?}",
+        outcome.text
+    );
+    assert!(
+        first_is_summary,
+        "the stashed summary must land, leading the store"
     );
     Ok(())
 }

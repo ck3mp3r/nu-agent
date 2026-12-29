@@ -1,13 +1,6 @@
-//! The compactor: summarizes a conversation's older messages with the LLM and
-//! splices the summary in through rig-memory's compaction machinery.
-//!
-//! `NuCompactor` is invoked directly by the `HookChain` compaction logic. It
-//! owns rig-memory's `CompactionSettings` and the `ModelSpec` the summary is
-//! fitted to, and it emits TUI events on the bus while the summary streams.
+//! The compaction flow a `NuCompactor` runs: prepare, summarize, splice, save,
+//! and the spec the policy it is planned against is resolved from.
 
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-
-use crate::bus::Bus;
 use crate::session::MemoryError;
 use crate::types::Message;
 
@@ -18,9 +11,10 @@ use rig::catalog::ModelSpec;
 use rig::completion::CompletionRequest;
 use rig::operation::Completion;
 use rig::providers::registry::{Format, ProviderId};
-use rig_memory::{CompactionPreparation, CompactionSettings, SummaryState, merge_split_turn};
+use rig_memory::{CompactionPreparation, SummaryState, merge_split_turn};
 
-use super::{engine, handback, summary};
+use super::NuCompactor;
+use crate::conversation::compaction::{engine, file_ops, handback, summary};
 
 /// What a compaction that ran left behind.
 #[derive(Debug, Clone)]
@@ -82,149 +76,7 @@ pub(crate) fn normalize_vendor(vendor: &str) -> &str {
     }
 }
 
-/// A compactor that summarizes a conversation's older messages with the LLM and
-/// splices the summary in through rig-memory.
-///
-/// The model is held as `Arc<Mutex<Option<DynModel<Completion>>>>` so it can be
-/// swapped at runtime via `set_model()` — `DynModel` is rig's erased, cloneable
-/// model handle, so the concrete type stays fixed regardless of provider. The
-/// runtime shares its own cell, so a model rebuilt after a switch reaches
-/// `compact()` as well. The cell is empty until a model is installed in it: a
-/// runtime that composes with its model slot pending starts the compactor
-/// empty, and the first build fills it. `compact()` reports that emptiness as a
-/// failure rather than summarizing with a model no one built.
-///
-/// The planning spec is held the same way, through `set_spec()`: it follows the
-/// active model, so a switched-to model is planned against its own window. A
-/// `None` spec means the configured provider resolved to no rig provider id:
-/// compaction is disabled for the session, and `compact()` emits
-/// `CompactionRecord::Failed` and returns `Err` rather than reporting a silent
-/// success.
-pub struct NuCompactor {
-    model: Arc<Mutex<Option<DynModel<Completion>>>>,
-    bus: Bus,
-    settings: CompactionSettings,
-    spec: Arc<Mutex<Option<ModelSpec>>>,
-    /// Whether the last completion was refused as too long: the decision
-    /// compacts for even then, since the summary before it may have gone in
-    /// after its prompt.
-    overflowed: Arc<Mutex<bool>>,
-}
-
-impl Clone for NuCompactor {
-    fn clone(&self) -> Self {
-        Self {
-            model: Arc::clone(&self.model),
-            bus: self.bus.clone(),
-            settings: self.settings,
-            spec: Arc::clone(&self.spec),
-            overflowed: Arc::clone(&self.overflowed),
-        }
-    }
-}
-
 impl NuCompactor {
-    /// Construct a `NuCompactor` that owns its model.
-    pub fn new(
-        model: DynModel<Completion>,
-        bus: Bus,
-        settings: CompactionSettings,
-        spec: Option<ModelSpec>,
-    ) -> Self {
-        Self::from_shared_model(Arc::new(Mutex::new(Some(model))), bus, settings, spec)
-    }
-
-    /// Construct a `NuCompactor` from an existing shared model.
-    ///
-    /// Unlike `new()`, which creates its own internal cell, this takes an
-    /// external `Arc` so the same model can be shared with other consumers
-    /// (e.g. `HookChain`). A `set_model()` call through the shared `Arc` from
-    /// outside is visible to the next `compact()` call — and so is an `install`
-    /// that fills a cell which started empty.
-    pub fn from_shared_model(
-        model_arc: Arc<Mutex<Option<DynModel<Completion>>>>,
-        bus: Bus,
-        settings: CompactionSettings,
-        spec: Option<ModelSpec>,
-    ) -> Self {
-        Self {
-            model: model_arc,
-            bus,
-            settings,
-            spec: Arc::new(Mutex::new(spec)),
-            overflowed: Arc::new(Mutex::new(false)),
-        }
-    }
-
-    /// Swap the model used by subsequent `compact()` calls.
-    ///
-    /// Locks the shared inner model and replaces it. Any in-flight `compact()`
-    /// call keeps the model clone it already took, so it finishes with the old
-    /// model; the next call uses the new one.
-    pub fn set_model(&self, model: DynModel<Completion>) {
-        *self.lock_model() = Some(model);
-    }
-
-    /// Set the planning spec `compact()` sizes its summary against.
-    ///
-    /// The spec follows the active model: the caller re-resolves it whenever it
-    /// builds a model ([`ModelSlot::ensure`](super::super::state::provider::ModelSlot)),
-    /// so a switched-to model is planned against its own window instead of the
-    /// one the session started on. `None` disables compaction for the session.
-    pub fn set_spec(&self, spec: Option<ModelSpec>) {
-        *self.lock_spec() = spec;
-    }
-
-    /// The settings this compactor compacts with: rig's `[compaction]` table.
-    pub(crate) fn settings(&self) -> CompactionSettings {
-        self.settings
-    }
-
-    /// Record that the last completion was refused as too long, so the next
-    /// decision compacts for even when the estimate says the request fits.
-    pub(crate) fn mark_overflowed(&self) {
-        *self.lock_overflowed() = true;
-    }
-
-    /// Take the overflow record, leaving it clear: one refusal schedules one
-    /// compaction.
-    pub(crate) fn take_overflowed(&self) -> bool {
-        std::mem::take(&mut *self.lock_overflowed())
-    }
-
-    /// The spec this compactor plans against, `None` when compaction is
-    /// disabled for the session.
-    pub fn spec(&self) -> Option<ModelSpec> {
-        self.lock_spec().clone()
-    }
-
-    /// The model this compactor summarizes with, cloned from the shared slot:
-    /// `None` while the slot holds no model, which is before its first build.
-    ///
-    /// Not the spec [`Self::spec`] returns: that one is built from our config
-    /// and carries no pricing. This model's own `spec()` is the catalog-bound
-    /// one, priced.
-    pub fn model(&self) -> Option<DynModel<Completion>> {
-        self.lock_model().clone()
-    }
-
-    /// The shared model slot, recovered if a swap panicked mid-write.
-    fn lock_model(&self) -> MutexGuard<'_, Option<DynModel<Completion>>> {
-        self.model.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// The shared planning spec, recovered if a swap panicked mid-write.
-    fn lock_spec(&self) -> MutexGuard<'_, Option<ModelSpec>> {
-        self.spec.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// The overflow record, recovered if a writer panicked mid-update.
-    fn lock_overflowed(&self) -> MutexGuard<'_, bool> {
-        self.overflowed
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-    }
-
     /// Compact `conversation_id` in `store`.
     ///
     /// Loads the conversation, prepares the compaction, streams its summary,
@@ -297,10 +149,11 @@ impl NuCompactor {
 
         let summary = self.summarize(&model, &preparation, spec, source).await?;
 
+        let files = file_ops::file_lists(&preparation.replaces, preparation.previous.as_ref());
         let state = SummaryState {
             summary,
-            read_files: preparation.files.read_files.clone(),
-            modified_files: preparation.files.modified_files.clone(),
+            read_files: files.read_files,
+            modified_files: files.modified_files,
         };
         if rig_memory::apply_summary(&mut conversation, &preparation.replaces, &state).is_none() {
             let message = "Compaction summary could not be spliced in".to_string();
@@ -341,6 +194,10 @@ impl NuCompactor {
         source: CompactionSource,
     ) -> Result<String, MemoryError> {
         let previous = preparation.previous.as_ref();
+        // Cloned out of the cell before any await, so the summary request reads
+        // the preamble the runtime last set.
+        let preamble = self.lock_preamble().clone();
+        let preamble = preamble.as_deref();
         // Nothing of its own to summarize: the previous summary stands as the
         // history, as pi keeps it, and no model call is made for it.
         let history = if preparation.to_summarize.is_empty() {
@@ -352,6 +209,7 @@ impl NuCompactor {
                         &preparation.to_summarize,
                         previous,
                         "",
+                        preamble,
                         spec,
                         self.settings,
                     ),
@@ -366,7 +224,13 @@ impl NuCompactor {
         }
         let request = self
             .request_or_fail(
-                summary::turn_prefix_request(&preparation.turn_prefix, "", spec, self.settings),
+                summary::turn_prefix_request(
+                    &preparation.turn_prefix,
+                    "",
+                    preamble,
+                    spec,
+                    self.settings,
+                ),
                 source,
             )
             .await?;

@@ -442,7 +442,125 @@ async fn command_palette_rendered_title_ellipsizes_at_minimum_popup_width() -> R
     Ok(())
 }
 
+/// WHEN the inline slash list opens, THEN only the transcript under it SHALL
+/// dim: the composer box below it keeps full contrast.
+#[tokio::test]
+async fn inline_slash_backdrop_dims_only_the_transcript() -> Result<()> {
+    // -- Setup & Fixtures: the inline list open over a transcript.
+    let mut driver = RenderLoopDriver::new(80, 24);
+    driver.coordinator_mut().state.check_inline_slash("/");
+
+    // -- Exec
+    driver.advance_with_frame(&[]).await?;
+
+    // -- Check: the transcript carries the dim, one cell in from its corner.
+    let transcript = driver.state().scroll.transcript_area;
+    assert!(
+        transcript.height > 0,
+        "the fixture terminal leaves a transcript area: {transcript:?}"
+    );
+    let dimmed = driver.cell_at(transcript.x.saturating_add(1), transcript.y);
+    assert!(
+        dimmed
+            .style
+            .add_modifier
+            .contains(ratatui::style::Modifier::DIM),
+        "the transcript cell dims under the slash list: {dimmed:?}"
+    );
+
+    // -- Check: the composer box under it stays at full contrast.
+    let composer_row = transcript.bottom().saturating_add(1);
+    let composer = driver.cell_at(transcript.x.saturating_add(1), composer_row);
+    assert!(
+        !composer
+            .style
+            .add_modifier
+            .contains(ratatui::style::Modifier::DIM),
+        "the composer cell keeps full contrast: {composer:?}"
+    );
+    Ok(())
+}
+
+/// WHEN the inline slash list is open over a transcript, THEN its own rows SHALL
+/// read at full contrast: no cell of an available command's row is dimmed, and
+/// its command name carries the bright input ink.
+#[tokio::test]
+async fn inline_slash_list_rows_stay_bright_over_the_transcript() -> Result<()> {
+    // -- Setup & Fixtures: a transcript row, then the list opened by typing `/`.
+    let mut driver = RenderLoopDriver::new(80, 24);
+    driver
+        .advance(&[
+            DriveEvent::Record(Box::new(SessionRecord::Prompt(
+                agnt_runtime::protocol::events::PromptRecord {
+                    text: "hello there".to_string(),
+                    stamps: Default::default(),
+                    task_id: None,
+                },
+            ))),
+            key(TerminalKey::Char('/')),
+        ])
+        .await?;
+
+    // -- Exec
+    driver.advance_with_frame(&[]).await?;
+
+    // -- Check: the `/help` row — a command that is always available — carries
+    // no dim on any of its cells, and its name is the bright input ink.
+    let theme = crate::rendering::theme::TuiTheme::default();
+    let popup = rendered_popup(&driver).ok_or("the list draws its frame")?;
+    let (row_y, row_x, row) = popup_row_with(&driver, popup, "/help")?;
+    for x in popup.left()..popup.right() {
+        let cell = driver.cell_at(x, row_y);
+        assert!(
+            !cell
+                .style
+                .add_modifier
+                .contains(ratatui::style::Modifier::DIM),
+            "the list row cell ({x}, {row_y}) keeps full contrast: {cell:?}"
+        );
+    }
+    let label = driver.cell_at(row_x, row_y);
+    assert_eq!(
+        label.style.fg, theme.input_text.fg,
+        "the command name carries the bright input ink, got: {label:?} in {row:?}"
+    );
+
+    // -- Check: a gated command the session cannot run yet is still dimmed.
+    let (gated_y, _, _) = popup_row_with(&driver, popup, "/compact")?;
+    let gated = driver.cell_at(popup.left().saturating_add(3), gated_y);
+    assert!(
+        gated
+            .style
+            .add_modifier
+            .contains(ratatui::style::Modifier::DIM),
+        "a command that cannot run now keeps the dimmed vocabulary: {gated:?}"
+    );
+    Ok(())
+}
+
 // region:    --- Support
+
+/// The first row inside `popup` whose text holds `needle`, as `(y, x, text)`:
+/// the row's line, the column the needle starts at, and the row's text.
+fn popup_row_with(
+    driver: &RenderLoopDriver,
+    popup: ratatui::layout::Rect,
+    needle: &str,
+) -> Result<(u16, u16, String)> {
+    for y in popup.top()..popup.bottom() {
+        let mut text = String::new();
+        for x in popup.left()..popup.right() {
+            text.push_str(&driver.cell_at(x, y).symbol);
+        }
+        if let Some(at) = text.find(needle) {
+            let x = popup
+                .left()
+                .saturating_add(u16::try_from(at).unwrap_or(u16::MAX));
+            return Ok((y, x, text));
+        }
+    }
+    Err(format!("no row of {popup:?} names {needle:?}").into())
+}
 
 /// The popup's title row as plain text, stripped of the frame border corners.
 fn title_row_text(popup_text: &str) -> Result<String> {

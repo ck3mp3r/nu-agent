@@ -13,7 +13,8 @@ use rig::DynModel;
 use rig::completion::CompletionRequest;
 use rig::operation::Completion;
 
-use crate::bus::{CancelTx, LifecycleTx, NarrationTx, Stream};
+use crate::bus::{CancelRx, CancelTx, LifecycleTx, NarrationTx, Stream};
+use crate::conversation::turn::error::classify_report;
 use crate::session::MemoryError;
 
 // region:    --- Types
@@ -28,6 +29,33 @@ pub(super) struct Wires<'a> {
     pub cancel: &'a CancelTx,
 }
 
+/// One attempt at the summary call that did not answer text.
+struct Failure {
+    /// What the attempt failed on, as the `Failed` record words it.
+    message: String,
+    /// Whether the provider failed transiently, so opening the call again may
+    /// answer it.
+    transient: bool,
+}
+
+impl Failure {
+    /// A failure a second attempt cannot clear.
+    fn terminal(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            transient: false,
+        }
+    }
+
+    /// A provider failure, transient when the provider's error says so.
+    fn provider(error: &rig::error::ProviderError) -> Self {
+        Self {
+            message: format!("Compaction stream error: {error}"),
+            transient: is_transient(error),
+        }
+    }
+}
+
 // endregion: --- Types
 
 // region:    --- Functions
@@ -38,9 +66,15 @@ pub(super) struct Wires<'a> {
 /// streams carries it: a split turn runs two passes into one block, and the
 /// records say which pass painted which text.
 ///
-/// Every failure — the stream does not open, a stream item fails, the user
-/// cancels, or the folded answer cannot be compaction text — publishes
-/// `CompactionRecord::Failed` and returns the error.
+/// A provider failure the executor's own classification calls transient — a
+/// dropped stream, a rate limit, an overloaded or failing server — is tried
+/// once more before the call counts as failed: one dropped connection must not
+/// cost the session its compaction. A cancellation and a rejection the provider
+/// answered deterministically (auth, quota, a request too long) are not tried
+/// again, and neither is a folded answer that is no compaction text.
+///
+/// Every failure publishes one `CompactionRecord::Failed` and returns the
+/// error; the failed attempt of a retry publishes nothing.
 pub(super) async fn stream_text(
     wires: Wires<'_>,
     model: &DynModel<Completion>,
@@ -48,21 +82,55 @@ pub(super) async fn stream_text(
     source: CompactionSource,
     stage: SummaryStage,
 ) -> Result<String, MemoryError> {
+    // One subscription for the whole call: a cancel that lands while a failed
+    // attempt unwinds still ends the call, instead of starting a second one.
+    let mut cancel_rx = wires.cancel.subscribe();
+    let mut retried = false;
+    loop {
+        let attempt = stream_attempt(wires, model, request.clone(), source, stage, &mut cancel_rx);
+        match attempt.await {
+            Ok(text) => return Ok(text),
+            Err(failure) if failure.transient && !retried => {
+                if cancel_rx.try_recv().is_ok() {
+                    let cancelled = Failure::terminal("Compaction cancelled by user");
+                    emit_failed(wires, source, &cancelled.message).await;
+                    return Err(MemoryError::backend(cancelled.message));
+                }
+                retried = true;
+                log::warn!(
+                    "Compaction summary call failed ({}); opening it once more",
+                    failure.message
+                );
+            }
+            Err(failure) => {
+                emit_failed(wires, source, &failure.message).await;
+                return Err(MemoryError::backend(failure.message));
+            }
+        }
+    }
+}
+
+/// One attempt at the summary call: open the stream, read it to its end, and
+/// validate the folded answer.
+///
+/// Nothing is published as `Failed` here, so the call publishes one record for
+/// all its attempts; the deltas an attempt streamed have already gone out on the
+/// text lane.
+async fn stream_attempt(
+    wires: Wires<'_>,
+    model: &DynModel<Completion>,
+    request: CompletionRequest,
+    source: CompactionSource,
+    stage: SummaryStage,
+    cancel_rx: &mut CancelRx,
+) -> Result<String, Failure> {
     // `DynModel::stream` opens the reply synchronously; a failure to open
     // (transport, auth, malformed request) surfaces here rather than as a
     // stream item.
-    let stream = match model.stream(request) {
-        Ok(stream) => stream,
-        Err(e) => {
-            let message = format!("Compaction stream error: {e}");
-            emit_failed(wires, source, &message).await;
-            return Err(MemoryError::backend(message));
-        }
-    };
+    let stream = model.stream(request).map_err(|e| Failure::provider(&e))?;
 
     let mut stream = std::pin::pin!(stream);
     let mut aggregated = String::new();
-    let mut cancel_rx = wires.cancel.subscribe();
 
     loop {
         tokio::select! {
@@ -116,9 +184,9 @@ pub(super) async fn stream_text(
                         | rig::streaming::Item::Event(rig::streaming::StreamEvent::Arguments {
                             ..
                         }) => {
-                            let message = "Unexpected tool call during compaction".to_string();
-                            emit_failed(wires, source, &message).await;
-                            return Err(MemoryError::backend(message));
+                            return Err(Failure::terminal(
+                                "Unexpected tool call during compaction",
+                            ));
                         }
                         rig::streaming::Item::Event(rig::streaming::StreamEvent::End {
                             ..
@@ -127,23 +195,15 @@ pub(super) async fn stream_text(
                             // Provider usage is read from the stream after the loop.
                         }
                         rig::streaming::Item::Unknown(_) => {
-                            let message = "Unexpected stream chunk: unknown".to_string();
-                            emit_failed(wires, source, &message).await;
-                            return Err(MemoryError::backend(message));
+                            return Err(Failure::terminal("Unexpected stream chunk: unknown"));
                         }
                     },
-                    Some(Err(e)) => {
-                        let message = format!("Compaction stream error: {e}");
-                        emit_failed(wires, source, &message).await;
-                        return Err(MemoryError::backend(message));
-                    }
+                    Some(Err(e)) => return Err(Failure::provider(&e)),
                     None => break,
                 }
             }
             Ok(_) = cancel_rx.recv() => {
-                let message = "Compaction cancelled by user".to_string();
-                emit_failed(wires, source, &message).await;
-                return Err(MemoryError::backend(message));
+                return Err(Failure::terminal("Compaction cancelled by user"));
             }
         }
     }
@@ -154,12 +214,20 @@ pub(super) async fn stream_text(
     // with the reason named.
     match rig_memory::summary_text(&stream.partial(), "compaction") {
         Ok(text) => Ok(text),
-        Err(e) => {
-            let message = format!("Compaction produced an unusable summary: {e}");
-            emit_failed(wires, source, &message).await;
-            Err(MemoryError::backend(message))
-        }
+        Err(e) => Err(Failure::terminal(format!(
+            "Compaction produced an unusable summary: {e}"
+        ))),
     }
+}
+
+/// Whether `error` is a provider failure a second attempt may clear: a dropped
+/// stream, a rate limit, an overloaded or failing server.
+///
+/// The turn executor's own classification decides it, so a turn and a compaction
+/// agree on what is transient: a rejection the provider answered deterministically
+/// — auth, quota, a request too long — is not tried again.
+fn is_transient(error: &rig::error::ProviderError) -> bool {
+    classify_report(&error.report()).is_retryable()
 }
 
 /// Emit the compaction pipeline's `Completed` rows for `summary`.

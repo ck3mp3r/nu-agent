@@ -351,13 +351,25 @@ where
 fn prompt_anchor(full_history: &[Message], anchor: Option<PromptAnchor>) -> Option<usize> {
     let index = anchor?.index();
     match full_history.get(index) {
-        Some(Message::User { .. }) => Some(index),
+        Some(message) if is_prompt(message) => Some(index),
         // The prompt fused with the user row before it.
-        Some(_) if index > 0 && matches!(full_history[index - 1], Message::User { .. }) => {
-            Some(index - 1)
-        }
+        Some(_) if index > 0 && is_prompt(&full_history[index - 1]) => Some(index - 1),
         _ => None,
     }
+}
+
+/// Whether `message` is a prompt: a user message that carries text.
+///
+/// A tool result arrives as a user row too and carries no text of its own, so a
+/// row of results is never where a run put its prompt. rig's cancellation repair
+/// fuses a prompt with the result beside it, so a prompt may carry a tool result.
+fn is_prompt(message: &Message) -> bool {
+    let Message::User { content } = message else {
+        return false;
+    };
+    content
+        .iter()
+        .any(|item| matches!(item, UserContent::Text(_)))
 }
 
 /// Drops the delta's leading message's text blocks, and the message itself when

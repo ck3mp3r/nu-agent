@@ -260,6 +260,7 @@ fn tool_completion_rows_match_the_tty_backend() -> TestResult {
         result: Some(display),
         status: ItemStatus::Done,
         elapsed_millis: None,
+        requested_seconds: None,
     });
     let mut bytes = Vec::new();
 

@@ -110,6 +110,7 @@ fn test_frame_plan_items_tool_row_carries_the_measure_tail() -> Result<()> {
         result: Some(code_display()),
         status: ItemStatus::Done,
         elapsed_millis: Some(1_240),
+        requested_seconds: None,
     }));
 
     // -- Exec
@@ -234,6 +235,7 @@ fn tool(path: &str, preview: Option<Display>) -> TranscriptEntry {
         result: None,
         status: ItemStatus::Done,
         elapsed_millis: None,
+        requested_seconds: None,
     })
 }
 

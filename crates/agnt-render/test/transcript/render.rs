@@ -217,6 +217,7 @@ fn entry(preview: Option<Display>, result: Option<Display>) -> TranscriptEntry {
         result,
         status: ItemStatus::Done,
         elapsed_millis: Some(40),
+        requested_seconds: None,
     })
 }
 

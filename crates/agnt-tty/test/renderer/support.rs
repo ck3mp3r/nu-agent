@@ -156,6 +156,7 @@ pub(crate) fn diff_tool_entry(content: &str) -> TranscriptEntry {
         }),
         status: ItemStatus::Done,
         elapsed_millis: None,
+        requested_seconds: None,
     })
 }
 
@@ -193,6 +194,7 @@ pub(crate) fn tool_entry_with_status(
         result: None,
         status,
         elapsed_millis: None,
+        requested_seconds: None,
     })
 }
 

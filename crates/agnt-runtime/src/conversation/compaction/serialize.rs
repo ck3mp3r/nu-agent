@@ -3,8 +3,10 @@
 //!
 //! A summary request reads the conversation as labeled text: each message is a
 //! block under a role label, and the blocks are joined by a blank line. The text
-//! is then fitted to the model as whole messages from the newest back, behind one
-//! line that names how many older messages were left out.
+//! is then fitted to the model as whole blocks from the newest back, behind one
+//! line that names how many older blocks were left out. The user's own words are
+//! the one kind the fit budgets apart, because a summary that never reads the
+//! request cannot restate its goal.
 //!
 //! nu-agent owns both steps. rig-memory's serializer labels a system message
 //! `[User]:` and drops an assistant's reasoning
@@ -53,20 +55,19 @@ const BLOCK_SEPARATOR: &str = "\n\n";
 /// a tool result `[Tool result]:`, and a user's own words `[User]:`. Thinking and
 /// tool results are capped, each saying how much it left out.
 pub(crate) fn serialize_conversation(messages: &[impl Borrow<Message>]) -> String {
-    messages
-        .iter()
-        .flat_map(|message| message_blocks(message.borrow()))
-        .collect::<Vec<_>>()
-        .join(BLOCK_SEPARATOR)
+    join_blocks(blocks_of(messages).iter())
 }
 
 /// `messages` serialized and fitted to `spec`, with the output limit to ask for.
 ///
-/// The fit keeps whole messages, newest first, while they fit the character
-/// budget its spec derives; the newest message is kept even when it alone is over
-/// the budget, because a message is never cut. When older messages are left out,
-/// one header line names how many. The header itself is not budgeted: it costs a
-/// few characters over.
+/// The fit keeps whole blocks, newest first, while they fit the character budget
+/// its spec derives; a kind of block that holds any keeps its newest one even
+/// when that block alone is over the budget, because a block is never cut. The
+/// user's own words are budgeted apart from the rest: every `[User]:` block the
+/// budget holds is kept even when the other blocks crowd it out, and when the
+/// user text alone is over the budget its newest blocks are kept, at least the
+/// newest. When blocks are left out, one header line names how many. The header
+/// itself is not budgeted: it costs a few characters over.
 ///
 /// The output limit is `None` when the spec knows neither an output limit nor a
 /// context window, which is rig's rule
@@ -76,22 +77,20 @@ pub(crate) fn fit(
     spec: &ModelSpec,
     summary_tokens: u64,
 ) -> (String, Option<u64>) {
-    let blocks = messages
-        .iter()
-        .map(|message| message_blocks(message.borrow()).join(BLOCK_SEPARATOR))
-        .filter(|block| !block.is_empty())
-        .collect::<Vec<_>>();
+    let blocks = blocks_of(messages);
     let (budget, most) = budget(spec, summary_tokens);
-    let kept = kept_from_end(&blocks, budget);
-    let dropped = blocks.len() - kept;
+    let kept = kept_blocks(&blocks, budget);
+    let dropped = kept.iter().filter(|keep| !**keep).count();
     let fitted = if dropped == 0 {
         serialize_conversation(messages)
     } else {
-        let kept_text = blocks
-            .get(blocks.len() - kept..)
-            .unwrap_or_default()
-            .join(BLOCK_SEPARATOR);
-        format!("{}{BLOCK_SEPARATOR}{kept_text}", left_out_header(dropped))
+        let text = join_blocks(
+            blocks
+                .iter()
+                .zip(&kept)
+                .filter_map(|(block, keep)| keep.then_some(block)),
+        );
+        format!("{}{BLOCK_SEPARATOR}{text}", left_out_header(dropped))
     };
     let known = spec.max_output_tokens.is_some() || spec.context_window.is_some();
     (fitted, known.then_some(most))
@@ -99,11 +98,77 @@ pub(crate) fn fit(
 
 // region:    --- Support
 
+/// One block of the serialized conversation: the label it reads under and the
+/// text the summary request shows, label included.
+struct Block {
+    label: Label,
+    rendered: String,
+}
+
+impl Block {
+    /// `text` under `label`, as the summary request shows it.
+    fn new(label: Label, text: &str) -> Self {
+        Self {
+            label,
+            rendered: format!("{}: {text}", label.as_str()),
+        }
+    }
+
+    /// Whether the block holds the user's own words: the one kind the fit keeps
+    /// apart from the rest.
+    fn is_user_text(&self) -> bool {
+        self.label == Label::User
+    }
+}
+
+/// The role label a [`Block`] reads under: rig's label grammar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Label {
+    System,
+    ToolResult,
+    User,
+    Thinking,
+    Assistant,
+    ToolCalls,
+}
+
+impl Label {
+    /// The label as the serialized text writes it.
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::System => "[System]",
+            Self::ToolResult => "[Tool result]",
+            Self::User => "[User]",
+            Self::Thinking => "[Assistant thinking]",
+            Self::Assistant => "[Assistant]",
+            Self::ToolCalls => "[Assistant tool calls]",
+        }
+    }
+}
+
+/// Every block of `messages`, in the order the roles' parts read.
+fn blocks_of(messages: &[impl Borrow<Message>]) -> Vec<Block> {
+    messages
+        .iter()
+        .flat_map(|message| message_blocks(message.borrow()))
+        .collect()
+}
+
+/// `blocks` as the summary request shows them, in their own order, joined by the
+/// blank line between them.
+fn join_blocks<'a>(blocks: impl IntoIterator<Item = &'a Block>) -> String {
+    blocks
+        .into_iter()
+        .map(|block| block.rendered.as_str())
+        .collect::<Vec<_>>()
+        .join(BLOCK_SEPARATOR)
+}
+
 /// `message`'s blocks, in the order the role's parts read.
-fn message_blocks(message: &Message) -> Vec<String> {
+fn message_blocks(message: &Message) -> Vec<Block> {
     match message {
         Message::System { content } if !content.is_empty() => {
-            vec![format!("[System]: {content}")]
+            vec![Block::new(Label::System, content)]
         }
         Message::System { .. } => Vec::new(),
         Message::User { content } => user_blocks(content),
@@ -113,7 +178,7 @@ fn message_blocks(message: &Message) -> Vec<String> {
 
 /// A user message's blocks: its tool results, then its own words, as rig orders
 /// them.
-fn user_blocks(content: &[UserContent]) -> Vec<String> {
+fn user_blocks(content: &[UserContent]) -> Vec<Block> {
     let mut blocks = Vec::new();
     for result in content.iter().filter_map(UserContent::as_tool_result) {
         let text = result
@@ -122,9 +187,9 @@ fn user_blocks(content: &[UserContent]) -> Vec<String> {
             .map(|part| part.to_text(""))
             .collect::<String>();
         if !text.is_empty() {
-            blocks.push(format!(
-                "[Tool result]: {}",
-                truncated(&text, TOOL_RESULT_MAX_CHARS)
+            blocks.push(Block::new(
+                Label::ToolResult,
+                &truncated(&text, TOOL_RESULT_MAX_CHARS),
             ));
         }
     }
@@ -136,14 +201,14 @@ fn user_blocks(content: &[UserContent]) -> Vec<String> {
         })
         .collect::<String>();
     if !text.is_empty() {
-        blocks.push(format!("[User]: {text}"));
+        blocks.push(Block::new(Label::User, &text));
     }
     blocks
 }
 
 /// An assistant message's blocks: its thinking, its answer, then its calls. A
 /// redacted reasoning block has no text to show.
-fn assistant_blocks(reply: &AssistantMessage) -> Vec<String> {
+fn assistant_blocks(reply: &AssistantMessage) -> Vec<Block> {
     let mut blocks = Vec::new();
     let thinking = reply
         .content
@@ -157,9 +222,9 @@ fn assistant_blocks(reply: &AssistantMessage) -> Vec<String> {
         .collect::<Vec<_>>()
         .join("\n");
     if !thinking.trim().is_empty() {
-        blocks.push(format!(
-            "[Assistant thinking]: {}",
-            truncated(&thinking, THINKING_MAX_CHARS)
+        blocks.push(Block::new(
+            Label::Thinking,
+            &truncated(&thinking, THINKING_MAX_CHARS),
         ));
     }
     let text = reply
@@ -169,11 +234,11 @@ fn assistant_blocks(reply: &AssistantMessage) -> Vec<String> {
         .collect::<Vec<_>>()
         .join("\n");
     if !text.is_empty() {
-        blocks.push(format!("[Assistant]: {text}"));
+        blocks.push(Block::new(Label::Assistant, &text));
     }
     let calls = reply.tool_calls().map(call_label).collect::<Vec<_>>();
     if !calls.is_empty() {
-        blocks.push(format!("[Assistant tool calls]: {}", calls.join("; ")));
+        blocks.push(Block::new(Label::ToolCalls, &calls.join("; ")));
     }
     blocks
 }
@@ -189,46 +254,105 @@ fn call_label(call: &ToolCall) -> String {
     format!("{}({})", call.function.name.as_str(), arguments.join(", "))
 }
 
-/// `text` cut to `max_chars` UTF-16 code units, saying how many more there were.
-/// A character that would straddle the cut is left out whole.
+/// `text` cut to `max_chars` UTF-16 code units: its head and its tail are kept,
+/// each half of the cap, with one line between them saying how many characters
+/// were left out. A character that would straddle either cut is left out whole.
+///
+/// The tail is the half that carries an outcome: a build failure, a test
+/// summary, a command's last line.
 fn truncated(text: &str, max_chars: usize) -> String {
-    let total = text.encode_utf16().count();
+    let total = utf16_len(text);
     if total <= max_chars {
         return text.to_owned();
     }
+    let half = max_chars / 2;
+    let head = text.get(..head_end(text, half)).unwrap_or_default();
+    let tail = text.get(tail_start(text, half)..).unwrap_or_default();
+    let omitted = total.saturating_sub(utf16_len(head) + utf16_len(tail));
+    format!(
+        "{head}{BLOCK_SEPARATOR}[... {omitted} more characters truncated]{BLOCK_SEPARATOR}{tail}"
+    )
+}
+
+/// The byte index where the first `max_units` UTF-16 code units of `text` end.
+fn head_end(text: &str, max_units: usize) -> usize {
     let mut units = 0;
     let mut end = 0;
     for (at, character) in text.char_indices() {
         units += character.len_utf16();
-        if units > max_chars {
+        if units > max_units {
             break;
         }
         end = at + character.len_utf8();
     }
-    format!(
-        "{}{BLOCK_SEPARATOR}[... {} more characters truncated]",
-        text.get(..end).unwrap_or_default(),
-        total - max_chars
-    )
+    end
 }
 
-/// How many of the newest `blocks` fit `budget` characters, counted with the
-/// blank lines between them. Always at least one when there is any block.
-fn kept_from_end(blocks: &[String], budget: usize) -> usize {
-    let mut kept = 0;
-    let mut chars = 0;
-    for block in blocks.iter().rev() {
-        let cost = block.encode_utf16().count() + if kept == 0 { 0 } else { BLOCK_SEPARATOR.len() };
-        if kept > 0 && chars + cost > budget {
+/// The byte index where the last `max_units` UTF-16 code units of `text` start.
+fn tail_start(text: &str, max_units: usize) -> usize {
+    let mut units = 0;
+    let mut start = text.len();
+    for (at, character) in text.char_indices().rev() {
+        units += character.len_utf16();
+        if units > max_units {
             break;
         }
-        chars += cost;
-        kept += 1;
+        start = at;
+    }
+    start
+}
+
+/// How many UTF-16 code units `text` holds: the unit the fit budgets in.
+fn utf16_len(text: &str) -> usize {
+    text.encode_utf16().count()
+}
+
+/// Which of `blocks` the fit keeps, in the blocks' own order.
+///
+/// The user's own words and the rest are budgeted apart, so the request the
+/// summary has to restate survives the other blocks crowding it out.
+fn kept_blocks(blocks: &[Block], budget: usize) -> Vec<bool> {
+    let mut kept = vec![false; blocks.len()];
+    let user = indexes(blocks, Block::is_user_text);
+    let other = indexes(blocks, |block| !block.is_user_text());
+    for at in kept_from_end(blocks, &user, budget)
+        .into_iter()
+        .chain(kept_from_end(blocks, &other, budget))
+    {
+        kept[at] = true;
     }
     kept
 }
 
-/// The header before the kept text, naming the `dropped` older messages.
+/// The indexes of the `blocks` that `wanted` takes, in their own order.
+fn indexes(blocks: &[Block], wanted: impl Fn(&Block) -> bool) -> Vec<usize> {
+    blocks
+        .iter()
+        .enumerate()
+        .filter(|(_, block)| wanted(block))
+        .map(|(at, _)| at)
+        .collect()
+}
+
+/// The `indexes` the newest-first walk keeps: whole blocks while they fit
+/// `budget` characters, counted with the blank lines between them. Always at
+/// least the newest one when there is any, because a block is never cut.
+fn kept_from_end(blocks: &[Block], indexes: &[usize], budget: usize) -> Vec<usize> {
+    let mut kept = Vec::new();
+    let mut chars = 0;
+    for &at in indexes.iter().rev() {
+        let first = kept.is_empty();
+        let cost = utf16_len(&blocks[at].rendered) + if first { 0 } else { BLOCK_SEPARATOR.len() };
+        if !first && chars + cost > budget {
+            break;
+        }
+        chars += cost;
+        kept.push(at);
+    }
+    kept
+}
+
+/// The header before the kept text, naming the `dropped` blocks left out.
 fn left_out_header(dropped: usize) -> String {
     format!("[... {dropped} older messages were left out of this summary request]")
 }

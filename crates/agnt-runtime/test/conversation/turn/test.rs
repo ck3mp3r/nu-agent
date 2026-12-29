@@ -26,8 +26,8 @@ mod rig_persistence;
 #[path = "test/settle.rs"]
 mod settle;
 
-#[path = "test/supersede.rs"]
-mod supersede;
+#[path = "test/supersede/two_runs.rs"]
+mod supersede_two_runs;
 
 #[path = "test/support.rs"]
 mod support;

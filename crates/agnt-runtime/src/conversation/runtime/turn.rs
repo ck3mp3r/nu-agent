@@ -79,6 +79,11 @@ where
             preamble.as_ref().map_or(0, |p| p.len())
         );
 
+        // The compactor summarizes against the same system preamble this turn
+        // runs under, so a summary carries the constraints that steer the
+        // session even when no message restates them.
+        self.compaction.set_preamble(preamble.clone());
+
         // Provider dispatch - build model from cached client
         if let Err(error) = self.provider.ensure_client_cached().await {
             return TurnEnd::Failed(TurnFailure::from_error(error));
@@ -94,6 +99,18 @@ where
             self.mcp_state.mcp_registry(),
             self.permission_state.permissions(),
         );
+
+        // The trigger's estimate counts the request the agent sends, so the
+        // meter takes the same fixed inputs the request carries: this turn's
+        // preamble, and those tool definitions as JSON.
+        let tools = match serde_json::to_string(&visible_tool_definitions) {
+            Ok(json) => Some(json),
+            Err(error) => {
+                log::warn!("execute_turn: tool definitions not counted: {error}");
+                None
+            }
+        };
+        self.meter.set_fixed_inputs(preamble.clone(), tools);
 
         let closure_registry = Arc::new(self.tools.closure_registry().clone());
         let mcp_registry = Arc::new(self.mcp_state.mcp_registry().clone());

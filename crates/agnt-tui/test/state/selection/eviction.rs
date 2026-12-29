@@ -29,6 +29,7 @@ fn filler() -> TranscriptEntry {
         result: None,
         status: ItemStatus::InProgress,
         elapsed_millis: None,
+        requested_seconds: None,
     })
 }
 

@@ -83,6 +83,8 @@ Top-level sections:
   (optional, default `4096`, see [`on_prompt` budget](#on-prompt-budget))
 - `cmd_timeout_secs` — timeout in seconds for a `cmd:` reference (optional, see [`cmd:` reference syntax](#cmd-reference-syntax))
 
+An unknown top-level key is ignored at parse time, so a typo in one of the keys above overrides nothing. An unknown key inside `[paths]`, `[plugins]`, `[session_store]`, or `[compaction]` is a hard parse error.
+
 #### Execution mode
 
 The `mode` key sets the surface the run starts in when neither `--mode` nor
@@ -289,8 +291,6 @@ max_tokens = 8192
 max_context_tokens = 128000
 max_tool_turns = 20
 max_tool_result_bytes = 20000
-max_tool_calls_per_subturn = 10
-read_timeout_secs = 30
 max_retries = 3
 retry_base_delay_ms = 1000
 
@@ -506,9 +506,11 @@ Every key is optional: a key left out keeps the built-in default. The block acce
 these three keys, and a key it does not define fails the load as unknown.
 
 Compaction triggers when the tokens the next request would send exceed the model's input
-limit less `reserve_tokens`. A model whose input limit is unknown never trips it. A request
-the provider refuses as too long schedules a compaction for the next request without waiting
-for the threshold.
+limit less `reserve_tokens`. The estimate counts the conversation's messages, the session
+preamble, and the tool definitions the request carries. A model whose input limit is unknown
+never trips it. A request the provider refuses as too long compacts without waiting for the
+threshold, and the turn recovers in that same turn: the summary lands and the request goes
+out again over the compacted context.
 
 - `enabled` (bool) — whether a conversation is compacted on its own: near the window, and
 after a request refused as too long. `/compact` works either way. Unset = `true`.
@@ -526,7 +528,14 @@ context window.
 
 The summarizer is the active model: every compaction call — the threshold schedule and
 the one `/compact` asks for — runs on the model the turn sends to, and follows a mid-session
-model switch. The call is priced at that model's rates.
+model switch. The call is priced at that model's rates. A transient stream failure retries
+the summarizer call once before the compaction fails.
+
+The summary request includes the session's preamble as a labeled section, keeps your own
+text whole, keeps the beginning and the end of an over-long tool result, and lists the files
+the session read and edited. The summary records what became of the work — whether changes
+are uncommitted, committed, or pushed — carries only the questions that are still open,
+lets newer messages outrank the previous summary, and never mentions the compaction.
 
 ### Agents
 

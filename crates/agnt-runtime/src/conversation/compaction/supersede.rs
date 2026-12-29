@@ -13,6 +13,7 @@ use agnt_kernel::{CompactionRecord, SessionRecord};
 
 use crate::bus::{LifecycleTx, Stream};
 use crate::hook::chain::Supersede;
+use crate::types::{Message, UserContent};
 
 // region:    --- Types
 
@@ -93,8 +94,13 @@ pub(crate) async fn land(
 /// the replacement set is re-read here, from the conversation this write holds:
 /// `prepare_compaction_at` cuts the same prefix (the side-call summarized the
 /// first `replaces.len()` messages) and refuses the splice when the conversation
-/// no longer keeps from there. Nothing else writes the store, so the prefix is
-/// the one the side-call read.
+/// no longer keeps from there.
+///
+/// The cut drops by one when the side-call's prefix ends on the turn's prompt:
+/// an overflowed side-call was handed the conversation with that prompt appended
+/// and was told to summarize it too, and a pass that failed never saved the
+/// prompt. Any other store shorter than the prefix is another writer's, and the
+/// splice is refused.
 fn splice(
     store: &dyn rig_memory::Store,
     log: &str,
@@ -102,7 +108,13 @@ fn splice(
 ) -> Result<Landed, String> {
     let mut conversation =
         rig_memory::load(store, log).map_err(|e| format!("Compaction load error: {e}"))?;
-    let cut = supersede.replaces().len();
+    let held = conversation.messages().len();
+    let replaces = supersede.replaces();
+    let unsaved_prompt = replaces.len() == held + 1
+        && replaces
+            .last()
+            .is_some_and(|message| is_turn_start(message));
+    let cut = if unsaved_prompt { held } else { replaces.len() };
     let preparation = rig_memory::prepare_compaction_at(&conversation, cut)
         .ok_or_else(|| "Compaction summary could not be spliced in".to_string())?;
     let text = supersede.reply().to_owned();
@@ -118,6 +130,66 @@ fn splice(
         text,
         messages: conversation.messages().len(),
     })
+}
+
+// endregion: --- Support
+
+// region:    --- Functions
+
+/// Drop the stored copy of `prompt` from `store`, before the run that sends it.
+///
+/// The splice keeps the turn's prompt where pass one's run saved it, and pass
+/// two sends that same prompt: the next run would load the conversation with
+/// the prompt at its end and append it again, opening the post-compaction
+/// context with the same request twice.
+///
+/// Nothing is removed when the store holds no such message: an overflowed
+/// side-call summarized the prompt with the rest, so none is left to drop.
+///
+/// Answers the length the store holds after the write: the length the next pass
+/// starts from.
+pub(crate) async fn drop_kept_prompt(
+    store: Arc<dyn rig_memory::Store>,
+    log: String,
+    prompt: Message,
+) -> Result<usize, String> {
+    let dropped = crate::session::blocking::on_pool(move || -> Result<usize, String> {
+        let mut conversation =
+            rig_memory::load(&*store, &log).map_err(|e| format!("Compaction load error: {e}"))?;
+        if let Some(at) = kept_prompt_at(conversation.messages(), &prompt) {
+            conversation.splice(at..=at, [], rig_memory::summary_author());
+            rig_memory::save(&*store, &log, &mut conversation)
+                .map_err(|e| format!("Compaction save error: {e}"))?;
+        }
+        Ok(conversation.messages().len())
+    })
+    .await;
+    dropped.map_err(|e| e.to_string())?
+}
+
+// endregion: --- Functions
+
+// region:    --- Support
+
+/// The index of the last stored message that is `prompt`: a user message that
+/// is no tool result.
+fn kept_prompt_at(messages: &[Arc<Message>], prompt: &Message) -> Option<usize> {
+    messages
+        .iter()
+        .enumerate()
+        .filter(|(_, message)| is_turn_start(message) && message.as_ref() == prompt)
+        .map(|(at, _)| at)
+        .next_back()
+}
+
+/// Whether `message` starts a turn: a user message that is no tool result.
+fn is_turn_start(message: &Message) -> bool {
+    let Message::User { content } = message else {
+        return false;
+    };
+    !content
+        .iter()
+        .any(|item| matches!(item, UserContent::ToolResult(_)))
 }
 
 // endregion: --- Support

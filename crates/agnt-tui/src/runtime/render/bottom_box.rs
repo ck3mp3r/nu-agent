@@ -21,7 +21,7 @@ use crate::runtime::layout::STATS_BAND_ROWS;
 use crate::runtime::panels::{inline_slash_title, render_permission_controls};
 use crate::runtime::render::clock_cells::{ClockCell, ClockGlyph};
 use crate::runtime::render::transcript::blit;
-use crate::runtime::render::{paint_user_rail_row, render_modal_frame};
+use crate::runtime::render::{paint_user_rail_row, render_modal_frame_over};
 use crate::state::{AppState, CaretGlyph, InputMode, PickerRenderKind, PromptStatus, QueuedPrompt};
 use crate::view::TuiView;
 use crate::widgets::RatatuiBackend;
@@ -167,8 +167,13 @@ impl RuntimeCoordinator {
                         width: textarea_rect.width,
                         height: total_height,
                     };
-                    let inner =
-                        render_modal_frame(frame, slash_rect, inline_slash_title(), &self.theme);
+                    let inner = render_modal_frame_over(
+                        frame,
+                        slash_rect,
+                        inline_slash_title(),
+                        &self.theme,
+                        self.state.scroll.transcript_area,
+                    );
                     frame.render_widget(Text::from(slash_lines), inner);
                 }
             }

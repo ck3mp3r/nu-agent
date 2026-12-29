@@ -65,6 +65,7 @@ fn pending_preview_rows_match_the_tty_backend() -> TestResult {
         result: None,
         status: ItemStatus::InProgress,
         elapsed_millis: None,
+        requested_seconds: None,
     });
     let mut bytes = Vec::new();
 

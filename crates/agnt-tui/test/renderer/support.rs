@@ -261,6 +261,7 @@ pub(crate) fn tool_entry(
         result,
         status,
         elapsed_millis: None,
+        requested_seconds: None,
     })
 }
 

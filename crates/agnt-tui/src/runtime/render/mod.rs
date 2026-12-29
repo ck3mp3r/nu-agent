@@ -38,7 +38,33 @@ pub(super) fn render_modal_frame(
     title: impl Into<Line<'static>>,
     theme: &TuiTheme,
 ) -> Rect {
-    render_popup_frame(frame, area, title, theme, theme.subtle_meta)
+    render_popup_frame(
+        frame,
+        area,
+        title,
+        theme,
+        theme.subtle_meta,
+        Backdrop::Screen,
+    )
+}
+
+/// Draw the shared popup frame over one region: only `backdrop` dims, so a list
+/// that sits over the transcript leaves the composer under it at full contrast.
+pub(super) fn render_modal_frame_over(
+    frame: &mut Frame,
+    area: Rect,
+    title: impl Into<Line<'static>>,
+    theme: &TuiTheme,
+    backdrop: Rect,
+) -> Rect {
+    render_popup_frame(
+        frame,
+        area,
+        title,
+        theme,
+        theme.subtle_meta,
+        Backdrop::Region(backdrop),
+    )
 }
 
 /// Draw the centered popup frame a destructive confirmation wears: the same
@@ -50,19 +76,34 @@ pub(super) fn render_danger_modal_frame(
     title: impl Into<Line<'static>>,
     theme: &TuiTheme,
 ) -> Rect {
-    render_popup_frame(frame, area, title, theme, theme.danger())
+    render_popup_frame(frame, area, title, theme, theme.danger(), Backdrop::Screen)
 }
 
-/// One centered popup frame: the backdrop outside it, the cleared and filled
-/// rect inside its border, and the frame's ink on the rules and the title.
+/// The region a popup frame dims before it draws.
+#[derive(Debug, Clone, Copy)]
+enum Backdrop {
+    /// Every cell of the screen outside the popup: a centered popup dims the
+    /// whole screen behind it.
+    Screen,
+    /// Only this rect: a list drawn over the transcript dims the transcript
+    /// alone, so the composer under it keeps full contrast.
+    Region(Rect),
+}
+
+/// One popup frame: the backdrop outside it, the cleared and filled rect inside
+/// its border, and the frame's ink on the rules and the title.
 fn render_popup_frame(
     frame: &mut Frame,
     area: Rect,
     title: impl Into<Line<'static>>,
     theme: &TuiTheme,
     ink: Style,
+    backdrop: Backdrop,
 ) -> Rect {
-    paint_popup_backdrop(frame, area, theme.popup_backdrop());
+    match backdrop {
+        Backdrop::Screen => paint_popup_backdrop(frame, area, theme.popup_backdrop()),
+        Backdrop::Region(region) => paint_dim_region(frame, region, theme.popup_backdrop()),
+    }
     Chrome::default()
         .with_clear(true)
         .with_bg(Style::default().bg(theme.base))
@@ -72,6 +113,14 @@ fn render_popup_frame(
         .with_title(title)
         .with_title_style(ink)
         .draw(frame, area)
+}
+
+/// Dim one rect of the screen and nothing else: the transcript, under a list
+/// that is not modal, so the composer below it keeps full contrast. Paint it
+/// before the popup frame renders, like the screen backdrop.
+fn paint_dim_region(frame: &mut Frame, region: Rect, style: Style) {
+    let region = region.intersection(frame.area());
+    frame.buffer_mut().set_style(region, style);
 }
 
 /// Dim every cell of the screen outside `popup`, so a centered popup draws

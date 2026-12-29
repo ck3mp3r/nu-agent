@@ -330,6 +330,7 @@ fn push_edit_with_diff(state: &mut AppState, name: &str) {
             result: Some(diff_display(&[name])),
             status: ItemStatus::Done,
             elapsed_millis: None,
+            requested_seconds: None,
         }));
 }
 

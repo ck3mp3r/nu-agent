@@ -7,6 +7,17 @@ use crate::tool_view::ToolView;
 use crate::transcript::ir::{ContentLine, Display, RowSurface};
 use crate::transcript::renderer::ItemStatus;
 
+/// The clock a rail shows once the producer measured the call.
+const CLOCK_GLYPH: &str = "⏱";
+
+/// The hourglass a `nu` rail shows while the call runs: the bound the command
+/// was given, never a reading.
+///
+/// U+231B HOURGLASS followed by U+FE0E VARIATION SELECTOR-15, which asks for
+/// monochrome text presentation. The bare U+231B has emoji presentation and
+/// draws coloured in an emoji-capable terminal.
+const HOURGLASS_GLYPH: &str = "\u{231b}\u{fe0e}";
+
 // region:    --- Types
 
 /// One tool call: identity, typed payload, and the displays it acquires over
@@ -18,8 +29,9 @@ use crate::transcript::renderer::ItemStatus;
 /// name it was classified from.
 ///
 /// The timing slot is the producer's fact, never a render: how long the call
-/// took, set when the completion record lands. Nothing derives a reading while
-/// the call runs.
+/// took, set when the completion record lands. The bound is the other kind: a
+/// reading the fold derives from the call's own arguments while the call runs
+/// live, cleared when the measure lands.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ToolEntry {
     pub call: ToolCall,
@@ -32,6 +44,10 @@ pub struct ToolEntry {
     /// How long the call took, as the producer measured it. `None` while the call
     /// runs, and on a replayed session.
     pub elapsed_millis: Option<u64>,
+    /// The bound the call gave itself, in seconds: the `nu` call's own
+    /// `timeout_seconds`, else the shared default. Set by the fold while the call
+    /// runs live and cleared when it settles; `None` on a replayed session.
+    pub requested_seconds: Option<u64>,
 }
 
 // endregion: --- Types
@@ -99,28 +115,36 @@ impl ToolEntry {
         if self.call.kind() == ToolKind::Builtin(BuiltinKind::Nu) {
             return None;
         }
-        Some(format!("⏱ {}", Self::format_elapsed(self.elapsed_millis?)))
+        Some(format!(
+            "{CLOCK_GLYPH} {}",
+            Self::format_elapsed(self.elapsed_millis?)
+        ))
     }
 
-    /// The `nu` rail's summary: the time the command took, when the producer
-    /// measured it.
+    /// The `nu` rail's summary: the time the command took, or the bound it runs
+    /// under while it runs.
     ///
-    /// The elapsed is a settle-time fact: a call that carries a measure prints it
-    /// alone, and one that carries none — the call still running, at the gate, or
-    /// a replayed session, which keeps no timing — prints no rail-side timing at
-    /// all. Nothing is derived while the call runs, and the bound the executor
-    /// allows the command is never a reading.
+    /// A settled call that carries a measure prints `⏱ {measured}`; a call still
+    /// running live prints the hourglass and `{requested}s`, the bound it was
+    /// given, which is a reading of the request and never a claim about how long
+    /// it will take. A
+    /// call that carries neither — settled with no measure, or a replayed
+    /// session, which keeps no timing and no live run — prints no rail-side
+    /// timing at all.
     ///
-    /// `None` when the entry is not a `nu` call naming a command that carries a
-    /// measure: that rail has no timing line to draw, so its row keeps the
-    /// drawer's own summary.
+    /// `None` when the entry is not a `nu` call naming a command, or carries
+    /// neither a measure nor a bound: that rail has no timing line to draw, so
+    /// its row keeps the drawer's own summary.
     pub(crate) fn nu_summary(&self) -> Option<String> {
         if self.call.kind() != ToolKind::Builtin(BuiltinKind::Nu) {
             return None;
         }
         self.call.nu_command()?;
-        let elapsed = self.elapsed_millis?;
-        Some(format!("⏱ {}", Self::format_elapsed(elapsed)))
+        if let Some(elapsed) = self.elapsed_millis {
+            return Some(format!("{CLOCK_GLYPH} {}", Self::format_elapsed(elapsed)));
+        }
+        let requested = self.requested_seconds?;
+        Some(format!("{HOURGLASS_GLYPH} {requested}s"))
     }
 
     /// One elapsed measure as the rail shows it: milliseconds under a second,

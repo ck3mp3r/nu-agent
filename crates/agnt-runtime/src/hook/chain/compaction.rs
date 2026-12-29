@@ -14,7 +14,6 @@ use rig::catalog::ModelSpec;
 use rig::conversation::Conversation;
 use rig::message::Message;
 use rig::operation::Completion;
-use rig_memory::request_tokens;
 
 use agnt_kernel::bus::{LifecycleEvent, NarrationEvent};
 use agnt_kernel::{CompactionRecord, CompactionSource, NoticeKind, SessionRecord};
@@ -22,6 +21,7 @@ use agnt_kernel::{CompactionRecord, CompactionSource, NoticeKind, SessionRecord}
 use crate::bus::{LifecycleTx, NarrationTx, Stream};
 use crate::conversation::compaction::NOTHING_TO_SUMMARIZE;
 use crate::conversation::compaction::compactor::NuCompactor;
+use crate::conversation::compaction::estimate::estimate_request_tokens;
 use crate::hook::anchor_meter::AnchorMeter;
 
 use super::PendingSummary;
@@ -138,14 +138,22 @@ pub(super) async fn decide_compaction(
     };
 
     // The anchor is the usage the provider reported for the last reply, plus an
-    // estimate of the messages sent after the entry it counted through. The hook
-    // holds no system prompt and no tool definitions here, so the whole estimate
-    // counts the messages alone.
+    // estimate of the messages sent after the entry it counted through. The
+    // request also carries the run's fixed inputs — the system preamble and the
+    // tool definitions the agent sends — which the meter holds: with an anchor
+    // the reported usage already counts them, and without one the estimate adds
+    // them to the messages.
     let anchor = path.meter.anchor().and_then(|anchor| {
         let tokens = anchor.usage.input_tokens?;
         Some((tokens, conversation.index_of(anchor.through)?))
     });
-    let tokens = request_tokens((None, None), conversation.messages(), anchor);
+    let (system, tools) = path.meter.fixed_inputs();
+    let tokens = estimate_request_tokens(
+        conversation.messages(),
+        anchor,
+        system.as_deref(),
+        tools.as_deref(),
+    );
     path.meter.record_request(through);
 
     // One attempt per turn: the pass that already stashed a summary re-runs, so
