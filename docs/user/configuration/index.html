@@ -509,6 +509,7 @@ handler deadline (optional, see <a href="https://ck3mp3r.github.io/nu-agent/docs
 (optional, default <code>4096</code>, see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#on-prompt-budget"><code>on_prompt</code> budget</a>)</li>
 <li><code>cmd_timeout_secs</code> — timeout in seconds for a <code>cmd:</code> reference (optional, see <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#cmd-reference-syntax"><code>cmd:</code> reference syntax</a>)</li>
 </ul>
+<p>An unknown top-level key is ignored at parse time, so a typo in one of the keys above overrides nothing. An unknown key inside <code>[paths]</code>, <code>[plugins]</code>, <code>[session_store]</code>, or <code>[compaction]</code> is a hard parse error.</p>
 <h4 id="execution-mode">Execution mode</h4>
 <p>The <code>mode</code> key sets the surface the run starts in when neither <code>--mode</code> nor
 <code>AGENT_MODE</code> names one. Valid values are <code>tui</code> (full-screen), <code>tty</code> (plain-text
@@ -666,8 +667,6 @@ default list: an edit diff of a <code>.md</code> file renders plain tokens until
 <span class="giallo-l"><span>max_context_tokens</span><span style="color: #94E2D5;"> =</span><span style="color: #FAB387;"> 128000</span></span>
 <span class="giallo-l"><span>max_tool_turns</span><span style="color: #94E2D5;"> =</span><span style="color: #FAB387;"> 20</span></span>
 <span class="giallo-l"><span>max_tool_result_bytes</span><span style="color: #94E2D5;"> =</span><span style="color: #FAB387;"> 20000</span></span>
-<span class="giallo-l"><span>max_tool_calls_per_subturn</span><span style="color: #94E2D5;"> =</span><span style="color: #FAB387;"> 10</span></span>
-<span class="giallo-l"><span>read_timeout_secs</span><span style="color: #94E2D5;"> =</span><span style="color: #FAB387;"> 30</span></span>
 <span class="giallo-l"><span>max_retries</span><span style="color: #94E2D5;"> =</span><span style="color: #FAB387;"> 3</span></span>
 <span class="giallo-l"><span>retry_base_delay_ms</span><span style="color: #94E2D5;"> =</span><span style="color: #FAB387;"> 1000</span></span>
 <span class="giallo-l"></span>
@@ -820,9 +819,11 @@ the cache ladder in <a href="https://ck3mp3r.github.io/nu-agent/docs/user/config
 <p>Every key is optional: a key left out keeps the built-in default. The block accepts exactly
 these three keys, and a key it does not define fails the load as unknown.</p>
 <p>Compaction triggers when the tokens the next request would send exceed the model's input
-limit less <code>reserve_tokens</code>. A model whose input limit is unknown never trips it. A request
-the provider refuses as too long schedules a compaction for the next request without waiting
-for the threshold.</p>
+limit less <code>reserve_tokens</code>. The estimate counts the conversation's messages, the session
+preamble, and the tool definitions the request carries. A model whose input limit is unknown
+never trips it. A request the provider refuses as too long compacts without waiting for the
+threshold, and the turn recovers in that same turn: the summary lands and the request goes
+out again over the compacted context.</p>
 <ul>
 <li><code>enabled</code> (bool) — whether a conversation is compacted on its own: near the window, and
 after a request refused as too long. <code>/compact</code> works either way. Unset = <code>true</code>.</li>
@@ -838,7 +839,13 @@ is the window <code>reserve_tokens</code> is measured against. Set it to match y
 context window.</p>
 <p>The summarizer is the active model: every compaction call — the threshold schedule and
 the one <code>/compact</code> asks for — runs on the model the turn sends to, and follows a mid-session
-model switch. The call is priced at that model's rates.</p>
+model switch. The call is priced at that model's rates. A transient stream failure retries
+the summarizer call once before the compaction fails.</p>
+<p>The summary request includes the session's preamble as a labeled section, keeps your own
+text whole, keeps the beginning and the end of an over-long tool result, and lists the files
+the session read and edited. The summary records what became of the work — whether changes
+are uncommitted, committed, or pushed — carries only the questions that are still open,
+lets newer messages outrank the previous summary, and never mentions the compaction.</p>
 <h3 id="agents">Agents</h3>
 <pre class="giallo" style="color: #CDD6F4; background-color: #1E1E2E;"><code data-lang="toml"><span class="giallo-l"><span style="color: #9399B2;">[</span><span>agents</span><span style="color: #9399B2;">]</span></span>
 <span class="giallo-l"><span>planner_enabled</span><span style="color: #94E2D5;"> =</span><span style="color: #FAB387;"> true</span></span>
