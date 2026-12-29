@@ -37,19 +37,15 @@ async fn test_model_picker_footer_wraps_to_bottom_two_rows_at_popup_height_ninet
     // -- Exec
     driver.advance_with_frame(&[]).await?;
 
-    // -- Check: popup 60x19 → inner 58x17 → ladder cap 3, and the 71-cell
+    // -- Check: the popup is measured from its content, and the 71-cell
     // identity wraps to two rows at width 53. Both rows are the bottom two inner
-    // rows (popup rows 16 and 17), with no characters dropped.
-    let popup = super::render::frame::modal_rect_for_panel(
-        driver.state().scroll.transcript_area,
-        super::render::frame::ModalPanelKind::Models,
-    );
+    // rows, with no characters dropped.
+    let popup = rendered_popup(&driver).ok_or("should render the model popup border")?;
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();
-    let footer_rows: Vec<String> = lines
+    let last = lines.len().saturating_sub(2);
+    let footer_rows: Vec<String> = lines[last - 1..=last]
         .iter()
-        .skip(16)
-        .take(2)
         .map(|line| line.replace('│', ""))
         .collect();
     assert!(
@@ -67,9 +63,9 @@ async fn test_model_picker_footer_wraps_to_bottom_two_rows_at_popup_height_ninet
         "the bottom two rows must carry every identity character; rows: {footer_rows:?}\n{popup_text}"
     );
     assert!(
-        !lines[15].contains('a'),
+        !lines[last - 2].contains('a'),
         "no footer text may sit above the bottom two rows; row: {:?}\n{popup_text}",
-        lines[15]
+        lines[last - 2]
     );
     Ok(())
 }
@@ -108,10 +104,7 @@ async fn test_model_picker_footer_wraps_to_two_rows_at_inner_height_eight() -> R
 
     // -- Check: popup 60x10, inner 58x8. The details ladder grants two rows at
     // popup rows 7 and 8, so the 71-cell identity wraps at width 53.
-    let popup = super::render::frame::modal_rect_for_panel(
-        driver.state().scroll.transcript_area,
-        super::render::frame::ModalPanelKind::Models,
-    );
+    let popup = rendered_popup(&driver).ok_or("should render the model popup border")?;
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();
     let footer_rows: Vec<String> = lines

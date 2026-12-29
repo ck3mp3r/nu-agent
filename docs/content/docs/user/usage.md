@@ -444,7 +444,7 @@ Safety semantics:
 How the permission card renders:
 
 - Prompt content is rendered as an **inline transcript card** anchored to the related tool row (not a blocking modal).
-- Permission decision controls are rendered in a **sticky footer row** so controls remain visible independent of transcript window clipping.
+- Permission decision controls are rendered as a one-line card in the composer's box while an ask is open: the decision keys `[a] allow once  [A] allow always  [d] deny` fill the box's single content row. The allow keys and the deny key wear distinct theme inks, the allow labels wear the meta ink, and the card shows no request text — the serialized command never reaches the composer, and the request's narrative stays in the transcript's tool-call card.
 - Viewport fitting preserves a required permission-context row while ask is active; manual user scroll override disables auto-recentering jitter but keeps required-row preservation state.
 
 Transcript gutters (columns are list-local; column 0 is the transcript list area's first column):
@@ -1022,7 +1022,8 @@ The picker opens on a `Query: <text>` line instead of a title naming the pool, s
 - A permission card open: `Ctrl-C` answers the ask with `deny` and closes the card, exactly as the TTY loop does — a cancel's disposition is the timeout's, so no cancel lands as a grant. The session keeps running: the press does not arm or quit. `d` is the plain deny key; with a card up, `Esc` behaves as usual (mode exit; an expanded thinking rail folds first; otherwise it arms the turn-cancel confirmation). A confirmed cancel auto-denies the pending request and closes the card.
 - Any other popup open (picker, info panel, inline slash): `Ctrl-C` closes it without arming and without changing the draft.
 - No popup and a non-empty draft: `Ctrl-C` clears the draft without arming. The turn state is unchanged, so a busy turn keeps running.
-- No popup and an empty draft: `Ctrl-C` arms the quit confirmation and shows `Ctrl-C again to quit`.
+- No popup and an empty draft: `Ctrl-C` arms the quit confirmation. On an idle session a centered danger-styled confirm card opens, with the keys legend `Enter/y quit · Esc/n cancel` on its hint row and `Quit the session?` beneath it; on a busy turn the status bar shows `Ctrl-C again to quit` and no card paints.
+- While the card is up, `y` or `Enter` confirms the quit and `Esc` or `n` dismisses it without quitting (`Esc` ends at the card and does not exit insert mode). Any other key disarms the card and routes normally. When the arm runs out the card closes, and the next `Ctrl-C` re-opens it instead of quitting.
 - A second `Ctrl-C` within 5 seconds quits. While a turn is busy, quitting also requests cancel.
 - Any other key or a paste disarms the confirmation. A resize leaves it armed.
 - The confirmation expires after 5 seconds; the status message expires through its own 5 second TTL.
@@ -1039,10 +1040,16 @@ The picker opens on a `Query: <text>` line instead of a title naming the pool, s
 ### Consolidated modal system
 
 - Modal layout uses one policy source keyed by panel kind.
+- A popup's height is measured from its content rows plus the frame, hint, and footer rows it owns, clamped to its kind's minimum and maximum and to the screen; a surface with few rows is only as tall as it needs, and a long list stops at the cap and scrolls inside it.
+- A picker's navigation keys ride the hint row inside the popup, ahead of the query line, so the title carries only the panel label and the keys never clip with it.
+- Popup content keeps one blank column between itself and the border on each side, so text and tables never touch the frame; the title stays on the border row.
 - Help modal uses larger readable viewport.
 - Status modal uses compact content-fit viewport.
 - MCP/Skills/Plugins/Models use balanced default modal layout.
+- The Status panel is a two-column list: the labels (`Agent`, `Model`, `MCP`, `LLM-visible MCP tools`, `Failures`, `Log`) share one label column in the meta ink, the model's `(idle)`/`(busy)` phase word sits beside the `Model` label, and each value paints in the text ink with its muted details (`configured=` and friends, a failure's reason) in the meta ink. A value wider than its column wraps with its continuation rows indented to the value column and is never ellipsized; each failed MCP server takes its own row.
 - Modal containers use rounded borders with dimmed backdrop while modal/picker is open.
+- The Help, Status, and Skills panels carry their scroll position on a row inside the popup, and a vertical scrollbar on the body's right edge while their content overflows; the bar is absent when the content fits. It is the transcript pane's bar: a `┃` thumb in the focus ink on a `║` rail in the meta ink, riding the track from top to bottom as the panel scrolls.
+- Each Skills panel item is its own block: the name in the emphasis ink, the `(source)` tag in the meta ink, the ` — description` tail in the tool-meta ink, and one blank row between consecutive items.
 
 ### MCP panel error presentation
 
@@ -1168,7 +1175,7 @@ The agent logs to a file only; it never writes log output to the terminal.
 - The target is this instance's own file in `{state base}/nu-agent/logs/` — `$XDG_STATE_HOME/nu-agent/logs/` by default, and `nu-agent-dev` instead of `nu-agent` in a debug build. See [Paths](@/docs/user/configuration.md#paths) for the full ladder.
 - The file name names the instance: `agent-{name}-{pid}.log`, and `agent-{pid}.log` without a name. `{name}` is the `--name` value. The pid is always part of the name, so two same-named instances never interleave into one file. A name becomes a file name part, so characters outside `A-Z a-z 0-9 . _ -` become `-`.
 - The role is recorded in the file's header lines, never in its file name: `tui` for the default route (TUI, TTY, and single-prompt runs), `a2a` for the A2A server, `acp` for the ACP server, and `run` for the one-shot subcommands and the plugin's pipeline runs. The header also carries the name when the run has one, the pid, and the RFC 3339 start time.
-- The TUI shows the full path of its own instance file in the Status panel (`/status`), as a `Log:` row. That path is the file the run writes, so no directory listing is needed to find it.
+- The TUI shows the full path of its own instance file in the Status panel (`/status`), as the value of its `Log` row; a path wider than the value column wraps across rows at the value column instead of being cut. That path is the file the run writes, so no directory listing is needed to find it.
 - `NU_AGENT_STATE_HOME` applies from process start: the environment is readable before `config.toml` loads, so the log directory is correct from the first line, with no re-initialization.
 - A `[paths].state_home` value in `config.toml` applies only after the config file is loaded: the sink swaps to `{value}/nu-agent/logs/` at that point and keeps the instance's own file name.
 - In the pre-load window — the first few startup lines — the log goes to the derived default, i.e. `$XDG_STATE_HOME`'s tree or `~/.local/state`.
@@ -1618,6 +1625,12 @@ gesture while you type leaves the text you were writing where it was.
   list belongs to the composer and passes the gesture through. A press outside
   the transcript — on the input box, the status bar, or the session banner —
   selects nothing.
+- A left press on a data row inside an open picker popup moves that picker's
+  selection to the row: the frame publishes which option each painted row
+  selects, so a scrolled table selects the row it prints, a provider or day head
+  row selects nothing, and a press off the table — its header, its hint row, the
+  popup border, or anywhere outside the popup — changes nothing and leaves the
+  picker open. The inline slash list answers no mouse.
 - The copy goes through the clipboard backend the run resolved: `auto` (the
   default), `native`, or `osc52`. `auto` uses the OS pasteboard on a local
   session, and OSC 52 through the terminal when the session is remote or runs

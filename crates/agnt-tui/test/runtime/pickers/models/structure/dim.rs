@@ -43,6 +43,7 @@ async fn model_picker_dims_rows_the_session_does_not_fit() -> Result<()> {
     let popup = super::render::frame::modal_rect_for_panel(
         area,
         super::render::frame::ModalPanelKind::Models,
+        None,
     );
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();
@@ -103,6 +104,7 @@ async fn model_picker_never_dims_the_active_model() -> Result<()> {
     let popup = super::render::frame::modal_rect_for_panel(
         area,
         super::render::frame::ModalPanelKind::Models,
+        None,
     );
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();

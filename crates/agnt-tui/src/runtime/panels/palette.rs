@@ -5,8 +5,11 @@ use agnt_render::catalog::picker::PALETTE_HEADER;
 
 use crate::{
     runtime::{
-        panels::{PICKER_HIGHLIGHT_SYMBOL, picker_action_keys, picker_query_line, popup_title},
-        render::{UnhandledPayload, frame::picker_column_budgets},
+        panels::{PICKER_HIGHLIGHT_SYMBOL, picker_query_hint_line, popup_title},
+        render::{
+            UnhandledPayload,
+            frame::{MODAL_CHROME_ROWS, TABLE_HEADER_ROWS, picker_column_budgets},
+        },
         status::format::ellipsize,
     },
     state::{PickerContainer, PickerPayload},
@@ -20,6 +23,12 @@ pub(in crate::runtime) struct CommandPaletteTableModel {
     pub(in crate::runtime) columns: Vec<String>,
     pub(in crate::runtime) rows: Vec<[String; 3]>,
     pub(in crate::runtime) selected: Option<usize>,
+    /// The index of the first action the windowed rows paint, so a click on a
+    /// painted row names its action.
+    pub(in crate::runtime) window_start: usize,
+    /// The actions the model walked before it windowed them: the row content the
+    /// window is cut from, so the surface's bar tracks the window over all of it.
+    pub(in crate::runtime) content_rows: usize,
     pub(in crate::runtime) overflow_cue: Option<String>,
 }
 
@@ -40,25 +49,34 @@ pub(in crate::runtime) const COMMAND_PALETTE_HIGHLIGHT_SYMBOL: &str = PICKER_HIG
 
 // region:    --- Functions
 
-pub(in crate::runtime) fn command_palette_action_keys() -> &'static str {
-    picker_action_keys()
-}
-
-/// The command palette title: its label, the global keys hint, and the
-/// optional overflow cue.
+/// The command palette title: its label and the optional overflow cue.
 pub(in crate::runtime) fn command_palette_title(
     overflow_cue: Option<&str>,
     popup_width: u16,
 ) -> String {
-    popup_title(
-        "Command Palette",
-        Some(command_palette_action_keys()),
-        overflow_cue,
-        popup_width,
+    popup_title("Command Palette", overflow_cue, popup_width)
+}
+
+/// The rows the command palette table paints in a popup of `popup_height`: the
+/// frame chrome and the hint row come off the popup, then the table header. The
+/// model windows its rows to this and the arm's column budgets read it as the
+/// surface's viewport.
+pub(in crate::runtime) fn command_palette_visible_rows(popup_height: u16) -> usize {
+    usize::from(
+        popup_height
+            .saturating_sub(MODAL_CHROME_ROWS)
+            .saturating_sub(TABLE_HEADER_ROWS),
     )
 }
 
 impl PickerContainer {
+    /// The rows the command palette's table paints for its filtered actions:
+    /// the content row count the popup's height is measured from.
+    pub(in crate::runtime) fn command_palette_row_count(&self) -> usize {
+        self.active_state()
+            .map_or(0, |state| state.filtered().len())
+    }
+
     /// The Command Palette's table model: the cells each visible row paints, the
     /// selected row's index among them, and the cue that says what the window
     /// hides.
@@ -73,6 +91,8 @@ impl PickerContainer {
                 columns: Vec::new(),
                 rows: Vec::new(),
                 selected: None,
+                window_start: 0,
+                content_rows: 0,
                 overflow_cue: None,
             };
         };
@@ -118,8 +138,7 @@ impl PickerContainer {
             Some(picker_state.selection.min(all_rows.len().saturating_sub(1)))
         };
 
-        let table_view_rows = popup_height.saturating_sub(3) as usize;
-        let visible_body_rows = table_view_rows.saturating_sub(1);
+        let visible_body_rows = command_palette_visible_rows(popup_height);
         let (window_start, window_len) = if visible_body_rows == 0 || all_rows.is_empty() {
             (0, 0)
         } else {
@@ -155,10 +174,12 @@ impl PickerContainer {
         };
 
         CommandPaletteTableModel {
-            query_line: picker_query_line(&picker_state.query),
+            query_line: picker_query_hint_line(&picker_state.query, table_width),
             columns,
+            content_rows: all_rows.len(),
             rows,
             selected,
+            window_start,
             overflow_cue,
         }
     }

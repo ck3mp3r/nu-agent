@@ -1,9 +1,11 @@
 //! The picker table.
 //!
-//! One component owns every picker's table surface: the styled header row, the
-//! column spacing, the selection symbol, the focused row's style, and the
-//! stateful render. A picker arm supplies its header labels, its rows, the column
-//! layout it resolves, and the index it highlights.
+//! The scroll surface paints every picker's table: it resolves the window, clips
+//! the rows and paints the bar. This module owns what the surface paints — the
+//! styled header row, the column spacing, the selection symbol, the focused
+//! row's style — and the click map of the rows it painted. A picker arm supplies
+//! its header labels, its rows, the column layout it resolves, and the index it
+//! highlights.
 //!
 //! The section rows come from this module too. The options carry their section
 //! as data, and `rows_with_sections` derives one head row per contiguous run of
@@ -17,15 +19,15 @@
 use agnt_kernel::ActiveModel;
 use agnt_render::catalog::{SectionRow, sectioned};
 use ratatui::{
-    Frame,
+    buffer::Buffer,
     layout::{Constraint, Rect},
-    widgets::{Cell, Row, Table, TableState},
+    widgets::{Cell, Row, StatefulWidget, Table, TableState},
 };
 
 use crate::{
     rendering::theme::TuiTheme,
     runtime::panels::PICKER_HIGHLIGHT_SYMBOL,
-    state::{PickerOption, PickerPayload},
+    state::{PickerOption, PickerPayload, PickerTableHit},
     view::TuiView,
 };
 
@@ -34,18 +36,21 @@ use crate::{
 /// A picker table's column layout: the constraints the table solver resolves and
 /// the spacing between the columns. Each picker arm owns its own layout, so the
 /// table takes the pair as one value.
-pub(super) struct PickerTableLayout<'a> {
+pub(crate) struct PickerTableLayout<'a> {
     pub columns: &'a [Constraint],
     pub spacing: u16,
 }
 
-/// A picker table's rows with their derived section heads, plus the row index
-/// that holds the selection.
+/// A picker table's rows with their derived section heads, the option each row
+/// selects, plus the row index that holds the selection.
 pub(super) struct SectionedRows {
     pub rows: Vec<Row<'static>>,
     /// The table row of the selected option. `None` when the picker has no
     /// options; an out-of-range selection falls back to the first data row.
     pub selected: Option<usize>,
+    /// One entry per table row, in paint order: the option index the row
+    /// selects, or `None` for a section head row.
+    pub row_options: Vec<Option<usize>>,
 }
 
 // endregion: --- Types
@@ -87,6 +92,19 @@ impl SectionedRows {
             |option| option,
         );
         let selected = walk.selected_or_first();
+        let mut next_option = 0usize;
+        let row_options = walk
+            .rows
+            .iter()
+            .map(|row| match row {
+                SectionRow::Head(_) => None,
+                SectionRow::Row(_) => {
+                    let index = next_option;
+                    next_option += 1;
+                    Some(index)
+                }
+            })
+            .collect();
         let rows = walk
             .rows
             .into_iter()
@@ -95,23 +113,33 @@ impl SectionedRows {
                 SectionRow::Row(option) => row_of(option),
             })
             .collect();
-        Self { selected, rows }
+        Self {
+            selected,
+            rows,
+            row_options,
+        }
     }
 }
 
-/// The picker table: a styled header, the caller's rows, the caller's column
-/// layout, and the focused selection. Header cells arrive unstyled; the table
-/// owns the header style, the column spacing, the selection symbol, and the
-/// focus style.
-pub(super) fn render_picker_table(
-    frame: &mut Frame,
-    rect: Rect,
+/// The picker table painter: one styled table painted into `buf` within `area`.
+/// Header cells arrive unstyled; the painter owns the header style, the column
+/// spacing, the selection symbol, and the focus style. Returns the index of the
+/// first row the table painted: it scrolls to keep the selection in view, and
+/// the caller's click map needs to know where that window opened.
+///
+/// The scroll surface's table path is the only caller: every picker paints its
+/// table through `ScrollSurface`, so the bar column and the row set the table
+/// clips to are the surface's business and the table's styling stays in one
+/// place.
+pub(super) fn paint_picker_table(
+    buf: &mut Buffer,
+    area: Rect,
     header: Row<'static>,
-    rows: impl IntoIterator<Item = Row<'static>>,
+    rows: Vec<Row<'static>>,
     layout: PickerTableLayout<'_>,
     selected: Option<usize>,
     theme: &TuiTheme,
-) {
+) -> usize {
     let table = Table::new(rows, layout.columns)
         .header(header.style(theme.subtle_meta))
         .column_spacing(layout.spacing)
@@ -119,7 +147,32 @@ pub(super) fn render_picker_table(
         .row_highlight_style(theme.focus);
     let mut table_state = TableState::default();
     table_state.select(selected);
-    frame.render_stateful_widget(table, rect, &mut table_state);
+    table.render(area, buf, &mut table_state);
+    table_state.offset()
+}
+
+/// The click map of the table just painted in `table_area`: its body rows (the
+/// header row excluded) with, per painted row, the option that row selects.
+/// `row_options` holds one entry per table row in paint order and `offset` is
+/// the first row the table painted.
+pub(super) fn picker_table_hit(
+    table_area: Rect,
+    offset: usize,
+    row_options: &[Option<usize>],
+) -> PickerTableHit {
+    let body = Rect {
+        x: table_area.x,
+        y: table_area.y.saturating_add(1),
+        width: table_area.width,
+        height: table_area.height.saturating_sub(1),
+    };
+    let options = row_options
+        .iter()
+        .skip(offset)
+        .take(usize::from(body.height))
+        .copied()
+        .collect();
+    PickerTableHit { body, options }
 }
 
 // endregion: --- Support

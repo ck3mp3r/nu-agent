@@ -29,9 +29,10 @@ async fn theme_picker_dispatch_shows_every_variant_label() -> Result<()> {
     ];
     let mut driver = RenderLoopDriver::new(56, 20);
 
-    // -- Exec & Check: the popup caps at twelve rows (eight option rows), so the
-    // active theme walks every variant and the dispatch scrolls its row into
-    // view; the label itself always comes from the production name match.
+    // -- Exec & Check: the popup caps at twelve rows (an eight-row body), so the
+    // fifteen themes overflow the band: the dispatch scrolls the active row into
+    // view and the surface paints its bar on the band's last column. The label
+    // itself always comes from the production name match.
     for name in ThemeName::all() {
         let label = expected
             .iter()
@@ -50,6 +51,7 @@ async fn theme_picker_dispatch_shows_every_variant_label() -> Result<()> {
         let popup = super::render::frame::modal_rect_for_panel(
             driver.state().scroll.transcript_area,
             super::render::frame::ModalPanelKind::Themes,
+            None,
         );
         let popup_text = driver.buffer_text_in_rect(popup);
         let row = popup_text
@@ -58,7 +60,7 @@ async fn theme_picker_dispatch_shows_every_variant_label() -> Result<()> {
             .ok_or(format!("should render the highlighted {name:?} row"))?;
         let shown = row
             .trim_start_matches(['│', ' ', '❯'])
-            .trim_end_matches(['│', ' ']);
+            .trim_end_matches(['│', ' ', '┃', '║']);
         assert_eq!(
             shown, label,
             "the highlighted {name:?} row must carry its canonical label; popup:\n{popup_text}"
@@ -87,17 +89,19 @@ async fn theme_picker_ellipsizes_long_display_name_at_narrow_width() -> Result<(
     // -- Exec
     driver.advance_with_frame(&[]).await?;
 
-    // -- Check: popup width 32 → table width 30 → theme budget 30 - 3 = 27.
+    // -- Check: popup width 32 → content width 28 → table 28 → theme budget
+    // 28 - 3 = 25.
     let popup = super::render::frame::modal_rect_for_panel(
         driver.state().scroll.transcript_area,
         super::render::frame::ModalPanelKind::Themes,
+        None,
     );
     let popup_text = driver.buffer_text_in_rect(popup);
     let row = popup_text
         .lines()
         .find(|line| line.contains('❯'))
         .ok_or("should render the selected theme row")?;
-    let clipped = format!("{}…", "t".repeat(26));
+    let clipped = format!("{}…", "t".repeat(24));
     assert!(
         row.contains(&clipped),
         "the theme row should carry the ellipsized display name {clipped:?}; row: {row:?}\n{popup_text}"
@@ -110,7 +114,7 @@ async fn theme_picker_ellipsizes_long_display_name_at_narrow_width() -> Result<(
 #[tokio::test]
 async fn theme_picker_renders_budget_width_display_name_unellipsized() -> Result<()> {
     // -- Setup & Fixtures
-    let display = "t".repeat(27);
+    let display = "t".repeat(25);
     let mut driver = RenderLoopDriver::new(56, 20);
     driver
         .coordinator_mut()
@@ -125,10 +129,12 @@ async fn theme_picker_renders_budget_width_display_name_unellipsized() -> Result
     // -- Exec
     driver.advance_with_frame(&[]).await?;
 
-    // -- Check: popup width 32 → table width 30 → theme budget 30 - 3 = 27.
+    // -- Check: popup width 32 → content width 28 → table 28 → theme budget
+    // 28 - 3 = 25.
     let popup = super::render::frame::modal_rect_for_panel(
         driver.state().scroll.transcript_area,
         super::render::frame::ModalPanelKind::Themes,
+        None,
     );
     let popup_text = driver.buffer_text_in_rect(popup);
     let row = popup_text
@@ -169,6 +175,7 @@ async fn theme_picker_keeps_fitting_display_name_at_narrow_width() -> Result<()>
     let popup = super::render::frame::modal_rect_for_panel(
         driver.state().scroll.transcript_area,
         super::render::frame::ModalPanelKind::Themes,
+        None,
     );
     let popup_text = driver.buffer_text_in_rect(popup);
     let row = popup_text
@@ -208,12 +215,13 @@ async fn theme_picker_popup_is_right_sized_to_its_content() -> Result<()> {
     driver.advance_with_frame(&[]).await?;
 
     // -- Check: the popup clamps to its own (28, 32, 8, 12) range, not the
-    // agents/sessions (56, 90, 10, 20) range, and every theme row is visible.
+    // agents/sessions (56, 90, 10, 20) range, and its height is measured from
+    // the four option rows plus the frame, the query row, and the header (8).
     let (x, y, width, height) =
         rendered_popup_rect(&driver).ok_or("should render the themes popup border")?;
     assert_eq!(
         (width, height),
-        (32, 12),
+        (32, 8),
         "the themes popup must be right-sized to its content; rendered:\n{}",
         driver.buffer_text()
     );

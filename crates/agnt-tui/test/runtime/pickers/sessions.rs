@@ -41,10 +41,7 @@ async fn test_session_picker_carries_the_agent_and_blanks_unknown_cells() -> Res
     driver.advance_with_frame(&[]).await?;
 
     // -- Check
-    let popup = super::render::frame::modal_rect_for_panel(
-        driver.state().scroll.transcript_area,
-        super::render::frame::ModalPanelKind::Sessions,
-    );
+    let popup = rendered_popup(&driver).ok_or("should render the session popup border")?;
     let text = driver.buffer_text_in_rect(popup);
     assert!(
         text.contains("Agent"),
@@ -98,11 +95,10 @@ async fn test_session_picker_footer_shows_full_title_and_reduced_cue() -> Result
     // -- Check: popup 56x20 → inner 18 → ladder cap 3, and the title wraps to
     // one row at width 51, so the footer rect claims two rows (the gap plus the
     // text row) and the model is budgeted with popup height 18 → inner 16 → 14
-    // row slots, one day header, and 13 visible session rows.
-    let popup = super::render::frame::modal_rect_for_panel(
-        driver.state().scroll.transcript_area,
-        super::render::frame::ModalPanelKind::Sessions,
-    );
+    // row slots, one day header, and 13 visible session rows. The twenty rows
+    // overflow the band, so the table budget gives up the bar column: 55 - 38
+    // cells, and the title keeps 16 characters and a clip mark.
+    let popup = rendered_popup(&driver).ok_or("should render the session popup border")?;
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();
     let title_line = lines.first().ok_or("should render the popup title")?;
@@ -110,7 +106,7 @@ async fn test_session_picker_footer_shows_full_title_and_reduced_cue() -> Result
         title_line.contains("13 of 20"),
         "the cue must count rows against the footer-sized budget; title: {title_line:?}\n{popup_text}"
     );
-    let clipped = format!("{}…", title.chars().take(17).collect::<String>());
+    let clipped = format!("{}…", title.chars().take(16).collect::<String>());
     let table_idx = lines
         .iter()
         .position(|line| line.contains(&clipped))
@@ -159,10 +155,7 @@ async fn test_session_picker_footer_leaves_a_gap_row_above_the_text() -> Result<
     // -- Check: popup 56x20 → inner 54x18 → the one-row title fills one text
     // row, so the footer claims rows 17 and 18: row 17 is the blank gap and row
     // 18 carries the title on the bottom inner row.
-    let popup = super::render::frame::modal_rect_for_panel(
-        driver.state().scroll.transcript_area,
-        super::render::frame::ModalPanelKind::Sessions,
-    );
+    let popup = rendered_popup(&driver).ok_or("should render the session popup border")?;
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();
     assert!(
@@ -215,11 +208,8 @@ async fn test_session_picker_day_header_is_fg_only_on_the_when_column() -> Resul
     driver.advance_with_frame(&[]).await?;
 
     // -- Check: popup 56x20 at the origin. The day header renders on the table's
-    // first data row, and its label starts on the When column (popup column 3).
-    let popup = super::render::frame::modal_rect_for_panel(
-        driver.state().scroll.transcript_area,
-        super::render::frame::ModalPanelKind::Sessions,
-    );
+    // first data row, and its label starts on the When column (popup column 4).
+    let popup = rendered_popup(&driver).ok_or("should render the session popup border")?;
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();
     let header_row = lines
@@ -247,11 +237,11 @@ async fn test_session_picker_day_header_is_fg_only_on_the_when_column() -> Resul
         .position(|c| !matches!(c, '│' | ' ' | '❯'))
         .ok_or("the session row should carry text")?;
     assert_eq!(
-        header_col, 3,
+        header_col, 4,
         "the day head must sit flush-left on the When column; column: {header_col}\n{popup_text}"
     );
     assert_eq!(
-        session_col, 5,
+        session_col, 6,
         "the session rows must indent two cells under their head; column: {session_col}\n{popup_text}"
     );
     assert_eq!(
@@ -300,10 +290,7 @@ async fn test_session_picker_ellipsizes_a_long_title_under_its_head() -> Result<
     // -- Check: the table width is 56; When (13), Agent (12), Msgs (6) and the
     // spacing leave the Title column 18 cells, so the row keeps 17 of them plus
     // the ellipsis marker.
-    let popup = super::render::frame::modal_rect_for_panel(
-        driver.state().scroll.transcript_area,
-        super::render::frame::ModalPanelKind::Sessions,
-    );
+    let popup = rendered_popup(&driver).ok_or("should render the session popup border")?;
     let popup_text = driver.buffer_text_in_rect(popup);
     let clipped = format!("{}…", "t".repeat(17));
     assert!(
@@ -351,23 +338,21 @@ async fn test_session_picker_footer_renders_fg_only_text_on_the_when_column() ->
     // -- Exec
     driver.advance_with_frame(&[]).await?;
 
-    // -- Check: popup 56x20 at the origin, so the one-row title footer sits on
-    // popup row 18. The When column is popup column 3, and the footer text starts
-    // there with no band around it.
-    let popup = super::render::frame::modal_rect_for_panel(
-        driver.state().scroll.transcript_area,
-        super::render::frame::ModalPanelKind::Sessions,
-    );
+    // -- Check: the popup is measured from its content, so the one-row title
+    // footer sits on the bottom inner row. The When column is popup column 4,
+    // and the footer text starts there with no band around it.
+    let popup = rendered_popup(&driver).ok_or("should render the session popup border")?;
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();
+    let last = lines.len().saturating_sub(2);
     let footer_row = popup.y + popup.height - 2;
-    let leading = driver.cell_style_at(popup.x + 2, footer_row);
-    let text_style = driver.cell_style_at(popup.x + 3, footer_row);
+    let leading = driver.cell_style_at(popup.x + 3, footer_row);
+    let text_style = driver.cell_style_at(popup.x + 4, footer_row);
     assert_eq!(
-        lines[18].chars().nth(3),
+        lines[last].chars().nth(4),
         Some('r'),
         "the first text glyph must sit on the When column; row: {:?}\n{popup_text}",
-        lines[18]
+        lines[last]
     );
     assert_eq!(
         text_style.fg, theme.subtle_meta.fg,
@@ -390,9 +375,9 @@ async fn test_session_picker_footer_renders_fg_only_text_on_the_when_column() ->
         "no band may start before the footer text; style: {leading:?}"
     );
     assert!(
-        lines[18].contains(title),
+        lines[last].contains(title),
         "the footer must still carry the whole title; row: {:?}\n{popup_text}",
-        lines[18]
+        lines[last]
     );
     Ok(())
 }

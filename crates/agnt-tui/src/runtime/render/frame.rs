@@ -17,29 +17,20 @@ pub(crate) enum ModalPanelKind {
     Sessions,
     Themes,
     Tools,
+    QuitConfirm,
 }
 
-pub(crate) fn modal_rect_for_panel(area: Rect, panel: ModalPanelKind) -> Rect {
-    let (min_w, max_w, min_h, max_h) = match panel {
-        ModalPanelKind::CommandPalette => (20u16, 48u16, 5u16, 10u16),
-        ModalPanelKind::Help => (72u16, 112u16, 18u16, 34u16),
-        ModalPanelKind::Status => (42u16, 72u16, 8u16, 14u16),
-        ModalPanelKind::Models => (60u16, 80u16, 10u16, 20u16),
-        ModalPanelKind::ModelLevels => (30u16, 44u16, 6u16, 12u16),
-        ModalPanelKind::Mcps | ModalPanelKind::Plugins | ModalPanelKind::Tools => {
-            (56u16, 72u16, 10u16, 20u16)
-        }
-        ModalPanelKind::Skills | ModalPanelKind::Agents | ModalPanelKind::Sessions => {
-            (56u16, 90u16, 10u16, 20u16)
-        }
-        ModalPanelKind::Themes => (28u16, 32u16, 8u16, 12u16),
-    };
-
+pub(crate) fn modal_rect_for_panel(
+    area: Rect,
+    panel: ModalPanelKind,
+    content_height: Option<u16>,
+) -> Rect {
+    let (min_w, max_w, min_h, max_h) = modal_caps(panel);
     let popup_width = area
         .width
         .clamp(min_w.min(area.width), max_w.min(area.width));
-    let popup_height = area
-        .height
+    let popup_height = content_height
+        .unwrap_or(max_h)
         .clamp(min_h.min(area.height), max_h.min(area.height));
     Rect {
         x: area
@@ -50,6 +41,82 @@ pub(crate) fn modal_rect_for_panel(area: Rect, panel: ModalPanelKind) -> Rect {
             .saturating_add(area.height.saturating_sub(popup_height) / 2),
         width: popup_width,
         height: popup_height,
+    }
+}
+
+/// The popup width a panel kind resolves to in `area`: its table's columns
+/// clamped to the screen. Width never depends on the content, so a surface that
+/// must measure its wrapped content first reads the width here.
+pub(crate) fn modal_width_for_panel(area: Rect, panel: ModalPanelKind) -> u16 {
+    let (min_w, max_w, _, _) = modal_caps(panel);
+    area.width
+        .clamp(min_w.min(area.width), max_w.min(area.width))
+}
+
+/// The rows a modal popup spends on its own frame before any content: the top
+/// and bottom border rows and the one-row hint band every arm paints under the
+/// top border.
+pub(crate) const MODAL_CHROME_ROWS: u16 = 3;
+
+/// The columns a centered popup keeps empty between its border and its content,
+/// on each side: every popup's text and tables start one column further in than
+/// the border row.
+pub(crate) const POPUP_CONTENT_INSET: u16 = 1;
+
+/// The content width a popup of `popup_width` columns resolves to: the columns
+/// between its two border columns, less [`POPUP_CONTENT_INSET`] on each side.
+/// The one source every budget site reads, before and after the popup rect
+/// exists.
+pub(crate) fn popup_content_width(popup_width: u16) -> u16 {
+    popup_width
+        .saturating_sub(2)
+        .saturating_sub(POPUP_CONTENT_INSET.saturating_mul(2))
+}
+
+/// The content rect of `popup`: the area inside its border, inset by
+/// [`POPUP_CONTENT_INSET`] columns on each side — the rect `render_modal_frame`
+/// returns for the same popup, resolved before the frame draws.
+pub(crate) fn popup_content_rect(popup: Rect) -> Rect {
+    let inner = popup.inner(ratatui::layout::Margin {
+        vertical: 1,
+        horizontal: 1,
+    });
+    Rect {
+        x: inner.x.saturating_add(POPUP_CONTENT_INSET),
+        width: popup_content_width(popup.width),
+        ..inner
+    }
+}
+
+/// The rows a picker table spends on its header row.
+pub(crate) const TABLE_HEADER_ROWS: u16 = 1;
+
+/// The body row a windowed panel table keeps in hand beyond its header: the
+/// MCP, Plugins, and Tools table models count the rows that fit as their table
+/// height less the header and one further row, so a content-measured popup
+/// asks for that row too.
+pub(crate) const TABLE_WINDOW_SPARE_ROWS: u16 = 1;
+
+/// A row count as the `u16` the rect math works in, saturating past `u16::MAX`.
+pub(crate) fn rows_u16(rows: usize) -> u16 {
+    u16::try_from(rows).unwrap_or(u16::MAX)
+}
+
+/// The width and height caps a panel kind's popup resolves in: `(min_w, max_w,
+/// min_h, max_h)`.
+fn modal_caps(panel: ModalPanelKind) -> (u16, u16, u16, u16) {
+    match panel {
+        ModalPanelKind::CommandPalette => (20, 48, 5, 10),
+        ModalPanelKind::Help => (72, 112, 18, 34),
+        ModalPanelKind::Status => (42, 72, 8, 14),
+        ModalPanelKind::Models => (60, 80, 10, 20),
+        ModalPanelKind::ModelLevels => (30, 44, 6, 12),
+        ModalPanelKind::Mcps | ModalPanelKind::Plugins | ModalPanelKind::Tools => (56, 72, 10, 20),
+        ModalPanelKind::Skills | ModalPanelKind::Agents | ModalPanelKind::Sessions => {
+            (56, 90, 10, 20)
+        }
+        ModalPanelKind::Themes => (28, 32, 8, 12),
+        ModalPanelKind::QuitConfirm => (34, 48, 5, 5),
     }
 }
 

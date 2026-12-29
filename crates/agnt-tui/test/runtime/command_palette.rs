@@ -50,12 +50,9 @@ fn command_palette_table_and_inline_slash() -> Result<()> {
     assert!(rows[0].contains("/compact"));
     assert!(rows[0].starts_with('❯'));
     let title = super::command_palette_title(None, 52);
-    assert_eq!(title, "Command Palette (↑/↓ · Tab/Enter · Esc)");
+    assert_eq!(title, "Command Palette");
     let overflow_title = super::command_palette_title(Some("1-5 / 8"), 52);
-    assert_eq!(
-        overflow_title,
-        "Command Palette (↑/↓ · Tab/Enter · Esc · 1-5 / 8)"
-    );
+    assert_eq!(overflow_title, "Command Palette (1-5 / 8)");
 
     // -- Exec & Check: the inline-slash popup carries the same hint contract.
     assert_eq!(
@@ -114,11 +111,13 @@ async fn command_palette_marks_clipped_labels_at_minimum_popup_width() -> Result
     // -- Exec
     driver.advance_with_frame(&downs).await?;
 
-    // -- Check: popup 24 → table 22 → Action column 6 cells, so the label
-    // keeps 5 characters and marks the clip.
+    // -- Check: popup 26 → table band 22, less the bar column the eight actions
+    // claim → table 21 → Action column 3 cells, so the label keeps 2 characters
+    // and marks the clip.
     let popup = super::render::frame::modal_rect_for_panel(
         driver.state().scroll.transcript_area,
         super::render::frame::ModalPanelKind::CommandPalette,
+        None,
     );
     let popup_text = driver.buffer_text_in_rect(popup);
     let row = popup_text
@@ -126,8 +125,12 @@ async fn command_palette_marks_clipped_labels_at_minimum_popup_width() -> Result
         .find(|line| line.contains('❯'))
         .ok_or("should render the selected palette row")?;
     assert!(
-        row.contains("Sessi…"),
+        row.contains("Se…"),
         "the clipped label should be marked; row: {row:?}\n{popup_text}"
+    );
+    assert!(
+        row.contains('║') || row.contains('┃'),
+        "the overflowing palette table paints its bar; row: {row:?}\n{popup_text}"
     );
     Ok(())
 }
@@ -151,6 +154,7 @@ async fn command_palette_renders_full_labels_at_feasible_width() -> Result<()> {
     let popup = super::render::frame::modal_rect_for_panel(
         driver.state().scroll.transcript_area,
         super::render::frame::ModalPanelKind::CommandPalette,
+        None,
     );
     let popup_text = driver.buffer_text_in_rect(popup);
     let row = popup_text
@@ -178,6 +182,7 @@ fn modal_layout_policy() -> Result<()> {
     let help = super::render::frame::modal_rect_for_panel(
         area,
         super::render::frame::ModalPanelKind::Help,
+        None,
     );
     assert!(help.width >= 72);
     assert!(help.height >= 18);
@@ -186,6 +191,7 @@ fn modal_layout_policy() -> Result<()> {
     let status = super::render::frame::modal_rect_for_panel(
         area,
         super::render::frame::ModalPanelKind::Status,
+        None,
     );
     assert!(status.width <= 72);
     assert!(status.height <= 14);
@@ -195,14 +201,17 @@ fn modal_layout_policy() -> Result<()> {
     let command_palette = super::render::frame::modal_rect_for_panel(
         area,
         super::render::frame::ModalPanelKind::CommandPalette,
+        None,
     );
     let skills = super::render::frame::modal_rect_for_panel(
         area,
         super::render::frame::ModalPanelKind::Skills,
+        None,
     );
     let mcps = super::render::frame::modal_rect_for_panel(
         area,
         super::render::frame::ModalPanelKind::Mcps,
+        None,
     );
     assert!(mcps.width < skills.width);
     assert_eq!(skills.height, mcps.height);
@@ -213,10 +222,12 @@ fn modal_layout_policy() -> Result<()> {
     let models = super::render::frame::modal_rect_for_panel(
         area,
         super::render::frame::ModalPanelKind::Models,
+        None,
     );
     let themes = super::render::frame::modal_rect_for_panel(
         area,
         super::render::frame::ModalPanelKind::Themes,
+        None,
     );
     assert!(models.width < skills.width);
     assert!(mcps.width < models.width);
@@ -276,8 +287,11 @@ fn modal_backdrop_and_empty_state() -> Result<()> {
     Ok(())
 }
 
+/// The modal frame returns its content rect: the area inside the border, inset
+/// by the popup's content columns on each side, so a popup's content starts one
+/// column further in than the border row.
 #[test]
-fn render_modal_frame_inner_is_inset_by_one_cell() -> Result<()> {
+fn render_modal_frame_inner_keeps_the_content_inset() -> Result<()> {
     // -- Setup & Fixtures
     let area = ratatui::layout::Rect {
         x: 0,
@@ -294,16 +308,16 @@ fn render_modal_frame_inner_is_inset_by_one_cell() -> Result<()> {
         inner = super::render::render_modal_frame(frame, area, "Frame", &theme);
     })?;
 
-    // -- Check
+    // -- Check: one border column plus the one-column content inset per side.
     assert_eq!(
         inner,
         ratatui::layout::Rect {
-            x: 1,
+            x: 2,
             y: 1,
-            width: 8,
+            width: 6,
             height: 3,
         },
-        "the frame inset must stay one cell per side"
+        "the frame content rect must be inset by the border and the content inset"
     );
     let buffer = terminal.backend().buffer();
     for (x, y) in [(0, 0), (9, 0), (0, 4), (9, 4)] {
@@ -341,12 +355,13 @@ fn transcript_list_area_is_two_columns_narrower_than_content_area() {
     assert_eq!(list_area.height, content_area.height);
 }
 
-/// At the popup's minimum width the composed title overflows the title row, so
-/// it ellipsizes to that row with a trailing marker and drops the keys hint.
+/// The palette title is the label alone, so it fits the title row at the
+/// popup's minimum width; an overflow cue past that row ellipsizes with a
+/// trailing marker.
 #[test]
 fn command_palette_title_ellipsizes_at_minimum_popup_width() -> Result<()> {
     // -- Exec & Check: 20-column popup → 18-cell title row.
-    assert_eq!(super::command_palette_title(None, 20), "Command Palette (…");
+    assert_eq!(super::command_palette_title(None, 20), "Command Palette");
     assert_eq!(
         super::command_palette_title(Some("1-5 / 8"), 20),
         "Command Palette (…"
@@ -360,11 +375,8 @@ fn command_palette_title_ellipsizes_at_minimum_popup_width() -> Result<()> {
 fn command_palette_title_fits_title_row_at_every_popup_width() -> Result<()> {
     // -- Setup & Fixtures: the unbounded titles the renderer would clip.
     let cases: [(Option<&str>, &str); 2] = [
-        (None, "Command Palette (↑/↓ · Tab/Enter · Esc)"),
-        (
-            Some("1-5 / 8"),
-            "Command Palette (↑/↓ · Tab/Enter · Esc · 1-5 / 8)",
-        ),
+        (None, "Command Palette"),
+        (Some("1-5 / 8"), "Command Palette (1-5 / 8)"),
     ];
 
     // -- Exec & Check
@@ -412,6 +424,7 @@ async fn command_palette_rendered_title_ellipsizes_at_minimum_popup_width() -> R
     let popup = super::render::frame::modal_rect_for_panel(
         driver.state().scroll.transcript_area,
         super::render::frame::ModalPanelKind::CommandPalette,
+        None,
     );
     assert_eq!(
         popup.width, 20,

@@ -28,6 +28,12 @@ impl RuntimeCoordinator {
             return self.handle_inline_slash_key(key);
         }
 
+        // Quit confirm card open? Its keys answer the card in the lens, and no
+        // key of its is the textarea's: Ctrl-C stays with the global guard.
+        if self.state.quit_confirm_popup_open() && key != TerminalKey::CtrlC {
+            return false;
+        }
+
         match key {
             // Submit — read textarea, clear it, dispatch submit
             TerminalKey::Enter => {

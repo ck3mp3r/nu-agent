@@ -63,7 +63,7 @@ impl PickerContainer {
                 submit: SubmitAction::SlashAccept,
             },
         ];
-        Self { entries }
+        Self::with_entries(entries)
     }
 
     pub(super) fn index_of(&self, kind: ActivePicker) -> usize {
@@ -387,3 +387,54 @@ impl PickerContainer {
         Some(resolved)
     }
 }
+
+// region:    --- Mouse
+
+use super::types::PickerTableHit;
+
+impl PickerContainer {
+    /// The container over its entries, with no table painted yet.
+    fn with_entries(entries: Vec<PickerEntry>) -> Self {
+        Self {
+            entries,
+            table_hit: PickerTableHit::default(),
+        }
+    }
+
+    /// Publish the screen geometry of the picker table the frame just painted,
+    /// so the next click can name the row under it. The paint path clears it on
+    /// every frame no modal picker draws in.
+    pub(crate) fn set_table_hit(&mut self, hit: Option<PickerTableHit>) {
+        self.table_hit = hit.unwrap_or_default();
+    }
+
+    /// The filtered-option index under the screen cell, when a modal picker's
+    /// painted table covers it on a data row. The inline slash list belongs to
+    /// the composer and answers no mouse, and no open picker means no hit.
+    pub(crate) fn option_at(&self, column: u16, row: u16) -> Option<usize> {
+        match self.active() {
+            Some(ActivePicker::InlineSlash) | None => None,
+            Some(_) => self.table_hit.option_at(column, row),
+        }
+    }
+
+    /// Move the active picker's selection onto the filtered option `index`, as a
+    /// click on its row asks. A row the keyboard may not land on takes no
+    /// selection either. Returns whether the selection moved.
+    pub(crate) fn select_option(&mut self, index: usize) -> bool {
+        let Some(state) = self.active_state_mut() else {
+            return false;
+        };
+        let options = state.filtered();
+        if state.selection == index {
+            return false;
+        }
+        if !options.get(index).is_some_and(PickerOption::selectable) {
+            return false;
+        }
+        state.selection = index;
+        true
+    }
+}
+
+// endregion: --- Mouse

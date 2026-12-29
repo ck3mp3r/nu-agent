@@ -90,21 +90,22 @@ async fn render_loop_driver_routes_tool_record_through_bus_stream_arm() -> Resul
     Ok(())
 }
 
-/// Every popup renders its navigation keys in the title, with " · " between
-/// hint items: scroll panels advertise ↑/↓ · PgUp/PgDn · Esc, pickers advertise
-/// ↑/↓ · Tab/Enter · Esc.
+/// Every popup shows its navigation keys, with " · " between hint items: the
+/// scroll panels on the cue row inside the popup, the pickers on their hint
+/// row, and the inline slash popup in its title.
+/// Scroll panels advertise ↑/↓ · PgUp/PgDn · Esc, pickers ↑/↓ · Tab/Enter · Esc.
 #[tokio::test]
-async fn every_popup_title_shows_its_navigation_keys() -> Result<()> {
+async fn every_popup_shows_its_navigation_keys() -> Result<()> {
     // -- Setup & Fixtures: one popup per case, opened through the real state.
     let cases: [(&str, &str); 9] = [
-        ("status", "Status (↑/↓ · PgUp/PgDn · Esc)"),
-        ("skills", "Skills (↑/↓ · PgUp/PgDn · Esc)"),
-        ("help", "Help (↑/↓ · PgUp/PgDn · Esc"),
-        ("palette", "Command Palette (↑/↓ · Tab/Enter · Esc"),
-        ("models", "Models (↑/↓ · Tab/Enter · Esc)"),
-        ("agent", "Agent (↑/↓ · Tab/Enter · Esc)"),
-        ("sessions", "Sessions (↑/↓ · Tab/Enter · Esc"),
-        ("theme", "Theme (↑/↓ · Tab/Enter · Esc)"),
+        ("status", "↑/↓ · PgUp/PgDn · Esc"),
+        ("skills", "↑/↓ · PgUp/PgDn · Esc"),
+        ("help", "↑/↓ · PgUp/PgDn · Esc"),
+        ("palette", "↑/↓ · Tab/Enter · Esc · Query: "),
+        ("models", "↑/↓ · Tab/Enter · Esc · Query: "),
+        ("agent", "↑/↓ · Tab/Enter · Esc · Query: "),
+        ("sessions", "↑/↓ · Tab/Enter · Esc · Query: "),
+        ("theme", "↑/↓ · Tab/Enter · Esc"),
         ("inline_slash", "Commands (↑/↓ · Tab/Enter · Esc)"),
     ];
 
@@ -313,7 +314,7 @@ async fn control_intake_fold_paints_the_frame_without_another_event() -> Result<
     // -- Check: the base frame carries no status panel.
     let before = driver.buffer_text();
     assert!(
-        !before.contains("Status (↑/↓"),
+        !before.contains("↑/↓ · PgUp/PgDn · Esc"),
         "the base frame must not show the status panel, got:\n{before}"
     );
 
@@ -329,7 +330,7 @@ async fn control_intake_fold_paints_the_frame_without_another_event() -> Result<
     // -- Check: the tick painted the panel the fold opened.
     let after = driver.buffer_text();
     assert!(
-        after.contains("Status (↑/↓"),
+        after.contains("Status") && after.contains("↑/↓ · PgUp/PgDn · Esc"),
         "a control fold must repaint without another event, got:\n{after}"
     );
     Ok(())

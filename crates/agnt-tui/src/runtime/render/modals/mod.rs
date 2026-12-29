@@ -4,6 +4,7 @@ mod mcp;
 mod palette;
 mod pickers;
 mod plugins;
+mod quit_confirm;
 mod scroll;
 mod sessions;
 mod tools;

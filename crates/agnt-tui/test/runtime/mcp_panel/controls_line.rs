@@ -25,11 +25,8 @@ async fn mcp_panel_controls_line_ellipsizes_at_minimum_popup_width() -> Result<(
     // -- Exec
     driver.advance_with_frame(&[]).await?;
 
-    // -- Check: popup inner width 54 holds 53 cells of the line plus the marker.
-    let popup = super::render::frame::modal_rect_for_panel(
-        driver.state().scroll.transcript_area,
-        super::render::frame::ModalPanelKind::Mcps,
-    );
+    // -- Check: popup content width 52 holds 51 cells of the line plus the marker.
+    let popup = rendered_popup(&driver).ok_or("should render the MCP popup border")?;
     assert_eq!(
         popup.width, 56,
         "the MCP popup must render at the 56-column minimum"
@@ -37,8 +34,8 @@ async fn mcp_panel_controls_line_ellipsizes_at_minimum_popup_width() -> Result<(
     let controls = controls_row_text(&driver.buffer_text_in_rect(popup))?;
     assert_eq!(
         UnicodeWidthStr::width(controls.as_str()),
-        54,
-        "the controls line must fill the 54-cell inner width; line: {controls:?}"
+        52,
+        "the controls line must fill the 52-cell content width; line: {controls:?}"
     );
     assert!(
         controls.ends_with('…'),
@@ -57,7 +54,7 @@ async fn mcp_panel_controls_line_ellipsizes_at_minimum_popup_width() -> Result<(
 #[tokio::test]
 async fn mcp_panel_controls_line_renders_whole_at_designed_minimum() -> Result<()> {
     // -- Setup & Fixtures
-    let mut driver = RenderLoopDriver::new(64, 20);
+    let mut driver = RenderLoopDriver::new(66, 20);
     driver
         .coordinator_mut()
         .state
@@ -66,20 +63,17 @@ async fn mcp_panel_controls_line_renders_whole_at_designed_minimum() -> Result<(
     // -- Exec
     driver.advance_with_frame(&[]).await?;
 
-    // -- Check: popup inner width 60 equals the line width.
-    let popup = super::render::frame::modal_rect_for_panel(
-        driver.state().scroll.transcript_area,
-        super::render::frame::ModalPanelKind::Mcps,
-    );
+    // -- Check: popup content width 60 equals the line width.
+    let popup = rendered_popup(&driver).ok_or("should render the MCP popup border")?;
     assert_eq!(
-        popup.width, 62,
-        "the MCP popup must widen with a 62-column terminal"
+        popup.width, 64,
+        "the MCP popup must widen with a 66-column terminal"
     );
     let controls = controls_row_text(&driver.buffer_text_in_rect(popup))?;
     assert_eq!(
         controls,
         mcp_panel_controls_line(),
-        "the whole controls line must render at inner width 60"
+        "the whole controls line must render at content width 60"
     );
     Ok(())
 }
@@ -116,16 +110,13 @@ async fn mcp_panel_controls_line_ellipsizes_long_query_at_minimum_popup_width() 
     // -- Exec
     driver.advance_with_frame(&[]).await?;
 
-    // -- Check: popup inner width 54 holds 53 cells of the line plus the marker.
-    let popup = super::render::frame::modal_rect_for_panel(
-        driver.state().scroll.transcript_area,
-        super::render::frame::ModalPanelKind::Mcps,
-    );
+    // -- Check: popup content width 52 holds 51 cells of the line plus the marker.
+    let popup = rendered_popup(&driver).ok_or("should render the MCP popup border")?;
     let controls = controls_row_text(&driver.buffer_text_in_rect(popup))?;
     assert_eq!(
         UnicodeWidthStr::width(controls.as_str()),
-        54,
-        "the query line must fill the 54-cell inner width; line: {controls:?}"
+        52,
+        "the query line must fill the 52-cell content width; line: {controls:?}"
     );
     assert!(
         controls.ends_with('…'),
@@ -170,10 +161,7 @@ async fn mcp_panel_controls_line_renders_short_query_verbatim() -> Result<()> {
     driver.advance_with_frame(&[]).await?;
 
     // -- Check
-    let popup = super::render::frame::modal_rect_for_panel(
-        driver.state().scroll.transcript_area,
-        super::render::frame::ModalPanelKind::Mcps,
-    );
+    let popup = rendered_popup(&driver).ok_or("should render the MCP popup border")?;
     let controls = controls_row_text(&driver.buffer_text_in_rect(popup))?;
     assert_eq!(
         controls, "Query: gh",
@@ -232,8 +220,9 @@ fn mcp_panel_controls_line_model_fits_every_inner_width_with_query() -> Result<(
 
 // region:    --- Support
 
-/// The first inner row of the popup as plain text, stripped of the frame border
-/// columns and of the right padding left by a short line.
+/// The first content row of the popup as plain text, stripped of the frame
+/// border columns, the content inset columns, and the right padding left by a
+/// short line.
 fn controls_row_text(popup_text: &str) -> Result<String> {
     let row = popup_text
         .lines()
@@ -241,8 +230,8 @@ fn controls_row_text(popup_text: &str) -> Result<String> {
         .ok_or("should render the controls row")?;
     let inner = row
         .chars()
-        .skip(1)
-        .take(row.chars().count().saturating_sub(2))
+        .skip(2)
+        .take(row.chars().count().saturating_sub(4))
         .collect::<String>();
     Ok(inner.trim_end().to_string())
 }

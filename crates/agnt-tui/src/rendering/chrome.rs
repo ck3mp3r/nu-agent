@@ -30,9 +30,9 @@ impl ContainerBorder {
     }
 }
 
-/// One bordered chrome container: the six things that vary across the app's
-/// chrome surfaces — `clear`, `bg`, `border`, `border_style`, `title`,
-/// `title_style`.
+/// One bordered chrome container: the things that vary across the app's chrome
+/// surfaces — `clear`, `bg`, `border`, `border_style`, `title`, `title_style`,
+/// and the horizontal content inset.
 #[derive(Debug, Default, Clone)]
 pub struct Chrome {
     clear: bool,
@@ -41,6 +41,7 @@ pub struct Chrome {
     border_style: Style,
     title: Option<Line<'static>>,
     title_style: Option<Style>,
+    content_inset: u16,
 }
 
 // endregion: --- Types
@@ -50,8 +51,7 @@ pub struct Chrome {
 impl Chrome {
     // region:    --- Chainable setters
 
-    /// Wipe the rect before painting. Use it for surfaces that float over other
-    /// content; a surface that shares a background does not need it.
+    /// Wipe the rect before painting, for surfaces that float over other content.
     pub fn with_clear(self, clear: bool) -> Self {
         Self { clear, ..self }
     }
@@ -96,12 +96,44 @@ impl Chrome {
         }
     }
 
+    /// Keep `content_inset` empty columns between the border and the content on
+    /// each side. The default leaves the content flush inside the border.
+    pub(crate) fn with_content_inset(self, content_inset: u16) -> Self {
+        Self {
+            content_inset,
+            ..self
+        }
+    }
+
     // endregion: --- Chainable setters
+
+    // region:    --- Accessors
+
+    /// The rect the container's content paints in: `area` inside the border,
+    /// inset by `content_inset` columns on each side. `draw` returns the same
+    /// rect, so a caller that must size content before the frame draws reads it
+    /// here.
+    pub(crate) fn content_rect(&self, area: Rect) -> Rect {
+        let inner = area.inner(Margin {
+            vertical: 1,
+            horizontal: 1,
+        });
+        Rect {
+            x: inner.x.saturating_add(self.content_inset),
+            width: inner
+                .width
+                .saturating_sub(self.content_inset.saturating_mul(2)),
+            ..inner
+        }
+    }
+
+    // endregion: --- Accessors
 
     // region:    --- Draw
 
-    /// Draw the container and return its bordered inner rect, one row and one
-    /// column inside `area` — where the caller renders its content.
+    /// Draw the container and return its content rect: the bordered inner rect,
+    /// inset by `content_inset` columns on each side — where the caller renders
+    /// its content.
     pub fn draw(&self, frame: &mut Frame, area: Rect) -> Rect {
         if self.clear {
             frame.render_widget(Clear, area);
@@ -120,10 +152,7 @@ impl Chrome {
             block = block.title(title);
         }
         frame.render_widget(block, area);
-        area.inner(Margin {
-            vertical: 1,
-            horizontal: 1,
-        })
+        self.content_rect(area)
     }
 
     // endregion: --- Draw

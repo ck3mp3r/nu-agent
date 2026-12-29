@@ -9,7 +9,7 @@ use unicode_width::UnicodeWidthStr;
 use crate::{
     runtime::{
         panels::{PICKER_HIGHLIGHT_SYMBOL, picker_query_line, popup_title},
-        render::frame::picker_column_budgets,
+        render::frame::{TABLE_HEADER_ROWS, TABLE_WINDOW_SPARE_ROWS, picker_column_budgets},
         status::format::ellipsize,
     },
     state::ToolsPanelState,
@@ -23,6 +23,11 @@ pub(in crate::runtime) struct ToolsTableModel {
     pub(in crate::runtime) columns: Vec<String>,
     pub(in crate::runtime) rows: Vec<[String; 3]>,
     pub(in crate::runtime) selected: Option<usize>,
+    /// The index of the first tool the windowed rows paint.
+    pub(in crate::runtime) window_start: usize,
+    /// The tools the model walked before it windowed them: the row content the
+    /// window is cut from, so the surface's bar tracks the window over all of it.
+    pub(in crate::runtime) content_rows: usize,
     pub(in crate::runtime) overflow_cue: Option<String>,
 }
 
@@ -54,7 +59,18 @@ pub(in crate::runtime) fn tools_panel_title(
     overflow_cue: Option<&str>,
     popup_width: u16,
 ) -> String {
-    popup_title(TOOLS_TITLE, None, overflow_cue, popup_width)
+    popup_title(TOOLS_TITLE, overflow_cue, popup_width)
+}
+
+/// The rows the tools table paints in a band of `table_height` rows: the table
+/// header and the model's spare window row come off. The model windows its rows
+/// to this and the arm's column budgets read it as the surface's viewport.
+pub(in crate::runtime) fn tools_table_visible_rows(table_height: u16) -> usize {
+    usize::from(
+        table_height
+            .saturating_sub(TABLE_HEADER_ROWS)
+            .saturating_sub(TABLE_WINDOW_SPARE_ROWS),
+    )
 }
 
 impl ToolsPanelState {
@@ -95,8 +111,7 @@ impl ToolsPanelState {
             Some(self.selection.min(all_rows.len().saturating_sub(1)))
         };
 
-        let table_view_rows = table_height.saturating_sub(1) as usize;
-        let visible_body_rows = table_view_rows.saturating_sub(1);
+        let visible_body_rows = tools_table_visible_rows(table_height);
         let (window_start, window_len) = if visible_body_rows == 0 || all_rows.is_empty() {
             (0, 0)
         } else {
@@ -148,8 +163,10 @@ impl ToolsPanelState {
         ToolsTableModel {
             controls_line,
             columns,
+            content_rows: all_rows.len(),
             rows,
             selected,
+            window_start,
             overflow_cue,
         }
     }

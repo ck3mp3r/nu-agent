@@ -36,15 +36,12 @@ async fn test_model_picker_footer_shows_full_selected_identity() -> Result<()> {
     // -- Exec
     driver.advance_with_frame(&[]).await?;
 
-    // -- Check: popup 60x14, inner 58x12, footer 2 rows. The column budget is
-    // 60 - 34 = 26, so the row cell clips after 25 identity chars.
-    let popup = super::render::frame::modal_rect_for_panel(
-        driver.state().scroll.transcript_area,
-        super::render::frame::ModalPanelKind::Models,
-    );
+    // -- Check: popup 60x14, content 56x12, footer 2 rows. The column budget is
+    // 60 - 36 = 24, so the row cell clips after 23 identity chars.
+    let popup = rendered_popup(&driver).ok_or("should render the model popup border")?;
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();
-    let clipped = format!("  {}…", identity.chars().take(25).collect::<String>());
+    let clipped = format!("  {}…", identity.chars().take(23).collect::<String>());
     let table_idx = lines
         .iter()
         .position(|line| line.contains(&clipped))
@@ -92,25 +89,22 @@ async fn test_model_picker_footer_pins_to_bottom_edge_at_popup_height_twenty() -
     // -- Exec
     driver.advance_with_frame(&[]).await?;
 
-    // -- Check: popup 60x20 → inner 58x18 → ladder cap 3, and the identity wraps
-    // to one row at width 53. The footer row is the bottom inner row (popup row
-    // 18, the last row before the border at 19), with no reserved blank rows.
-    let popup = super::render::frame::modal_rect_for_panel(
-        driver.state().scroll.transcript_area,
-        super::render::frame::ModalPanelKind::Models,
-    );
+    // -- Check: the popup is measured from its content, so the wrapped identity
+    // fills the bottom inner row, with no reserved blank rows above it.
+    let popup = rendered_popup(&driver).ok_or("should render the model popup border")?;
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();
+    let last = lines.len().saturating_sub(2);
     assert!(
-        lines[18].contains(&identity),
-        "the footer must sit on the bottom inner row (18); row: {:?}\n{popup_text}",
-        lines[18]
+        lines[last].contains(&identity),
+        "the footer must sit on the bottom inner row ({last}); row: {:?}\n{popup_text}",
+        lines[last]
     );
     assert!(
-        !lines[16].contains(&identity) && !lines[17].contains(&identity),
+        !lines[last - 1].contains(&identity) && !lines[last - 2].contains(&identity),
         "no reserved blank rows may sit between the footer and the border; rows: {:?} {:?}\n{popup_text}",
-        lines[16],
-        lines[17]
+        lines[last - 2],
+        lines[last - 1]
     );
     Ok(())
 }

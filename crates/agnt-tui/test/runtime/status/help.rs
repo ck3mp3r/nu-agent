@@ -12,6 +12,9 @@ mod scroll_title;
 #[path = "help/status_rows.rs"]
 mod status_rows;
 
+#[path = "help/status_shape.rs"]
+mod status_shape;
+
 #[path = "help/support.rs"]
 mod support;
 

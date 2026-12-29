@@ -1,5 +1,5 @@
 use ratatui::{
-    Terminal,
+    Frame, Terminal,
     backend::TestBackend,
     layout::{Constraint, Rect},
     widgets::Row,
@@ -9,8 +9,9 @@ use crate::{
     rendering::theme::TuiTheme,
     runtime::{
         panels::PICKER_HIGHLIGHT_SYMBOL,
-        render::picker_table::{
-            PickerTableLayout, SectionedRows, render_picker_table, section_header_row,
+        render::{
+            ScrollSurface, ScrollSurfaceState, TableScroll,
+            picker_table::{PickerTableLayout, SectionedRows, section_header_row},
         },
     },
     state::{PickerOption, PickerPayload},
@@ -34,7 +35,7 @@ fn test_runtime_picker_table_paints_meta_styled_header() -> Result<()> {
 
     // -- Exec
     terminal.draw(|frame| {
-        render_picker_table(
+        paint_table(
             frame,
             Rect::new(0, 0, WIDTH, 4),
             header,
@@ -90,7 +91,7 @@ fn test_runtime_picker_table_highlights_the_selected_row() -> Result<()> {
 
     // -- Exec
     terminal.draw(|frame| {
-        render_picker_table(
+        paint_table(
             frame,
             Rect::new(0, 0, WIDTH, 4),
             header,
@@ -153,7 +154,7 @@ fn test_runtime_picker_table_paints_no_symbol_without_selection() -> Result<()> 
 
     // -- Exec
     terminal.draw(|frame| {
-        render_picker_table(
+        paint_table(
             frame,
             Rect::new(0, 0, WIDTH, 3),
             Row::new(vec!["NAME", "N"]),
@@ -201,7 +202,7 @@ fn test_runtime_picker_table_section_header_keeps_the_caller_indent() -> Result<
 
     // -- Exec
     terminal.draw(|frame| {
-        render_picker_table(
+        paint_table(
             frame,
             Rect::new(0, 0, WIDTH, 5),
             Row::new(vec!["MODEL"]),
@@ -291,7 +292,7 @@ fn test_runtime_picker_table_walks_a_head_per_section_transition() -> Result<()>
             |option| Row::new(vec![option.id.clone()]),
             |option| format!("{} head", option.section.clone().unwrap_or_default()),
         );
-        render_picker_table(
+        paint_table(
             frame,
             Rect::new(0, 0, WIDTH, HEIGHT),
             Row::new(vec!["NAME"]),
@@ -402,6 +403,25 @@ fn test_runtime_picker_table_flat_options_emit_no_heads() -> Result<()> {
 }
 
 // region:    --- Test Support
+
+/// Paints a table through the scroll surface's table path: the one path every
+/// picker's table takes, with its column layout unchanged.
+fn paint_table(
+    frame: &mut Frame,
+    area: Rect,
+    header: Row<'static>,
+    rows: Vec<Row<'static>>,
+    layout: PickerTableLayout<'_>,
+    selected: Option<usize>,
+    theme: &TuiTheme,
+) {
+    let mut state = ScrollSurfaceState::default();
+    frame.render_stateful_widget(
+        ScrollSurface::table(header, rows, layout, selected, TableScroll::Resolved, theme),
+        area,
+        &mut state,
+    );
+}
 
 fn section_option(id: &str, section: Option<&str>) -> PickerOption {
     PickerOption {

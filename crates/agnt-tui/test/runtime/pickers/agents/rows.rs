@@ -50,6 +50,7 @@ async fn agent_picker_renders_active_marker_from_identity() -> Result<()> {
     let popup = super::render::frame::modal_rect_for_panel(
         area,
         super::render::frame::ModalPanelKind::Agents,
+        None,
     );
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();
@@ -109,6 +110,7 @@ async fn agent_picker_renders_description_column() -> Result<()> {
     let popup = super::render::frame::modal_rect_for_panel(
         area,
         super::render::frame::ModalPanelKind::Agents,
+        None,
     );
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();
@@ -158,18 +160,20 @@ async fn agent_picker_ellipsizes_long_description_at_narrow_width() -> Result<()
     // -- Exec
     driver.advance_with_frame(&[]).await?;
 
-    // -- Check: popup width 56 → table width 54. The two Min columns equalize
-    // to (54 - 5) / 2 = 24 chars, so the Description budget is 24.
+    // -- Check: popup width 56 → content width 52 → table 52. The two Min
+    // columns equalize to (52 - 5) / 2 = 23 chars, so the Description budget is
+    // 23.
     let popup = super::render::frame::modal_rect_for_panel(
         driver.state().scroll.transcript_area,
         super::render::frame::ModalPanelKind::Agents,
+        None,
     );
     let popup_text = driver.buffer_text_in_rect(popup);
     let row = popup_text
         .lines()
         .find(|line| line.contains("reviewer"))
         .ok_or("should render the reviewer row")?;
-    let clipped = format!("{}…", "d".repeat(23));
+    let clipped = format!("{}…", "d".repeat(22));
     assert!(
         row.contains(&clipped),
         "the description cell should be ellipsized to {clipped:?}; row: {row:?}\n{popup_text}"

@@ -1,9 +1,11 @@
+use ratatui::style::Style;
 use ratatui::text::{Line, Span};
+use unicode_width::UnicodeWidthStr;
 
 use agnt_render::transcript::ir::ContentLine;
 
 use crate::rendering::theme::TuiTheme;
-use crate::runtime::panels::wrap_panel_lines;
+use crate::runtime::panels::{slice_line_spans, wrap_at_ascii_spaces, wrap_panel_lines};
 use crate::runtime::render::UnhandledPayload;
 use crate::state::{
     AppState, Availability, CommandAvailability, PickerOption, PickerPayload, PickerRenderKind,
@@ -11,6 +13,7 @@ use crate::state::{
 use crate::view::{PickerRowCtx, TuiView};
 use crate::widgets::text::hint_style;
 
+use super::content::{StatusFact, StatusInk, StatusSegment};
 use super::format::ellipsize;
 
 pub(super) fn help_panel_markdown_source() -> &'static str {
@@ -116,9 +119,18 @@ impl TuiView for PickerOption {
 // endregion: --- TuiView
 
 impl AppState {
-    pub(crate) fn status_panel_lines(&self, width: u16) -> (&'static str, Vec<Line<'static>>) {
-        let lines = self.status_lines().into_iter().map(Line::from).collect();
-        ("Status", wrap_panel_lines(lines, width))
+    /// The Status panel's title and rows at `width`: one label column in the meta
+    /// ink, each fact's value in the emphasized ink wrapped at the value column,
+    /// its muted details beside it.
+    pub(crate) fn status_panel_lines(
+        &self,
+        width: u16,
+        theme: &TuiTheme,
+    ) -> (&'static str, Vec<Line<'static>>) {
+        (
+            "Status",
+            status_fact_lines(&self.status_facts(), width, theme),
+        )
     }
 
     /// The inline-slash list's rows while that picker is open: one row per
@@ -155,3 +167,104 @@ impl AppState {
             .collect()
     }
 }
+
+// region:    --- Support
+
+/// The blank columns between the Status label column and its values.
+const STATUS_LABEL_GAP: usize = 1;
+
+/// The Status panel's rows: one shared label column in the meta ink, each fact's
+/// entries wrapped at the value column, continuation rows indented to it.
+fn status_fact_lines(facts: &[StatusFact], width: u16, theme: &TuiTheme) -> Vec<Line<'static>> {
+    let label_col = facts
+        .iter()
+        .map(|fact| status_label_width(fact.label, fact.note.as_deref()))
+        .max()
+        .unwrap_or(0);
+    let value_col = label_col + STATUS_LABEL_GAP;
+    let value_budget = usize::from(width).saturating_sub(value_col);
+
+    let mut lines = Vec::new();
+    for fact in facts {
+        let mut labelled = false;
+        for entry in &fact.entries {
+            for spans in status_entry_rows(entry, value_budget, theme) {
+                let mut row = Vec::with_capacity(spans.len() + 3);
+                if labelled {
+                    row.push(Span::raw(" ".repeat(value_col)));
+                } else {
+                    labelled = true;
+                    row.extend(status_label_spans(fact, label_col, theme));
+                    row.push(Span::raw(" ".repeat(STATUS_LABEL_GAP)));
+                }
+                row.extend(spans);
+                lines.push(Line::from(row));
+            }
+        }
+    }
+    lines
+}
+
+/// The columns a fact's label cell takes: the label alone, or the label and its
+/// note.
+fn status_label_width(label: &str, note: Option<&str>) -> usize {
+    let label_width = UnicodeWidthStr::width(label);
+    match note {
+        Some(note) => label_width + 1 + UnicodeWidthStr::width(note),
+        None => label_width,
+    }
+}
+
+/// One fact's label cell: the label in the meta ink, its note in the detail
+/// ink beside it, and the padding out to the shared label column.
+fn status_label_spans(fact: &StatusFact, label_col: usize, theme: &TuiTheme) -> Vec<Span<'static>> {
+    let mut spans = vec![Span::styled(fact.label, theme.subtle_meta)];
+    if let Some(note) = &fact.note {
+        spans.push(Span::raw(" "));
+        spans.push(Span::styled(note.clone(), theme.tool_meta));
+    }
+    let used = status_label_width(fact.label, fact.note.as_deref());
+    spans.push(Span::raw(" ".repeat(label_col.saturating_sub(used))));
+    spans
+}
+
+/// One Status entry painted as one span row per wrapped line of its value: the
+/// wrap breaks at spaces and splits an overlong word at the column boundary, and
+/// each row keeps the inks of the segments its byte range covers.
+fn status_entry_rows(
+    entry: &[StatusSegment],
+    value_budget: usize,
+    theme: &TuiTheme,
+) -> Vec<Vec<Span<'static>>> {
+    let joined: String = entry.iter().map(|segment| segment.text.as_str()).collect();
+    let rows = if joined.is_empty() {
+        vec![String::new()]
+    } else {
+        wrap_at_ascii_spaces(&joined, u16::try_from(value_budget).unwrap_or(u16::MAX))
+    };
+    let styled: Vec<Span<'static>> = entry
+        .iter()
+        .map(|segment| Span::styled(segment.text.clone(), status_ink(theme, segment.ink)))
+        .collect();
+    let mut cursor = 0usize;
+    rows.iter()
+        .map(|row| {
+            let Some(start) = joined[cursor..].find(row.as_str()).map(|rel| cursor + rel) else {
+                return vec![Span::raw(row.clone())];
+            };
+            let end = start + row.len();
+            cursor = end;
+            slice_line_spans(&styled, start, end)
+        })
+        .collect()
+}
+
+/// The style a Status segment's role names on this surface.
+fn status_ink(theme: &TuiTheme, ink: StatusInk) -> Style {
+    match ink {
+        StatusInk::Value => theme.input_text,
+        StatusInk::Detail => theme.tool_meta,
+    }
+}
+
+// endregion: --- Support

@@ -1,27 +1,53 @@
 use ratatui::{
     Frame,
-    layout::{Margin, Rect},
+    layout::Rect,
     text::{Line, Text},
     widgets::{Cell, Paragraph, Row},
 };
 
 use crate::runtime::panels::{
-    MCP_TABLE_COLUMN_SPACING, MCP_TABLE_COLUMNS, details_height_for_inner_height, mcp_panel_title,
+    MCP_TABLE_COLUMN_SPACING, MCP_TABLE_COLUMNS, PANEL_DETAILS_MAX_ROWS,
+    details_height_for_inner_height, details_inner_height_for_rows, mcp_panel_title,
+    mcp_table_visible_rows,
 };
-use crate::runtime::render::frame::popup_body_rows;
-use crate::runtime::render::picker_table::{PickerTableLayout, render_picker_table};
-use crate::runtime::render::{render_modal_frame, render_popup_hint_row};
+use crate::runtime::render::frame::{
+    MODAL_CHROME_ROWS, ModalPanelKind, TABLE_HEADER_ROWS, TABLE_WINDOW_SPARE_ROWS,
+    modal_rect_for_panel, modal_width_for_panel, popup_body_rows, popup_content_rect,
+    popup_content_width, rows_u16,
+};
+use crate::runtime::render::picker_table::PickerTableLayout;
+use crate::runtime::render::{
+    ScrollSurface, ScrollSurfaceState, TableScroll, render_modal_frame, render_popup_hint_row,
+    table_column_width,
+};
 
 use crate::runtime::RuntimeCoordinator;
 
 // region:    --- RuntimeCoordinator
 
 impl RuntimeCoordinator {
-    pub(super) fn render_mcp_panel(&self, frame: &mut Frame, popup: Rect) {
-        let inner = popup.inner(Margin {
-            vertical: 1,
-            horizontal: 1,
-        });
+    pub(super) fn render_mcp_panel(&self, frame: &mut Frame, area: Rect) {
+        // Measure the popup from the rows it paints: every server, the frame
+        // chrome, the table header and its spare window row, and the details
+        // pane at the ladder's ceiling — the inner height is not resolved yet.
+        let inner_width = popup_content_width(modal_width_for_panel(area, ModalPanelKind::Mcps));
+        let measured_details = self
+            .state
+            .status
+            .mcp
+            .painted_details_rows(PANEL_DETAILS_MAX_ROWS, inner_width);
+        let measured_details_rows = rows_u16(measured_details.len());
+        let content_height = MODAL_CHROME_ROWS
+            .saturating_add(TABLE_HEADER_ROWS)
+            .saturating_add(TABLE_WINDOW_SPARE_ROWS)
+            .saturating_add(rows_u16(self.state.status.mcp.mcp_servers_filtered().len()))
+            .saturating_add(measured_details_rows)
+            .saturating_add(u16::from(measured_details_rows > 0))
+            // The details ladder hands the pane its rows only from an inner
+            // height that reaches them, so the request clears that too.
+            .max(details_inner_height_for_rows(measured_details_rows).saturating_add(2));
+        let popup = modal_rect_for_panel(area, ModalPanelKind::Mcps, Some(content_height));
+        let inner = popup_content_rect(popup);
         let details_height = details_height_for_inner_height(inner.height);
         // The rows the pane paints, sized to the rect it paints them in:
         // the ladder is the cap and the marker stands in for a cut
@@ -41,11 +67,16 @@ impl RuntimeCoordinator {
 
         let rows = popup_body_rows(inner, details_rows_with_gap);
 
+        let table_width = table_column_width(
+            rows[1].width,
+            self.state.status.mcp.mcp_servers_filtered().len(),
+            mcp_table_visible_rows(rows[1].height),
+        );
         let model = self
             .state
             .status
             .mcp
-            .mcp_table_model(rows[1].width, rows[1].height);
+            .mcp_table_model(table_width, rows[1].height);
         let title = mcp_panel_title(model.overflow_cue.as_deref(), popup.width);
         render_modal_frame(frame, popup, title, &self.theme);
 
@@ -56,24 +87,35 @@ impl RuntimeCoordinator {
             &self.theme,
         );
 
-        let table_rows = model.rows.iter().map(|row| {
-            Row::new(vec![
-                Cell::from(row[0].clone()),
-                Cell::from(row[1].clone()),
-                Cell::from(row[2].clone()),
-            ])
-        });
-        render_picker_table(
-            frame,
+        let table_rows = model
+            .rows
+            .iter()
+            .map(|row| {
+                Row::new(vec![
+                    Cell::from(row[0].clone()),
+                    Cell::from(row[1].clone()),
+                    Cell::from(row[2].clone()),
+                ])
+            })
+            .collect::<Vec<_>>();
+        let mut scroll = ScrollSurfaceState::default();
+        frame.render_stateful_widget(
+            ScrollSurface::table(
+                Row::new(model.columns.clone()),
+                table_rows,
+                PickerTableLayout {
+                    columns: &MCP_TABLE_COLUMNS,
+                    spacing: MCP_TABLE_COLUMN_SPACING,
+                },
+                model.selected,
+                TableScroll::Windowed {
+                    base: model.window_start,
+                    content: model.content_rows,
+                },
+                &self.theme,
+            ),
             rows[1],
-            Row::new(model.columns.clone()),
-            table_rows,
-            PickerTableLayout {
-                columns: &MCP_TABLE_COLUMNS,
-                spacing: MCP_TABLE_COLUMN_SPACING,
-            },
-            model.selected,
-            &self.theme,
+            &mut scroll,
         );
 
         if !details.is_empty() {

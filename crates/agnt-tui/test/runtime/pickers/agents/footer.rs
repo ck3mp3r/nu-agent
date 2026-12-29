@@ -31,24 +31,23 @@ async fn test_agent_picker_footer_pins_to_bottom_edge() -> Result<()> {
     // -- Exec
     driver.advance_with_frame(&[]).await?;
 
-    // -- Check: popup 90x20, inner 88x18. The footer text is one row at width
-    // 88, so it renders on popup row 18 — the last row before the border at 19.
-    let popup = super::render::frame::modal_rect_for_panel(
-        driver.state().scroll.transcript_area,
-        super::render::frame::ModalPanelKind::Agents,
-    );
+    // -- Check: the popup is measured from its content, so the one-row footer
+    // renders on the bottom inner row, the last row before the border, with no
+    // reserved blank rows above it.
+    let popup = rendered_popup(&driver).ok_or("should render the agent popup border")?;
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();
+    let last = lines.len().saturating_sub(2);
     assert!(
-        lines[18].contains(footer_text),
-        "the footer must sit on the bottom inner row (18); row: {:?}\n{popup_text}",
-        lines[18]
+        lines[last].contains(footer_text),
+        "the footer must sit on the bottom inner row ({last}); row: {:?}\n{popup_text}",
+        lines[last]
     );
     assert!(
-        !lines[16].contains(footer_text) && !lines[17].contains(footer_text),
+        !lines[last - 1].contains(footer_text) && !lines[last - 2].contains(footer_text),
         "no reserved blank rows may sit between the footer and the border; rows: {:?} {:?}\n{popup_text}",
-        lines[16],
-        lines[17]
+        lines[last - 2],
+        lines[last - 1]
     );
     Ok(())
 }
@@ -79,16 +78,14 @@ async fn test_agent_picker_footer_renders_fg_only_text() -> Result<()> {
     driver.advance_with_frame(&[]).await?;
 
     // -- Check: popup 90x20 offset inside the 120x30 area, so the one-row footer
-    // sits on the popup's last inner row. The agent rows start on popup column 3,
-    // and the footer text starts there too.
-    let popup = super::render::frame::modal_rect_for_panel(
-        driver.state().scroll.transcript_area,
-        super::render::frame::ModalPanelKind::Agents,
-    );
+    // sits on the popup's last inner row. The agent rows start on popup column 4
+    // (border, content inset, and the two-cell gutter), and the footer text
+    // starts there too.
+    let popup = rendered_popup(&driver).ok_or("should render the agent popup border")?;
     let footer_row = popup.y + popup.height - 2;
-    let leading_style = driver.cell_style_at(popup.x + 2, footer_row);
-    let text_style = driver.cell_style_at(popup.x + 3, footer_row);
-    let row_bg = driver.cell_style_at(popup.x + 5, footer_row - 1).bg;
+    let leading_style = driver.cell_style_at(popup.x + 3, footer_row);
+    let text_style = driver.cell_style_at(popup.x + 4, footer_row);
+    let row_bg = driver.cell_style_at(popup.x + 6, footer_row - 1).bg;
     assert_eq!(
         text_style.fg, theme.subtle_meta.fg,
         "the footer text must carry the meta foreground; style: {text_style:?}"
@@ -144,16 +141,13 @@ async fn test_agent_picker_footer_shows_full_name_and_description() -> Result<()
     // -- Exec
     driver.advance_with_frame(&[]).await?;
 
-    // -- Check: popup 90x20, inner 88x18, footer 3 rows. The column budget is
-    // (88 - 5) / 2 = 41, so the 50-char description clips in the cell and the
+    // -- Check: popup 90x20, content 86x18, footer 3 rows. The column budget is
+    // (86 - 5) / 2 = 40, so the 50-char description clips in the cell and the
     // footer carries it in full.
-    let popup = super::render::frame::modal_rect_for_panel(
-        driver.state().scroll.transcript_area,
-        super::render::frame::ModalPanelKind::Agents,
-    );
+    let popup = rendered_popup(&driver).ok_or("should render the agent popup border")?;
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();
-    let clipped = format!("{}…", "d".repeat(40));
+    let clipped = format!("{}…", "d".repeat(39));
     let table_idx = lines
         .iter()
         .position(|line| line.contains(&clipped))
@@ -202,18 +196,15 @@ async fn test_agent_picker_name_cell_keeps_marker_at_width_45() -> Result<()> {
     driver.advance_with_frame(&[]).await?;
 
     // -- Check
-    let popup = super::render::frame::modal_rect_for_panel(
-        driver.state().scroll.transcript_area,
-        super::render::frame::ModalPanelKind::Agents,
-    );
+    let popup = rendered_popup(&driver).ok_or("should render the agent popup border")?;
     let popup_text = driver.buffer_text_in_rect(popup);
     let row = popup_text
         .lines()
         .find(|line| line.contains("code-reviewer"))
         .ok_or("should render the long-name agent row")?;
     assert!(
-        row.contains("code-reviewer-ext…"),
-        "the 18-wide name cell should hold the 18-cell ellipsized name; row: {row:?}\n{popup_text}"
+        row.contains("code-reviewer-e…"),
+        "the 16-wide name cell should hold the 16-cell ellipsized name; row: {row:?}\n{popup_text}"
     );
     assert!(
         row.matches('…').count() >= 2,
@@ -255,10 +246,7 @@ async fn test_agent_picker_footer_leaves_a_gap_row_above_the_text() -> Result<()
     // -- Check: popup 90x20 → inner 88x18 → the one-row footer fills one text
     // row, so the footer claims rows 17 and 18: row 17 is the blank gap and row
     // 18 carries the footer text on the bottom inner row.
-    let popup = super::render::frame::modal_rect_for_panel(
-        driver.state().scroll.transcript_area,
-        super::render::frame::ModalPanelKind::Agents,
-    );
+    let popup = rendered_popup(&driver).ok_or("should render the agent popup border")?;
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();
     assert!(
@@ -315,10 +303,7 @@ async fn test_agent_picker_footer_wraps_to_two_rows_at_inner_height_eight() -> R
 
     // -- Check: popup 90x10, inner 88x8. The details ladder grants two rows at
     // popup rows 7 and 8, so the footer text wraps at width 88 across both.
-    let popup = super::render::frame::modal_rect_for_panel(
-        driver.state().scroll.transcript_area,
-        super::render::frame::ModalPanelKind::Agents,
-    );
+    let popup = rendered_popup(&driver).ok_or("should render the agent popup border")?;
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();
     let footer_rows: Vec<String> = lines
@@ -378,12 +363,9 @@ async fn test_agent_picker_footer_aligns_the_text_with_the_table_column() -> Res
     driver.advance_with_frame(&[]).await?;
 
     // -- Check: popup 90x20 offset inside the 120x30 area, so the one-row footer
-    // sits on the popup's last inner row. The agent rows start on popup column 3,
+    // sits on the popup's last inner row. The agent rows start on popup column 4
     // and the footer text starts there too.
-    let popup = super::render::frame::modal_rect_for_panel(
-        driver.state().scroll.transcript_area,
-        super::render::frame::ModalPanelKind::Agents,
-    );
+    let popup = rendered_popup(&driver).ok_or("should render the agent popup border")?;
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();
     let table_row = lines
@@ -407,10 +389,10 @@ async fn test_agent_picker_footer_aligns_the_text_with_the_table_column() -> Res
         "the footer must start on the agent column; table: {table_col}, footer: {footer_col}\n{popup_text}"
     );
     assert_eq!(
-        footer_col, 3,
-        "the agent column is the border, the inner edge, and the two-cell gutter; column: {footer_col}\n{popup_text}"
+        footer_col, 4,
+        "the agent column is the border, the content inset, and the two-cell gutter; column: {footer_col}\n{popup_text}"
     );
-    let leading = driver.cell_style_at(popup.x + 2, popup.y + popup.height - 2);
+    let leading = driver.cell_style_at(popup.x + 3, popup.y + popup.height - 2);
     assert_eq!(
         leading.bg,
         Some(theme.base),

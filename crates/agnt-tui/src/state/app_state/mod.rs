@@ -97,7 +97,7 @@ pub struct AppState {
     pub(crate) skill_catalog_tx: PickerReply<RefreshSkillCatalogResult>,
     pub(crate) skill_catalog_rx: tokio::sync::mpsc::Receiver<RefreshSkillCatalogResult>,
     pub info_panel: Option<InfoPanel>,
-    pub info_panel_scroll: usize,
+    pub(crate) info_panel_scroll: crate::runtime::render::ScrollSurfaceState,
     /// Whether the render-stats popup is showing. `/stats` toggles it.
     pub(crate) render_stats_visible: bool,
     pub permission: PermissionState,
@@ -163,7 +163,7 @@ impl Default for AppState {
             skill_catalog_tx,
             skill_catalog_rx,
             info_panel: None,
-            info_panel_scroll: 0,
+            info_panel_scroll: crate::runtime::render::ScrollSurfaceState::default(),
             render_stats_visible: false,
             permission: PermissionState::default(),
             status: StatusState::default(),

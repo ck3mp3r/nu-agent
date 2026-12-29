@@ -17,15 +17,17 @@ fn status_lines_model_and_mcp_content() -> Result<()> {
         },
     ]);
     let status_lines = crate::runtime::status_lines_for_test(&mut state, "openai/gpt-4o-mini");
-    assert!(
-        status_lines
-            .iter()
-            .any(|line| line == "Model: openai/gpt-4o-mini (idle)")
+    assert_eq!(
+        crate::runtime::status_row_label_for_test(&status_lines, "Model").as_deref(),
+        Some("Model (idle)")
     );
-    assert!(
-        status_lines
-            .iter()
-            .any(|line| line == "MCP: configured=2 enabled=1 connecting=0 disabled=1 failed=0")
+    assert_eq!(
+        crate::runtime::status_row_value_for_test(&status_lines, "Model").as_deref(),
+        Some("openai/gpt-4o-mini")
+    );
+    assert_eq!(
+        crate::runtime::status_row_value_for_test(&status_lines, "MCP").as_deref(),
+        Some("configured=2 enabled=1 connecting=0 disabled=1 failed=0")
     );
     assert!(!status_lines.iter().any(|line| line.starts_with("Hint:")));
     assert!(
@@ -47,11 +49,13 @@ fn status_lines_model_and_mcp_content() -> Result<()> {
     // -- Exec & Check: an active agent identity leads the pair, the model follows.
     state.set_active_agent_identity("coder");
     let with_agent = crate::runtime::status_lines_for_test(&mut state, "openai/gpt-4o-mini");
-    assert!(
-        with_agent
-            .iter()
-            .any(|line| line == "agent: coder | Model: openai/gpt-4o-mini (idle)"),
-        "status_lines={with_agent:?}"
+    assert_eq!(
+        crate::runtime::status_row_value_for_test(&with_agent, "Agent").as_deref(),
+        Some("coder")
+    );
+    assert_eq!(
+        crate::runtime::status_row_value_for_test(&with_agent, "Model").as_deref(),
+        Some("openai/gpt-4o-mini")
     );
 
     // -- Exec & Check: the panel exposes the model and MCP backend lines.
@@ -67,17 +71,19 @@ fn status_lines_model_and_mcp_content() -> Result<()> {
             state: McpServerUsabilityState::Disabled,
         },
     ]);
-    let (title, lines) = panel.status_panel_lines(200);
+    let (title, lines) =
+        panel.status_panel_lines(200, &crate::rendering::theme::TuiTheme::default());
     assert_eq!(title, "Status");
     let rendered = lines
         .iter()
         .map(|line| line.to_string())
         .collect::<Vec<_>>()
         .join("\n");
-    assert!(rendered.contains("Model: openai/gpt-4o-mini (idle)"));
-    assert!(rendered.contains("MCP: configured=2 enabled=1 connecting=0 disabled=1 failed=0"));
-    assert!(rendered.contains("LLM-visible MCP tools: 0"));
-    assert!(rendered.contains("Failures: none (healthy)"));
+    assert!(rendered.contains("Model (idle)"));
+    assert!(rendered.contains("openai/gpt-4o-mini"));
+    assert!(rendered.contains("configured=2 enabled=1 connecting=0 disabled=1 failed=0"));
+    assert!(rendered.contains("LLM-visible MCP tools 0"));
+    assert!(rendered.contains("none (healthy)"));
     assert!(!rendered.contains("Hint: Ctrl-P -> MCPs"));
     assert!(!rendered.contains("Input backend:"));
     assert!(!rendered.contains("Input poll:"));
@@ -98,10 +104,9 @@ fn status_lines_model_and_mcp_content() -> Result<()> {
         },
     ]);
     let status_lines = crate::runtime::status_lines_for_test(&mut failed, "openai/gpt-4o-mini");
-    assert!(
-        status_lines
-            .iter()
-            .any(|line| line == "MCP: configured=2 enabled=1 connecting=0 disabled=0 failed=1")
+    assert_eq!(
+        crate::runtime::status_row_value_for_test(&status_lines, "MCP").as_deref(),
+        Some("configured=2 enabled=1 connecting=0 disabled=0 failed=1")
     );
     Ok(())
 }
@@ -113,10 +118,10 @@ fn status_lines_tokens_and_llm_end() -> Result<()> {
     // -- Exec & Check: the visible tool count is zero before any LLM end.
     let mut state = AppState::default();
     let status_lines = crate::runtime::status_lines_for_test(&mut state, "openai/gpt-4o-mini");
-    assert!(
-        status_lines
-            .iter()
-            .any(|line| line == "LLM-visible MCP tools: 0")
+    assert_eq!(
+        crate::runtime::status_row_value_for_test(&status_lines, "LLM-visible MCP tools")
+            .as_deref(),
+        Some("0")
     );
 
     // -- Setup & Fixtures: a coordinator with two LLM completions.
@@ -127,15 +132,14 @@ fn status_lines_tokens_and_llm_end() -> Result<()> {
     // -- Check
     let status_lines =
         crate::runtime::status_lines_for_test(&mut coordinator.state, "openai/gpt-4o-mini");
-    assert!(
-        status_lines
-            .iter()
-            .any(|line| line == "Model: openai/gpt-4o-mini (idle)")
+    assert_eq!(
+        crate::runtime::status_row_value_for_test(&status_lines, "Model").as_deref(),
+        Some("openai/gpt-4o-mini")
     );
-    assert!(
-        status_lines
-            .iter()
-            .any(|line| line == "LLM-visible MCP tools: 0")
+    assert_eq!(
+        crate::runtime::status_row_value_for_test(&status_lines, "LLM-visible MCP tools")
+            .as_deref(),
+        Some("0")
     );
     Ok(())
 }

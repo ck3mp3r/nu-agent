@@ -13,6 +13,14 @@ pub(crate) const PICKER_HIGHLIGHT_SYMBOL: &str = "❯ ";
 
 // region:    --- Functions
 
+/// The rows a details pane claims at most: the ladder's ceiling, which a
+/// surface asks its popup rect for before the inner height is known.
+pub(in crate::runtime) const PANEL_DETAILS_MAX_ROWS: u16 = 6;
+
+/// The rows a picker footer claims at most: the ladder's ceiling, which a
+/// picker asks its popup rect for before the inner height is known.
+pub(in crate::runtime) const PICKER_FOOTER_MAX_ROWS: u16 = 3;
+
 /// The rows a details pane claims for a popup inner height: the ladder the MCP
 /// and plugin panes both follow, so their tables claim the same rows at every
 /// popup height.
@@ -24,7 +32,7 @@ pub(crate) fn details_height_for_inner_height(inner_height: u16) -> u16 {
         8..=9 => 3,
         10..=11 => 4,
         12..=13 => 5,
-        _ => 6,
+        _ => PANEL_DETAILS_MAX_ROWS,
     }
 }
 
@@ -32,11 +40,25 @@ pub(crate) fn picker_details_height_for_inner_height(inner_height: u16) -> u16 {
     match inner_height {
         0..=7 => 0,
         8..=12 => 2,
-        _ => 3,
+        _ => PICKER_FOOTER_MAX_ROWS,
     }
 }
 
-/// Navigation keys every picker shows in its title.
+/// The smallest popup inner height the details ladder gives `rows` rows to:
+/// the inverse of [`details_height_for_inner_height`]. A surface that measures
+/// its details pane before its popup resolves asks its rect for this height, so
+/// the ladder hands the pane the rows it measured.
+pub(in crate::runtime) fn details_inner_height_for_rows(rows: u16) -> u16 {
+    ladder_inner_height_for_rows(rows, details_height_for_inner_height)
+}
+
+/// The smallest popup inner height the picker footer ladder gives `rows` rows
+/// to: the inverse of [`picker_details_height_for_inner_height`].
+pub(in crate::runtime) fn picker_inner_height_for_rows(rows: u16) -> u16 {
+    ladder_inner_height_for_rows(rows, picker_details_height_for_inner_height)
+}
+
+/// Navigation keys every picker shows on its hint row.
 pub(in crate::runtime) fn picker_action_keys() -> &'static str {
     "↑/↓ · Tab/Enter · Esc"
 }
@@ -47,24 +69,27 @@ pub(in crate::runtime) fn picker_query_line(query: &str) -> String {
     format!("Query: {query}")
 }
 
-/// A popup title: the base label with its optional navigation keys and
-/// optional overflow cue joined into `{base} ({keys} · {cue})`, bounded to the
-/// popup's title row. The row spans the popup width minus the two border
-/// corners, and a block title past that width hard-clips without a marker.
-pub(in crate::runtime) fn popup_title(
-    base: &str,
-    keys: Option<&str>,
-    cue: Option<&str>,
-    popup_width: u16,
-) -> String {
-    let hint = match (keys, cue) {
-        (Some(keys), Some(cue)) => Some(format!("{keys} · {cue}")),
-        (Some(keys), None) => Some(keys.to_string()),
-        (None, Some(cue)) => Some(cue.to_string()),
-        (None, None) => None,
-    };
-    let title = match hint {
-        Some(hint) => format!("{base} ({hint})"),
+/// The hint line a picker shows above its table, bounded to `row_width` display
+/// columns: the navigation keys first — they are stable — then `tail`, the
+/// query line or the surface's own prompt.
+pub(in crate::runtime) fn picker_hint_line(tail: &str, row_width: u16) -> String {
+    let line = format!("{} · {tail}", picker_action_keys());
+    ellipsize(&line, usize::from(row_width))
+}
+
+/// The hint line a picker shows for its typed query: the navigation keys, then
+/// `Query: <query>`, bounded to `row_width` display columns.
+pub(in crate::runtime) fn picker_query_hint_line(query: &str, row_width: u16) -> String {
+    picker_hint_line(&picker_query_line(query), row_width)
+}
+
+/// A popup title: the base label with its optional overflow cue joined into
+/// `{base} ({cue})`, bounded to the popup's title row. The row spans the popup
+/// width minus the two border corners, and a block title past that width
+/// hard-clips without a marker.
+pub(in crate::runtime) fn popup_title(base: &str, cue: Option<&str>, popup_width: u16) -> String {
+    let title = match cue {
+        Some(cue) => format!("{base} ({cue})"),
         None => base.to_string(),
     };
     ellipsize(&title, popup_width.saturating_sub(2) as usize)
@@ -104,6 +129,15 @@ pub(crate) fn wrap_at_ascii_spaces(text: &str, width: u16) -> Vec<String> {
 
 // region:    --- Support
 
+/// The smallest inner height `ladder` maps to at least `rows` rows.
+fn ladder_inner_height_for_rows(rows: u16, ladder: fn(u16) -> u16) -> u16 {
+    let mut inner = 0u16;
+    while ladder(inner) < rows && inner < u16::MAX {
+        inner += 1;
+    }
+    inner
+}
+
 /// Wrap one rendered line to `width` display columns, keeping each span's
 /// style: the wrapped rows are byte substrings of the joined span text, so the
 /// forward scan slices the original spans at each row's range.
@@ -133,7 +167,11 @@ fn wrap_panel_line(line: Line<'static>, width: u16) -> Vec<Line<'static>> {
 }
 
 /// The spans covering byte range `[start, end)` of the joined span text.
-fn slice_line_spans(spans: &[Span<'static>], start: usize, end: usize) -> Vec<Span<'static>> {
+pub(in crate::runtime) fn slice_line_spans(
+    spans: &[Span<'static>],
+    start: usize,
+    end: usize,
+) -> Vec<Span<'static>> {
     let mut result = Vec::new();
     let mut offset = 0usize;
     for span in spans {

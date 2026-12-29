@@ -52,6 +52,7 @@ async fn test_reasoning_popup_renders_default_and_the_listed_levels() -> Result<
     let popup = super::render::frame::modal_rect_for_panel(
         driver.state().scroll.transcript_area,
         super::render::frame::ModalPanelKind::ModelLevels,
+        None,
     );
     let popup_text = driver.buffer_text_in_rect(popup);
     assert!(
@@ -89,6 +90,7 @@ async fn test_model_picker_marks_the_active_model_of_a_levelled_identity() -> Re
     let popup = super::render::frame::modal_rect_for_panel(
         driver.state().scroll.transcript_area,
         super::render::frame::ModalPanelKind::Models,
+        None,
     );
     let popup_text = driver.buffer_text_in_rect(popup);
     let marked: Vec<&str> = popup_text

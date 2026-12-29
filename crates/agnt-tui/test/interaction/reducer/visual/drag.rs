@@ -148,6 +148,9 @@ mod dismiss;
 #[path = "drag/gesture.rs"]
 mod gesture;
 
+#[path = "drag/picker.rs"]
+mod picker;
+
 #[path = "drag/release.rs"]
 mod release;
 

@@ -1,5 +1,6 @@
 use ratatui::text::Line;
 
+use crate::rendering::theme::TuiTheme;
 use crate::state::{AppState, PickerPayload};
 use crate::view::TuiView;
 
@@ -12,7 +13,7 @@ pub(crate) fn help_panel_overflow_cue_for_test(
     viewport_height: u16,
     scroll: usize,
 ) -> String {
-    crate::runtime::panels::help_panel_overflow_cue(lines, viewport_height, scroll)
+    crate::runtime::panels::scroll_panel_cue_row(lines.len(), viewport_height, scroll, u16::MAX)
 }
 
 pub(crate) fn help_panel_visible_window_for_test<'a>(
@@ -55,7 +56,7 @@ pub(crate) fn status_panel_scroll_offset_for_test(
     viewport_width: u16,
     requested_scroll: usize,
 ) -> usize {
-    let (_title, lines) = state.status_panel_lines(viewport_width);
+    let (_title, lines) = state.status_panel_lines(viewport_width, &TuiTheme::default());
     requested_scroll.min(crate::runtime::panels::help_panel_max_scroll(
         &lines,
         viewport_height,
@@ -68,7 +69,10 @@ pub(crate) fn skills_panel_scroll_offset_for_test(
     viewport_width: u16,
     requested_scroll: usize,
 ) -> usize {
-    let (_title, lines) = state.status.mcp.skills_panel_lines(viewport_width);
+    let (_title, lines) = state
+        .status
+        .mcp
+        .skills_panel_lines(viewport_width, &TuiTheme::default());
     requested_scroll.min(crate::runtime::panels::help_panel_max_scroll(
         &lines,
         viewport_height,
@@ -320,7 +324,44 @@ pub(crate) fn status_lines_for_test(
     active_model_identity: &str,
 ) -> Vec<String> {
     state.status.identity.active_model = agnt_kernel::ActiveModel::new(active_model_identity);
-    state.status_lines()
+    let (_title, lines) = state.status_panel_lines(200, &TuiTheme::default());
+    lines.iter().map(|line| line.to_string()).collect()
+}
+
+/// The widest label cell the Status panel's rows carry: `LLM-visible MCP tools`.
+const STATUS_LABEL_COLUMN_FOR_TEST: usize = 21;
+
+/// The column every Status value starts at: the label column plus one gap.
+const STATUS_VALUE_COLUMN_FOR_TEST: usize = 22;
+
+/// The value text of the Status panel row whose label column carries `label`.
+pub(crate) fn status_row_value_for_test(lines: &[String], label: &str) -> Option<String> {
+    let line = lines.iter().find(|line| line.starts_with(label))?;
+    line.get(STATUS_VALUE_COLUMN_FOR_TEST..).map(str::to_string)
+}
+
+/// The label cell of the Status panel row carrying `label`, trimmed — the label
+/// and the note beside it.
+pub(crate) fn status_row_label_for_test(lines: &[String], label: &str) -> Option<String> {
+    let line = lines.iter().find(|line| line.starts_with(label))?;
+    line.get(..STATUS_LABEL_COLUMN_FOR_TEST)
+        .map(|cell| cell.trim_end().to_string())
+}
+
+/// The value rows a Status fact paints: the row carrying `label` and every
+/// continuation row under it, each trimmed to its value text.
+pub(crate) fn status_fact_rows_for_test(lines: &[String], label: &str) -> Vec<String> {
+    let Some(start) = lines.iter().position(|line| line.starts_with(label)) else {
+        return Vec::new();
+    };
+    let mut rows = vec![lines[start][label.len()..].trim_start().to_string()];
+    for line in &lines[start + 1..] {
+        if !line.starts_with(' ') {
+            break;
+        }
+        rows.push(line.trim_start().to_string());
+    }
+    rows
 }
 
 pub(crate) fn cursor_style_for_test(

@@ -23,11 +23,10 @@ fn failing_mcp_state(reason: &str) -> Result<AppState> {
     Ok(state)
 }
 
-/// The status band's failure line from `state`.
+/// The failure fact's first value row from `state`.
 fn failure_line(state: &mut AppState) -> Result<String> {
-    let line = crate::runtime::status_lines_for_test(state, "openai/gpt-4o-mini")
-        .into_iter()
-        .find(|line| line.starts_with("Failures: "))
+    let lines = crate::runtime::status_lines_for_test(state, "openai/gpt-4o-mini");
+    let line = crate::runtime::status_row_value_for_test(&lines, "Failures")
         .ok_or_else(|| "the status content must carry a failure line".to_string())?;
     Ok(line)
 }
@@ -39,17 +38,19 @@ fn status_contract_model_line_and_exclusions() -> Result<()> {
     // -- Exec & Check: the model line reports identity and busy/idle.
     let mut state = AppState::default();
     let idle_lines = crate::runtime::status_lines_for_test(&mut state, "openai/gpt-4o-mini");
-    assert!(
-        idle_lines
-            .iter()
-            .any(|line| line == "Model: openai/gpt-4o-mini (idle)")
+    assert_eq!(
+        crate::runtime::status_row_label_for_test(&idle_lines, "Model").as_deref(),
+        Some("Model (idle)")
+    );
+    assert_eq!(
+        crate::runtime::status_row_value_for_test(&idle_lines, "Model").as_deref(),
+        Some("openai/gpt-4o-mini")
     );
     state.phase = UiPhase::Busy;
     let busy_lines = crate::runtime::status_lines_for_test(&mut state, "openai/gpt-4o-mini");
-    assert!(
-        busy_lines
-            .iter()
-            .any(|line| line == "Model: openai/gpt-4o-mini (busy)")
+    assert_eq!(
+        crate::runtime::status_row_label_for_test(&busy_lines, "Model").as_deref(),
+        Some("Model (busy)")
     );
 
     // -- Exec & Check: input-mode, backend, poll, error, and hint lines are excluded.
@@ -84,20 +85,25 @@ fn status_contract_mcp_counts_failures_and_narrow_layout() -> Result<()> {
         },
     ]);
     let lines = crate::runtime::status_lines_for_test(&mut state, "openai/gpt-4o-mini");
-    assert!(
-        lines
-            .iter()
-            .any(|line| line == "MCP: configured=3 enabled=1 connecting=0 disabled=1 failed=1")
+    assert_eq!(
+        crate::runtime::status_row_value_for_test(&lines, "MCP").as_deref(),
+        Some("configured=3 enabled=1 connecting=0 disabled=1 failed=1")
     );
 
     // -- Exec & Check: the LLM-visible tool count uses runtime truth and updates.
     let mut visible = AppState::default();
     visible.status.mcp.set_llm_visible_mcp_tool_count(5);
     let before = crate::runtime::status_lines_for_test(&mut visible, "openai/gpt-4o-mini");
-    assert!(before.iter().any(|line| line == "LLM-visible MCP tools: 5"));
+    assert_eq!(
+        crate::runtime::status_row_value_for_test(&before, "LLM-visible MCP tools").as_deref(),
+        Some("5")
+    );
     visible.status.mcp.set_llm_visible_mcp_tool_count(2);
     let after = crate::runtime::status_lines_for_test(&mut visible, "openai/gpt-4o-mini");
-    assert!(after.iter().any(|line| line == "LLM-visible MCP tools: 2"));
+    assert_eq!(
+        crate::runtime::status_row_value_for_test(&after, "LLM-visible MCP tools").as_deref(),
+        Some("2")
+    );
 
     // -- Exec & Check: failures show names and reasons; healthy shows none.
     let mut failed = AppState::default();
@@ -122,10 +128,10 @@ fn status_contract_mcp_counts_failures_and_narrow_layout() -> Result<()> {
         None
     ));
     let failed_lines = crate::runtime::status_lines_for_test(&mut failed, "openai/gpt-4o-mini");
-    assert!(
-        failed_lines
-            .join("\n")
-            .contains("Failures: gh (timeout), k8s")
+    assert_eq!(
+        crate::runtime::status_fact_rows_for_test(&failed_lines, "Failures"),
+        vec!["gh (timeout)".to_string(), "k8s".to_string()],
+        "each failed server keeps its own row"
     );
     assert!(failed.status.mcp.set_mcp_server_state_by_name_with_reason(
         "gh",
@@ -138,10 +144,9 @@ fn status_contract_mcp_counts_failures_and_narrow_layout() -> Result<()> {
         None
     ));
     let healthy_lines = crate::runtime::status_lines_for_test(&mut failed, "openai/gpt-4o-mini");
-    assert!(
-        healthy_lines
-            .iter()
-            .any(|line| line == "Failures: none (healthy)")
+    assert_eq!(
+        crate::runtime::status_row_value_for_test(&healthy_lines, "Failures").as_deref(),
+        Some("none (healthy)")
     );
 
     // -- Exec & Check: a narrow layout is compact and ellipsizes deterministically.
@@ -168,7 +173,20 @@ fn status_contract_mcp_counts_failures_and_narrow_layout() -> Result<()> {
         "provider/super-long-model-name-that-needs-truncation",
     );
     let rendered = lines.join("\n");
-    assert!(rendered.contains('…'));
+    assert!(
+        !rendered.contains('…'),
+        "the panel never ellipsizes a value: {rendered}"
+    );
+    assert!(
+        rendered.contains("provider/super-long-model-name-that-needs-truncation"),
+        "the model identity renders in full: {rendered}"
+    );
+    assert!(
+        rendered.contains(
+            "very long failure reason that should be truncated to keep the status line readable"
+        ),
+        "the failure reason renders in full: {rendered}"
+    );
     assert!(!rendered.contains("Hint: Ctrl-P -> MCPs"));
     let compact = crate::runtime::compact_status_line_for_test(
         "provider/super-long-model-name-that-needs-truncation",
@@ -193,8 +211,8 @@ fn status_contract_mcp_counts_failures_and_narrow_layout() -> Result<()> {
     Ok(())
 }
 
-/// The failure line is ONE terminal row: the multi-line clap dump collapses to
-/// a single control-free line before the width clip.
+/// The failure fact is ONE terminal row carrying the whole sanitized reason:
+/// the multi-line clap dump collapses to one control-free line, in full.
 #[test]
 fn test_status_mcp_failure_line_single_lines_a_multiline_reason() -> Result<()> {
     // -- Setup & Fixtures
@@ -206,13 +224,23 @@ fn test_status_mcp_failure_line_single_lines_a_multiline_reason() -> Result<()> 
     // -- Check
     assert!(
         !crate::runtime::status::test::carries_control_byte(&line),
-        "the failure line must carry no control byte, got: {line:?}"
+        "the failure row must carry no control byte, got: {line:?}"
     );
-    // The line breaks become spaces, so the words stay apart and the 48-cell
-    // reason budget stops inside the first block.
     assert_eq!(
-        line, "Failures: nu (error: unexpected argument '--add-paths' found …)",
-        "the failure line must normalize the reason to one clipped row"
+        line,
+        format!(
+            "nu ({})",
+            crate::runtime::status::format::single_line_sanitized(CLAP_STARTUP_DUMP)
+        ),
+        "the failure row must normalize the reason to one row without cutting it"
+    );
+    assert!(
+        line.contains("Usage: nu-mcp --add-path <ADD_PATHS>"),
+        "the tail of the reason survives: {line:?}"
+    );
+    assert!(
+        !line.contains('…'),
+        "the reason is never ellipsized: {line:?}"
     );
     Ok(())
 }
@@ -241,7 +269,8 @@ fn test_status_build_status_lines_control_free_with_multiline_reason() -> Result
     Ok(())
 }
 
-/// A single-line reason renders exactly as it did before the control-byte work.
+/// A single-line reason renders verbatim, however long: the panel keeps the
+/// whole reason and cuts nothing.
 #[test]
 fn test_status_mcp_failure_line_keeps_single_line_reason_output() -> Result<()> {
     // -- Setup & Fixtures
@@ -254,7 +283,7 @@ fn test_status_mcp_failure_line_keeps_single_line_reason_output() -> Result<()> 
     let long = failure_line(&mut long_state)?;
 
     // -- Check
-    assert_eq!(short, "Failures: nu (timeout)");
-    assert_eq!(long, format!("Failures: nu ({}…)", "x".repeat(47)));
+    assert_eq!(short, "nu (timeout)");
+    assert_eq!(long, format!("nu ({})", "x".repeat(60)));
     Ok(())
 }

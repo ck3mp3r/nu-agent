@@ -166,7 +166,10 @@ fn open_skills_take_hand(state: &mut AppState) -> Result<PickerReply<RefreshSkil
 
 /// The Skills panel's rendered lines as one text block.
 fn skills_panel_text(state: &AppState) -> String {
-    let (_title, lines) = state.status.mcp.skills_panel_lines(200);
+    let (_title, lines) = state
+        .status
+        .mcp
+        .skills_panel_lines(200, &crate::rendering::theme::TuiTheme::default());
     lines
         .iter()
         .map(|line| line.to_string())

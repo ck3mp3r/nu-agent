@@ -30,6 +30,7 @@ pub use llm::*;
 pub use mcp::*;
 pub(crate) use mouse::*;
 pub use permission::*;
+pub(crate) use picker::PickerTableHit;
 pub use picker::*;
 pub(crate) use plugin::*;
 pub use scroll::*;

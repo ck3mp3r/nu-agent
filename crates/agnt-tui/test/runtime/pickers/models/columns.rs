@@ -51,6 +51,7 @@ async fn model_picker_renders_active_and_configured_glyphs() -> Result<()> {
     let popup = super::render::frame::modal_rect_for_panel(
         area,
         super::render::frame::ModalPanelKind::Models,
+        None,
     );
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();
@@ -133,6 +134,7 @@ async fn model_picker_renders_context_window_column() -> Result<()> {
     let popup = super::render::frame::modal_rect_for_panel(
         area,
         super::render::frame::ModalPanelKind::Models,
+        None,
     );
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();
@@ -206,6 +208,7 @@ async fn model_picker_renders_cost_column() -> Result<()> {
     let popup = super::render::frame::modal_rect_for_panel(
         area,
         super::render::frame::ModalPanelKind::Models,
+        None,
     );
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();
@@ -264,6 +267,7 @@ async fn model_picker_renders_wide_cost_cell_untruncated() -> Result<()> {
     let popup = super::render::frame::modal_rect_for_panel(
         area,
         super::render::frame::ModalPanelKind::Models,
+        None,
     );
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();
@@ -315,6 +319,7 @@ async fn model_picker_renders_cost_cell_right_aligned() -> Result<()> {
     let popup = super::render::frame::modal_rect_for_panel(
         area,
         super::render::frame::ModalPanelKind::Models,
+        None,
     );
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();
@@ -327,12 +332,12 @@ async fn model_picker_renders_cost_cell_right_aligned() -> Result<()> {
         .position(|l| l.contains("PRICE"))
         .ok_or("should find the column header row")?;
     assert!(
-        lines[data_row].ends_with("$3.00/$15.00 * ◆│"),
+        lines[data_row].ends_with("$3.00/$15.00 * ◆ │"),
         "data line must end with the right-aligned cost then the glyph columns; row: {:?}\n{popup_text}",
         lines[data_row]
     );
     assert!(
-        lines[header_row].ends_with("PRICE    │"),
+        lines[header_row].ends_with("PRICE     │"),
         "header line must end with the right-aligned PRICE label; row: {:?}\n{popup_text}",
         lines[header_row]
     );
@@ -375,6 +380,7 @@ async fn model_picker_renders_right_aligned_numeric_gutters() -> Result<()> {
     let popup = super::render::frame::modal_rect_for_panel(
         area,
         super::render::frame::ModalPanelKind::Models,
+        None,
     );
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();
@@ -388,12 +394,12 @@ async fn model_picker_renders_right_aligned_numeric_gutters() -> Result<()> {
         .ok_or("should find the column header row")?;
     let data_line = lines[data_row];
     assert!(
-        data_line.ends_with("$3.00/$15.00 * ◆│"),
+        data_line.ends_with("$3.00/$15.00 * ◆ │"),
         "numeric cells must stay right-aligned with one-space glyph gutters at the minimum popup width; row: {data_line:?}\n{popup_text}"
     );
     let header_line = lines[header_row];
     assert!(
-        header_line.ends_with("PRICE    │"),
+        header_line.ends_with("PRICE     │"),
         "header must keep the right-aligned PRICE label at the minimum popup width; row: {header_line:?}\n{popup_text}"
     );
     Ok(())
@@ -435,6 +441,7 @@ async fn model_picker_renders_tight_context_price_gap() -> Result<()> {
     let popup = super::render::frame::modal_rect_for_panel(
         area,
         super::render::frame::ModalPanelKind::Models,
+        None,
     );
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();

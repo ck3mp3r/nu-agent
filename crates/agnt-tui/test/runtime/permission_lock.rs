@@ -46,6 +46,74 @@ fn coordinator_permission_card_keys_bypass_input_lock() -> Result<()> {
     Ok(())
 }
 
+/// WHEN a permission request opens a card, THEN the composer SHALL paint one
+/// content row — the decision keys — and SHALL NOT carry the request's summary
+/// anywhere, inside the plain input frame.
+#[tokio::test]
+async fn permission_card_renders_one_decision_row_without_the_summary() -> Result<()> {
+    // -- Setup & Fixtures: a live gate request carrying a serialized command.
+    const SUMMARY: &str = "{\"command\":\"rm -rf build\"}";
+    let mut driver = RenderLoopDriver::new(120, 30);
+    let request_id =
+        agnt_runtime::protocol::events::RequestId::from_minted("perm-0000000000000031");
+    let record = agnt_runtime::protocol::events::PermissionRecord::Requested {
+        request_id: request_id.clone(),
+        call: agnt_runtime::protocol::events::ToolCall::new(
+            agnt_render::transcript::ir::ToolName("nu".to_string()),
+            agnt_runtime::tools::handler::ToolSource::Builtin,
+            SUMMARY,
+        ),
+        rule_identity: "nu:ask".to_string(),
+        scope: "call".to_string(),
+        pattern: "*".to_string(),
+        target_field: None,
+        mode: None,
+        summary: SUMMARY.to_string(),
+        shows_preview: false,
+        preview: None,
+    };
+
+    // -- Exec
+    driver
+        .advance_with_frame(&[DriveEvent::Permission(Box::new(record))])
+        .await?;
+
+    // -- Check: the card fills the composer's frame on one row.
+    let text = driver.buffer_text();
+    let rows: Vec<&str> = text.lines().collect();
+    let decisions = rows
+        .iter()
+        .rposition(|row| row.contains("[a] allow once  [A] allow always  [d] deny"))
+        .ok_or("should render the decision keys")?;
+    let top = decisions
+        .checked_sub(1)
+        .and_then(|row| rows.get(row))
+        .ok_or("should render the frame above the decision row")?;
+    assert!(
+        top.contains('╭'),
+        "the decision keys must open the input frame's content: {top:?}"
+    );
+    let bottom = rows
+        .get(decisions + 1)
+        .ok_or("should render the frame under the decision row")?;
+    assert!(
+        bottom.contains('╰'),
+        "the decision keys must close the input frame: {bottom:?}"
+    );
+
+    // -- Check: no composer row carries the request's serialized command.
+    let card_rows = &rows[decisions - 1..=decisions + 1];
+    assert!(
+        card_rows.iter().all(|row| !row.contains(SUMMARY)),
+        "the composer card must not show the summary: {card_rows:?}"
+    );
+    assert!(
+        driver.state().permission.has_prompt(),
+        "the ask's card stays open while the keys wait"
+    );
+    Ok(())
+}
+
 /// A paste while the turn holds the input lock and no card is up is dropped:
 /// the textarea keeps its seeded content, matching the typed-key path where a
 /// Char key is consumed without a textarea write.

@@ -331,6 +331,7 @@ async fn theme_picker_popup_does_not_bleed_transcript_glyphs() -> Result<()> {
     let popup = super::render::frame::modal_rect_for_panel(
         area,
         super::render::frame::ModalPanelKind::Themes,
+        None,
     );
     let popup_text = driver.buffer_text_in_rect(popup);
     assert!(

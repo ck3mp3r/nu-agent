@@ -5,6 +5,9 @@ use super::*;
 #[path = "help_panel/skills_refresh.rs"]
 mod skills_refresh;
 
+#[path = "help_panel/skills_shape.rs"]
+mod skills_shape;
+
 #[path = "help_panel/tools_refresh.rs"]
 mod tools_refresh;
 
@@ -83,7 +86,11 @@ async fn help_panel_scroll_reaches_last_content_line() -> Result<()> {
         .coordinator_mut()
         .state
         .open_info_panel(crate::state::InfoPanel::Help);
-    driver.coordinator_mut().state.info_panel_scroll = usize::MAX;
+    driver
+        .coordinator_mut()
+        .state
+        .info_panel_scroll
+        .scroll_to(usize::MAX);
 
     // -- Exec
     driver.advance_with_frame(&[]).await?;
@@ -92,11 +99,9 @@ async fn help_panel_scroll_reaches_last_content_line() -> Result<()> {
     let popup = super::render::frame::modal_rect_for_panel(
         driver.state().scroll.transcript_area,
         super::render::frame::ModalPanelKind::Help,
+        None,
     );
-    let inner = popup.inner(ratatui::layout::Margin {
-        vertical: 1,
-        horizontal: 1,
-    });
+    let inner = super::render::frame::popup_content_rect(popup);
     let panel_text = driver.buffer_text_in_rect(inner);
     assert!(
         panel_text.contains("(h/l)."),
@@ -118,7 +123,7 @@ fn help_panel_scroll_math_counts_word_wrapped_rows() -> Result<()> {
 
     // -- Exec
     let max_scroll = crate::runtime::panels::help_panel_max_scroll(&wrapped, 1);
-    let cue = crate::runtime::panels::help_panel_overflow_cue(&wrapped, 2, 1);
+    let cue = crate::runtime::panels::scroll_panel_cue_row(wrapped.len(), 2, 1, u16::MAX);
 
     // -- Check
     assert_eq!(
@@ -134,10 +139,11 @@ fn help_panel_scroll_math_counts_word_wrapped_rows() -> Result<()> {
     Ok(())
 }
 
-/// The Status and Skills panels report the same position cue as Help when
-/// their content overflows the viewport.
+/// The Status and Skills panels report the same position cue as Help, on the
+/// popup's first inner row when their content overflows the viewport, while the
+/// border title keeps the bare panel label.
 #[tokio::test]
-async fn status_and_skills_titles_report_the_position_cue() -> Result<()> {
+async fn status_and_skills_panels_report_the_position_cue() -> Result<()> {
     // -- Setup & Fixtures: a status panel whose failures overflow a 44x4 popup.
     let mut status = RenderLoopDriver::new(46, 8);
     {
@@ -164,25 +170,43 @@ async fn status_and_skills_titles_report_the_position_cue() -> Result<()> {
     // -- Exec
     status.advance_with_frame(&[]).await?;
 
-    // -- Check: the title carries the cue computed from the rendered lines.
+    // -- Check: the popup's first inner row carries the cue computed from the
+    // rendered lines, and the title keeps the bare label.
     let popup = super::render::frame::modal_rect_for_panel(
         status.state().scroll.transcript_area,
         super::render::frame::ModalPanelKind::Status,
+        None,
     );
-    let inner = popup.inner(ratatui::layout::Margin {
-        vertical: 1,
-        horizontal: 1,
-    });
-    let (_title, lines) = status.state().status_panel_lines(inner.width);
-    let cue = help_panel_overflow_cue_for_test(&lines, inner.height, 0);
+    let inner = super::render::frame::popup_content_rect(popup);
+    let (_title, lines) = status
+        .state()
+        .status_panel_lines(inner.width, &status.state().theme);
+    let cue = crate::runtime::panels::scroll_panel_cue_row(
+        lines.len(),
+        inner.height.saturating_sub(1),
+        0,
+        inner.width,
+    );
     assert!(
         cue.contains(" / "),
         "the status fixture must overflow its viewport; cue={cue}"
     );
     let buffer = status.buffer_text();
+    let cue_row = buffer
+        .lines()
+        .nth(usize::from(inner.y))
+        .ok_or("should paint the status cue row")?;
+    let title_row = buffer
+        .lines()
+        .nth(usize::from(popup.y))
+        .ok_or("should paint the status title row")?;
     assert!(
-        buffer.contains(&format!("Status ({cue})")),
-        "the status title must carry its position cue; buffer:\n{buffer}"
+        cue_row.contains(&cue),
+        "the status cue row must carry its position cue; row:\n{cue_row}"
+    );
+    assert!(
+        title_row.contains("Status") && !title_row.contains(" / "),
+        "the status title must carry the base label only; row:\n{title_row}"
     );
 
     // -- Setup & Fixtures: a skills panel with more rows than its viewport.
@@ -209,21 +233,40 @@ async fn status_and_skills_titles_report_the_position_cue() -> Result<()> {
     let popup = super::render::frame::modal_rect_for_panel(
         skills.state().scroll.transcript_area,
         super::render::frame::ModalPanelKind::Skills,
+        None,
     );
-    let inner = popup.inner(ratatui::layout::Margin {
-        vertical: 1,
-        horizontal: 1,
-    });
-    let (_title, lines) = skills.state().status.mcp.skills_panel_lines(inner.width);
-    let cue = help_panel_overflow_cue_for_test(&lines, inner.height, 0);
+    let inner = super::render::frame::popup_content_rect(popup);
+    let (_title, lines) = skills
+        .state()
+        .status
+        .mcp
+        .skills_panel_lines(inner.width, &skills.state().theme);
+    let cue = crate::runtime::panels::scroll_panel_cue_row(
+        lines.len(),
+        inner.height.saturating_sub(1),
+        0,
+        inner.width,
+    );
     assert!(
         cue.contains(" / "),
         "the skills fixture must overflow its viewport; cue={cue}"
     );
     let buffer = skills.buffer_text();
+    let cue_row = buffer
+        .lines()
+        .nth(usize::from(inner.y))
+        .ok_or("should paint the skills cue row")?;
+    let title_row = buffer
+        .lines()
+        .nth(usize::from(popup.y))
+        .ok_or("should paint the skills title row")?;
     assert!(
-        buffer.contains(&format!("Skills ({cue})")),
-        "the skills title must carry its position cue; buffer:\n{buffer}"
+        cue_row.contains(&cue),
+        "the skills cue row must carry its position cue; row:\n{cue_row}"
+    );
+    assert!(
+        title_row.contains("Skills") && !title_row.contains(" / "),
+        "the skills title must carry the base label only; row:\n{title_row}"
     );
     Ok(())
 }
@@ -274,11 +317,15 @@ async fn help_panel_scroll_and_escape() -> Result<()> {
         .coordinator_mut()
         .state
         .open_info_panel(crate::state::InfoPanel::Help);
-    driver.coordinator_mut().state.info_panel_scroll = 5;
+    driver
+        .coordinator_mut()
+        .state
+        .info_panel_scroll
+        .scroll_to(5);
 
     // -- Exec & Check: Down scrolls (or holds) the panel.
     driver.advance(&[key(TerminalKey::Down)]).await?;
-    assert!(driver.state().info_panel_scroll >= 5);
+    assert!(driver.state().info_panel_scroll.offset() >= 5);
 
     // -- Exec & Check: Esc closes the panel.
     driver.advance(&[key(TerminalKey::Esc)]).await?;
@@ -294,7 +341,8 @@ fn skills_panel_content() -> Result<()> {
     let state = AppState::default();
 
     // -- Exec & Check: the empty state.
-    let (title, lines) = state.status.mcp.skills_panel_lines(200);
+    let theme = crate::rendering::theme::TuiTheme::default();
+    let (title, lines) = state.status.mcp.skills_panel_lines(200, &theme);
     assert_eq!(title, "Skills");
     let rendered = lines
         .iter()
@@ -327,7 +375,7 @@ fn skills_panel_content() -> Result<()> {
     ]);
 
     // -- Exec
-    let (_title, lines) = ordered.status.mcp.skills_panel_lines(200);
+    let (_title, lines) = ordered.status.mcp.skills_panel_lines(200, &theme);
     let rendered = lines
         .iter()
         .map(|line| line.to_string())
@@ -363,7 +411,10 @@ fn status_and_skills_panel_scroll_offset() -> Result<()> {
     // -- Exec & Check: the status scroll offset is clamped.
     let small_scroll =
         super::status_panel_scroll_offset_for_test(&state, viewport_height, viewport_width, 1);
-    let (_title, lines) = state.status_panel_lines(viewport_width);
+    let (_title, lines) = state.status_panel_lines(
+        viewport_width,
+        &crate::rendering::theme::TuiTheme::default(),
+    );
     let max = super::help_panel_max_scroll_for_test(&lines, viewport_height);
     assert!(small_scroll <= max);
     let huge_scroll = super::status_panel_scroll_offset_for_test(
@@ -393,7 +444,10 @@ fn status_and_skills_panel_scroll_offset() -> Result<()> {
     let skills_viewport = 2u16;
 
     // -- Exec & Check: the skills scroll offset is clamped.
-    let (_title, lines) = skills.status.mcp.skills_panel_lines(viewport_width);
+    let (_title, lines) = skills.status.mcp.skills_panel_lines(
+        viewport_width,
+        &crate::rendering::theme::TuiTheme::default(),
+    );
     let max = super::help_panel_max_scroll_for_test(&lines, skills_viewport);
     let huge_scroll = super::skills_panel_scroll_offset_for_test(
         &skills,

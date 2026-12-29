@@ -11,19 +11,25 @@ use crate::rendering::{
     theme::TuiTheme,
 };
 
+use crate::runtime::panels::scroll_panel_cue_row;
+
+use self::frame::{POPUP_CONTENT_INSET, popup_body_rows};
+
 pub(super) fn render_scroll_text_panel(
     frame: &mut Frame,
     area: Rect,
     title: impl Into<Line<'static>>,
-    lines: Text<'_>,
-    scroll: usize,
+    lines: Text<'static>,
+    scroll: &mut ScrollSurfaceState,
     theme: &TuiTheme,
 ) {
     let inner = render_modal_frame(frame, area, title, theme);
-    frame.render_widget(
-        Paragraph::new(lines).scroll((scroll.min(u16::MAX as usize) as u16, 0)),
-        inner,
-    );
+    let rows = popup_body_rows(inner, 0);
+    let content_rows = lines.lines.len();
+    let surface = ScrollSurface::lines(lines.lines, theme);
+    frame.render_stateful_widget(surface, rows[1], scroll);
+    let cue = scroll_panel_cue_row(content_rows, rows[1].height, scroll.offset(), rows[0].width);
+    render_popup_hint_row(frame, rows[0], Line::from(cue), theme);
 }
 
 pub(super) fn render_modal_frame(
@@ -32,14 +38,77 @@ pub(super) fn render_modal_frame(
     title: impl Into<Line<'static>>,
     theme: &TuiTheme,
 ) -> Rect {
+    render_popup_frame(frame, area, title, theme, theme.subtle_meta)
+}
+
+/// Draw the centered popup frame a destructive confirmation wears: the same
+/// frame as [`render_modal_frame`], with its border rules and its title in the
+/// theme's danger ink.
+pub(super) fn render_danger_modal_frame(
+    frame: &mut Frame,
+    area: Rect,
+    title: impl Into<Line<'static>>,
+    theme: &TuiTheme,
+) -> Rect {
+    render_popup_frame(frame, area, title, theme, theme.danger())
+}
+
+/// One centered popup frame: the backdrop outside it, the cleared and filled
+/// rect inside its border, and the frame's ink on the rules and the title.
+fn render_popup_frame(
+    frame: &mut Frame,
+    area: Rect,
+    title: impl Into<Line<'static>>,
+    theme: &TuiTheme,
+    ink: Style,
+) -> Rect {
+    paint_popup_backdrop(frame, area, theme.popup_backdrop());
     Chrome::default()
         .with_clear(true)
         .with_bg(Style::default().bg(theme.base))
         .with_border(ContainerBorder::Rounded)
-        .with_border_style(theme.subtle_meta)
+        .with_border_style(ink)
+        .with_content_inset(POPUP_CONTENT_INSET)
         .with_title(title)
-        .with_title_style(theme.subtle_meta)
+        .with_title_style(ink)
         .draw(frame, area)
+}
+
+/// Dim every cell of the screen outside `popup`, so a centered popup draws
+/// over a dimmed layer instead of a full-contrast one. Paint it before the
+/// popup frame renders; a popup as large as the screen dims nothing.
+fn paint_popup_backdrop(frame: &mut Frame, popup: Rect, style: Style) {
+    let screen = frame.area();
+    let bands = [
+        Rect::new(
+            screen.x,
+            screen.y,
+            screen.width,
+            popup.y.saturating_sub(screen.y),
+        ),
+        Rect::new(
+            screen.x,
+            popup.bottom(),
+            screen.width,
+            screen.bottom().saturating_sub(popup.bottom()),
+        ),
+        Rect::new(
+            screen.x,
+            popup.y,
+            popup.x.saturating_sub(screen.x),
+            popup.height,
+        ),
+        Rect::new(
+            popup.right(),
+            popup.y,
+            screen.right().saturating_sub(popup.right()),
+            popup.height,
+        ),
+    ];
+    let buf = frame.buffer_mut();
+    for band in bands {
+        buf.set_style(band, style);
+    }
 }
 
 /// Render a popup's one-row hint band: the line at the rect's first row in the
@@ -100,6 +169,7 @@ mod modals;
 mod picker_footer;
 mod picker_table;
 mod row_cache;
+mod scroll_surface;
 mod stats;
 mod unhandled_payload;
 
@@ -108,6 +178,17 @@ pub(crate) use picker_footer::PickerFooter;
 pub(crate) use unhandled_payload::UnhandledPayload;
 pub(crate) mod transcript;
 pub(crate) use row_cache::RowCache;
+pub(crate) use scroll_surface::{
+    ScrollSurface, ScrollSurfaceState, TableScroll, table_band_body_rows, table_column_width,
+};
+
+#[cfg(test)]
+#[path = "../../../test/runtime/render/scroll_surface.rs"]
+mod scroll_surface_test;
+
+#[cfg(test)]
+#[path = "../../../test/runtime/render/scroll_surface_table.rs"]
+mod scroll_surface_table_test;
 
 #[cfg(test)]
 #[path = "../../../test/runtime/render/bottom_box/support.rs"]
@@ -152,6 +233,22 @@ mod picker_table_test;
 #[cfg(test)]
 #[path = "../../../test/runtime/render/popup_hint_row.rs"]
 mod popup_hint_row_test;
+
+#[cfg(test)]
+#[path = "../../../test/runtime/render/popup_backdrop.rs"]
+mod popup_backdrop_test;
+
+#[cfg(test)]
+#[path = "../../../test/runtime/render/popup_content_inset.rs"]
+mod popup_content_inset_test;
+
+#[cfg(test)]
+#[path = "../../../test/runtime/render/scroll_panel_position.rs"]
+mod scroll_panel_position_test;
+
+#[cfg(test)]
+#[path = "../../../test/runtime/render/scroll_panel_scrollbar.rs"]
+mod scroll_panel_scrollbar_test;
 
 #[cfg(test)]
 #[path = "../../../test/runtime/render/chrome_margin.rs"]

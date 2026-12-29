@@ -11,6 +11,9 @@ mod agents_rows;
 #[path = "pickers/agents/footer.rs"]
 mod agents_footer;
 
+#[path = "pickers/click_select.rs"]
+mod click_select;
+
 #[path = "pickers/models.rs"]
 mod models;
 

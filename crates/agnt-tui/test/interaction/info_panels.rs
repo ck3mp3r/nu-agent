@@ -63,14 +63,14 @@ fn help_panel_control_j_and_k_scroll_the_panel() {
 
     // -- Check
     assert!(changed);
-    assert_eq!(state.info_panel_scroll, 1);
+    assert_eq!(state.info_panel_scroll.offset(), 1);
 
     // -- Exec: Ctrl-K scrolls back up.
     let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlK), None);
 
     // -- Check
     assert!(changed);
-    assert_eq!(state.info_panel_scroll, 0);
+    assert_eq!(state.info_panel_scroll.offset(), 0);
 }
 
 /// WHEN the user presses `Ctrl-t` AND a thinking element exists, THE rail
@@ -140,29 +140,29 @@ fn help_panel_scroll_table() {
     // Ctrl-N scrolls down.
     let mut state = AppState::default();
     state.open_info_panel(crate::state::InfoPanel::Help);
-    assert_eq!(state.info_panel_scroll, 0);
+    assert_eq!(state.info_panel_scroll.offset(), 0);
 
     let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlN), None);
 
     assert!(changed);
-    assert_eq!(state.info_panel_scroll, 1);
+    assert_eq!(state.info_panel_scroll.offset(), 1);
 
     // Ctrl-P scrolls up.
     let mut state = AppState::default();
     state.open_info_panel(crate::state::InfoPanel::Help);
-    state.info_panel_scroll = 3;
+    state.info_panel_scroll.scroll_to(3);
 
     let changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::CtrlP), None);
 
     assert!(changed);
-    assert_eq!(state.info_panel_scroll, 2);
+    assert_eq!(state.info_panel_scroll.offset(), 2);
 
     // j is a no-op.
     let mut state = AppState::default();
     state.open_info_panel(crate::state::InfoPanel::Help);
-    state.info_panel_scroll = 0;
+    state.info_panel_scroll.scroll_to(0);
 
     let _changed = state.reduce_terminal_event(&TerminalEvent::Key(TerminalKey::Char('j')), None);
 
-    assert_eq!(state.info_panel_scroll, 0);
+    assert_eq!(state.info_panel_scroll.offset(), 0);
 }

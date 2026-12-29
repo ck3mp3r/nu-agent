@@ -38,6 +38,7 @@ async fn model_picker_renders_column_header_row() -> Result<()> {
     let popup = super::render::frame::modal_rect_for_panel(
         area,
         super::render::frame::ModalPanelKind::Models,
+        None,
     );
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();
@@ -117,6 +118,7 @@ async fn model_picker_renders_glyph_columns_at_row_end() -> Result<()> {
     let popup = super::render::frame::modal_rect_for_panel(
         area,
         super::render::frame::ModalPanelKind::Models,
+        None,
     );
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();
@@ -143,7 +145,7 @@ async fn model_picker_renders_glyph_columns_at_row_end() -> Result<()> {
         "configured glyph must follow the identity; row: {data_line:?}\n{popup_text}"
     );
     assert!(
-        data_line.ends_with("◆│"),
+        data_line.ends_with("◆ │"),
         "selected+configured data line must end with the configured glyph; row: {data_line:?}\n{popup_text}"
     );
     let openai_group_row = lines
@@ -194,6 +196,7 @@ async fn model_picker_paints_section_header_without_a_background_band() -> Resul
     let popup = super::render::frame::modal_rect_for_panel(
         area,
         super::render::frame::ModalPanelKind::Models,
+        None,
     );
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();
@@ -294,6 +297,7 @@ async fn model_picker_flushes_section_titles_left_of_the_indented_rows() -> Resu
     let popup = super::render::frame::modal_rect_for_panel(
         area,
         super::render::frame::ModalPanelKind::Models,
+        None,
     );
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();
@@ -311,7 +315,7 @@ async fn model_picker_flushes_section_titles_left_of_the_indented_rows() -> Resu
         let name_x = popup.x + u16::try_from(name_col)?;
         assert_eq!(
             name_x,
-            popup.x + 3,
+            popup.x + 4,
             "{name} title must start flush-left in the MODEL column\n{popup_text}"
         );
         assert!(
@@ -339,7 +343,7 @@ async fn model_picker_flushes_section_titles_left_of_the_indented_rows() -> Resu
     let identity_x = popup.x + u16::try_from(identity_col)?;
     assert_eq!(
         identity_x,
-        popup.x + 5,
+        popup.x + 6,
         "model identity must keep its two-space indent\n{popup_text}"
     );
     Ok(())
@@ -374,6 +378,7 @@ async fn model_picker_drops_the_head_of_a_filtered_out_provider() -> Result<()> 
     let popup = super::render::frame::modal_rect_for_panel(
         area,
         super::render::frame::ModalPanelKind::Models,
+        None,
     );
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();

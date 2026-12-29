@@ -303,6 +303,7 @@ pub enum PickerRenderKind {
 #[derive(Debug, Clone)]
 pub struct PickerContainer {
     pub entries: Vec<PickerEntry>,
+    pub(super) table_hit: PickerTableHit,
 }
 
 impl PickerPayload {
@@ -319,5 +320,32 @@ impl PickerPayload {
             Self::Slash { .. } => "Slash",
             Self::PluginCommand { .. } => "PluginCommand",
         }
+    }
+}
+
+/// The screen geometry of the picker table the frame last painted: the body rows
+/// a left click can land on, and which filtered option each of those rows
+/// selects. The paint path writes it into the container; a click reads it, so
+/// the row a cell names comes from what was painted, never from parsing glyphs.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct PickerTableHit {
+    /// The screen rect of the table's data rows: its header row is not part of
+    /// it, so a click on the header selects nothing.
+    pub(crate) body: ratatui::layout::Rect,
+    /// One entry per body row, top down: the filtered-option index the row
+    /// selects, or `None` for a section head row.
+    pub(crate) options: Vec<Option<usize>>,
+}
+
+impl PickerTableHit {
+    /// The filtered-option index under the screen cell, or `None` when the cell
+    /// is off the body or on a row that selects nothing.
+    pub(crate) fn option_at(&self, column: u16, row: u16) -> Option<usize> {
+        let body = self.body;
+        if column < body.x || column >= body.right() || row < body.y || row >= body.bottom() {
+            return None;
+        }
+        let offset = usize::from(row.saturating_sub(body.y));
+        self.options.get(offset).copied().flatten()
     }
 }

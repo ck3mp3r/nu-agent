@@ -92,7 +92,7 @@ fn test_wheel_noop_under_modals() -> Result<()> {
 
     // -- Check
     assert!(panel.info_panel.is_some());
-    assert_eq!(panel.info_panel_scroll, 0);
+    assert_eq!(panel.info_panel_scroll.offset(), 0);
     assert_eq!(panel.scroll.cursor_visual_row, 5);
 
     // -- Setup & Fixtures: a picker.

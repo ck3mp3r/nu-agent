@@ -1,10 +1,10 @@
 use crate::state::AppState;
 
-use super::support::status_lines_for_test;
+use super::support::{status_lines_for_test, status_row_value_for_test};
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
-/// A resolved instance log path ends the Status popup's rows as one `Log:` row,
+/// A resolved instance log path ends the Status panel's rows as one `Log` row,
 /// and the four existing rows keep their order and content.
 #[test]
 fn test_status_build_status_lines_appends_instance_log_path_row() -> Result<()> {
@@ -25,18 +25,24 @@ fn test_status_build_status_lines_appends_instance_log_path_row() -> Result<()> 
         5,
         "a process log must add exactly one row; lines: {lines:?}"
     );
-    assert_eq!(lines[0], "Model: openai/gpt-4o-mini (idle)");
-    assert_eq!(lines[3], "Failures: none (healthy)");
     assert_eq!(
-        lines[4],
-        format!("Log: {}", path.display()),
+        status_row_value_for_test(&lines, "Model").as_deref(),
+        Some("openai/gpt-4o-mini")
+    );
+    assert_eq!(
+        status_row_value_for_test(&lines, "Failures").as_deref(),
+        Some("none (healthy)")
+    );
+    assert_eq!(
+        status_row_value_for_test(&lines, "Log"),
+        Some(path.display().to_string()),
         "the log row must end the rows and carry the full path"
     );
     Ok(())
 }
 
 /// With no resolved instance log path the popup keeps its four rows and shows
-/// no `Log:` row.
+/// no log row.
 #[test]
 fn test_status_build_status_lines_omits_instance_log_path_row_without_path() -> Result<()> {
     // -- Setup & Fixtures
@@ -52,7 +58,7 @@ fn test_status_build_status_lines_omits_instance_log_path_row_without_path() -> 
         "an unresolved path must leave the four rows alone; lines: {lines:?}"
     );
     assert!(
-        !lines.iter().any(|line| line.starts_with("Log: ")),
+        !lines.iter().any(|line| line.starts_with("Log")),
         "an unresolved path must add no log row; lines: {lines:?}"
     );
     Ok(())

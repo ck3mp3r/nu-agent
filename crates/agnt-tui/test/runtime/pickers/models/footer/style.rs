@@ -40,24 +40,23 @@ async fn test_model_picker_footer_renders_fg_only_text_at_the_identity_column() 
     // -- Exec
     driver.advance_with_frame(&[]).await?;
 
-    // -- Check: popup 60x20 at the origin, so the one-row identity footer sits on
-    // popup row 18. The model rows put the identity on popup column 5, and the
-    // footer text starts on that column with no background band around it.
-    let popup = super::render::frame::modal_rect_for_panel(
-        driver.state().scroll.transcript_area,
-        super::render::frame::ModalPanelKind::Models,
-    );
+    // -- Check: the popup is measured from its one option, so the one-row
+    // identity footer sits on the bottom inner row. The model rows put the
+    // identity on popup column 6, and the footer text starts on that column
+    // with no background band around it.
+    let popup = rendered_popup(&driver).ok_or("should render the model popup border")?;
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();
+    let last = lines.len().saturating_sub(2);
     let footer_row = popup.y + popup.height - 2;
-    let leading_style = driver.cell_style_at(popup.x + 4, footer_row);
-    let text_style = driver.cell_style_at(popup.x + 5, footer_row);
+    let leading_style = driver.cell_style_at(popup.x + 5, footer_row);
+    let text_style = driver.cell_style_at(popup.x + 6, footer_row);
     let trailing_style = driver.cell_style_at(popup.x + popup.width - 3, footer_row);
     assert_eq!(
-        lines[18].chars().nth(5),
+        lines[last].chars().nth(6),
         Some('o'),
         "the footer text must start on the identity column; row: {:?}\n{popup_text}",
-        lines[18]
+        lines[last]
     );
     assert_eq!(
         text_style.fg, theme.subtle_meta.fg,
@@ -122,34 +121,33 @@ async fn test_model_picker_footer_leaves_a_gap_row_above_the_text() -> Result<()
     // -- Exec
     driver.advance_with_frame(&[]).await?;
 
-    // -- Check: popup 60x20 → inner 58x18 → the one-row identity fills one text
-    // row, so the footer claims rows 17 and 18: row 17 is the blank gap and row
-    // 18 carries the footer text on the bottom inner row.
-    let popup = super::render::frame::modal_rect_for_panel(
-        driver.state().scroll.transcript_area,
-        super::render::frame::ModalPanelKind::Models,
-    );
+    // -- Check: the twenty-model list fills the measured table area, so the
+    // footer text takes the bottom inner row and the row directly above it is
+    // the blank gap, kept on the popup base.
+    let popup = rendered_popup(&driver).ok_or("should render the model popup border")?;
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();
+    let last = lines.len().saturating_sub(2);
     assert!(
-        lines[17].trim_matches(['│', ' ']).is_empty(),
+        lines[last - 1].trim_matches(['│', ' ']).is_empty(),
         "the gap row above the footer text must carry no text; row: {:?}\n{popup_text}",
-        lines[17]
+        lines[last - 1]
     );
+    let gap_row = popup.y + u16::try_from(last.saturating_sub(1))?;
     assert_eq!(
-        driver.cell_style_at(popup.x + 5, 17).bg,
+        driver.cell_style_at(popup.x + 5, gap_row).bg,
         Some(theme.base),
         "the gap row must keep the base background; popup:\n{popup_text}"
     );
     assert!(
-        !lines[16].trim_matches(['│', ' ']).is_empty(),
+        !lines[last - 2].trim_matches(['│', ' ']).is_empty(),
         "the table must fill every row above the gap; row: {:?}\n{popup_text}",
-        lines[16]
+        lines[last - 2]
     );
     assert!(
-        lines[18].contains(&identity),
-        "the footer text must still sit on the bottom inner row (18); row: {:?}\n{popup_text}",
-        lines[18]
+        lines[last].contains(&identity),
+        "the footer text must still sit on the bottom inner row; row: {:?}\n{popup_text}",
+        lines[last]
     );
     Ok(())
 }
@@ -188,13 +186,10 @@ async fn test_model_picker_footer_renders_fg_only_text_at_every_popup_height() -
             .open(ActivePicker::Model);
         driver.advance_with_frame(&[]).await?;
 
-        let popup = super::render::frame::modal_rect_for_panel(
-            driver.state().scroll.transcript_area,
-            super::render::frame::ModalPanelKind::Models,
-        );
+        let popup = rendered_popup(&driver).ok_or("should render the model popup border")?;
         let footer_row = popup.y + popup.height - 2;
-        let text_style = driver.cell_style_at(popup.x + 5, footer_row);
-        let row_bg = driver.cell_style_at(popup.x + 5, footer_row - 1).bg;
+        let text_style = driver.cell_style_at(popup.x + 6, footer_row);
+        let row_bg = driver.cell_style_at(popup.x + 6, footer_row - 1).bg;
         assert_eq!(
             text_style.fg, theme.subtle_meta.fg,
             "popup height {height}: the footer text must carry the meta foreground; style: {text_style:?}"
@@ -252,10 +247,7 @@ async fn test_model_picker_footer_aligns_the_text_with_the_identity_column() -> 
     // -- Check: popup 60x20 at the origin, so the one-row identity footer sits on
     // popup row 18. The table's identity cell carries the two-cell selection
     // gutter plus its two-space indent, and the footer starts on that column.
-    let popup = super::render::frame::modal_rect_for_panel(
-        driver.state().scroll.transcript_area,
-        super::render::frame::ModalPanelKind::Models,
-    );
+    let popup = rendered_popup(&driver).ok_or("should render the model popup border")?;
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();
     let table_row = lines
@@ -279,10 +271,10 @@ async fn test_model_picker_footer_aligns_the_text_with_the_identity_column() -> 
         "the footer must start on the identity column; table: {table_col}, footer: {footer_col}\n{popup_text}"
     );
     assert_eq!(
-        footer_col, 5,
-        "the identity column is the border, the inner edge, the two-cell gutter, and the two-space indent; column: {footer_col}\n{popup_text}"
+        footer_col, 6,
+        "the identity column is the border, the content inset, the two-cell gutter, and the two-space indent; column: {footer_col}\n{popup_text}"
     );
-    let leading = driver.cell_style_at(popup.x + 4, popup.y + popup.height - 2);
+    let leading = driver.cell_style_at(popup.x + 5, popup.y + popup.height - 2);
     assert_eq!(
         leading.bg,
         Some(theme.base),

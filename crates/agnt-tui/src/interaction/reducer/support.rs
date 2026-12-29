@@ -98,8 +98,8 @@ impl AppState {
             }
             self.quit_requested = true;
         } else {
-            // Idle: quit
-            self.request_quit_if_idle();
+            // Idle: ask for the confirmation, in the centered confirm card
+            self.arm_quit_confirmation();
         }
         true
     }

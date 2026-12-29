@@ -10,18 +10,18 @@ use agnt_runtime::protocol::event::{PermissionDecision, PermissionDecisionSubmis
 /// decision or a timeout must match.
 #[derive(Debug, Clone, Default)]
 pub struct PermissionState {
-    open_request_id: Option<String>,
+    open: Option<OpenPrompt>,
     pending_decisions: VecDeque<PermissionDecisionSubmission>,
 }
 
 impl PermissionState {
     /// Open the card for `request_id`.
     pub fn open_prompt(&mut self, request_id: impl Into<String>) {
-        self.open_request_id = Some(request_id.into());
+        self.open = Some(OpenPrompt::new(request_id));
     }
 
     pub fn has_prompt(&self) -> bool {
-        self.open_request_id.is_some()
+        self.open.is_some()
     }
 
     /// Close the open prompt without submitting a decision.
@@ -30,7 +30,7 @@ impl PermissionState {
     /// or has ended, so the resolver already dropped the request. Queued
     /// submissions are left untouched.
     pub fn close_prompt(&mut self) {
-        self.open_request_id = None;
+        self.open = None;
     }
 
     /// Close the open prompt only when it belongs to `request_id`.
@@ -38,20 +38,20 @@ impl PermissionState {
     /// Returns whether the prompt was closed. A decision timeout for another
     /// request must leave the open card alone.
     pub fn close_prompt_if(&mut self, request_id: &str) -> bool {
-        let matches_open = self.open_request_id.as_deref() == Some(request_id);
+        let matches_open = self.open_request_id() == Some(request_id);
         if matches_open {
-            self.open_request_id = None;
+            self.open = None;
         }
         matches_open
     }
 
     pub fn submit_decision(&mut self, decision: PermissionDecision) -> bool {
-        let Some(request_id) = self.open_request_id.take() else {
+        let Some(open) = self.open.take() else {
             return false;
         };
         self.pending_decisions
             .push_back(PermissionDecisionSubmission {
-                request_id,
+                request_id: open.request_id,
                 decision,
             });
         true
@@ -59,5 +59,24 @@ impl PermissionState {
 
     pub fn take_next_submission(&mut self) -> Option<PermissionDecisionSubmission> {
         self.pending_decisions.pop_front()
+    }
+
+    /// The request id the open card answers, or `None` while no card is up.
+    fn open_request_id(&self) -> Option<&str> {
+        self.open.as_ref().map(|open| open.request_id.as_str())
+    }
+}
+
+/// The open card's identity: the request it answers.
+#[derive(Debug, Clone)]
+struct OpenPrompt {
+    request_id: String,
+}
+
+impl OpenPrompt {
+    fn new(request_id: impl Into<String>) -> Self {
+        Self {
+            request_id: request_id.into(),
+        }
     }
 }

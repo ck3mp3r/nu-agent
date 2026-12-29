@@ -64,12 +64,15 @@ fn test_session_picker_table_model_empty() -> Result<()> {
     state.picker.open(ActivePicker::Session);
 
     // -- Exec
-    let model = state.picker.session_picker_table_model(20, 80);
+    let model = state.picker.session_picker_table_model(20, 80, 80);
 
     // -- Check
     assert!(model.options.is_empty());
     assert_eq!(model.selected, None);
-    assert_eq!(model.query_line.to_string(), "Query: ");
+    assert_eq!(
+        model.query_line.to_string(),
+        "↑/↓ · Tab/Enter · Esc · Query: "
+    );
     Ok(())
 }
 
@@ -89,7 +92,7 @@ fn test_session_picker_table_model_single_day_single_head() -> Result<()> {
     state.picker.open(ActivePicker::Session);
 
     // -- Exec
-    let model = state.picker.session_picker_table_model(20, 80);
+    let model = state.picker.session_picker_table_model(20, 80, 80);
 
     // -- Check
     assert_eq!(model.options.len(), 3);
@@ -119,7 +122,7 @@ fn test_session_picker_table_model_heads_one_per_day() -> Result<()> {
     state.picker.open(ActivePicker::Session);
 
     // -- Exec
-    let model = state.picker.session_picker_table_model(20, 80);
+    let model = state.picker.session_picker_table_model(20, 80, 80);
 
     // -- Check: one head per day, newest day first, and the options keep the
     // titles the rows render.
@@ -162,7 +165,7 @@ fn test_session_picker_table_model_selected_is_the_option_index() -> Result<()> 
         .selection = 1;
 
     // -- Exec
-    let model = state.picker.session_picker_table_model(20, 80);
+    let model = state.picker.session_picker_table_model(20, 80, 80);
 
     // -- Check
     assert_eq!(model.options.len(), 2);
@@ -192,7 +195,7 @@ fn test_session_picker_table_model_overflow_cue_accounts_for_footer_rows() -> Re
     // A 10-row popup leaves inner height 8, so the details ladder reserves two
     // footer rows. The render path passes popup.height - dh = 8 → inner 6 →
     // query=1, header=1 → available_rows=4, minus one day head → 3 rows.
-    let model = state.picker.session_picker_table_model(8, 80);
+    let model = state.picker.session_picker_table_model(8, 80, 80);
 
     // -- Check
     assert_eq!(model.overflow_cue, Some("3 of 5".to_string()));
@@ -220,7 +223,7 @@ fn test_session_picker_table_model_overflow_cue_counts_session_rows() -> Result<
     // -- Exec
     // popup_height=8 → inner_height=6 → query=1, header=1 → available_rows=4
     // One day group → 1 head row → 3 session rows fit.
-    let model = state.picker.session_picker_table_model(8, 80);
+    let model = state.picker.session_picker_table_model(8, 80, 80);
 
     // -- Check
     assert_eq!(model.options.section_head_count(), 1);
@@ -256,7 +259,7 @@ fn test_session_picker_table_model_overflow_cue_accounts_for_head_rows() -> Resu
     // -- Exec
     // popup_height=8 → available_rows=4. Three day groups → 3 head rows, so
     // only 1 session row fits even though 3 sessions <= 4 available rows.
-    let model = state.picker.session_picker_table_model(8, 80);
+    let model = state.picker.session_picker_table_model(8, 80, 80);
 
     // -- Check
     assert_eq!(model.options.section_head_count(), 3);
@@ -286,7 +289,7 @@ fn test_session_picker_table_model_no_overflow_cue_when_all_rows_fit() -> Result
     // -- Exec
     // popup_height=8 → available_rows=4. Two day groups → 2 head rows, so 2
     // session rows fit and both sessions are visible.
-    let model = state.picker.session_picker_table_model(8, 80);
+    let model = state.picker.session_picker_table_model(8, 80, 80);
 
     // -- Check
     assert_eq!(model.options.section_head_count(), 2);
@@ -309,7 +312,7 @@ fn test_session_picker_table_model_title_budget_leaves_the_columns() -> Result<(
     state.picker.open(ActivePicker::Session);
 
     // -- Exec
-    let model = state.picker.session_picker_table_model(20, 80);
+    let model = state.picker.session_picker_table_model(20, 80, 80);
 
     // -- Check
     // 80 columns minus the When (13), Agent (12) and Msgs (6) columns, their

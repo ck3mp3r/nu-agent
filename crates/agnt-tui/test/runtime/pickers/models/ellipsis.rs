@@ -32,15 +32,16 @@ async fn model_picker_ellipsizes_long_identity_at_narrow_width() -> Result<()> {
     // -- Exec
     driver.advance_with_frame(&[]).await?;
 
-    // -- Check: popup width 60 leaves 60 - 34 = 26 chars for the identity, so
-    // the cell keeps the 2-space indent plus 25 identity chars and a trailing
+    // -- Check: popup width 60 leaves 60 - 36 = 24 chars for the identity cell,
+    // so the cell keeps the 2-space indent plus 23 identity chars and a trailing
     // ellipsis.
     let popup = super::render::frame::modal_rect_for_panel(
         driver.state().scroll.transcript_area,
         super::render::frame::ModalPanelKind::Models,
+        None,
     );
     let popup_text = driver.buffer_text_in_rect(popup);
-    let clipped = format!("  {}…", identity.chars().take(25).collect::<String>());
+    let clipped = format!("  {}…", identity.chars().take(23).collect::<String>());
     assert!(
         popup_text.contains(&clipped),
         "the model row should carry the ellipsized identity {clipped:?}\n{popup_text}"
@@ -83,6 +84,7 @@ async fn model_picker_keeps_fitting_identity_at_narrow_width() -> Result<()> {
     let popup = super::render::frame::modal_rect_for_panel(
         driver.state().scroll.transcript_area,
         super::render::frame::ModalPanelKind::Models,
+        None,
     );
     let popup_text = driver.buffer_text_in_rect(popup);
     let row = popup_text
@@ -195,6 +197,7 @@ fn assert_ctx_and_price_columns(driver: &RenderLoopDriver) -> Result<()> {
     let popup = super::render::frame::modal_rect_for_panel(
         driver.state().scroll.transcript_area,
         super::render::frame::ModalPanelKind::Models,
+        None,
     );
     let popup_text = driver.buffer_text_in_rect(popup);
     for needle in ["CTX", "PRICE", "200k", "$3.00/$15.00"] {

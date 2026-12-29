@@ -31,6 +31,7 @@ async fn mcp_panel_title_ellipsizes_overflow_cue_at_minimum_popup_width() -> Res
     let popup = super::render::frame::modal_rect_for_panel(
         driver.state().scroll.transcript_area,
         super::render::frame::ModalPanelKind::Mcps,
+        None,
     );
     assert_eq!(
         popup.width, 56,
@@ -77,6 +78,7 @@ async fn mcp_panel_title_renders_whole_at_maximum_popup_width() -> Result<()> {
     let popup = super::render::frame::modal_rect_for_panel(
         driver.state().scroll.transcript_area,
         super::render::frame::ModalPanelKind::Mcps,
+        None,
     );
     assert_eq!(
         popup.width, 72,

@@ -58,12 +58,12 @@ fn table_driven_key_noop_and_contract_matrix() {
             pre: busy,
         },
         Case {
-            name: "quit_idle_empty_sets_flag",
+            name: "quit_idle_empty_arms_the_confirm_card",
             event: UiInput::KeyPressed { key: Key::CtrlC },
             pre: idle,
         },
         Case {
-            name: "quit_idle_with_text_is_noop",
+            name: "quit_idle_with_text_arms_the_confirm_card",
             event: UiInput::KeyPressed { key: Key::CtrlC },
             pre: idle_with_text,
         },
@@ -103,20 +103,21 @@ fn table_driven_key_noop_and_contract_matrix() {
             "quit_busy_cancels_and_quits" => {
                 assert!(state.quit_requested);
             }
-            "quit_idle_with_text_is_noop" => {
-                // In the TextArea model, the reducer no longer checks for
-                // input buffer text (text is in TextArea on the coordinator).
-                // Quit in idle mode always sets quit_requested = true.
-                assert!(state.quit_requested);
+            "quit_idle_empty_arms_the_confirm_card"
+            | "quit_idle_with_text_arms_the_confirm_card" => {
+                // Idle Ctrl-C opens the confirm card instead of quitting: the
+                // second press is the card's, not the reducer's.
+                assert!(!state.quit_requested);
+                assert!(
+                    state.quit_confirm_popup_open(),
+                    "the idle press must open the confirm card"
+                );
+                assert_eq!(state.phase, UiPhase::Idle);
             }
             "esc_idle_enters_normal_mode" => {
                 assert_eq!(state.input.mode, InputMode::Normal);
                 assert_eq!(state.phase, UiPhase::Idle);
                 assert!(!state.abort.pending);
-            }
-            "quit_idle_empty_sets_flag" => {
-                assert!(state.quit_requested);
-                assert_eq!(state.phase, UiPhase::Idle);
             }
             "insert_q_is_text_not_quit" => {
                 assert!(!state.quit_requested);

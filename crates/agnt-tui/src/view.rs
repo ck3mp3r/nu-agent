@@ -49,9 +49,9 @@ pub(crate) trait TuiView {
         Vec::new()
     }
 
-    /// One panel list row for this datum. A datum that is not listed answers
-    /// `None`, and the panel draws no row for it.
-    fn list_row(&self) -> Option<Line<'static>> {
+    /// One panel list row for this datum, drawn in `theme`. A datum that is
+    /// not listed answers `None`, and the panel draws no row for it.
+    fn list_row(&self, _theme: &TuiTheme) -> Option<Line<'static>> {
         None
     }
 

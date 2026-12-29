@@ -147,6 +147,36 @@ impl RuntimeCoordinator {
 /// The bar glyph the insert-mode caret paints as a buffer cell.
 pub(super) const CARET_BAR: &str = "▏";
 
+/// The popup border box as rendered in the driver buffer: its `(x, y, width,
+/// height)` in terminal cells.
+pub(crate) fn rendered_popup_rect(driver: &RenderLoopDriver) -> Option<(u16, u16, u16, u16)> {
+    let text = driver.buffer_text();
+    let rows = text.lines().collect::<Vec<_>>();
+    let (top_y, top_row) = rows
+        .iter()
+        .enumerate()
+        .find_map(|(y, row)| row.contains('╭').then_some((y, *row)))?;
+    let left = top_row.chars().position(|ch| ch == '╭')?;
+    let right = top_row.chars().position(|ch| ch == '╮')?;
+    let bottom_y = rows
+        .iter()
+        .enumerate()
+        .skip(top_y + 1)
+        .find_map(|(y, row)| (row.chars().nth(left) == Some('╰')).then_some(y))?;
+    Some((
+        u16::try_from(left).ok()?,
+        u16::try_from(top_y).ok()?,
+        u16::try_from(right - left + 1).ok()?,
+        u16::try_from(bottom_y - top_y + 1).ok()?,
+    ))
+}
+
+/// The popup border box as rendered in the driver buffer.
+pub(crate) fn rendered_popup(driver: &RenderLoopDriver) -> Option<ratatui::layout::Rect> {
+    let (x, y, width, height) = rendered_popup_rect(driver)?;
+    Some(ratatui::layout::Rect::new(x, y, width, height))
+}
+
 /// Row of the input's mode indicator, i.e. the input area's first row.
 pub(super) fn indicator_row(driver: &RenderLoopDriver) -> super::Result<u16> {
     driver

@@ -6,6 +6,7 @@ use crate::rendering::chrome::{Chrome, ContainerBorder};
 use crate::runtime::backend::FrameSync;
 use crate::runtime::frame_timing::FrameKind;
 use crate::runtime::layout::{STATS_BAND_ROWS, compute_bottom_box_height, compute_status_h};
+use crate::runtime::panels::PERMISSION_CARD_ROWS;
 use crate::runtime::render::bottom_box::stacked_messages_height;
 use crate::runtime::render::clock_cells::{ClockCell, PaintedFrame};
 use crate::runtime::render::transcript::PaintWindow;
@@ -285,9 +286,16 @@ impl RuntimeCoordinator {
         );
         let stack_entries = self.state.queued_prompt_entries();
         let stack_h = stacked_messages_height(&stack_entries, available_inner_w);
+        // The permission card paints its decision keys in the composer's box, so
+        // the box claims that many rows while an ask is open.
+        let input_h = if self.state.permission.has_prompt() {
+            self.input_height.max(PERMISSION_CARD_ROWS)
+        } else {
+            self.input_height
+        };
         let bottom_box_h = compute_bottom_box_height(
             stack_h,
-            self.input_height,
+            input_h,
             status_h,
             u16::from(self.state.render_stats_visible).saturating_mul(STATS_BAND_ROWS),
         );
@@ -325,7 +333,7 @@ impl RuntimeCoordinator {
             vertical[2],
             &stack_entries,
             stack_h,
-            self.input_height,
+            input_h,
             now_millis,
         ));
 
@@ -347,28 +355,38 @@ impl RuntimeCoordinator {
 
         match self.state.picker.render_kind() {
             Some(PickerRenderKind::CommandPalette) => {
-                self.render_command_palette(frame, transcript_content_area);
+                let hit = self.render_command_palette(frame, transcript_content_area);
+                self.state.picker.set_table_hit(hit);
             }
             Some(PickerRenderKind::Model) => {
-                self.render_model_picker(frame, transcript_content_area)
+                let hit = self.render_model_picker(frame, transcript_content_area);
+                self.state.picker.set_table_hit(hit);
             }
             Some(PickerRenderKind::ModelLevel) => {
-                self.render_model_level_picker(frame, transcript_content_area)
+                let hit = self.render_model_level_picker(frame, transcript_content_area);
+                self.state.picker.set_table_hit(hit);
             }
             Some(PickerRenderKind::Agent) => {
-                self.render_agent_picker(frame, transcript_content_area)
+                let hit = self.render_agent_picker(frame, transcript_content_area);
+                self.state.picker.set_table_hit(hit);
             }
             Some(PickerRenderKind::Session) => {
-                self.render_session_picker(frame, transcript_content_area)
+                let hit = self.render_session_picker(frame, transcript_content_area);
+                self.state.picker.set_table_hit(hit);
             }
             Some(PickerRenderKind::Theme) => {
-                self.render_theme_picker(frame, transcript_content_area)
+                let hit = self.render_theme_picker(frame, transcript_content_area);
+                self.state.picker.set_table_hit(hit);
             }
-            Some(PickerRenderKind::InlineSlash) | None => {}
+            Some(PickerRenderKind::InlineSlash) | None => self.state.picker.set_table_hit(None),
         }
 
         if self.state.info_panel.is_some() {
             self.render_info_panel(frame, transcript_content_area);
+        }
+
+        if self.state.quit_confirm_popup_open() {
+            self.render_quit_confirm(frame, transcript_content_area);
         }
     }
 }

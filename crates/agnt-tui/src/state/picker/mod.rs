@@ -15,6 +15,6 @@ pub use types::{
     PickerPayload, PickerRenderKind, PickerSortKeyPart, PickerState, SubmitAction, SwitchRequest,
 };
 
-pub(crate) use types::{PANEL_PAGE_LINES, PICKER_REPLY_CAPACITY};
+pub(crate) use types::{PANEL_PAGE_LINES, PICKER_REPLY_CAPACITY, PickerTableHit};
 
 // endregion: --- Modules

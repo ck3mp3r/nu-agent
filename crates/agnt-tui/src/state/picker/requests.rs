@@ -10,7 +10,7 @@ impl AppState {
     pub fn open_info_panel(&mut self, panel: InfoPanel) {
         self.picker.close();
         self.info_panel = Some(panel);
-        self.info_panel_scroll = 0;
+        self.info_panel_scroll.scroll_to(0);
         if panel == InfoPanel::Skills {
             self.pending_skill_catalog_refresh = true;
         }
@@ -21,7 +21,7 @@ impl AppState {
 
     pub fn close_info_panel(&mut self) {
         self.info_panel = None;
-        self.info_panel_scroll = 0;
+        self.info_panel_scroll.scroll_to(0);
     }
 
     pub fn set_active_agent_identity(&mut self, name: &str) {

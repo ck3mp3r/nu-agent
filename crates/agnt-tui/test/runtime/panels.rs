@@ -110,7 +110,7 @@ fn test_runtime_panels_mcp_details_rows_wrap_and_cap() -> Result<()> {
 }
 
 #[test]
-fn test_runtime_panels_permission_controls_deny_key_only() -> Result<()> {
+fn test_runtime_panels_permission_controls_one_decision_row() -> Result<()> {
     // -- Setup & Fixtures
     const WIDTH: u16 = 60;
     let mut terminal = Terminal::new(TestBackend::new(WIDTH, 1))?;
@@ -121,40 +121,85 @@ fn test_runtime_panels_permission_controls_deny_key_only() -> Result<()> {
         render_permission_controls(frame, Rect::new(0, 0, WIDTH, 1), &theme);
     })?;
 
-    // -- Check
+    // -- Check: the one row carries the decision keys.
     let buffer = terminal.backend().buffer();
-    let rendered = (0..WIDTH)
+    let decisions = (0..WIDTH)
         .map(|x| buffer[(x, 0)].symbol())
         .collect::<String>();
     assert!(
-        rendered.contains("[d] deny"),
-        "footer must show [d] deny, got: {rendered}"
+        decisions.contains("[a] allow once  [A] allow always  [d] deny"),
+        "the row must carry the decision keys: {decisions:?}"
     );
     assert!(
-        !rendered.contains("Esc"),
-        "footer must not mention Esc, got: {rendered}"
+        !decisions.contains("Esc"),
+        "the card must not mention Esc: {decisions:?}"
+    );
+
+    // -- Check: the allow keys wear the accent ink, the deny key the error ink,
+    // and the allow labels the meta ink.
+    let allow_key = buffer[(1, 0)].style().fg;
+    let allow_label = buffer[(4, 0)].style().fg;
+    let deny_key = buffer[(35, 0)].style().fg;
+    assert_eq!(
+        allow_key, theme.status_running.fg,
+        "the allow key must wear the accent ink"
+    );
+    assert_eq!(
+        allow_label, theme.subtle_meta.fg,
+        "the allow label must wear the meta ink"
+    );
+    assert_eq!(
+        deny_key, theme.status_failed.fg,
+        "the deny key must wear the error ink"
+    );
+    assert_ne!(
+        deny_key, allow_key,
+        "the deny decision must read differently from the allow decisions"
     );
     Ok(())
 }
 
-/// `popup_title` joins the base with its optional keys and cue: keys and cue
-/// share one parenthesis pair, keys alone keep their own, a cue alone renders
-/// bare, and no hint leaves the bare base.
+/// The card paints one line and nothing under it: an area taller than the card
+/// keeps every row past the decision keys blank.
 #[test]
-fn test_runtime_panels_popup_title_joins_keys_and_cue_shapes() -> Result<()> {
+fn test_runtime_panels_permission_controls_paints_no_second_row() -> Result<()> {
     // -- Setup & Fixtures
-    const KEYS: &str = "↑/↓ · Tab/Enter · Esc";
+    const WIDTH: u16 = 60;
+    let mut terminal = Terminal::new(TestBackend::new(WIDTH, 2))?;
+    let theme = TuiTheme::default();
+
+    // -- Exec
+    terminal.draw(|frame| {
+        render_permission_controls(frame, Rect::new(0, 0, WIDTH, 2), &theme);
+    })?;
+
+    // -- Check
+    let buffer = terminal.backend().buffer();
+    let decisions: String = (0..WIDTH).map(|x| buffer[(x, 0)].symbol()).collect();
+    assert!(
+        decisions.starts_with("[a] allow once"),
+        "the decision line opens the card's only row: {decisions:?}"
+    );
+    let below: String = (0..WIDTH).map(|x| buffer[(x, 1)].symbol()).collect();
+    assert!(
+        below.trim().is_empty(),
+        "the card must paint no row under the decision keys: {below:?}"
+    );
+    Ok(())
+}
+
+/// `popup_title` joins the base with its optional overflow cue: a cue renders in
+/// parentheses, and no cue leaves the bare base.
+#[test]
+fn test_runtime_panels_popup_title_joins_cue_shapes() -> Result<()> {
+    // -- Setup & Fixtures
     const CUE: &str = "1-5 / 8";
 
     // -- Exec
-    let keys_and_cue = popup_title("Sessions", Some(KEYS), Some(CUE), 90);
-    let keys_only = popup_title("Models", Some(KEYS), None, 90);
-    let cue_only = popup_title("MCPs", None, Some(CUE), 90);
-    let bare = popup_title("MCPs", None, None, 90);
+    let cue_only = popup_title("MCPs", Some(CUE), 90);
+    let bare = popup_title("MCPs", None, 90);
 
     // -- Check
-    assert_eq!(keys_and_cue, "Sessions (↑/↓ · Tab/Enter · Esc · 1-5 / 8)");
-    assert_eq!(keys_only, "Models (↑/↓ · Tab/Enter · Esc)");
     assert_eq!(cue_only, "MCPs (1-5 / 8)");
     assert_eq!(bare, "MCPs");
     Ok(())
@@ -166,14 +211,13 @@ fn test_runtime_panels_popup_title_joins_keys_and_cue_shapes() -> Result<()> {
 #[test]
 fn test_runtime_panels_popup_title_ellipsizes_to_title_row() -> Result<()> {
     // -- Setup & Fixtures: the longest real picker title.
-    const KEYS: &str = "↑/↓ · Tab/Enter · Esc";
     const CUE: &str = "999 of 9999";
-    let unbounded = format!("Sessions ({KEYS} · {CUE})");
+    let unbounded = format!("Sessions ({CUE})");
     let unbounded_width = UnicodeWidthStr::width(unbounded.as_str());
 
     // -- Exec & Check: popup widths 28..=90 span every picker's range.
     for popup_width in 28u16..=90 {
-        let title = popup_title("Sessions", Some(KEYS), Some(CUE), popup_width);
+        let title = popup_title("Sessions", Some(CUE), popup_width);
         let row_width = usize::from(popup_width.saturating_sub(2));
         assert_eq!(
             UnicodeWidthStr::width(title.as_str()),

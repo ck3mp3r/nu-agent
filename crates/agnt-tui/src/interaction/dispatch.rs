@@ -2,10 +2,7 @@ use agnt_runtime::protocol::event::PermissionDecision;
 
 use crate::{
     interaction::input::Key,
-    state::{
-        AppState, InfoPanel, InputMode, PANEL_PAGE_LINES, PickerKeyOutcome, ScrollAction,
-        SubmitAction,
-    },
+    state::{AppState, InfoPanel, InputMode, PickerKeyOutcome, ScrollAction, SubmitAction},
 };
 
 /// What the input-boundary lens does with a key.
@@ -36,10 +33,44 @@ pub(crate) enum KeyLens {
     Pass,
 }
 
+/// What a key answers to the open quit confirm card.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum QuitConfirmKey {
+    /// Confirm the quit.
+    Quit,
+    /// Dismiss the card without quitting.
+    Dismiss,
+}
+
+impl QuitConfirmKey {
+    /// The key's answer to the quit confirm card, or `None` when the key is not
+    /// the card's: any other key disarms it and routes on.
+    pub(crate) fn of(key: Key) -> Option<Self> {
+        match key {
+            Key::Enter | Key::Char('y') => Some(Self::Quit),
+            Key::Esc | Key::Char('n') => Some(Self::Dismiss),
+            _ => None,
+        }
+    }
+}
+
 impl AppState {
-    /// Run the pre-keymap lenses in their fixed order: info panel, picker, the
-    /// permission card, the agent-cycle chord. Everything else is the reducer's.
+    /// Run the pre-keymap lenses in their fixed order: the quit confirm card,
+    /// the info panel, the picker, the permission card, the agent-cycle chord.
+    /// Everything else is the reducer's.
     pub(crate) fn rewrite_action(&mut self, key: Key) -> KeyLens {
+        // The quit confirm card sits above every other surface: it opens on a
+        // bare Ctrl-C, so no panel or picker is up while it shows.
+        if self.quit_confirm_popup_open()
+            && let Some(answer) = QuitConfirmKey::of(key)
+        {
+            self.disarm_quit_confirmation();
+            if answer == QuitConfirmKey::Quit {
+                self.quit_requested = true;
+            }
+            return KeyLens::Consumed(true);
+        }
+
         if let Some(panel) = self.info_panel {
             return self.rewrite_panel_key(panel, key);
         }
@@ -96,19 +127,19 @@ impl AppState {
             Key::Esc => KeyLens::Escape,
             Key::CtrlC => KeyLens::Quit,
             Key::Up | Key::CtrlP | Key::CtrlK => {
-                self.info_panel_scroll = self.info_panel_scroll.saturating_sub(1);
+                self.info_panel_scroll.scroll_up();
                 KeyLens::Consumed(true)
             }
             Key::Down | Key::CtrlN | Key::CtrlJ => {
-                self.info_panel_scroll = self.info_panel_scroll.saturating_add(1);
+                self.info_panel_scroll.scroll_down();
                 KeyLens::Consumed(true)
             }
             Key::PageUp | Key::CtrlU => {
-                self.info_panel_scroll = self.info_panel_scroll.saturating_sub(PANEL_PAGE_LINES);
+                self.info_panel_scroll.scroll_page_up();
                 KeyLens::Consumed(true)
             }
             Key::PageDown | Key::CtrlD => {
-                self.info_panel_scroll = self.info_panel_scroll.saturating_add(PANEL_PAGE_LINES);
+                self.info_panel_scroll.scroll_page_down();
                 KeyLens::Consumed(true)
             }
             _ => KeyLens::Consumed(false),

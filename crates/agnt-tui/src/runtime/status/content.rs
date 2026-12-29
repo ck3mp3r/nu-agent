@@ -14,44 +14,109 @@ use crate::{
 
 use super::format::{ellipsize, format_pwd, single_line_sanitized};
 
+// region:    --- Types
+
+/// The ink a Status segment wears: the emphasized value ink, or the muted
+/// detail ink the drawer resolves from the theme.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum StatusInk {
+    Value,
+    Detail,
+}
+
+/// One painted piece of a Status fact's value: the text and the ink it wears.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct StatusSegment {
+    pub text: String,
+    pub ink: StatusInk,
+}
+
+impl StatusSegment {
+    fn value(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            ink: StatusInk::Value,
+        }
+    }
+
+    fn detail(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            ink: StatusInk::Detail,
+        }
+    }
+}
+
+/// One fact the Status panel paints: the label column entry and the value
+/// entries that stand beside it. Each entry wraps at the value column; the
+/// second and later entries paint under the first with the label column empty.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct StatusFact {
+    pub label: &'static str,
+    /// A word the label column carries after the label — the model's phase —
+    /// painted in the detail ink, so no wrap of the value can orphan it.
+    pub note: Option<String>,
+    pub entries: Vec<Vec<StatusSegment>>,
+}
+
+impl StatusFact {
+    /// A fact with one value entry and no note beside its label.
+    fn value(label: &'static str, entries: Vec<Vec<StatusSegment>>) -> Self {
+        Self {
+            label,
+            note: None,
+            entries,
+        }
+    }
+}
+
+// endregion: --- Types
+
 impl AppState {
-    /// The Status panel's block, one line per fact: the model and its phase, the
-    /// MCP census, the visible tool count, the failures, and the log path when the
-    /// instance records one.
-    pub(crate) fn status_lines(&self) -> Vec<String> {
+    /// The Status panel's facts, in paint order: the agent and the model with its
+    /// phase, the MCP census, the visible tool count, the failures, and the log
+    /// path when the instance records one.
+    pub(crate) fn status_facts(&self) -> Vec<StatusFact> {
         let (configured, enabled, connecting, disabled, failed) = self.status.mcp.mcp_counts();
         let model_phase = self.model_activity().label();
-        let active_model_identity = self.status.identity.active_model.identity();
-        let active_model_identity = active_model_identity.as_str();
+        let mut facts = Vec::new();
 
-        let failure_line = self.status.mcp.failure_line(64, 48, 100);
-
-        let model_line = match self.status.identity.active_agent_identity() {
-            Some(agent) => format!(
-                "agent: {agent} | Model: {} ({model_phase})",
-                ellipsize(active_model_identity, 60)
-            ),
-            None => format!(
-                "Model: {} ({model_phase})",
-                ellipsize(active_model_identity, 60)
-            ),
-        };
-
-        let mut lines = vec![
-            model_line,
-            format!(
-                "MCP: configured={configured} enabled={enabled} connecting={connecting} disabled={disabled} failed={failed}"
-            ),
-            format!(
-                "LLM-visible MCP tools: {}",
-                self.status.mcp.llm_visible_mcp_tool_count()
-            ),
-            failure_line,
-        ];
-        if let Some(path) = &self.status.identity.instance_log_path {
-            lines.push(format!("Log: {}", path.display()));
+        if let Some(agent) = self.status.identity.active_agent_identity() {
+            facts.push(StatusFact::value(
+                "Agent",
+                vec![vec![StatusSegment::value(agent)]],
+            ));
         }
-        lines
+        facts.push(StatusFact {
+            label: "Model",
+            note: Some(format!("({model_phase})")),
+            entries: vec![vec![StatusSegment::value(
+                self.status.identity.active_model.identity(),
+            )]],
+        });
+        facts.push(StatusFact::value(
+            "MCP",
+            vec![mcp_census_entry(
+                configured, enabled, connecting, disabled, failed,
+            )],
+        ));
+        facts.push(StatusFact::value(
+            "LLM-visible MCP tools",
+            vec![vec![StatusSegment::value(
+                self.status.mcp.llm_visible_mcp_tool_count().to_string(),
+            )]],
+        ));
+        facts.push(StatusFact::value(
+            "Failures",
+            self.status.mcp.failure_entries(),
+        ));
+        if let Some(path) = &self.status.identity.instance_log_path {
+            facts.push(StatusFact::value(
+                "Log",
+                vec![vec![StatusSegment::value(path.display().to_string())]],
+            ));
+        }
+        facts
     }
 
     pub(crate) fn status_left_content(
@@ -210,38 +275,54 @@ fn footer_style(part: FooterPart, busy: bool, theme: &TuiTheme) -> Style {
 }
 
 impl McpSkillsState {
-    /// The failures line: every failed server with its reason when one was
-    /// recorded, each name and reason cut to its budget, and the whole line cut
-    /// to `max_line_chars`.
-    fn failure_line(
-        &self,
-        max_name_chars: usize,
-        max_reason_chars: usize,
-        max_line_chars: usize,
-    ) -> String {
+    /// The failures the panel paints: one entry per failed server, its sanitized
+    /// name and the sanitized reason it recorded, or the healthy entry when none
+    /// failed.
+    pub(crate) fn failure_entries(&self) -> Vec<Vec<StatusSegment>> {
         let failures = self.failed_mcp_servers_with_reasons();
         if failures.is_empty() {
-            return "Failures: none (healthy)".to_string();
+            return vec![vec![StatusSegment::value("none (healthy)")]];
         }
-
-        let joined = failures
+        failures
             .into_iter()
             .map(|(name, reason)| {
-                let name = single_line_sanitized(name);
-                match reason {
-                    Some(reason) => format!(
-                        "{} ({})",
-                        ellipsize(&name, max_name_chars),
-                        ellipsize(&single_line_sanitized(reason), max_reason_chars)
-                    ),
-                    None => ellipsize(&name, max_name_chars),
+                let mut entry = vec![StatusSegment::value(single_line_sanitized(name))];
+                if let Some(reason) = reason {
+                    entry.push(StatusSegment::detail(" ("));
+                    entry.push(StatusSegment::detail(single_line_sanitized(reason)));
+                    entry.push(StatusSegment::detail(")"));
                 }
+                entry
             })
-            .collect::<Vec<_>>()
-            .join(", ");
-
-        format!("Failures: {}", ellipsize(&joined, max_line_chars))
+            .collect()
     }
+}
+
+/// The MCP census as one entry of `key=count` pairs: each key muted, each count
+/// emphasized, so a count always reads with its key.
+fn mcp_census_entry(
+    configured: usize,
+    enabled: usize,
+    connecting: usize,
+    disabled: usize,
+    failed: usize,
+) -> Vec<StatusSegment> {
+    let counts = [
+        ("configured", configured),
+        ("enabled", enabled),
+        ("connecting", connecting),
+        ("disabled", disabled),
+        ("failed", failed),
+    ];
+    let mut entry = Vec::new();
+    for (index, (key, count)) in counts.into_iter().enumerate() {
+        if index > 0 {
+            entry.push(StatusSegment::detail(" "));
+        }
+        entry.push(StatusSegment::detail(format!("{key}=")));
+        entry.push(StatusSegment::value(count.to_string()));
+    }
+    entry
 }
 
 // endregion: --- Support

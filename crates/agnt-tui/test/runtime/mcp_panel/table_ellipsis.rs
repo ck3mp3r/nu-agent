@@ -26,17 +26,18 @@ async fn mcp_table_ellipsis_clips_long_server_names() -> Result<()> {
     // -- Exec
     driver.advance_with_frame(&[]).await?;
 
-    // -- Check: table width 54 leaves 30 chars for the Name column.
+    // -- Check: table width 52 leaves 28 chars for the Name column.
     let popup = super::render::frame::modal_rect_for_panel(
         driver.state().scroll.transcript_area,
         super::render::frame::ModalPanelKind::Mcps,
+        None,
     );
     let popup_text = driver.buffer_text_in_rect(popup);
     let row = popup_text
         .lines()
         .find(|line| line.contains('❯'))
         .ok_or("should render the selected server row")?;
-    let clipped = format!("{}…", long_name.chars().take(29).collect::<String>());
+    let clipped = format!("{}…", long_name.chars().take(27).collect::<String>());
     assert!(
         row.contains(&clipped),
         "the row should carry the ellipsized name {clipped:?}; row: {row:?}\n{popup_text}"
@@ -69,11 +70,12 @@ async fn mcp_table_ellipsis_name_column_absorbs_leftover_width() -> Result<()> {
     // -- Exec
     driver.advance_with_frame(&[]).await?;
 
-    // -- Check: the popup caps at 72; table width 70 leaves 46 chars for the
+    // -- Check: the popup caps at 72; table width 68 leaves 44 chars for the
     // Name column.
     let popup = super::render::frame::modal_rect_for_panel(
         driver.state().scroll.transcript_area,
         super::render::frame::ModalPanelKind::Mcps,
+        None,
     );
     assert_eq!(
         popup.width, 72,
@@ -84,7 +86,7 @@ async fn mcp_table_ellipsis_name_column_absorbs_leftover_width() -> Result<()> {
         .lines()
         .find(|line| line.contains('❯'))
         .ok_or("should render the selected server row")?;
-    let clipped = format!("{}…", long_name.chars().take(45).collect::<String>());
+    let clipped = format!("{}…", long_name.chars().take(43).collect::<String>());
     assert!(
         row.contains(&clipped),
         "the row should carry the ellipsized name {clipped:?}; row: {row:?}\n{popup_text}"
@@ -109,10 +111,11 @@ async fn mcp_table_ellipsis_controls_line_fits_capped_popup() -> Result<()> {
     // -- Exec
     driver.advance_with_frame(&[]).await?;
 
-    // -- Check: popup inner width 70 holds the 60-char controls line whole.
+    // -- Check: popup content width 68 holds the 60-char controls line whole.
     let popup = super::render::frame::modal_rect_for_panel(
         driver.state().scroll.transcript_area,
         super::render::frame::ModalPanelKind::Mcps,
+        None,
     );
     let popup_text = driver.buffer_text_in_rect(popup);
     let controls = mcp_panel_controls_line();
@@ -133,7 +136,7 @@ async fn mcp_table_ellipsis_controls_line_fits_capped_popup() -> Result<()> {
 async fn mcp_table_ellipsis_cjk_server_name_keeps_ellipsis_in_budget() -> Result<()> {
     // -- Setup & Fixtures
     let name = "日本語".repeat(6);
-    let head = name.chars().take(14).collect::<String>();
+    let head = name.chars().take(13).collect::<String>();
     let mut driver = RenderLoopDriver::new(58, 20);
     driver
         .coordinator_mut()
@@ -152,11 +155,12 @@ async fn mcp_table_ellipsis_cjk_server_name_keeps_ellipsis_in_budget() -> Result
     // -- Exec
     driver.advance_with_frame(&[]).await?;
 
-    // -- Check: table width 54 leaves 30 cells for the Name column, which holds
-    // 14 two-cell glyphs plus the ellipsis.
+    // -- Check: table width 52 leaves 28 cells for the Name column, which holds
+    // 13 two-cell glyphs plus the ellipsis.
     let popup = super::render::frame::modal_rect_for_panel(
         driver.state().scroll.transcript_area,
         super::render::frame::ModalPanelKind::Mcps,
+        None,
     );
     let popup_text = driver.buffer_text_in_rect(popup);
     let row = popup_text

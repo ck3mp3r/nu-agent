@@ -30,6 +30,30 @@ fn armed(driver: &RenderLoopDriver) -> bool {
     driver.state().quit_confirm_since.is_some()
 }
 
+/// The centered quit confirm card's rect in the driver's frame.
+fn confirm_popup(driver: &RenderLoopDriver) -> Result<ratatui::layout::Rect> {
+    Ok(super::render::frame::modal_rect_for_panel(
+        driver.state().scroll.transcript_area,
+        super::render::frame::ModalPanelKind::QuitConfirm,
+        None,
+    ))
+}
+
+/// The text of the card's first content row, the keys legend.
+fn card_legend(driver: &RenderLoopDriver) -> Result<String> {
+    let popup = confirm_popup(driver)?;
+    let legend_row = popup.y + 1;
+    Ok(driver
+        .buffer_text_in_rect(ratatui::layout::Rect::new(
+            popup.x + 1,
+            legend_row,
+            popup.width.saturating_sub(2),
+            1,
+        ))
+        .trim_end()
+        .to_string())
+}
+
 // endregion: --- Test Support
 
 // region:    --- Tests
@@ -430,6 +454,197 @@ fn test_ctrl_c_guard_consumes_only_ctrl_c() -> Result<()> {
             rows: 40,
         })),
         "a resize must be routed onward"
+    );
+    Ok(())
+}
+
+/// WHEN the turn is idle and Ctrl-C is pressed once, THEN the centered quit
+/// confirm card SHALL open in the danger ink with its keys legend, and
+/// `quit_requested` SHALL stay unset.
+#[tokio::test]
+async fn test_ctrl_c_guard_idle_opens_the_danger_confirm_card() -> Result<()> {
+    // -- Setup & Fixtures
+    let mut driver = RenderLoopDriver::new(120, 30);
+
+    // -- Exec
+    driver.advance_with_frame(&[ctrl_c()]).await?;
+
+    // -- Check: the card is up and nothing has quit.
+    assert!(
+        driver.state().quit_confirm_popup_open(),
+        "the idle press opens the confirm card"
+    );
+    assert!(armed(&driver));
+    assert!(!driver.coordinator().quit_requested());
+
+    // -- Check: the card wears the danger ink on its border and its title.
+    let popup = confirm_popup(&driver)?;
+    let danger = driver.coordinator().theme.status_failed.fg;
+    assert_eq!(
+        driver.cell_style_at(popup.x, popup.y).fg,
+        danger,
+        "the card's border corner must wear the danger ink"
+    );
+    assert_eq!(
+        driver.cell_style_at(popup.x + 1, popup.y).fg,
+        danger,
+        "the card's title must wear the danger ink"
+    );
+    assert_eq!(
+        driver.cell_style_at(popup.x + popup.width - 1, popup.y).fg,
+        danger,
+        "the card's top rule must wear the danger ink"
+    );
+
+    // -- Check: the keys legend sits on the card's hint row.
+    let legend = card_legend(&driver)?;
+    assert!(
+        legend.contains("Enter/y quit · Esc/n cancel"),
+        "the hint row must carry the keys legend: {legend:?}"
+    );
+    Ok(())
+}
+
+/// WHILE the quit confirm card is open, THEN y and Enter SHALL each quit and
+/// close the card.
+#[tokio::test]
+async fn test_ctrl_c_guard_confirm_keys_quit_and_close_the_card() -> Result<()> {
+    // -- Exec & Check: the y key.
+    let mut with_y = RenderLoopDriver::new(120, 30);
+    with_y.advance(&[ctrl_c()]).await?;
+    assert!(with_y.state().quit_confirm_popup_open());
+    with_y.advance(&[key(TerminalKey::Char('y'))]).await?;
+    assert!(with_y.coordinator().quit_requested(), "y confirms the quit");
+    assert!(
+        !with_y.state().quit_confirm_popup_open(),
+        "the card closes on the confirm key"
+    );
+
+    // -- Exec & Check: the Enter key.
+    let mut with_enter = RenderLoopDriver::new(120, 30);
+    with_enter.advance(&[ctrl_c()]).await?;
+    assert!(with_enter.state().quit_confirm_popup_open());
+    with_enter.advance(&[key(TerminalKey::Enter)]).await?;
+    assert!(
+        with_enter.coordinator().quit_requested(),
+        "Enter confirms the quit"
+    );
+    assert!(
+        !with_enter.state().quit_confirm_popup_open(),
+        "the card closes on the confirm key"
+    );
+    Ok(())
+}
+
+/// WHILE the quit confirm card is open, THEN Esc and n SHALL each dismiss it
+/// without quitting, and Esc SHALL NOT fall through to the mode exits.
+#[tokio::test]
+async fn test_ctrl_c_guard_dismiss_keys_close_the_card_without_quitting() -> Result<()> {
+    // -- Exec & Check: Esc dismisses and ends there.
+    let mut with_esc = RenderLoopDriver::new(120, 30);
+    with_esc.advance(&[ctrl_c()]).await?;
+    assert!(with_esc.state().quit_confirm_popup_open());
+    with_esc.advance(&[key(TerminalKey::Esc)]).await?;
+    assert!(
+        !with_esc.state().quit_confirm_popup_open(),
+        "Esc dismisses the card"
+    );
+    assert!(
+        !with_esc.coordinator().quit_requested(),
+        "Esc must not quit"
+    );
+    assert_eq!(
+        with_esc.state().input.mode,
+        InputMode::Insert,
+        "Esc ends at the card and does not exit insert mode"
+    );
+
+    // -- Exec & Check: n dismisses without quitting.
+    let mut with_n = RenderLoopDriver::new(120, 30);
+    with_n.advance(&[ctrl_c()]).await?;
+    assert!(with_n.state().quit_confirm_popup_open());
+    with_n.advance(&[key(TerminalKey::Char('n'))]).await?;
+    assert!(
+        !with_n.state().quit_confirm_popup_open(),
+        "n dismisses the card"
+    );
+    assert!(!with_n.coordinator().quit_requested(), "n must not quit");
+    assert_eq!(draft(&with_n), "", "n is the card's and never the draft's");
+    Ok(())
+}
+
+/// WHEN the confirm card's arm has expired, THEN the card SHALL close, and the
+/// next Ctrl-C SHALL re-open it rather than quit.
+#[tokio::test]
+async fn test_ctrl_c_guard_expired_card_closes_and_the_next_press_reopens() -> Result<()> {
+    // -- Setup & Fixtures: a short window, so the arm runs out between frames.
+    let mut driver = RenderLoopDriver::new(120, 30);
+    driver.coordinator_mut().state.quit_confirm_window = Duration::from_millis(80);
+    driver.advance_with_frame(&[ctrl_c()]).await?;
+    assert!(driver.state().quit_confirm_popup_open());
+
+    // -- Exec: the arm runs out.
+    std::thread::sleep(Duration::from_millis(120));
+    driver.coordinator_mut().mark_render_needed();
+    driver.advance_with_frame(&[]).await?;
+
+    // -- Check: the card is gone from the frame.
+    assert!(
+        !driver.state().quit_confirm_popup_open(),
+        "an expired arm closes the card"
+    );
+    assert!(
+        !driver.buffer_text().contains("Enter/y quit"),
+        "the expired card must not paint"
+    );
+
+    // -- Exec: another press after the expiry.
+    driver.advance_with_frame(&[ctrl_c()]).await?;
+
+    // -- Check: the card re-opens instead of quitting.
+    assert!(
+        driver.state().quit_confirm_popup_open(),
+        "the next press re-opens the card"
+    );
+    assert!(!driver.coordinator().quit_requested());
+    Ok(())
+}
+
+/// WHILE the turn runs, THEN Ctrl-C SHALL keep the status line's arm and draw
+/// no confirm card, and the second press SHALL still cancel and quit.
+#[tokio::test]
+async fn test_ctrl_c_guard_busy_arm_draws_no_confirm_card() -> Result<()> {
+    // -- Setup & Fixtures: a running turn with an empty draft.
+    let mut driver = RenderLoopDriver::new(120, 30);
+    driver
+        .advance(&[key(TerminalKey::Char('x')), key(TerminalKey::Enter)])
+        .await?;
+    assert_eq!(driver.state().phase, UiPhase::Busy);
+
+    // -- Exec
+    driver.advance_with_frame(&[ctrl_c()]).await?;
+
+    // -- Check: armed on the status line, no card on screen.
+    assert!(armed(&driver));
+    assert_eq!(status_message(&driver), CTRL_C_QUIT_CONFIRM_STATUS);
+    assert!(
+        !driver.state().quit_confirm_popup_open(),
+        "a running turn keeps the status line's arm and draws no card"
+    );
+    assert!(
+        !driver.buffer_text().contains("Enter/y quit"),
+        "no confirm card paints while the turn runs"
+    );
+    assert!(!driver.coordinator().quit_requested());
+
+    // -- Exec: the second press.
+    driver.advance(&[ctrl_c()]).await?;
+
+    // -- Check: quit and cancel, as before.
+    assert!(driver.coordinator().quit_requested());
+    assert!(
+        driver.coordinator().take_cancel_requested(),
+        "the confirming press must request cancel while busy"
     );
     Ok(())
 }

@@ -374,6 +374,11 @@ impl AppState {
     /// A press clears the keyboard's row selection (Q6) and never changes the input
     /// mode (Q2), so a composer stays a composer.
     pub(super) fn reduce_mouse_press(&mut self, column: u16, row: u16, shift: bool) -> bool {
+        // A left press on a modal picker's data row moves the selection onto the
+        // option that row paints: the table's own painted geometry names it.
+        if let Some(index) = self.picker.option_at(column, row) {
+            return self.picker.select_option(index);
+        }
         if self.gesture_gated() {
             return false;
         }

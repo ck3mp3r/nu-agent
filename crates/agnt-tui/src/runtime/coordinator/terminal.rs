@@ -171,7 +171,15 @@ impl RuntimeCoordinator {
                 self.handle_ctrl_c();
                 true
             }
-            TerminalEvent::Key(_) => {
+            TerminalEvent::Key(key) => {
+                // The quit confirm card answers its own keys in the lens: its
+                // confirm and dismiss keys reach the reducer with the arm still
+                // live, and every other key disarms the card and routes on.
+                if self.state.quit_confirm_popup_open()
+                    && crate::interaction::dispatch::QuitConfirmKey::of(key.to_core()).is_some()
+                {
+                    return false;
+                }
                 if self.state.disarm_quit_confirmation() {
                     self.mark_render_needed();
                 }

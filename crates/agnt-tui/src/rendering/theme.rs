@@ -239,6 +239,49 @@ pub fn palette_value(palette: &Palette) -> Value {
     })
 }
 
+// region:    --- Backdrop
+
+impl TuiTheme {
+    /// The dim backdrop painted over every cell outside a centered popup: the
+    /// screen falls back to the theme's base surface and every glyph dims, so
+    /// the transcript behind the popup stays visible but reads as inactive.
+    pub(crate) fn popup_backdrop(&self) -> Style {
+        Style::default().bg(self.base).add_modifier(Modifier::DIM)
+    }
+}
+
+// endregion: --- Backdrop
+
+// region:    --- Scrollbar
+
+impl TuiTheme {
+    /// The scroll panel scrollbar's track: the unfocused chrome ink, so the
+    /// rail reads as part of the frame the panel is drawn in.
+    pub(crate) fn scrollbar_track(&self) -> Style {
+        self.subtle_meta
+    }
+
+    /// The scroll panel scrollbar's thumb: the focused chrome ink, so the thumb
+    /// stands out from the track it rides.
+    pub(crate) fn scrollbar_thumb(&self) -> Style {
+        self.focus
+    }
+}
+
+// endregion: --- Scrollbar
+
+// region:    --- Danger
+
+impl TuiTheme {
+    /// The ink a destructive confirmation wears: its border rules and its title,
+    /// so a card that discards work reads apart from every other popup.
+    pub(crate) fn danger(&self) -> Style {
+        self.status_failed
+    }
+}
+
+// endregion: --- Danger
+
 // region:    --- Support
 
 /// One color as the rgb triple a plugin reads.

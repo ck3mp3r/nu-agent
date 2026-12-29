@@ -446,4 +446,10 @@ impl AppState {
         self.abort.pending = false;
         self.abort.armed_at = None;
     }
+
+    /// Whether the centered quit confirm card is up: the Ctrl-C arm is live and
+    /// the turn is idle. A running turn keeps the status line's arm instead.
+    pub(crate) fn quit_confirm_popup_open(&self) -> bool {
+        self.phase == UiPhase::Idle && self.quit_confirmation_armed()
+    }
 }

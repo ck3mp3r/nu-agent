@@ -30,6 +30,7 @@ async fn test_model_picker_draws_fallback_for_unhandled_payload() -> Result<()> 
     let popup = super::render::frame::modal_rect_for_panel(
         driver.state().scroll.transcript_area,
         super::render::frame::ModalPanelKind::Models,
+        None,
     );
     let text = driver.buffer_text_in_rect(popup);
     assert!(text.contains("MODEL"), "the table keeps its header\n{text}");
@@ -68,6 +69,7 @@ async fn test_agent_picker_draws_fallback_for_unhandled_payload() -> Result<()> 
     let popup = super::render::frame::modal_rect_for_panel(
         driver.state().scroll.transcript_area,
         super::render::frame::ModalPanelKind::Agents,
+        None,
     );
     let text = driver.buffer_text_in_rect(popup);
     assert!(
@@ -106,6 +108,7 @@ async fn test_session_picker_draws_fallback_for_unhandled_payload() -> Result<()
     let popup = super::render::frame::modal_rect_for_panel(
         driver.state().scroll.transcript_area,
         super::render::frame::ModalPanelKind::Sessions,
+        None,
     );
     let text = driver.buffer_text_in_rect(popup);
     assert!(text.contains("When"), "the table keeps its header\n{text}");

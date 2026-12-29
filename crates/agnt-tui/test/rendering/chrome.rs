@@ -50,6 +50,43 @@ fn test_rendering_chrome_draw_returns_the_inner_rect() -> Result<()> {
     Ok(())
 }
 
+/// WHEN the container is given a content inset, THE Chrome::draw function SHALL
+/// return the inner rect narrowed by that many columns on each side, while the
+/// default keeps the border-only inner rect.
+#[test]
+fn test_rendering_chrome_draw_insets_the_content_rect_on_request() -> Result<()> {
+    // -- Setup & Fixtures
+    let mut terminal = Terminal::new(TestBackend::new(WIDTH, HEIGHT))?;
+    let mut inset = Rect::default();
+
+    // -- Exec
+    terminal.draw(|frame| {
+        inset = Chrome::default().with_content_inset(1).draw(frame, area());
+    })?;
+
+    // -- Check
+    assert_eq!(
+        inset,
+        Rect {
+            x: 2,
+            y: 1,
+            width: WIDTH - 4,
+            height: HEIGHT - 2,
+        },
+        "the content rect must keep the border margin and add the content inset"
+    );
+    let bare = Chrome::default().content_rect(area());
+    assert_eq!(
+        bare,
+        area().inner(Margin {
+            vertical: 1,
+            horizontal: 1,
+        }),
+        "a container without an inset keeps the border-only inner rect"
+    );
+    Ok(())
+}
+
 /// WHEN the container border is rounded, THE Chrome::draw function SHALL paint
 /// rounded corner glyphs; WHEN it is plain, THE function SHALL paint the
 /// terminal's default corner glyphs.

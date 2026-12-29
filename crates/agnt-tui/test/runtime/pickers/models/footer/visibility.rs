@@ -36,10 +36,7 @@ async fn test_model_picker_footer_absent_at_inner_height_six() -> Result<()> {
     driver.advance_with_frame(&[]).await?;
 
     // -- Check: popup height 8 → inner height 6 → details height 0.
-    let popup = super::render::frame::modal_rect_for_panel(
-        driver.state().scroll.transcript_area,
-        super::render::frame::ModalPanelKind::Models,
-    );
+    let popup = rendered_popup(&driver).ok_or("should render the model popup border")?;
     let popup_text = driver.buffer_text_in_rect(popup);
     let occurrences = popup_text
         .lines()
@@ -69,10 +66,7 @@ async fn test_model_picker_footer_absent_without_selection() -> Result<()> {
     // -- Check: popup 60x14, inner 58x12. No footer text, so the footer rect is
     // empty, the table area holds every inner row, and the popup rows below the
     // empty state stay blank.
-    let popup = super::render::frame::modal_rect_for_panel(
-        driver.state().scroll.transcript_area,
-        super::render::frame::ModalPanelKind::Models,
-    );
+    let popup = rendered_popup(&driver).ok_or("should render the model popup border")?;
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();
     assert!(

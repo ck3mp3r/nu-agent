@@ -38,32 +38,31 @@ async fn mcp_details_pane_sizes_to_a_wrapped_error_line() -> Result<()> {
     driver.advance_with_frame(&[]).await?;
 
     // -- Check: the 89-cell error wraps to two rows at width 58, so the pane is
-    // four rows and its last row carries the tool line.
-    let popup = super::render::frame::modal_rect_for_panel(
-        driver.state().scroll.transcript_area,
-        super::render::frame::ModalPanelKind::Mcps,
-    );
+    // four rows and its last row carries the tool line. The popup is measured
+    // from that content, so the four rows close on the bottom inner row.
+    let popup = rendered_popup(&driver).ok_or("should render the MCP popup border")?;
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();
+    let last = lines.len().saturating_sub(2);
     assert!(
-        lines[15].contains("Server: k8s (failed)"),
-        "the server line must open the four-row details at row 15; row: {:?}\n{popup_text}",
-        lines[15]
+        lines[last].contains("Tools: None"),
+        "the tool line must render on the bottom inner row ({last}); row: {:?}\n{popup_text}",
+        lines[last]
     );
     assert!(
-        lines[16].contains("Error: connection timeout while dialing"),
-        "the error must start on row 16; row: {:?}\n{popup_text}",
-        lines[16]
+        lines[last - 1].contains("many retries and additional context"),
+        "the wrapped error tail must render above the tool line; row: {:?}\n{popup_text}",
+        lines[last - 1]
     );
     assert!(
-        lines[17].contains("many retries and additional context"),
-        "the wrapped error tail must render on row 17; row: {:?}\n{popup_text}",
-        lines[17]
+        lines[last - 2].contains("Error: connection timeout while dialing"),
+        "the error must start one row below the server line; row: {:?}\n{popup_text}",
+        lines[last - 2]
     );
     assert!(
-        lines[18].contains("Tools: None"),
-        "the tool line must render on the bottom inner row (18); row: {:?}\n{popup_text}",
-        lines[18]
+        lines[last - 3].contains("Server: k8s (failed)"),
+        "the server line must open the four-row details; row: {:?}\n{popup_text}",
+        lines[last - 3]
     );
     Ok(())
 }
@@ -99,34 +98,32 @@ async fn mcp_details_pane_pins_to_the_bottom_edge_at_popup_height_twenty() -> Re
     // -- Exec
     driver.advance_with_frame(&[]).await?;
 
-    // -- Check: popup 60x20, inner 58x18, ladder cap 6, details 3 rows. The
-    // details rows are popup rows 16-18; row 18 is the last row before the
-    // border at 19.
-    let popup = super::render::frame::modal_rect_for_panel(
-        driver.state().scroll.transcript_area,
-        super::render::frame::ModalPanelKind::Mcps,
-    );
+    // -- Check: the popup is measured from its content, so the inner height
+    // reaches the three details rows the server needs. They close on the last
+    // inner row, the row above the bottom border, with no blank band below.
+    let popup = rendered_popup(&driver).ok_or("should render the MCP popup border")?;
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();
+    let last = lines.len().saturating_sub(2);
     assert!(
-        lines[16].contains("Server: gh (enabled)"),
-        "the server line must open the pinned details at row 16; row: {:?}\n{popup_text}",
-        lines[16]
+        lines[last].contains("Tools: gh__issue_list"),
+        "the last details line must sit on the bottom inner row ({last}); row: {:?}\n{popup_text}",
+        lines[last]
     );
     assert!(
-        lines[17].contains("Error:"),
-        "the error line must render on row 17; row: {:?}\n{popup_text}",
-        lines[17]
+        lines[last - 1].contains("Error:"),
+        "the error line must render above the tool line; row: {:?}\n{popup_text}",
+        lines[last - 1]
     );
     assert!(
-        lines[18].contains("Tools: gh__issue_list"),
-        "the last details line must sit on the bottom inner row (18); row: {:?}\n{popup_text}",
-        lines[18]
+        lines[last - 2].contains("Server: gh (enabled)"),
+        "the server line must open the pinned details; row: {:?}\n{popup_text}",
+        lines[last - 2]
     );
     assert!(
-        !lines[15].contains("Server:"),
+        !lines[last - 3].contains("Server:"),
         "no details text may sit above the pinned rows; row: {:?}\n{popup_text}",
-        lines[15]
+        lines[last - 3]
     );
     Ok(())
 }
@@ -157,10 +154,7 @@ async fn mcp_details_pane_frees_rows_for_the_table_when_details_underfill() -> R
     // -- Check: the table absorbs every row above the gap row and the three
     // details rows, so all eleven servers render and the title carries no
     // overflow cue.
-    let popup = super::render::frame::modal_rect_for_panel(
-        driver.state().scroll.transcript_area,
-        super::render::frame::ModalPanelKind::Mcps,
-    );
+    let popup = rendered_popup(&driver).ok_or("should render the MCP popup border")?;
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();
     assert!(
@@ -207,10 +201,7 @@ async fn mcp_details_pane_leaves_a_gap_row_above_the_details() -> Result<()> {
     // -- Check: popup 60x20 → inner 58x18 → the three details rows sit at popup
     // rows 16-18, the gap takes row 15, and the table's eleven body rows end
     // above it.
-    let popup = super::render::frame::modal_rect_for_panel(
-        driver.state().scroll.transcript_area,
-        super::render::frame::ModalPanelKind::Mcps,
-    );
+    let popup = rendered_popup(&driver).ok_or("should render the MCP popup border")?;
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();
     assert!(
@@ -255,10 +246,7 @@ async fn mcp_details_pane_renders_nothing_without_a_selected_server() -> Result<
     driver.advance_with_frame(&[]).await?;
 
     // -- Check: no details text and no blank reserved band claims the pane.
-    let popup = super::render::frame::modal_rect_for_panel(
-        driver.state().scroll.transcript_area,
-        super::render::frame::ModalPanelKind::Mcps,
-    );
+    let popup = rendered_popup(&driver).ok_or("should render the MCP popup border")?;
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();
     assert!(
@@ -305,28 +293,27 @@ async fn mcp_details_pane_fills_the_ladder_cap_and_trims_the_tail() -> Result<()
     // -- Exec
     driver.advance_with_frame(&[]).await?;
 
-    // -- Check: popup 60x20 → ladder cap 6, so the details fill popup rows 13-18
-    // and the dropped tools are counted on the bottom row.
-    let popup = super::render::frame::modal_rect_for_panel(
-        driver.state().scroll.transcript_area,
-        super::render::frame::ModalPanelKind::Mcps,
-    );
+    // -- Check: the details ladder caps the pane at six rows, so the details
+    // fill the six inner rows above the bottom border and the dropped tools are
+    // counted on the bottom row.
+    let popup = rendered_popup(&driver).ok_or("should render the MCP popup border")?;
     let popup_text = driver.buffer_text_in_rect(popup);
     let lines: Vec<&str> = popup_text.lines().collect();
+    let last = lines.len().saturating_sub(2);
     assert!(
-        lines[13].contains("Server: gh (enabled)"),
-        "the capped pane must open on row 13; row: {:?}\n{popup_text}",
-        lines[13]
+        lines[last - 5].contains("Server: gh (enabled)"),
+        "the capped pane must open six rows above the bottom inner row; row: {:?}\n{popup_text}",
+        lines[last - 5]
     );
     assert!(
-        lines[18].contains("more"),
-        "the trimmed tool tail must show the \"+N more\" cue on row 18; row: {:?}\n{popup_text}",
-        lines[18]
+        lines[last].contains("more"),
+        "the trimmed tool tail must show the \"+N more\" cue on the bottom row; row: {:?}\n{popup_text}",
+        lines[last]
     );
     assert!(
-        !lines[12].contains("Server:"),
+        !lines[last - 6].contains("Server:"),
         "the capped pane must not grow past its cap; row: {:?}\n{popup_text}",
-        lines[12]
+        lines[last - 6]
     );
     Ok(())
 }

@@ -41,8 +41,8 @@ fn test_frame_modal_rect_models_width_clamp() -> Result<()> {
     let narrow = Rect::new(0, 0, 60, 30);
 
     // -- Exec
-    let wide_popup = modal_rect_for_panel(wide, ModalPanelKind::Models);
-    let narrow_popup = modal_rect_for_panel(narrow, ModalPanelKind::Models);
+    let wide_popup = modal_rect_for_panel(wide, ModalPanelKind::Models, None);
+    let narrow_popup = modal_rect_for_panel(narrow, ModalPanelKind::Models, None);
 
     // -- Check
     assert_eq!(
@@ -63,8 +63,8 @@ fn test_frame_modal_rect_mcps_width_clamp() -> Result<()> {
     let narrow = Rect::new(0, 0, 60, 30);
 
     // -- Exec
-    let wide_popup = modal_rect_for_panel(wide, ModalPanelKind::Mcps);
-    let narrow_popup = modal_rect_for_panel(narrow, ModalPanelKind::Mcps);
+    let wide_popup = modal_rect_for_panel(wide, ModalPanelKind::Mcps, None);
+    let narrow_popup = modal_rect_for_panel(narrow, ModalPanelKind::Mcps, None);
 
     // -- Check
     assert_eq!(
@@ -95,8 +95,8 @@ fn test_frame_modal_rect_tools_matches_mcps() -> Result<()> {
 
     // -- Exec & Check
     for area in sizes {
-        let tools = modal_rect_for_panel(area, ModalPanelKind::Tools);
-        let mcps = modal_rect_for_panel(area, ModalPanelKind::Mcps);
+        let tools = modal_rect_for_panel(area, ModalPanelKind::Tools, None);
+        let mcps = modal_rect_for_panel(area, ModalPanelKind::Mcps, None);
         assert_eq!(
             tools, mcps,
             "the Tools popup must resolve like the Mcps popup at {area:?}"
@@ -117,7 +117,7 @@ fn test_frame_modal_rect_other_panels_keep_shared_clamp() -> Result<()> {
 
     // -- Exec & Check
     for panel in panels {
-        let popup = modal_rect_for_panel(area, panel);
+        let popup = modal_rect_for_panel(area, panel, None);
         assert_eq!(
             popup.width, 90,
             "{panel:?} popup must keep the shared 90-column maximum"
@@ -137,9 +137,9 @@ fn test_frame_modal_rect_themes_clamp() -> Result<()> {
     let short = Rect::new(0, 0, 120, 8);
 
     // -- Exec
-    let wide_popup = modal_rect_for_panel(wide, ModalPanelKind::Themes);
-    let narrow_popup = modal_rect_for_panel(narrow, ModalPanelKind::Themes);
-    let short_popup = modal_rect_for_panel(short, ModalPanelKind::Themes);
+    let wide_popup = modal_rect_for_panel(wide, ModalPanelKind::Themes, None);
+    let narrow_popup = modal_rect_for_panel(narrow, ModalPanelKind::Themes, None);
+    let short_popup = modal_rect_for_panel(short, ModalPanelKind::Themes, None);
 
     // -- Check
     assert_eq!(
@@ -154,6 +154,60 @@ fn test_frame_modal_rect_themes_clamp() -> Result<()> {
     assert_eq!(
         short_popup.height, 8,
         "Themes popup must keep its 8-row content minimum at a short terminal"
+    );
+    Ok(())
+}
+
+/// WHEN a panel's content asks for fewer rows than the kind's cap, THEN
+/// `modal_rect_for_panel` SHALL return that height, clamped below by the kind's
+/// minimum and above by its cap, and the width SHALL stay the kind's own.
+#[test]
+fn test_frame_modal_rect_measures_height_from_content() -> Result<()> {
+    // -- Setup & Fixtures: the themes popup owns the 28..32 x 8..12 caps.
+    let area = Rect::new(0, 0, 120, 40);
+
+    // -- Exec & Check
+    let under = modal_rect_for_panel(area, ModalPanelKind::Themes, Some(6));
+    let inside = modal_rect_for_panel(area, ModalPanelKind::Themes, Some(10));
+    let over = modal_rect_for_panel(area, ModalPanelKind::Themes, Some(16));
+    let capped = modal_rect_for_panel(area, ModalPanelKind::Themes, None);
+    assert_eq!(
+        (under.width, under.height),
+        (32, 8),
+        "a request under the minimum clamps up to it"
+    );
+    assert_eq!(
+        (inside.width, inside.height),
+        (32, 10),
+        "a request inside the caps resolves to its own height"
+    );
+    assert_eq!(
+        (over.width, over.height),
+        (32, 12),
+        "a request over the cap clamps down to it"
+    );
+    assert_eq!(
+        (capped.width, capped.height),
+        (32, 12),
+        "no request keeps the cap, as before"
+    );
+    Ok(())
+}
+
+/// WHEN the requested height exceeds the screen, THEN the returned height SHALL
+/// clamp to the screen, never past it.
+#[test]
+fn test_frame_modal_rect_clamps_content_height_to_the_screen() -> Result<()> {
+    // -- Setup & Fixtures
+    let area = Rect::new(0, 0, 120, 10);
+
+    // -- Exec
+    let popup = modal_rect_for_panel(area, ModalPanelKind::Models, Some(40));
+
+    // -- Check
+    assert_eq!(
+        popup.height, 10,
+        "a request taller than the screen clamps to the screen"
     );
     Ok(())
 }

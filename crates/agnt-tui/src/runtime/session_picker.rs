@@ -2,7 +2,8 @@ use agnt_render::catalog::SessionDay;
 use agnt_render::catalog::picker::SESSION_EMPTY_STATE;
 use ratatui::text::Line;
 
-use crate::runtime::panels::picker_query_line;
+use crate::runtime::panels::picker_query_hint_line;
+use crate::runtime::render::frame::popup_content_width;
 use crate::state::{PickerContainer, PickerOption};
 use crate::view::TuiView;
 
@@ -22,12 +23,14 @@ pub(super) struct SessionPickerTableModel {
 }
 
 impl PickerContainer {
-    /// The session picker's table model at the popup's height and the table's
-    /// width: the option rows, the cell budgets, the selected option's index,
-    /// and the cue that says how many sessions the window hides.
+    /// The session picker's table model at the popup's height and width, and the
+    /// width the table's cell budgets resolve against: the option rows, the cell
+    /// budgets, the selected option's index, and the cue that says how many
+    /// sessions the window hides.
     pub(super) fn session_picker_table_model(
         &self,
         popup_height: u16,
+        popup_width: u16,
         table_width: u16,
     ) -> SessionPickerTableModel {
         let inner_height = popup_height.saturating_sub(2) as usize;
@@ -66,7 +69,11 @@ impl PickerContainer {
         };
 
         SessionPickerTableModel {
-            query_line: Line::from(picker_query_line(&picker_state.query)),
+            // The hint row it feeds spans the popup's content width.
+            query_line: Line::from(picker_query_hint_line(
+                &picker_state.query,
+                popup_content_width(popup_width),
+            )),
             selected: (!options.is_empty()).then_some(picker_state.selection),
             options,
             title_budget,
