@@ -793,7 +793,7 @@ request and closes the card.</p>
 <p>How the permission card renders:</p>
 <ul>
 <li>Prompt content is rendered as an <strong>inline transcript card</strong> anchored to the related tool row (not a blocking modal).</li>
-<li>Permission decision controls are rendered in a <strong>sticky footer row</strong> so controls remain visible independent of transcript window clipping.</li>
+<li>Permission decision controls are rendered as a one-line card in the composer's box while an ask is open: the decision keys <code>[a] allow once  [A] allow always  [d] deny</code> fill the box's single content row. The allow keys and the deny key wear distinct theme inks, the allow labels wear the meta ink, and the card shows no request text — the serialized command never reaches the composer, and the request's narrative stays in the transcript's tool-call card.</li>
 <li>Viewport fitting preserves a required permission-context row while ask is active; manual user scroll override disables auto-recentering jitter but keeps required-row preservation state.</li>
 </ul>
 <p>Transcript gutters (columns are list-local; column 0 is the transcript list area's first column):</p>
@@ -1313,7 +1313,8 @@ the store that was dropped.</p>
 <li>A permission card open: <code>Ctrl-C</code> answers the ask with <code>deny</code> and closes the card, exactly as the TTY loop does — a cancel's disposition is the timeout's, so no cancel lands as a grant. The session keeps running: the press does not arm or quit. <code>d</code> is the plain deny key; with a card up, <code>Esc</code> behaves as usual (mode exit; an expanded thinking rail folds first; otherwise it arms the turn-cancel confirmation). A confirmed cancel auto-denies the pending request and closes the card.</li>
 <li>Any other popup open (picker, info panel, inline slash): <code>Ctrl-C</code> closes it without arming and without changing the draft.</li>
 <li>No popup and a non-empty draft: <code>Ctrl-C</code> clears the draft without arming. The turn state is unchanged, so a busy turn keeps running.</li>
-<li>No popup and an empty draft: <code>Ctrl-C</code> arms the quit confirmation and shows <code>Ctrl-C again to quit</code>.</li>
+<li>No popup and an empty draft: <code>Ctrl-C</code> arms the quit confirmation. On an idle session a centered danger-styled confirm card opens, with the keys legend <code>Enter/y quit · Esc/n cancel</code> on its hint row and <code>Quit the session?</code> beneath it; on a busy turn the status bar shows <code>Ctrl-C again to quit</code> and no card paints.</li>
+<li>While the card is up, <code>y</code> or <code>Enter</code> confirms the quit and <code>Esc</code> or <code>n</code> dismisses it without quitting (<code>Esc</code> ends at the card and does not exit insert mode). Any other key disarms the card and routes normally. When the arm runs out the card closes, and the next <code>Ctrl-C</code> re-opens it instead of quitting.</li>
 <li>A second <code>Ctrl-C</code> within 5 seconds quits. While a turn is busy, quitting also requests cancel.</li>
 <li>Any other key or a paste disarms the confirmation. A resize leaves it armed.</li>
 <li>The confirmation expires after 5 seconds; the status message expires through its own 5 second TTL.</li>
@@ -1330,10 +1331,16 @@ the store that was dropped.</p>
 <h3 id="consolidated-modal-system">Consolidated modal system</h3>
 <ul>
 <li>Modal layout uses one policy source keyed by panel kind.</li>
+<li>A popup's height is measured from its content rows plus the frame, hint, and footer rows it owns, clamped to its kind's minimum and maximum and to the screen; a surface with few rows is only as tall as it needs, and a long list stops at the cap and scrolls inside it.</li>
+<li>A picker's navigation keys ride the hint row inside the popup, ahead of the query line, so the title carries only the panel label and the keys never clip with it.</li>
+<li>Popup content keeps one blank column between itself and the border on each side, so text and tables never touch the frame; the title stays on the border row.</li>
 <li>Help modal uses larger readable viewport.</li>
 <li>Status modal uses compact content-fit viewport.</li>
 <li>MCP/Skills/Plugins/Models use balanced default modal layout.</li>
+<li>The Status panel is a two-column list: the labels (<code>Agent</code>, <code>Model</code>, <code>MCP</code>, <code>LLM-visible MCP tools</code>, <code>Failures</code>, <code>Log</code>) share one label column in the meta ink, the model's <code>(idle)</code>/<code>(busy)</code> phase word sits beside the <code>Model</code> label, and each value paints in the text ink with its muted details (<code>configured=</code> and friends, a failure's reason) in the meta ink. A value wider than its column wraps with its continuation rows indented to the value column and is never ellipsized; each failed MCP server takes its own row.</li>
 <li>Modal containers use rounded borders with dimmed backdrop while modal/picker is open.</li>
+<li>The Help, Status, and Skills panels carry their scroll position on a row inside the popup, and a vertical scrollbar on the body's right edge while their content overflows; the bar is absent when the content fits. It is the transcript pane's bar: a <code>┃</code> thumb in the focus ink on a <code>║</code> rail in the meta ink, riding the track from top to bottom as the panel scrolls.</li>
+<li>Each Skills panel item is its own block: the name in the emphasis ink, the <code>(source)</code> tag in the meta ink, the <code> — description</code> tail in the tool-meta ink, and one blank row between consecutive items.</li>
 </ul>
 <h3 id="mcp-panel-error-presentation">MCP panel error presentation</h3>
 <ul>
@@ -1439,7 +1446,7 @@ Resolved <code>--theme</code> &gt; <code>theme</code> in <code>config.toml</code
 <li>The target is this instance's own file in <code>{state base}/nu-agent/logs/</code> — <code>$XDG_STATE_HOME/nu-agent/logs/</code> by default, and <code>nu-agent-dev</code> instead of <code>nu-agent</code> in a debug build. See <a href="https://ck3mp3r.github.io/nu-agent/docs/user/configuration/#paths">Paths</a> for the full ladder.</li>
 <li>The file name names the instance: <code>agent-{name}-{pid}.log</code>, and <code>agent-{pid}.log</code> without a name. <code>{name}</code> is the <code>--name</code> value. The pid is always part of the name, so two same-named instances never interleave into one file. A name becomes a file name part, so characters outside <code>A-Z a-z 0-9 . _ -</code> become <code>-</code>.</li>
 <li>The role is recorded in the file's header lines, never in its file name: <code>tui</code> for the default route (TUI, TTY, and single-prompt runs), <code>a2a</code> for the A2A server, <code>acp</code> for the ACP server, and <code>run</code> for the one-shot subcommands and the plugin's pipeline runs. The header also carries the name when the run has one, the pid, and the RFC 3339 start time.</li>
-<li>The TUI shows the full path of its own instance file in the Status panel (<code>/status</code>), as a <code>Log:</code> row. That path is the file the run writes, so no directory listing is needed to find it.</li>
+<li>The TUI shows the full path of its own instance file in the Status panel (<code>/status</code>), as the value of its <code>Log</code> row; a path wider than the value column wraps across rows at the value column instead of being cut. That path is the file the run writes, so no directory listing is needed to find it.</li>
 <li><code>NU_AGENT_STATE_HOME</code> applies from process start: the environment is readable before <code>config.toml</code> loads, so the log directory is correct from the first line, with no re-initialization.</li>
 <li>A <code>[paths].state_home</code> value in <code>config.toml</code> applies only after the config file is loaded: the sink swaps to <code>{value}/nu-agent/logs/</code> at that point and keeps the instance's own file name.</li>
 <li>In the pre-load window — the first few startup lines — the log goes to the derived default, i.e. <code>$XDG_STATE_HOME</code>'s tree or <code>~/.local/state</code>.</li>
@@ -1808,6 +1815,12 @@ picker, or a permission card is open, or while a turn runs. The inline slash
 list belongs to the composer and passes the gesture through. A press outside
 the transcript — on the input box, the status bar, or the session banner —
 selects nothing.</li>
+<li>A left press on a data row inside an open picker popup moves that picker's
+selection to the row: the frame publishes which option each painted row
+selects, so a scrolled table selects the row it prints, a provider or day head
+row selects nothing, and a press off the table — its header, its hint row, the
+popup border, or anywhere outside the popup — changes nothing and leaves the
+picker open. The inline slash list answers no mouse.</li>
 <li>The copy goes through the clipboard backend the run resolved: <code>auto</code> (the
 default), <code>native</code>, or <code>osc52</code>. <code>auto</code> uses the OS pasteboard on a local
 session, and OSC 52 through the terminal when the session is remote or runs
