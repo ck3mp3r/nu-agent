@@ -141,7 +141,10 @@ async fn grep_via_builtin_adapter(
     handle.add_dynamic_tool(make_blocking_tool::<GrepTool>(
         tool_def,
         cwd.clone(),
-        max_tool_result_bytes,
+        crate::tools::handler::builtin_tool::ToolBudget::from_config(&crate::config::Config {
+            max_tool_result_bytes: Some(max_tool_result_bytes),
+            ..crate::config::Config::default()
+        }),
         bus.cancel(),
     ));
     Ok(default_tool_infra(

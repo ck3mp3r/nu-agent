@@ -16,7 +16,6 @@ use agnt_runtime::conversation::state::{MultiAgentState, PersonaState, ProviderS
 use agnt_runtime::protocol::model_switching::ModelSwitching;
 use agnt_runtime::tools::authz::{PermissionsConfig, ToolVisibility};
 use agnt_runtime::tools::closure::{ClosureEvaluator, ClosureRegistry};
-use agnt_runtime::tools::handler::builtin_tool::register_builtin;
 use agnt_runtime::tools::mcp::config::McpConfig;
 use agnt_runtime::tools::mcp::runtime::McpRuntime;
 use agnt_runtime::types::ToolDefinition;
@@ -123,15 +122,9 @@ pub async fn build_acp_runtime(
             acp_edit_def = Some(def);
             continue;
         }
-        register_builtin(
-            def,
-            cwd.clone(),
-            builder.max_tool_result_bytes(),
-            bus.cancel(),
-            Arc::clone(&grammar_stores),
-            builder.tool_server_handle(),
-        )
-        .await;
+        builder
+            .register_builtin(def, cwd.clone(), bus.cancel(), Arc::clone(&grammar_stores))
+            .await;
     }
 
     if let (Some(def), Some(state)) = (acp_read_def, client_fs.as_ref()) {
@@ -236,6 +229,7 @@ pub async fn build_acp_runtime(
             closure_registry: ClosureRegistry::default(),
             mcp_runtime: mcp.runtime,
             tool_server_handle: builder.tool_server_handle().clone(),
+            tool_budget: builder.tool_budget(),
             mcp_lifecycle_projection: mcp.lifecycle_projection,
             mcp_server_configs: merged_mcp,
             mcp_caller_cwd: Some(cwd.clone()),

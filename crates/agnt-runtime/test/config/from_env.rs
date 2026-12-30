@@ -97,6 +97,32 @@ fn test_from_env_applies_agent_overrides() -> Result<()> {
 }
 
 #[test]
+fn test_from_env_parses_image_budget_keys() -> Result<()> {
+    // -- Setup & Fixtures
+    let env = env_map(&[
+        ("OPENAI_API_KEY", "sk-test"),
+        ("AGENT_MAX_IMAGE_BYTES", "500000"),
+        ("AGENT_MAX_IMAGE_EDGE_PX", "800"),
+        ("AGENT_MAX_IMAGE_PIXELS", "900000"),
+    ]);
+
+    // -- Exec
+    let config = Config::from_env(&env, "openai", "gpt-4");
+
+    // -- Check
+    assert_eq!(config.max_image_bytes, Some(500_000));
+    assert_eq!(config.max_image_edge_px, Some(800));
+    assert_eq!(config.max_image_pixels, Some(900_000));
+
+    // -- Check: an unset key stays unset, so the runtime default applies
+    let config = Config::from_env(&env_map(&[]), "openai", "gpt-4");
+    assert_eq!(config.max_image_bytes, None);
+    assert_eq!(config.max_image_edge_px, None);
+    assert_eq!(config.max_image_pixels, None);
+    Ok(())
+}
+
+#[test]
 fn test_from_env_ignores_invalid_numeric_values() -> Result<()> {
     // -- Setup & Fixtures
     let env = env_map(&[

@@ -13,6 +13,17 @@ pub const MAX_TOOL_CALLS_PER_SUBTURN: usize = 25;
 /// Default maximum bytes of a single tool result before truncation.
 pub const MAX_TOOL_RESULT_BYTES: usize = 20_000;
 
+/// Default maximum bytes of an encoded image block.
+pub(crate) const MAX_IMAGE_BYTES: usize = 1_000_000;
+
+/// Default maximum edge of an image in pixels. Claude vision downscales a
+/// longer edge, so a larger edge costs tokens and buys no detail.
+pub(crate) const MAX_IMAGE_EDGE_PX: usize = 1568;
+
+/// Default maximum pixel area of an image; bounds the area an extreme aspect
+/// ratio can reach with the edge check alone.
+pub(crate) const MAX_IMAGE_PIXELS: usize = 1_150_000;
+
 /// Default maximum retry attempts for transient errors.
 pub const MAX_RETRIES: u8 = 3;
 

@@ -182,6 +182,15 @@ impl PluginConfig {
         if let Some(b) = role_config.max_tool_result_bytes {
             config.max_tool_result_bytes = Some(b);
         }
+        if let Some(b) = role_config.max_image_bytes {
+            config.max_image_bytes = Some(b);
+        }
+        if let Some(edge) = role_config.max_image_edge_px {
+            config.max_image_edge_px = Some(edge);
+        }
+        if let Some(pixels) = role_config.max_image_pixels {
+            config.max_image_pixels = Some(pixels);
+        }
         if let Some(c) = role_config.max_tool_calls_per_subturn {
             config.max_tool_calls_per_subturn = Some(c);
         }

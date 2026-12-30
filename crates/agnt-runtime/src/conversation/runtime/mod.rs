@@ -57,6 +57,9 @@ where
     // ── Concrete infrastructure ──────────────────────────────────────────────
     runtime: tokio::runtime::Handle,
     tool_server_handle: rig::tool::server::ToolServerHandle,
+    /// The live tool budget handle every registered tool reads. The persona
+    /// switch writes its byte cap here, so the next call reads the new value.
+    tool_budget: crate::tools::handler::builtin_tool::ToolBudget,
     mcp_state: super::state::mcp::McpState,
     permission_state: super::state::permission::PermissionState,
     engine: Arc<dyn ClosureEvaluator>,

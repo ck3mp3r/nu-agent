@@ -302,6 +302,7 @@ where
         }
         if let Some(b) = result.max_tool_result_bytes {
             self.provider.provider_config_mut().max_tool_result_bytes = Some(b);
+            self.tool_budget.set_text_bytes(b);
         }
         if let Some(p) = result.additional_params {
             self.provider.provider_config_mut().additional_params = Some(p);

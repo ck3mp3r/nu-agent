@@ -48,6 +48,7 @@ fn make_params(
     plugin_config: Option<PluginConfig>,
     store_type: StoreType,
 ) -> RuntimeBuildParams {
+    let tool_budget = crate::tools::handler::builtin_tool::ToolBudget::from_config(&config);
     RuntimeBuildParams {
         runtime: tokio::runtime::Handle::current(),
         config,
@@ -57,6 +58,7 @@ fn make_params(
         closure_registry: ClosureRegistry::default(),
         mcp_runtime: None,
         tool_server_handle: rig::tool::server::ToolServer::new().run(),
+        tool_budget,
         mcp_lifecycle_projection: Vec::new(),
         mcp_server_configs: Vec::new(),
         mcp_caller_cwd: None,

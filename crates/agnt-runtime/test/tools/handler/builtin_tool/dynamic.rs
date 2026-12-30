@@ -36,6 +36,90 @@ async fn dynamic_tool_renders_the_tool_model_face() -> TestResult<()> {
     Ok(())
 }
 
+/// The seam reads the budget on every call, never once at registration: a write
+/// to the handle after registration reaches the next call.
+#[tokio::test]
+async fn dynamic_tool_reads_the_budget_at_call_time() -> TestResult<()> {
+    // -- Setup & Fixtures
+    let budget = text_budget(10);
+    let mut toolset = rig::tool::ToolSet::default();
+    add_tool_with_budget::<TwoTextBlocksTool>(
+        &mut toolset,
+        "two_text_blocks",
+        "Two blocks",
+        budget.clone(),
+    )?;
+
+    // -- Exec: the first call truncates at the budget the handle holds now
+    let mut context = rig::tool::ToolContext::new();
+    let capped = toolset
+        .execute(
+            "two_text_blocks",
+            &serde_json::json!({}).to_string(),
+            &mut context,
+        )
+        .await;
+
+    // -- Exec: raise the handle through the writer the switch calls, call again
+    budget.set_text_bytes(1_000);
+    let mut context = rig::tool::ToolContext::new();
+    let raised = toolset
+        .execute(
+            "two_text_blocks",
+            &serde_json::json!({}).to_string(),
+            &mut context,
+        )
+        .await;
+
+    // -- Check
+    let capped = capped
+        .output()
+        .as_text()
+        .ok_or("a capped call must answer one text block")?
+        .to_string();
+    assert!(
+        capped.contains("[output truncated:"),
+        "the first call must truncate at 10 bytes, got: {capped}"
+    );
+    assert_eq!(
+        raised.output().as_text(),
+        Some("first block\nsecond block"),
+        "the next call must read the raised budget"
+    );
+    Ok(())
+}
+
+/// A zero text budget disables text truncation at the seam.
+#[tokio::test]
+async fn dynamic_tool_zero_text_budget_skips_truncation() -> TestResult<()> {
+    // -- Setup & Fixtures
+    let mut toolset = rig::tool::ToolSet::default();
+    add_tool_with_budget::<TwoTextBlocksTool>(
+        &mut toolset,
+        "two_text_blocks",
+        "Two blocks",
+        text_budget(0),
+    )?;
+
+    // -- Exec
+    let mut context = rig::tool::ToolContext::new();
+    let result = toolset
+        .execute(
+            "two_text_blocks",
+            &serde_json::json!({}).to_string(),
+            &mut context,
+        )
+        .await;
+
+    // -- Check
+    assert_eq!(
+        result.output().as_text(),
+        Some("first block\nsecond block"),
+        "a zero text budget must leave the output untruncated"
+    );
+    Ok(())
+}
+
 /// The grep handler's face is what the same structured result derives, and the
 /// seam carries it as one text block: no JSON envelope and no JSON escaping.
 #[tokio::test]
@@ -183,7 +267,7 @@ async fn dynamic_tool_calls_grep_tool() -> TestResult<()> {
     let dynamic_tool = super::super::make_blocking_tool::<super::super::super::grep::GrepTool>(
         tool_def,
         cwd.clone(),
-        20_000,
+        text_budget(20_000),
         &bus,
     );
 
@@ -254,7 +338,7 @@ async fn dynamic_tool_truncates_large_output() -> TestResult<()> {
     let dynamic_tool = super::super::make_blocking_tool::<super::super::super::grep::GrepTool>(
         tool_def,
         cwd.clone(),
-        MAX_TOOL_OUTPUT_BYTES,
+        text_budget(MAX_TOOL_OUTPUT_BYTES),
         &bus,
     );
 

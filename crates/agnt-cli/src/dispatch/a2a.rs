@@ -286,6 +286,7 @@ pub async fn run_a2a(args: &AgentArgs, a2a: &A2aArgs) -> Result<()> {
         closure_registry,
         mcp_runtime: mcp.runtime,
         tool_server_handle: builder.tool_server_handle().clone(),
+        tool_budget: builder.tool_budget(),
         mcp_lifecycle_projection: mcp.lifecycle_projection,
         mcp_server_configs: mcp_config.mcp.clone(),
         mcp_caller_cwd: Some(cwd.clone()),

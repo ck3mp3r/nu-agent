@@ -10,6 +10,7 @@ use crate::protocol::persona::PersonaSummary;
 use crate::tools::authz::{PermissionsConfig, PermissionsOverlay};
 use crate::tools::closure::{ClosureEvaluator, ClosureRegistry};
 use crate::tools::handler::McpToolRegistry;
+use crate::tools::handler::builtin_tool::ToolBudget;
 use crate::tools::mcp::config::McpServerConfig;
 use crate::tools::mcp::runtime::{McpRuntime, McpServerLifecycle};
 use crate::types::ToolDefinition;
@@ -26,6 +27,9 @@ pub struct RuntimeBuildParams {
     pub closure_registry: ClosureRegistry,
     pub mcp_runtime: Option<McpRuntime>,
     pub tool_server_handle: ToolServerHandle,
+    /// The live tool budget handle the builder registered every tool with. The
+    /// runtime writes a persona's cap into it, so the next call reads it.
+    pub tool_budget: ToolBudget,
     pub mcp_lifecycle_projection: Vec<McpServerLifecycle>,
     pub mcp_server_configs: Vec<McpServerConfig>,
     pub mcp_caller_cwd: Option<std::path::PathBuf>,

@@ -1,9 +1,19 @@
+use super::super::ToolBudget;
 use super::*;
 use crate::types::{ToolOutput, ToolResultContent};
 use agnt_kernel::bus::CancelTx;
 use agnt_kernel::{ErrorRecord, ToolErrorKind};
 
 // -- Test Support
+
+/// The budget handle a registration reads: `max_bytes` text cap, the image
+/// caps at the config defaults.
+pub(super) fn text_budget(max_bytes: usize) -> ToolBudget {
+    ToolBudget::from_config(&crate::config::Config {
+        max_tool_result_bytes: Some(max_bytes),
+        ..crate::config::Config::default()
+    })
+}
 
 /// Register `T` under `tool_name` with the seam's byte budget at `max_bytes`,
 /// running in the temp directory.
@@ -31,10 +41,37 @@ pub(super) fn add_tool_in<T: super::super::BuiltinTool>(
     cwd: &Path,
     max_bytes: usize,
 ) -> Result<(), EmptyToolName> {
+    add_tool_with_budget_in::<T>(toolset, tool_name, description, cwd, text_budget(max_bytes))
+}
+
+/// Register `T` under `tool_name` with `budget` as its live handle, running in
+/// the temp directory.
+pub(super) fn add_tool_with_budget<T: super::super::BuiltinTool>(
+    toolset: &mut rig::tool::ToolSet,
+    tool_name: &str,
+    description: &str,
+    budget: ToolBudget,
+) -> Result<(), EmptyToolName> {
+    add_tool_with_budget_in::<T>(
+        toolset,
+        tool_name,
+        description,
+        &std::env::temp_dir(),
+        budget,
+    )
+}
+
+fn add_tool_with_budget_in<T: super::super::BuiltinTool>(
+    toolset: &mut rig::tool::ToolSet,
+    tool_name: &str,
+    description: &str,
+    cwd: &Path,
+    budget: ToolBudget,
+) -> Result<(), EmptyToolName> {
     toolset.add_dynamic_tool(super::super::make_dynamic_tool::<T>(
         tool_def(tool_name, description)?,
         cwd.to_path_buf(),
-        max_bytes,
+        budget,
         &CancelTx::new("test", 8),
     ));
     Ok(())
@@ -52,7 +89,7 @@ pub(super) fn add_blocking_tool_in<T: super::super::BlockingTool>(
     toolset.add_dynamic_tool(super::super::make_blocking_tool::<T>(
         tool_def(tool_name, description)?,
         cwd.to_path_buf(),
-        max_bytes,
+        text_budget(max_bytes),
         &CancelTx::new("test", 8),
     ));
     Ok(())
@@ -69,7 +106,7 @@ pub(super) fn add_grammar_tool<T: super::super::GrammarTool>(
     toolset.add_dynamic_tool(super::super::make_grammar_tool::<T>(
         tool_def(tool_name, description)?,
         std::env::temp_dir(),
-        max_bytes,
+        text_budget(max_bytes),
         &CancelTx::new("test", 8),
         std::sync::Arc::new(super::super::GrammarStores::default()),
     ));

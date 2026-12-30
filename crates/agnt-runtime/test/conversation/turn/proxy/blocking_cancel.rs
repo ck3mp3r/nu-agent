@@ -12,7 +12,7 @@ use agnt_kernel::bus::{CancelEvent, CancelTx};
 use serde_json::Value as JsonValue;
 
 use crate::tools::handler::builtin_tool::{
-    BlockingTool, CancelProbe, make_blocking_tool, make_grammar_tool,
+    BlockingTool, CancelProbe, ToolBudget, make_blocking_tool, make_grammar_tool,
 };
 use crate::tools::handler::tree_sitter::{GrammarStores, GrammarTool};
 use crate::tools::handler::{ErrorRecord, ToolErrorKind};
@@ -250,7 +250,7 @@ fn fake_toolset(token: &str, bus: &Bus) -> Result<rig::tool::ToolSet> {
     let tool = make_blocking_tool::<FakeBlockingTool>(
         fake_definition(token)?,
         std::env::temp_dir(),
-        20_000,
+        test_budget(20_000),
         bus.cancel(),
     );
     proxied_toolset(token, bus, tool)
@@ -262,11 +262,20 @@ fn fake_grammar_toolset(token: &str, bus: &Bus) -> Result<rig::tool::ToolSet> {
     let tool = make_grammar_tool::<FakeGrammarTool>(
         fake_definition(token)?,
         std::env::temp_dir(),
-        20_000,
+        test_budget(20_000),
         bus.cancel(),
         Arc::new(GrammarStores::default()),
     );
     proxied_toolset(token, bus, tool)
+}
+
+/// The budget handle a registered fake tool reads: `max_bytes` text cap, the
+/// image caps at the config defaults.
+fn test_budget(max_bytes: usize) -> ToolBudget {
+    ToolBudget::from_config(&crate::config::Config {
+        max_tool_result_bytes: Some(max_bytes),
+        ..crate::config::Config::default()
+    })
 }
 
 /// Publish `tool` behind a fresh tool server and wrap it in the proxy the turn

@@ -1,4 +1,5 @@
 use super::*;
+use crate::types::ImageMediaType;
 
 // --- hydrate_transcript_records tests ---
 
@@ -29,6 +30,31 @@ fn hydrate_store_entries_preserves_message_order() -> Result<()> {
         .collect();
     assert_eq!(texts, vec!["First", "Third"]);
     assert_eq!(assistant_texts(&records), vec!["Second"]);
+    Ok(())
+}
+
+/// A stored user message that holds an image part skips that part and draws the
+/// text part beside it.
+#[test]
+fn hydrate_store_entries_skip_a_user_image_part() -> Result<()> {
+    // -- Setup & Fixtures
+    let entries = vec![Message::User {
+        content: vec![
+            UserContent::text("look at this"),
+            UserContent::image_raw(vec![1, 2, 3], Some(ImageMediaType::PNG), None),
+        ],
+    }];
+
+    // -- Exec
+    let records = hydrate(&entries);
+
+    // -- Check
+    assert_eq!(row_kinds(&records), vec!["user"]);
+    let texts: Vec<&str> = prompts(&records)
+        .iter()
+        .map(|prompt| prompt.text.as_str())
+        .collect();
+    assert_eq!(texts, vec!["look at this"]);
     Ok(())
 }
 

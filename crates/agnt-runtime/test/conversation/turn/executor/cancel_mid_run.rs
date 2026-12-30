@@ -420,7 +420,10 @@ async fn cancel_during_a_blocking_tool_settles_the_call_as_cancelled() -> Result
         .add_dynamic_tool(make_blocking_tool::<GrepTool>(
             definition.clone(),
             std::env::current_dir()?,
-            50_000,
+            crate::tools::handler::builtin_tool::ToolBudget::from_config(&crate::config::Config {
+                max_tool_result_bytes: Some(50_000),
+                ..crate::config::Config::default()
+            }),
             bus.cancel(),
         ));
     tool_infra.visible_tool_definitions = vec![definition];

@@ -1,9 +1,11 @@
+mod tool_budget;
+
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use crate::bus::Bus;
 use crate::config::vault::Vault;
-use crate::config::{AgentsConfig, Config, defaults};
+use crate::config::{AgentsConfig, Config};
 use crate::error::RuntimeError;
 use crate::protocol::agents::load_agents_chain_for_cwd;
 use crate::protocol::persona::PersonaSummary;
@@ -12,6 +14,7 @@ use crate::tools::audit::AuditLogger;
 use crate::tools::closure::{ClosureEvaluator, ClosureRegistry, ClosureToolSpec};
 use crate::tools::executor::ToolExecutor;
 use crate::tools::handler::McpToolRegistry;
+use crate::tools::handler::builtin_tool::ToolBudget;
 use crate::tools::handler::tree_sitter::GrammarStores;
 use crate::tools::mcp::client::McpToolDefinition;
 use crate::tools::mcp::config::McpServerConfig;
@@ -32,7 +35,7 @@ pub fn builtin_tool_definitions() -> Result<Vec<ToolDefinition>, EmptyToolName> 
         ToolDefinition {
             annotations: ToolAnnotations::default(),
             name: ToolName::new("read")?,
-            description: "Read file content with optional line windowing and return content/version metadata. version hashes the returned window — for a full read, the whole file — so re-read when you need a different range's token.".to_string(),
+            description: "Read a file and answer by content kind. A text file answers its content with optional line windowing and a version that hashes the returned window — the whole file for a full read — so re-read when you need a different range's token. An image answers kind 'image' with the path, width, height, the byte count and media_type. Anything else answers kind 'unsupported' with a reason.".to_string(),
             parameters: json!({
                 "type": "object",
                 "properties": {
@@ -375,7 +378,7 @@ pub enum McpConnectError {
 /// created to the builder, which holds it and spells the build input from it.
 pub struct AgentRuntimeBuilder {
     tool_server_handle: ToolServerHandle,
-    max_tool_result_bytes: usize,
+    budget: ToolBudget,
     cwd: PathBuf,
     agents_dir: PathBuf,
     bus: Bus,
@@ -383,14 +386,12 @@ pub struct AgentRuntimeBuilder {
 
 impl AgentRuntimeBuilder {
     /// Create the one tool server every tool registers into, take the
-    /// tool-result byte budget the config resolves to, and hold the composition
+    /// tool budget handle the config resolves to, and hold the composition
     /// root's signal bus.
     pub fn new(config: &Config, cwd: PathBuf, agents_dir: PathBuf, bus: Bus) -> Self {
         Self {
             tool_server_handle: ToolServer::new().run(),
-            max_tool_result_bytes: config
-                .max_tool_result_bytes
-                .unwrap_or(defaults::MAX_TOOL_RESULT_BYTES),
+            budget: ToolBudget::from_config(config),
             cwd,
             agents_dir,
             bus,
@@ -404,7 +405,31 @@ impl AgentRuntimeBuilder {
 
     /// The tool-result byte budget the config resolves to.
     pub fn max_tool_result_bytes(&self) -> usize {
-        self.max_tool_result_bytes
+        self.budget
+            .text_bytes
+            .load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// Register one built-in tool on this builder's tool server.
+    ///
+    /// The tool holds a clone of the builder's budget handle and reads it on
+    /// every call, so a later write to the handle reaches the next call.
+    pub async fn register_builtin(
+        &self,
+        def: ToolDefinition,
+        cwd: PathBuf,
+        cancel: &agnt_kernel::bus::CancelTx,
+        grammar_stores: Arc<GrammarStores>,
+    ) {
+        crate::tools::handler::builtin_tool::register_builtin(
+            def,
+            cwd,
+            self.budget.clone(),
+            cancel,
+            grammar_stores,
+            &self.tool_server_handle,
+        )
+        .await;
     }
 
     /// Spawn the MCP connect off the startup path.
@@ -422,7 +447,7 @@ impl AgentRuntimeBuilder {
             &self.tool_server_handle,
             servers,
             Some(self.cwd.as_path()),
-            self.max_tool_result_bytes,
+            self.max_tool_result_bytes(),
             vault,
         );
         McpAssembly {
@@ -451,7 +476,7 @@ impl AgentRuntimeBuilder {
                     &self.tool_server_handle,
                     servers,
                     Some(self.cwd.as_path()),
-                    self.max_tool_result_bytes,
+                    self.max_tool_result_bytes(),
                     vault,
                     CONNECT_DEADLINE,
                 )
@@ -553,7 +578,6 @@ impl AgentRuntimeBuilder {
 
         let tool_server_handle = &self.tool_server_handle;
         let cwd = self.cwd.clone();
-        let max_tool_result_bytes = self.max_tool_result_bytes;
 
         // Create the audit log directory ONCE before the prompt loop
         if let Some(log_dir) = audit_log_path.parent() {
@@ -569,7 +593,7 @@ impl AgentRuntimeBuilder {
         let closure_tools = adapt_closures(
             closure_registry,
             Arc::new(tool_executor.clone()),
-            max_tool_result_bytes,
+            self.budget.clone(),
         )
         .map_err(|e| RuntimeError::labeled("Invalid closure tool name", e.to_string()))?;
 
@@ -582,15 +606,8 @@ impl AgentRuntimeBuilder {
             .map_err(|e| RuntimeError::labeled("Invalid builtin tool name", e.to_string()))?;
 
         for def in builtin_defs {
-            crate::tools::handler::builtin_tool::register_builtin(
-                def,
-                cwd.clone(),
-                max_tool_result_bytes,
-                bus.cancel(),
-                Arc::clone(&grammar_stores),
-                tool_server_handle,
-            )
-            .await;
+            self.register_builtin(def, cwd.clone(), bus.cancel(), Arc::clone(&grammar_stores))
+                .await;
         }
 
         Ok(())

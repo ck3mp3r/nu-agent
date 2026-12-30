@@ -1,5 +1,8 @@
-use super::{MAX_TOOL_OUTPUT_BYTES, SPILL_CHUNK_BYTES, blocks_face, truncate_tool_output};
-use crate::types::ToolResultContent;
+use super::{
+    MAX_TOOL_OUTPUT_BYTES, SPILL_CHUNK_BYTES, blocks_face, truncate_tool_output,
+    truncate_tool_output_blocks,
+};
+use crate::types::{DocumentSourceKind, ImageMediaType, ToolResultContent};
 
 type Result<T> = core::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -329,7 +332,128 @@ fn blocks_face_joins_text_and_serializes_json() -> Result<()> {
     Ok(())
 }
 
+/// The text face truncates with its spill note, and the image blocks ride after
+/// it unchanged and in their original order: an image never becomes text and is
+/// never dropped.
+#[test]
+fn truncate_tool_output_blocks_keeps_the_image_on_text_overflow() -> Result<()> {
+    // -- Setup & Fixtures
+    let first = ToolResultContent::image_raw(vec![7u8; 40], Some(ImageMediaType::PNG), None);
+    let second = ToolResultContent::image_raw(vec![9u8; 30], Some(ImageMediaType::JPEG), None);
+    let content = vec![
+        ToolResultContent::text("x".repeat(200)),
+        first.clone(),
+        ToolResultContent::Json {
+            value: serde_json::json!({"k": "v"}),
+        },
+        second.clone(),
+    ];
+
+    // -- Exec
+    let output = truncate_tool_output_blocks(&content, 50)?;
+
+    // -- Check
+    let blocks = output.as_content();
+    assert_eq!(
+        blocks.len(),
+        3,
+        "the truncated text face then both images, got: {blocks:?}"
+    );
+    let face = blocks[0]
+        .as_text()
+        .ok_or("the first block must be the text face")?;
+    assert!(
+        face.contains("[output truncated:"),
+        "the text face keeps the spill note, got: {face}"
+    );
+    assert_eq!(
+        blocks[1], first,
+        "the first image must ride through unchanged"
+    );
+    assert_eq!(
+        blocks[2], second,
+        "the second image must keep its place after the first"
+    );
+    if let Some(file_path) = extract_spill_path(face) {
+        std::fs::remove_file(file_path).ok();
+    }
+    Ok(())
+}
+
+/// An image payload over the image cap counts 0 against the text budget:
+/// truncation leaves the image untouched and `agnt_media::fit` resizes it.
+#[test]
+fn truncate_tool_output_blocks_leaves_an_over_budget_image_to_fit() -> Result<()> {
+    // -- Setup & Fixtures
+    let bytes = encoded_png(40, 20)?;
+    let image = ToolResultContent::image_raw(bytes, Some(ImageMediaType::PNG), None);
+    let content = vec![ToolResultContent::text("out"), image];
+    let image_budget = agnt_media::ImageBudget {
+        max_edge_px: 10,
+        max_pixels: 10_000,
+        max_bytes: 1,
+    };
+
+    // -- Exec
+    let output = truncate_tool_output_blocks(&content, 50)?;
+
+    // -- Check
+    assert_eq!(
+        output.as_content(),
+        content.as_slice(),
+        "an image never counts against the text budget"
+    );
+    let ToolResultContent::Image(image) = &output.as_content()[1] else {
+        return Err("the second block must be the image".into());
+    };
+    let DocumentSourceKind::Raw(payload) = &image.data else {
+        return Err("the image must carry raw bytes".into());
+    };
+    assert!(
+        payload.len() > 50,
+        "the fixture image must outgrow the text budget, got {} bytes",
+        payload.len()
+    );
+
+    // -- Exec & Check: the image caps, not the text budget, bound the image
+    let fitted = agnt_media::fit(payload, agnt_media::MediaType::Png, &image_budget)?;
+    assert!(
+        matches!(fitted, agnt_media::Fit::Resized { .. }),
+        "fit must resize the image the text budget left alone, got: {fitted:?}"
+    );
+    Ok(())
+}
+
+/// A zero budget leaves the answer alone, images included.
+#[test]
+fn truncate_tool_output_blocks_zero_budget_keeps_the_image() -> Result<()> {
+    // -- Setup & Fixtures
+    let image = ToolResultContent::image_raw(vec![7u8; 500], Some(ImageMediaType::PNG), None);
+    let content = vec![ToolResultContent::text("x".repeat(200)), image];
+
+    // -- Exec
+    let output = truncate_tool_output_blocks(&content, 0)?;
+
+    // -- Check
+    assert_eq!(
+        output.as_content(),
+        content.as_slice(),
+        "a zero budget must answer the content unchanged, images included"
+    );
+    Ok(())
+}
+
 // region:    --- Test Support
+
+/// A real `width` x `height` PNG, small enough for a unit test.
+fn encoded_png(width: u32, height: u32) -> Result<Vec<u8>> {
+    let image = image::DynamicImage::ImageRgb8(image::RgbImage::from_fn(width, height, |x, y| {
+        image::Rgb([(x % 251) as u8, (y % 241) as u8, ((x + y) % 239) as u8])
+    }));
+    let mut cursor = std::io::Cursor::new(Vec::new());
+    image.write_to(&mut cursor, image::ImageFormat::Png)?;
+    Ok(cursor.into_inner())
+}
 
 /// Extract the spill-file path from a truncation message, if one was written.
 fn extract_spill_path(result: &str) -> Option<&str> {

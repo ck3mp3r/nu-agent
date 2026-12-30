@@ -110,12 +110,15 @@ Full output could not be saved.]"
 
 /// If `content`'s model-visible face exceeds `max_bytes`, returns one text
 /// block holding the first `max_bytes` bytes of that face plus the recovery
-/// note [`truncate_tool_output`] writes; otherwise returns the blocks
+/// note [`truncate_tool_output`] writes, followed by every image block the
+/// content holds, unchanged and in order; otherwise returns the blocks
 /// unchanged.
 ///
-/// The face is what a record reader sees: text blocks joined `"\n"`, each JSON
-/// block as its serialized value, and an image contributing nothing. The size
-/// sums those same faces, so the budget covers every block the model receives.
+/// The face is what a record reader sees: text blocks joined `"\n"` and each
+/// JSON block as its serialized value. The size sums those faces alone: an
+/// image block counts 0, because the image caps bound it and
+/// [`agnt_media::fit`](crate::tools::handler::builtin_tool) resizes it. A
+/// truncation therefore never drops an image and never turns one into text.
 ///
 /// Special cases: `max_bytes == 0` disables truncation, and an empty block list
 /// keeps [`ToolOutput::content`]'s rejection — a tool output needs at least one
@@ -134,7 +137,16 @@ pub(crate) fn truncate_tool_output_blocks(
     }
 
     let face = blocks_face(content).unwrap_or_default();
-    Ok(ToolOutput::text(truncate_tool_output(face, max_bytes)))
+    let mut blocks = vec![ToolResultContent::text(truncate_tool_output(
+        face, max_bytes,
+    ))];
+    blocks.extend(
+        content
+            .iter()
+            .filter(|block| matches!(block, ToolResultContent::Image(_)))
+            .cloned(),
+    );
+    ToolOutput::content(blocks)
 }
 
 /// The model-visible text face of a block list: each block's face, joined in
@@ -151,7 +163,9 @@ pub(crate) fn blocks_face(content: &[ToolResultContent]) -> Option<String> {
 
 // region:    --- Support
 
-/// The byte length of one content block's model-visible face.
+/// The byte length one content block counts against the text budget: a text or
+/// JSON block measures its model-visible face, and an image block counts 0 — it
+/// carries no text face, and the image caps bound it.
 fn block_face_len(block: &ToolResultContent) -> usize {
     match block {
         ToolResultContent::Text(text) => text.text.len(),

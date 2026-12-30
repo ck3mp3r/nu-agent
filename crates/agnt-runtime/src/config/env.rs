@@ -48,6 +48,9 @@ impl Config {
         let max_output_tokens = parse_env_var(env, "AGENT_MAX_OUTPUT_TOKENS");
         let max_tool_turns = parse_env_var(env, "AGENT_MAX_TOOL_TURNS"); // No default - runtime decides based on mode
         let max_tool_result_bytes = parse_env_var(env, "AGENT_MAX_TOOL_RESULT_BYTES");
+        let max_image_bytes = parse_env_var(env, "AGENT_MAX_IMAGE_BYTES");
+        let max_image_edge_px = parse_env_var(env, "AGENT_MAX_IMAGE_EDGE_PX");
+        let max_image_pixels = parse_env_var(env, "AGENT_MAX_IMAGE_PIXELS");
         let model_context_tokens = parse_env_var(env, "AGENT_MODEL_CONTEXT_TOKENS");
         let context_warning_threshold = parse_env_var(env, "AGENT_CONTEXT_WARNING_THRESHOLD");
         let max_tool_calls_per_subturn = parse_env_var(env, "AGENT_MAX_TOOL_CALLS_PER_SUBTURN");
@@ -93,6 +96,9 @@ impl Config {
             preamble: None,
             read_timeout_secs,
             max_tool_result_bytes,
+            max_image_bytes,
+            max_image_edge_px,
+            max_image_pixels,
             model_context_tokens,
             context_warning_threshold,
             max_retries,

@@ -5,12 +5,16 @@
 
 // region:    --- Modules
 
+#[path = "builtin_tool/budget.rs"]
+mod budget;
 #[path = "builtin_tool/dynamic.rs"]
 mod dynamic;
 #[path = "builtin_tool/edit_noop.rs"]
 mod edit_noop;
 #[path = "builtin_tool/errors.rs"]
 mod errors;
+#[path = "builtin_tool/image_emit.rs"]
+mod image_emit;
 #[path = "builtin_tool/support.rs"]
 mod support;
 

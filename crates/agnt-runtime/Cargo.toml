@@ -20,6 +20,7 @@ plugin-lua = ["dep:mlua"]
 
 [dependencies]
 agnt-kernel = { workspace = true }
+agnt-media = { workspace = true }
 agnt-storage = { workspace = true }
 async-trait = "0.1"
 bytes = { workspace = true }
@@ -68,6 +69,7 @@ url = { workspace = true }
 
 [dev-dependencies]
 agnt-testkit = { workspace = true }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 oauth2 = "5.0"
 rig = { workspace = true, features = ["test-utils"] }
 serial_test = { workspace = true }

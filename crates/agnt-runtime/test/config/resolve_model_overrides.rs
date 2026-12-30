@@ -120,6 +120,48 @@ fn test_plugin_config_resolve_model_role_level_overrides() -> Result<()> {
 }
 
 #[test]
+fn test_resolve_model_image_budget_fields() -> Result<()> {
+    // -- Setup & Fixtures
+    let role_config = ModelRoleConfig {
+        model: "openai/gpt-4".to_string(),
+        max_image_bytes: Some(2_000_000),
+        max_image_edge_px: Some(800),
+        max_image_pixels: Some(640_000),
+        ..ModelRoleConfig::default()
+    };
+    let plugin_config = PluginConfig {
+        models: HashMap::new(),
+        providers: HashMap::new(),
+        compaction: None,
+        agents: AgentsConfig::default(),
+        a2a_enabled: None,
+        mode: None,
+        on_prompt_budget_tokens: None,
+        session_store: None,
+        vault: None,
+        models_cache: None,
+        permissions: None,
+        mcp: None,
+        theme: None,
+        clipboard_mode: None,
+        highlight_languages: None,
+        plugins: PluginsConfig::default(),
+        paths: None,
+    };
+
+    // -- Exec
+    let config = plugin_config
+        .resolve_model(&role_config)
+        .map_err(|e| format!("resolve: {e:?}"))?;
+
+    // -- Check
+    assert_eq!(config.max_image_bytes, Some(2_000_000));
+    assert_eq!(config.max_image_edge_px, Some(800));
+    assert_eq!(config.max_image_pixels, Some(640_000));
+    Ok(())
+}
+
+#[test]
 fn test_resolve_model_output_budget_fields() -> Result<()> {
     // -- Setup & Fixtures
     // Role config sets every output-budget field; resolve_model must copy them.

@@ -516,7 +516,7 @@ There is no separate key for it: `ask` is a policy action everywhere, and the no
 The agent exposes the following built-in tools (no MCP server required):
 
 **Filesystem:**
-- `read` — read file content with optional line windowing; the face numbers the lines and names the window's version token
+- `read` — read a file by content kind: a text window with its version token, an image's header facts, or unsupported with a reason; the face numbers text lines and names the window's version token
 - `edit` — rewrite a read window, search/replace, or create a file
 
 **Search:**
@@ -602,10 +602,12 @@ The default for unmatched tools is `ask` (interactive prompt in TUI, deny in non
 
 ### Contracts
 
-- `read` is non-mutating and returns file content plus metadata, including
-  `version` (content hash token). The token covers exactly the lines the call
-  returned: a windowed read returns that window's token, and a full read returns
-  the whole file's.
+- `read` is non-mutating and answers by content kind. A text file returns the
+  content plus metadata, including `version` (content hash token). An image
+  returns its path, kind `image`, `width`, `height`, `bytes` and `media_type`.
+  Anything else returns kind `unsupported` with a reason, as a success result and
+  not an error. The token covers exactly the lines the call returned: a windowed
+  read returns that window's token, and a full read returns the whole file's.
 - `edit` is a mutating operation. `operation.type = "range"` **requires**
   `expected_version`: the `version` the read returned for that exact window.
 - `search_replace` needs no version. The search string is the guard, so it is
@@ -656,6 +658,36 @@ Response fields:
 - `total_lines` — the file's line count
 - `offset`, `limit` — the request, echoed
 - `version` — the window's token
+
+A text answer carries no `kind` field. An image answers one JSON block instead:
+
+- `kind` — `"image"`
+- `width`, `height` — the pixel size read from the file header
+- `bytes` — the file's byte length
+- `media_type` — `png`, `jpeg`, `gif` or `webp`
+
+The model reads one line: `a.png: image png 640x480 (12345 bytes)`. An image
+whose header names no size answers the unsupported shape, with a reason naming
+the unreadable header.
+
+The image file also carries its bytes as an image block the model receives.
+Each image block is fitted to the image budget before it is sent: an image over
+the edge (`max_image_edge_px`), the pixel area (`max_image_pixels`) or the byte
+cap (`max_image_bytes`) is downscaled and re-encoded, and a note names the change
+(`image resized 40x20 → 10x5 to fit budget`). An image that cannot be decoded, or
+one in a format the runtime does not handle, sends no image block and adds one
+note stating the reason (`image not sent: …`). An image block does not count
+against `max_tool_result_bytes`: that key bounds the text face alone. When a
+too-long text face truncates, the image blocks ride after the truncated text
+block unchanged and in their original order.
+
+A file that is neither text nor an image answers the success result
+`{"path": "a.bin", "kind": "unsupported", "reason": "not a text or image file"}`.
+The model reads one line naming the path and the reason, with no line count.
+
+The text test reads only the first 8192 bytes, so a file that starts as text
+and carries invalid UTF-8 past that window is not returned as text: it answers
+the unsupported shape with the reason `the text is not valid UTF-8`.
 
 ### `edit` canonical contract (preview/apply)
 

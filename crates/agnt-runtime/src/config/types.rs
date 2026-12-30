@@ -101,6 +101,12 @@ pub struct ModelRoleConfig {
     pub max_tool_turns: Option<u32>,
     /// Maximum bytes of a single tool result before truncation. None = 20_000. Some(0) = unlimited.
     pub max_tool_result_bytes: Option<usize>,
+    /// Maximum bytes of an encoded image block. None = 1_000_000. Some(0) = unlimited.
+    pub max_image_bytes: Option<usize>,
+    /// Maximum edge of an image in pixels. None = 1568. Some(0) = unlimited.
+    pub max_image_edge_px: Option<usize>,
+    /// Maximum pixel area of an image. None = 1_150_000. Some(0) = unlimited.
+    pub max_image_pixels: Option<usize>,
     /// Maximum tool calls allowed per sub-turn (single LLM response).
     pub max_tool_calls_per_subturn: Option<usize>,
     /// Approximate context window in tokens for the configured model. None = no warning.
@@ -316,6 +322,18 @@ pub struct Config {
     /// Full output saved to a temp file; LLM is told to use `read` with offset/limit.
     /// None = use runtime default (20_000). Some(0) = disable truncation.
     pub max_tool_result_bytes: Option<usize>,
+
+    /// Maximum bytes of an encoded image block. None = use default (1_000_000).
+    /// Some(0) = disable the cap.
+    pub max_image_bytes: Option<usize>,
+
+    /// Maximum edge of an image in pixels; a longer edge is downscaled.
+    /// None = use default (1568). Some(0) = disable the cap.
+    pub max_image_edge_px: Option<usize>,
+
+    /// Maximum pixel area of an image; an image over it is downscaled.
+    /// None = use default (1_150_000). Some(0) = disable the cap.
+    pub max_image_pixels: Option<usize>,
 
     /// Approximate context window in tokens for the configured model.
     /// None = no warning. Set explicitly — no per-provider auto-detection.

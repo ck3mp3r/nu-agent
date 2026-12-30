@@ -14,8 +14,8 @@ pub use rig::completion::Message;
 pub use rig::completion::message::ToolResult;
 pub use rig::completion::message::{
     AssistantContent, AssistantMessage, CallId, DocumentContent, DocumentData, DocumentSourceKind,
-    EmptyToolName, Image, ImageDetail, MimeType, Opaque, ProviderCallId, Reasoning, Text, ToolCall,
-    ToolFunction, ToolName, ToolResultContent, UserContent,
+    EmptyToolName, Image, ImageDetail, ImageMediaType, MimeType, Opaque, ProviderCallId, Reasoning,
+    Text, ToolCall, ToolFunction, ToolName, ToolResultContent, UserContent,
 };
 
 // Tool definitions (used in runtime and turn execution)

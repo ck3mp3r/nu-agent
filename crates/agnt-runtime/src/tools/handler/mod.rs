@@ -5,6 +5,7 @@ pub mod edit;
 pub mod glob;
 pub mod grep;
 pub mod http;
+mod image_emit;
 pub mod nu;
 pub mod pre_authorize;
 pub mod read;

@@ -56,6 +56,8 @@ mod session_publish;
 
 #[path = "runtime/session_usage.rs"]
 mod session_usage;
+#[path = "runtime/switch_budget.rs"]
+mod switch_budget;
 #[cfg(all(test, feature = "integration"))]
 #[path = "runtime/switch_compaction.rs"]
 mod switch_compaction;

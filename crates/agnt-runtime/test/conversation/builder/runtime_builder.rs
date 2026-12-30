@@ -97,6 +97,28 @@ async fn build_with(
 
 // endregion: --- Test Support
 
+/// `tool_budget` answers a clone of the builder's own handle: a write through it
+/// is what the builder's own accessor reads.
+#[test]
+fn tool_budget_shares_the_builder_handle() -> Result<()> {
+    // -- Setup & Fixtures
+    let temp = tempfile::tempdir()?;
+    let cwd = temp.path().to_path_buf();
+    let builder = AgentRuntimeBuilder::new(&Config::default(), cwd.clone(), cwd, Bus::default());
+
+    // -- Exec
+    let budget = builder.tool_budget();
+    budget.set_text_bytes(4321);
+
+    // -- Check
+    assert_eq!(
+        builder.max_tool_result_bytes(),
+        4321,
+        "the handle a root receives must share the builder's atomics"
+    );
+    Ok(())
+}
+
 #[tokio::test]
 #[serial_test::serial]
 async fn build_with_empty_closure_registry_registers_only_builtins() -> Result<()> {

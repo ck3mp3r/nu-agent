@@ -19,7 +19,7 @@ async fn dynamic_tool_edit_noop_surfaces_as_failed_result() -> TestResult<()> {
     let dynamic_tool = super::super::make_blocking_tool::<super::super::super::edit::EditTool>(
         tool_def,
         dir.path().to_path_buf(),
-        20_000,
+        text_budget(20_000),
         &CancelTx::new("test", 8),
     );
     let mut toolset = rig::tool::ToolSet::default();

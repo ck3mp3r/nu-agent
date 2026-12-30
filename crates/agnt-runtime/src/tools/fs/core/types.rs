@@ -2,6 +2,8 @@
 
 use std::io;
 
+use agnt_media::{MediaKind, MediaType};
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileMetadata {
     pub size_bytes: u64,
@@ -17,19 +19,41 @@ pub struct ReadRequest {
     pub limit: Option<usize>,
 }
 
-/// The answer to one read: the window it returned and the token that guards it.
+/// The answer to one read: a text window, an image header, or a refusal.
+///
+/// `kind` names which of the three it is; the fields of the other two are
+/// `None`. A text answer carries the window and the token that guards it, an
+/// image answer the header's pixel size, the byte length and the format, and
+/// an unsupported answer the reason it is neither.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReadResponse {
-    /// The requested lines, each with its terminator; the whole file for a full
-    /// read.
-    pub content: String,
-    pub total_lines: usize,
+    /// What the file's bytes are: text, an image, or neither.
+    pub kind: MediaKind,
+    /// Text: the requested lines, each with its terminator; the whole file for
+    /// a full read. `None` for an image or unsupported answer.
+    pub content: Option<String>,
+    /// Text: the file's total line count.
+    pub total_lines: Option<usize>,
+    /// Text: the 1-based line the window starts at.
     pub offset: Option<usize>,
+    /// Text: the most lines the window holds.
     pub limit: Option<usize>,
-    /// `version_token` of `content` — the window this answer returned, never the
-    /// lines outside it. A full read carries the whole file, so its token guards
-    /// the whole file.
-    pub version: String,
+    /// Text: `version_token` of `content` — the window this answer returned,
+    /// never the lines outside it. A full read carries the whole file, so its
+    /// token guards the whole file.
+    pub version: Option<String>,
+    /// Image: the pixel width the header names.
+    pub width: Option<u32>,
+    /// Image: the pixel height the header names.
+    pub height: Option<u32>,
+    /// Image: the file's byte length.
+    pub bytes: Option<u64>,
+    /// Image: the format the magic bytes name.
+    pub media_type: Option<MediaType>,
+    /// Image: the file's bytes, for the image block the answer carries.
+    pub image: Option<Vec<u8>>,
+    /// Unsupported: why the bytes are neither text nor a readable image.
+    pub reason: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

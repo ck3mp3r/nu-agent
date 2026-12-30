@@ -43,6 +43,7 @@ version = "0.1.0"
 agnt-a2a = { path = "crates/agnt-a2a" }
 agnt-acp = { path = "crates/agnt-acp", default-features = false }
 agnt-kernel = { path = "crates/agnt-kernel" }
+agnt-media = { path = "crates/agnt-media" }
 agnt-render = { path = "crates/agnt-render" }
 agnt-runtime = { path = "crates/agnt-runtime", default-features = false }
 agnt-storage = { path = "crates/agnt-storage" }

@@ -306,6 +306,9 @@ fn assemble(
         _gate_teardown: None,
         runtime: tokio::runtime::Handle::current(),
         tool_server_handle,
+        tool_budget: crate::tools::handler::builtin_tool::ToolBudget::from_config(
+            &crate::config::Config::default(),
+        ),
         store_latch: Default::default(),
         mcp_state: McpState::new(
             None,

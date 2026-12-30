@@ -5,6 +5,7 @@ use super::*;
 use crate::error::RuntimeError;
 use crate::tools::audit::AuditLogger;
 use crate::tools::closure::{ClosureEvaluator, ClosureMetadata, ClosureParameter};
+use crate::tools::handler::builtin_tool::ToolBudget;
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -41,6 +42,13 @@ impl RecordingEngine {
             .map(|guard| guard.clone())
             .unwrap_or_default()
     }
+
+    /// Queue the reply the next call answers with.
+    fn queue(&self, reply: core::result::Result<serde_json::Value, RuntimeError>) {
+        if let Ok(mut slot) = self.reply.lock() {
+            *slot = Some(reply);
+        }
+    }
 }
 
 impl ClosureEvaluator for RecordingEngine {
@@ -73,6 +81,15 @@ fn registry_with(name: &str, params: Vec<ClosureParameter>) -> ClosureRegistry {
     registry
 }
 
+/// The budget handle a closure tool reads: `max_bytes` text cap, the image caps
+/// at the config defaults.
+fn text_budget(max_bytes: usize) -> ToolBudget {
+    ToolBudget::from_config(&crate::config::Config {
+        max_tool_result_bytes: Some(max_bytes),
+        ..crate::config::Config::default()
+    })
+}
+
 /// Build a `ToolExecutor` over `engine` with an audit log inside `dir`.
 fn executor(engine: Arc<RecordingEngine>, dir: &std::path::Path) -> Arc<ToolExecutor> {
     Arc::new(ToolExecutor::new(
@@ -102,7 +119,7 @@ async fn adapt_closures_returns_one_dynamic_tool_per_registered_closure() -> Tes
     registry.register("noop".to_string(), ClosureMetadata { params: Vec::new() });
 
     // -- Exec
-    let tools = adapt_closures(&registry, executor(engine, temp.path()), 0)
+    let tools = adapt_closures(&registry, executor(engine, temp.path()), text_budget(0))
         .map_err(|e| format!("adapt_closures must succeed: {e}"))?;
 
     // -- Check
@@ -141,8 +158,12 @@ async fn adapt_closures_tool_invocation_converts_json_args_and_result() -> TestR
     let temp = tempfile::tempdir()?;
     let engine = RecordingEngine::replying(Ok(serde_json::json!("closure-ran")));
     let registry = registry_with("echo", vec![required_param("x")]);
-    let tools = adapt_closures(&registry, executor(Arc::clone(&engine), temp.path()), 0)
-        .map_err(|e| format!("adapt_closures must succeed: {e}"))?;
+    let tools = adapt_closures(
+        &registry,
+        executor(Arc::clone(&engine), temp.path()),
+        text_budget(0),
+    )
+    .map_err(|e| format!("adapt_closures must succeed: {e}"))?;
     let handle = tool_server(tools);
 
     // -- Exec
@@ -191,7 +212,7 @@ async fn adapt_closures_tool_invocation_serializes_structured_result() -> TestRe
         "tags": ["a", "b"]
     })));
     let registry = registry_with("stats", vec![required_param("x")]);
-    let tools = adapt_closures(&registry, executor(engine, temp.path()), 0)
+    let tools = adapt_closures(&registry, executor(engine, temp.path()), text_budget(0))
         .map_err(|e| format!("adapt_closures must succeed: {e}"))?;
     let handle = tool_server(tools);
 
@@ -227,8 +248,12 @@ async fn adapt_closures_tool_passes_the_empty_arguments_through() -> TestResult<
     let temp = tempfile::tempdir()?;
     let engine = RecordingEngine::replying(Ok(serde_json::Value::Null));
     let registry = registry_with("echo", vec![required_param("x")]);
-    let tools = adapt_closures(&registry, executor(Arc::clone(&engine), temp.path()), 0)
-        .map_err(|e| format!("adapt_closures must succeed: {e}"))?;
+    let tools = adapt_closures(
+        &registry,
+        executor(Arc::clone(&engine), temp.path()),
+        text_budget(0),
+    )
+    .map_err(|e| format!("adapt_closures must succeed: {e}"))?;
     let handle = tool_server(tools);
 
     // -- Exec
@@ -256,7 +281,7 @@ async fn adapt_closures_tool_truncates_output_at_max_bytes() -> TestResult<()> {
     let temp = tempfile::tempdir()?;
     let engine = RecordingEngine::replying(Ok(serde_json::json!("y".repeat(500))));
     let registry = registry_with("big", vec![required_param("x")]);
-    let tools = adapt_closures(&registry, executor(engine, temp.path()), 64)
+    let tools = adapt_closures(&registry, executor(engine, temp.path()), text_budget(64))
         .map_err(|e| format!("adapt_closures must succeed: {e}"))?;
     let handle = tool_server(tools);
 
@@ -285,6 +310,53 @@ async fn adapt_closures_tool_truncates_output_at_max_bytes() -> TestResult<()> {
     Ok(())
 }
 
+/// The closure tool reads the budget handle on every call: a write after
+/// registration, as a persona switch makes, reaches the next call.
+#[tokio::test]
+async fn adapt_closures_tool_reads_the_budget_handle_at_call_time() -> TestResult<()> {
+    // -- Setup & Fixtures
+    let temp = tempfile::tempdir()?;
+    let engine = RecordingEngine::replying(Ok(serde_json::json!("y".repeat(500))));
+    let registry = registry_with("big", vec![required_param("x")]);
+    let budget = text_budget(64);
+    let tools = adapt_closures(
+        &registry,
+        executor(Arc::clone(&engine), temp.path()),
+        budget.clone(),
+    )
+    .map_err(|e| format!("adapt_closures must succeed: {e}"))?;
+    let handle = tool_server(tools);
+
+    // -- Exec: the first call truncates at the cap the handle holds now
+    let mut context = rig::tool::ToolContext::new();
+    let capped = handle
+        .toolset()
+        .execute("big", r#"{"x":"a"}"#, &mut context)
+        .await;
+
+    // -- Exec: raise the handle the way the persona switch does, call again
+    engine.queue(Ok(serde_json::json!("y".repeat(500))));
+    budget.set_text_bytes(100_000);
+    let mut context = rig::tool::ToolContext::new();
+    let raised = handle
+        .toolset()
+        .execute("big", r#"{"x":"a"}"#, &mut context)
+        .await;
+
+    // -- Check
+    assert!(
+        capped.output().render().contains("[output truncated:"),
+        "the first call must truncate at 64 bytes, got: {}",
+        capped.output().render()
+    );
+    let raised = raised.output().render();
+    assert!(
+        !raised.contains("[output truncated:"),
+        "the next call must read the raised cap, got: {raised}"
+    );
+    Ok(())
+}
+
 #[tokio::test]
 async fn adapt_closures_tool_maps_engine_failure_to_tool_error() -> TestResult<()> {
     // -- Setup & Fixtures
@@ -292,7 +364,7 @@ async fn adapt_closures_tool_maps_engine_failure_to_tool_error() -> TestResult<(
     let engine =
         RecordingEngine::replying(Err(RuntimeError::Custom("engine exploded".to_string())));
     let registry = registry_with("boom", vec![required_param("x")]);
-    let tools = adapt_closures(&registry, executor(engine, temp.path()), 0)
+    let tools = adapt_closures(&registry, executor(engine, temp.path()), text_budget(0))
         .map_err(|e| format!("adapt_closures must succeed: {e}"))?;
     let handle = tool_server(tools);
 
@@ -328,7 +400,7 @@ async fn adapt_closures_empty_registry_returns_no_tools() -> TestResult<()> {
     let tools = adapt_closures(
         &ClosureRegistry::default(),
         executor(engine, temp.path()),
-        0,
+        text_budget(0),
     )
     .map_err(|e| format!("adapt_closures must succeed: {e}"))?;
 
@@ -345,7 +417,7 @@ async fn adapt_closures_empty_closure_name_is_rejected() -> TestResult<()> {
     let registry = registry_with("", vec![required_param("x")]);
 
     // -- Exec
-    let result = adapt_closures(&registry, executor(engine, temp.path()), 0);
+    let result = adapt_closures(&registry, executor(engine, temp.path()), text_budget(0));
 
     // -- Check
     assert!(

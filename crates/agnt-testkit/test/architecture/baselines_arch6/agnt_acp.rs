@@ -7,7 +7,7 @@ pub const ROWS: &[&str] = &[
     "ARCH-6 agnt-acp/src/fs_tools.rs:170: `make_acp_edit_tool` has no consumer outside `agnt-acp`",
     "ARCH-6 agnt-acp/src/permission.rs:42: `PermissionRequestSink` has no consumer outside `agnt-acp`",
     "ARCH-6 agnt-acp/src/permission.rs:94: `AcpPermissionBridge` has no consumer outside `agnt-acp`",
-    "ARCH-6 agnt-acp/src/runtime/builder.rs:37: `build_acp_runtime` has no consumer outside `agnt-acp`",
+    "ARCH-6 agnt-acp/src/runtime/builder.rs:36: `build_acp_runtime` has no consumer outside `agnt-acp`",
     "ARCH-6 agnt-acp/src/runtime/config_options.rs:12: `MODEL_CONFIG_ID` has no consumer outside `agnt-acp`",
     "ARCH-6 agnt-acp/src/runtime/config_options.rs:15: `AGENT_CONFIG_ID` has no consumer outside `agnt-acp`",
     "ARCH-6 agnt-acp/src/runtime/config_options.rs:23: `build_model_config_options` has no consumer outside `agnt-acp`",

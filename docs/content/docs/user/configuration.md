@@ -291,6 +291,9 @@ max_tokens = 8192
 max_context_tokens = 128000
 max_tool_turns = 20
 max_tool_result_bytes = 20000
+max_image_bytes = 1000000
+max_image_edge_px = 1568
+max_image_pixels = 1150000
 max_retries = 3
 retry_base_delay_ms = 1000
 
@@ -311,7 +314,10 @@ max_context_tokens = 200000
 | `max_context_tokens` | int | Context window size in tokens; drives compaction threshold | from `models.json` / 128,000 |
 | `max_output_tokens` | int | Maximum output tokens | env / model block / `models.json`, else the provider default |
 | `max_tool_turns` | int | Maximum tool execution turns per conversation turn | 20 in the pipeline modes, 256 in the TUI |
-| `max_tool_result_bytes` | int | Truncation limit for tool results in bytes; 0 = unlimited | 20,000 |
+| `max_tool_result_bytes` | int | Truncation limit for the text face of a tool result in bytes; 0 = unlimited. An image block counts 0 here: the `max_image_*` keys are the bound on an image | 20,000 |
+| `max_image_bytes` | int | Byte cap for an encoded image block; 0 = unlimited | 1,000,000 |
+| `max_image_edge_px` | int | Largest edge of an image in pixels; a longer edge is downscaled; 0 = unlimited | 1568 |
+| `max_image_pixels` | int | Largest pixel area of an image; an image over it is downscaled; 0 = unlimited | 1,150,000 |
 | `max_tool_calls_per_subturn` | int | Maximum tool calls in a single LLM response; 0 = unlimited | 25 |
 | `model_context_tokens` | int | Approximate context window for in-session token warnings | from `models.json` / none |
 | `context_warning_threshold` | float | Fraction of `model_context_tokens` at which to warn, above 0.0 and up to 1.0 | 0.6 |
@@ -1166,6 +1172,9 @@ Environment variables still work as a fallback when `config.toml` and the Vault 
 - `AGENT_MAX_OUTPUT_TOKENS`
 - `AGENT_MAX_TOOL_TURNS`
 - `AGENT_MAX_TOOL_RESULT_BYTES` — max bytes per tool call before truncation (default 20000; `0` = unlimited)
+- `AGENT_MAX_IMAGE_BYTES` — byte cap for an encoded image block (default 1000000; `0` = unlimited)
+- `AGENT_MAX_IMAGE_EDGE_PX` — largest edge of an image in pixels (default 1568; `0` = unlimited)
+- `AGENT_MAX_IMAGE_PIXELS` — largest pixel area of an image (default 1150000; `0` = unlimited)
 - `AGENT_MAX_TOOL_CALLS_PER_SUBTURN` — max tool calls in a single LLM response (default 25; `0` = unlimited)
 - `AGENT_MODEL_CONTEXT_TOKENS` — approximate context window for token warnings
 - `AGENT_CONTEXT_WARNING_THRESHOLD` — fraction at which to warn, above `0.0` and up to `1.0` (default `0.6`)

@@ -6,6 +6,7 @@ use std::sync::Arc;
 use crate::tools::closure::{ClosureMetadata, ClosureRegistry, ClosureToolSpec};
 use crate::tools::executor::ToolExecutor;
 use crate::tools::handler::ExecutionErrorFromKind;
+use crate::tools::handler::builtin_tool::ToolBudget;
 
 /// Adapts one registered script tool to rig's DynamicTool interface.
 ///
@@ -16,7 +17,7 @@ pub struct ClosureToolAdapter {
     name: String,
     definition: ToolDefinition,
     executor: Arc<ToolExecutor>,
-    max_tool_result_bytes: usize,
+    budget: ToolBudget,
 }
 
 impl ClosureToolAdapter {
@@ -27,7 +28,7 @@ impl ClosureToolAdapter {
     /// * `name` - The tool name to expose to rig
     /// * `metadata` - The tool's pre-resolved parameters
     /// * `executor` - The ToolExecutor for running the tool
-    /// * `max_tool_result_bytes` - Maximum bytes before truncation (0 = disabled)
+    /// * `budget` - The live budget handle the tool reads its byte cap from
     ///
     /// # Errors
     ///
@@ -36,7 +37,7 @@ impl ClosureToolAdapter {
         name: String,
         metadata: &ClosureMetadata,
         executor: Arc<ToolExecutor>,
-        max_tool_result_bytes: usize,
+        budget: ToolBudget,
     ) -> Result<Self, EmptyToolName> {
         let definition = ToolDefinition::try_from(ClosureToolSpec::new(
             name.as_str(),
@@ -48,7 +49,7 @@ impl ClosureToolAdapter {
             name,
             definition,
             executor,
-            max_tool_result_bytes,
+            budget,
         })
     }
 
@@ -63,7 +64,7 @@ impl ClosureToolAdapter {
         let parameters = self.definition.parameters.clone();
         let tool_name = self.name;
         let executor = self.executor;
-        let max_tool_result_bytes = self.max_tool_result_bytes;
+        let budget = self.budget;
 
         Ok(DynamicTool::new(
             name,
@@ -72,6 +73,7 @@ impl ClosureToolAdapter {
             move |args| {
                 let tool_name = tool_name.clone();
                 let executor = executor.clone();
+                let budget = budget.clone();
                 Box::pin(async move {
                     // Parse JSON arguments to serde_json::Value
                     let args_json: serde_json::Value =
@@ -91,7 +93,7 @@ impl ClosureToolAdapter {
                     })?;
                     Ok(ToolOutput::text(truncate_tool_output(
                         result_str,
-                        max_tool_result_bytes,
+                        budget.text_bytes(),
                     )))
                 })
             },
@@ -108,7 +110,7 @@ impl ClosureToolAdapter {
 ///
 /// * `registry` - The closure registry holding every tool's neutral metadata
 /// * `executor` - The ToolExecutor for running the tools
-/// * `max_tool_result_bytes` - Maximum bytes before truncation (0 = disabled)
+/// * `budget` - The live budget handle every tool reads its byte cap from
 ///
 /// # Returns
 ///
@@ -121,7 +123,7 @@ impl ClosureToolAdapter {
 pub fn adapt_closures(
     registry: &ClosureRegistry,
     executor: Arc<ToolExecutor>,
-    max_tool_result_bytes: usize,
+    budget: ToolBudget,
 ) -> Result<Vec<DynamicTool>, EmptyToolName> {
     registry
         .names()
@@ -131,7 +133,7 @@ pub fn adapt_closures(
                 name.clone(),
                 metadata,
                 executor.clone(),
-                max_tool_result_bytes,
+                budget.clone(),
             ))
         })
         .map(|adapter| adapter.and_then(ClosureToolAdapter::into_dynamic_tool))

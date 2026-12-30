@@ -129,7 +129,7 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
             // exemption had masked them. Both hand the whole bus out.
             "ARCH-8 agnt-runtime/src/conversation/runtime/accessors.rs:171: `Bus` is a return type",
             "ARCH-8 agnt-runtime/src/conversation/runtime/seams.rs:49: `Bus` is a return type",
-            "ARCH-8 agnt-runtime/src/conversation/runtime_build.rs:56: `Bus` is a struct field",
+            "ARCH-8 agnt-runtime/src/conversation/runtime_build.rs:60: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/conversation/turn/execute/prompt_config.rs:40: `Bus` is a struct field",
             "ARCH-8 agnt-runtime/src/conversation/turn/execute/drain.rs:48: `Bus` is a parameter",
             "ARCH-8 agnt-runtime/src/conversation/turn/executor/core.rs:135: `Bus` is a struct field",
@@ -169,7 +169,7 @@ pub const BASELINES: [(&str, &[&str]); 10] = [
         ARCH_10,
         &[
             "ARCH-10 agnt-acp/src/runtime/builder.rs:11: AgentConversationRuntime",
-            "ARCH-10 agnt-acp/src/runtime/builder.rs:40: AgentConversationRuntime",
+            "ARCH-10 agnt-acp/src/runtime/builder.rs:39: AgentConversationRuntime",
             "ARCH-10 agnt-acp/src/runtime/mod.rs:36: AgentConversationRuntime",
             "ARCH-10 agnt-acp/src/session/mod.rs:42: AgentConversationRuntime",
             "ARCH-10 agnt-acp/src/session/support.rs:33: AgentConversationRuntime",

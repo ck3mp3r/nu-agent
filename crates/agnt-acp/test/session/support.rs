@@ -254,6 +254,13 @@ impl RuntimeBuilder for MockRuntimeBuilder {
         let engine: Arc<dyn agnt_runtime::tools::closure::ClosureEvaluator> =
             Arc::new(crate::AcpEngineStub);
 
+        let tool_budget = agnt_runtime::conversation::builder::AgentRuntimeBuilder::new(
+            &config,
+            cwd.clone(),
+            cwd.clone(),
+            bus.clone(),
+        )
+        .tool_budget();
         let runtime = AgentConversationRuntime::compose(
             RuntimeParts {
                 provider,
@@ -273,6 +280,7 @@ impl RuntimeBuilder for MockRuntimeBuilder {
                 closure_registry: ClosureRegistry::default(),
                 mcp_runtime: None,
                 tool_server_handle: agnt_runtime::types::ToolServer::new().run(),
+                tool_budget,
                 mcp_lifecycle_projection: Vec::new(),
                 mcp_server_configs: Vec::new(),
                 mcp_caller_cwd: Some(cwd.clone()),

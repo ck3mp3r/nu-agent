@@ -23,7 +23,7 @@ use rig::completion::{Effort, Reasoning};
 
 /// A persona file that exercises every front-matter field `switch_agent`
 /// applies to the runtime.
-const REVIEWER_PERSONA: &str = r#"---
+pub(super) const REVIEWER_PERSONA: &str = r#"---
 name: reviewer
 description: Reviews code changes
 icon: magnifier
@@ -40,7 +40,7 @@ You are the reviewer.
 "#;
 
 /// A persona file with no front matter at all.
-const PLAIN_PERSONA: &str = "You are a plain agent.\n";
+pub(super) const PLAIN_PERSONA: &str = "You are a plain agent.\n";
 
 /// A persona whose front-matter display name differs from its file slug.
 const NAMED_PERSONA: &str = r#"---

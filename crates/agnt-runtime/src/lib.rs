@@ -30,6 +30,9 @@ pub mod utils;
 
 pub use error::{Result, RuntimeError};
 
+/// The live tool budget handle a composition root hands to the runtime.
+pub use tools::handler::builtin_tool::ToolBudget;
+
 /// The rig-memory crate this workspace's session persistence is built on.
 ///
 /// Re-exported because [`session::RigStoreConfig`] and [`session::SessionMeta`]

@@ -150,6 +150,7 @@ impl AgentConversationRuntime {
         Ok(Self {
             runtime: config.runtime,
             tool_server_handle: config.tool_server_handle,
+            tool_budget: config.tool_budget,
             provider,
             tools,
             mcp_state: McpState::new(

@@ -198,6 +198,7 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
 
     let (cached_agents_chain, cached_available_skills) = builder.preamble_cache();
 
+    let tool_budget: agnt_runtime::ToolBudget = builder.tool_budget();
     let mut runtime = build_runtime(RuntimeBuildParams {
         runtime: tokio::runtime::Handle::current(),
         config,
@@ -207,6 +208,7 @@ pub async fn run_agent(args: &AgentArgs, prompt: Option<String>, ui: &UiArgs) ->
         closure_registry,
         mcp_runtime: mcp.runtime,
         tool_server_handle: builder.tool_server_handle().clone(),
+        tool_budget,
         mcp_lifecycle_projection: mcp.lifecycle_projection,
         mcp_server_configs: mcp_config.mcp.clone(),
         mcp_caller_cwd: Some(cwd.clone()),

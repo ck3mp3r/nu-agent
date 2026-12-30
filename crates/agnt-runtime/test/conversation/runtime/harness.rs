@@ -195,6 +195,9 @@ where
         plugin_load: None,
         plugin_declared: Vec::new(),
         tool_server_handle,
+        tool_budget: crate::tools::handler::builtin_tool::ToolBudget::from_config(
+            &crate::config::Config::default(),
+        ),
         store_latch: Default::default(),
         mcp_state: McpState::new(
             None,
