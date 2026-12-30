@@ -667,6 +667,9 @@ default list: an edit diff of a <code>.md</code> file renders plain tokens until
 <span class="giallo-l"><span>max_context_tokens</span><span style="color: #94E2D5;"> =</span><span style="color: #FAB387;"> 128000</span></span>
 <span class="giallo-l"><span>max_tool_turns</span><span style="color: #94E2D5;"> =</span><span style="color: #FAB387;"> 20</span></span>
 <span class="giallo-l"><span>max_tool_result_bytes</span><span style="color: #94E2D5;"> =</span><span style="color: #FAB387;"> 20000</span></span>
+<span class="giallo-l"><span>max_image_bytes</span><span style="color: #94E2D5;"> =</span><span style="color: #FAB387;"> 1000000</span></span>
+<span class="giallo-l"><span>max_image_edge_px</span><span style="color: #94E2D5;"> =</span><span style="color: #FAB387;"> 1568</span></span>
+<span class="giallo-l"><span>max_image_pixels</span><span style="color: #94E2D5;"> =</span><span style="color: #FAB387;"> 1150000</span></span>
 <span class="giallo-l"><span>max_retries</span><span style="color: #94E2D5;"> =</span><span style="color: #FAB387;"> 3</span></span>
 <span class="giallo-l"><span>retry_base_delay_ms</span><span style="color: #94E2D5;"> =</span><span style="color: #FAB387;"> 1000</span></span>
 <span class="giallo-l"></span>
@@ -682,7 +685,10 @@ default list: an edit diff of a <code>.md</code> file renders plain tokens until
 <tr><td><code>max_context_tokens</code></td><td>int</td><td>Context window size in tokens; drives compaction threshold</td><td>from <code>models.json</code> / 128,000</td></tr>
 <tr><td><code>max_output_tokens</code></td><td>int</td><td>Maximum output tokens</td><td>env / model block / <code>models.json</code>, else the provider default</td></tr>
 <tr><td><code>max_tool_turns</code></td><td>int</td><td>Maximum tool execution turns per conversation turn</td><td>20 in the pipeline modes, 256 in the TUI</td></tr>
-<tr><td><code>max_tool_result_bytes</code></td><td>int</td><td>Truncation limit for tool results in bytes; 0 = unlimited</td><td>20,000</td></tr>
+<tr><td><code>max_tool_result_bytes</code></td><td>int</td><td>Truncation limit for the text face of a tool result in bytes; 0 = unlimited. An image block counts 0 here: the <code>max_image_*</code> keys are the bound on an image</td><td>20,000</td></tr>
+<tr><td><code>max_image_bytes</code></td><td>int</td><td>Byte cap for an encoded image block; 0 = unlimited</td><td>1,000,000</td></tr>
+<tr><td><code>max_image_edge_px</code></td><td>int</td><td>Largest edge of an image in pixels; a longer edge is downscaled; 0 = unlimited</td><td>1568</td></tr>
+<tr><td><code>max_image_pixels</code></td><td>int</td><td>Largest pixel area of an image; an image over it is downscaled; 0 = unlimited</td><td>1,150,000</td></tr>
 <tr><td><code>max_tool_calls_per_subturn</code></td><td>int</td><td>Maximum tool calls in a single LLM response; 0 = unlimited</td><td>25</td></tr>
 <tr><td><code>model_context_tokens</code></td><td>int</td><td>Approximate context window for in-session token warnings</td><td>from <code>models.json</code> / none</td></tr>
 <tr><td><code>context_warning_threshold</code></td><td>float</td><td>Fraction of <code>model_context_tokens</code> at which to warn, above 0.0 and up to 1.0</td><td>0.6</td></tr>
@@ -1277,6 +1283,9 @@ identifier, so neither mode lists a Kotlin definition.</p>
 <li><code>AGENT_MAX_OUTPUT_TOKENS</code></li>
 <li><code>AGENT_MAX_TOOL_TURNS</code></li>
 <li><code>AGENT_MAX_TOOL_RESULT_BYTES</code> — max bytes per tool call before truncation (default 20000; <code>0</code> = unlimited)</li>
+<li><code>AGENT_MAX_IMAGE_BYTES</code> — byte cap for an encoded image block (default 1000000; <code>0</code> = unlimited)</li>
+<li><code>AGENT_MAX_IMAGE_EDGE_PX</code> — largest edge of an image in pixels (default 1568; <code>0</code> = unlimited)</li>
+<li><code>AGENT_MAX_IMAGE_PIXELS</code> — largest pixel area of an image (default 1150000; <code>0</code> = unlimited)</li>
 <li><code>AGENT_MAX_TOOL_CALLS_PER_SUBTURN</code> — max tool calls in a single LLM response (default 25; <code>0</code> = unlimited)</li>
 <li><code>AGENT_MODEL_CONTEXT_TOKENS</code> — approximate context window for token warnings</li>
 <li><code>AGENT_CONTEXT_WARNING_THRESHOLD</code> — fraction at which to warn, above <code>0.0</code> and up to <code>1.0</code> (default <code>0.6</code>)</li>
