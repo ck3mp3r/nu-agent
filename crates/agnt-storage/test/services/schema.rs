@@ -1,3 +1,4 @@
+use sqlx::AssertSqlSafe;
 use sqlx::raw_sql;
 use tempfile::TempDir;
 
@@ -261,7 +262,9 @@ async fn test_services_migration_transcript_drops_a_row_of_a_kind_no_build_write
         "4_transcript_rebuild.sql",
         "8_transcript_tool_error_kind.sql",
     ] {
-        raw_sql(&migration_sql(name)?).execute(&pool).await?;
+        raw_sql(AssertSqlSafe(migration_sql(name)?))
+            .execute(&pool)
+            .await?;
     }
     raw_sql(
         "INSERT INTO transcript (id, session_id, row_seq, kind, content, tool_call_id, tool_name, tool_error_kind) VALUES
@@ -274,9 +277,11 @@ async fn test_services_migration_transcript_drops_a_row_of_a_kind_no_build_write
     .await?;
 
     // -- Exec
-    raw_sql(&migration_sql("9_transcript_dead_columns.sql")?)
-        .execute(&pool)
-        .await?;
+    raw_sql(AssertSqlSafe(migration_sql(
+        "9_transcript_dead_columns.sql",
+    )?))
+    .execute(&pool)
+    .await?;
 
     // -- Check
     let kept: Vec<(i64, String, Option<String>)> =

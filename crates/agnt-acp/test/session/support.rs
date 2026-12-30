@@ -24,13 +24,14 @@ pub(super) use std::path::{Path, PathBuf};
 pub(super) use std::sync::{Arc, Mutex};
 pub(super) use std::time::Duration;
 
-pub(super) use agent_client_protocol::schema::v1::{
+pub(super) use agent_client_protocol::v1::ConnectionTo;
+pub(super) use agent_client_protocol::v1::schema::{
     ContentBlock, FileSystemCapabilities, LoadSessionResponse, PermissionOption,
     RequestPermissionOutcome, SessionConfigKind, SessionConfigOptionValue,
     SessionConfigSelectOptions, SessionUpdate, SetSessionConfigOptionRequest, StopReason,
     ToolCallUpdate,
 };
-pub(super) use agent_client_protocol::{Agent, Channel, Client, ConnectionTo};
+pub(super) use agent_client_protocol::{Agent, Channel, Client};
 pub(super) use agnt_kernel::{CompactionRecord, SessionRecord};
 pub(super) use agnt_runtime::bus::{Bus, CancelEvent, LifecycleEvent, LifecycleRx, OneshotTx};
 pub(super) use agnt_runtime::config::{AgentsConfig, Config, ModelsCache, PluginConfig};

@@ -1,6 +1,6 @@
 //! Tool-call translation: `ToolStarted` and tool-kind mapping.
 
-use agent_client_protocol::schema::v1::{SessionUpdate, ToolCallStatus, ToolKind};
+use agent_client_protocol::v1::schema::{SessionUpdate, ToolCallStatus, ToolKind};
 use agnt_kernel::{SessionRecord, ToolCall, ToolRecord};
 use agnt_render::transcript::ir::ToolName;
 

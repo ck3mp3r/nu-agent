@@ -135,7 +135,7 @@ fn query_file(
             continue;
         }
         let mut captures_map = serde_json::Map::new();
-        for cap in m.captures {
+        for cap in m.captures() {
             let cap_name = query.capture_names()[cap.index as usize].to_string();
             if let Some(filter) = &args.captures
                 && !filter.contains(&cap_name)

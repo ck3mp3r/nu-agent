@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::Mutex as StdMutex;
 use std::sync::atomic::AtomicBool;
 
-use agent_client_protocol::schema::v1::LoadSessionResponse;
+use agent_client_protocol::v1::schema::LoadSessionResponse;
 use agnt_runtime::bus::LifecycleEvent;
 use agnt_runtime::session::SessionInfo;
 use agnt_runtime::session::resolver::generate_session_id;

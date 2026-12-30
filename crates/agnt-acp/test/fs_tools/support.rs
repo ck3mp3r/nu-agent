@@ -6,10 +6,11 @@
 pub(super) use std::path::PathBuf;
 pub(super) use std::sync::{Arc, Mutex};
 
-pub(super) use agent_client_protocol::schema::v1::{
+pub(super) use agent_client_protocol::v1::ConnectionTo;
+pub(super) use agent_client_protocol::v1::schema::{
     ReadTextFileRequest, ReadTextFileResponse, WriteTextFileRequest, WriteTextFileResponse,
 };
-pub(super) use agent_client_protocol::{Agent, Channel, Client, ConnectionTo, on_receive_request};
+pub(super) use agent_client_protocol::{Agent, Channel, Client, on_receive_request};
 pub(super) use agnt_runtime::conversation::builder::builtin_tool_definitions;
 pub(super) use agnt_runtime::tools::fs::core::version_token;
 pub(super) use agnt_runtime::types::{
@@ -62,7 +63,7 @@ pub(super) async fn read_client(reply: Reply) -> Result<(ConnectionTo<Client>, A
     let (tx, rx) = tokio::sync::oneshot::channel();
     tokio::spawn(async move {
         let _ = Agent
-            .builder()
+            .v1()
             .connect_with(agent_channel, async move |cx| {
                 let _ = tx.send(cx);
                 std::future::pending::<()>().await;
@@ -77,7 +78,7 @@ pub(super) async fn read_client(reply: Reply) -> Result<(ConnectionTo<Client>, A
     let reply = Arc::new(reply);
     tokio::spawn(async move {
         let _ = Client
-            .builder()
+            .v1()
             .name("agnt-acp-fs-test-client")
             .on_receive_request(
                 async move |request: ReadTextFileRequest, responder, _cx| {
@@ -221,7 +222,7 @@ pub(super) async fn edit_client(reply: Reply) -> Result<(ConnectionTo<Client>, A
     let (tx, rx) = tokio::sync::oneshot::channel();
     tokio::spawn(async move {
         let _ = Agent
-            .builder()
+            .v1()
             .connect_with(agent_channel, async move |cx| {
                 let _ = tx.send(cx);
                 std::future::pending::<()>().await;
@@ -237,7 +238,7 @@ pub(super) async fn edit_client(reply: Reply) -> Result<(ConnectionTo<Client>, A
     let reply = Arc::new(reply);
     tokio::spawn(async move {
         let _ = Client
-            .builder()
+            .v1()
             .name("agnt-acp-fs-edit-test-client")
             .on_receive_request(
                 async move |request: ReadTextFileRequest, responder, _cx| {

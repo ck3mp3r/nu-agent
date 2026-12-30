@@ -1,7 +1,7 @@
 //! Translation of the remaining record and narration variants, including the
 //! ones with no ACP equivalent.
 
-use agent_client_protocol::schema::v1::{ContentBlock, SessionUpdate};
+use agent_client_protocol::v1::schema::{ContentBlock, SessionUpdate};
 use agnt_kernel::{
     CompactionRecord, CompactionSource, InferenceRecord, NoticeKind, PermissionRecord, RequestId,
     SessionRecord, StopCause, SummaryStage, TurnRecord, Usage,

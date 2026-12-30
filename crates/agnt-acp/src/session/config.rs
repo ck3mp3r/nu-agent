@@ -1,6 +1,6 @@
 //! The session's config options: read them, and switch model or agent.
 
-use agent_client_protocol::schema::v1::{
+use agent_client_protocol::v1::schema::{
     SessionConfigOption, SetSessionConfigOptionRequest, SetSessionConfigOptionResponse,
 };
 use agnt_runtime::bus::LifecycleEvent;

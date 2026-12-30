@@ -1,6 +1,6 @@
 //! Request shape: the `session/request_permission` payload sent to the sink.
 
-use agent_client_protocol::schema::v1::PermissionOptionKind;
+use agent_client_protocol::v1::schema::PermissionOptionKind;
 use agnt_runtime::protocol::event::PermissionDecision;
 
 use super::support::*;

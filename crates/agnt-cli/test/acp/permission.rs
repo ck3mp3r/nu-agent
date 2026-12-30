@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use agent_client_protocol::schema::ProtocolVersion;
-use agent_client_protocol::schema::v1::{InitializeRequest, StopReason};
+use agent_client_protocol::v1::schema::{InitializeRequest, StopReason};
 
 use super::*;
 
@@ -39,7 +39,7 @@ async fn test_integration_permission_request_allows_tool_call() -> Result<()> {
             cx.send_request(InitializeRequest::new(ProtocolVersion::V1))
                 .block_task()
                 .await?;
-            let mut session = cx
+            let SessionSetup { mut session, .. } = cx
                 .build_session(env.cwd())
                 .block_task()
                 .start_session()

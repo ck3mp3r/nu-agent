@@ -1,6 +1,6 @@
 //! Tool-call translation: call-id correlation and orphan completions.
 
-use agent_client_protocol::schema::v1::SessionUpdate;
+use agent_client_protocol::v1::schema::SessionUpdate;
 
 use super::support::*;
 use crate::translator::TranslateInput;

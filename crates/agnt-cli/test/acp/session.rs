@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use agent_client_protocol::schema::ProtocolVersion;
-use agent_client_protocol::schema::v1::{
+use agent_client_protocol::v1::schema::{
     CancelNotification, DeleteSessionRequest, InitializeRequest, ListSessionsRequest, StopReason,
 };
 
@@ -30,7 +30,7 @@ async fn test_integration_initialize_new_session_prompt_end_turn() -> Result<()>
                     .send_request(InitializeRequest::new(ProtocolVersion::V1))
                     .block_task()
                     .await?;
-                let mut session = cx
+                let SessionSetup { mut session, .. } = cx
                     .build_session(env.cwd())
                     .block_task()
                     .start_session()
@@ -78,7 +78,7 @@ async fn test_integration_session_cancel_stops_in_flight_prompt() -> Result<()> 
             cx.send_request(InitializeRequest::new(ProtocolVersion::V1))
                 .block_task()
                 .await?;
-            let mut session = cx
+            let SessionSetup { mut session, .. } = cx
                 .build_session(env.cwd())
                 .block_task()
                 .start_session()
@@ -126,7 +126,7 @@ async fn test_integration_session_load_replays_history() -> Result<()> {
             cx.send_request(InitializeRequest::new(ProtocolVersion::V1))
                 .block_task()
                 .await?;
-            let mut session = cx
+            let SessionSetup { mut session, .. } = cx
                 .build_session(env.cwd())
                 .block_task()
                 .start_session()
@@ -136,12 +136,14 @@ async fn test_integration_session_load_replays_history() -> Result<()> {
             let (_, stop_reason) = read_turn(&mut session).await.map_err(acp_err)?;
             drop(session);
 
-            let restored = cx
+            let SessionSetup {
+                session: mut restored,
+                ..
+            } = cx
                 .load_session(session_id, env.cwd())
                 .block_task()
                 .start_session()
                 .await?;
-            let mut restored = restored.into_session();
             let chunks = collect_replay(&mut restored, Duration::from_secs(2))
                 .await
                 .map_err(acp_err)?;
@@ -180,13 +182,15 @@ async fn test_integration_session_list_returns_sessions() -> Result<()> {
             cx.send_request(InitializeRequest::new(ProtocolVersion::V1))
                 .block_task()
                 .await?;
-            let first = cx
+            let SessionSetup { session: first, .. } = cx
                 .build_session(env.cwd())
                 .block_task()
                 .start_session()
                 .await?;
             let first_id = first.session_id().to_string();
-            let second = cx
+            let SessionSetup {
+                session: second, ..
+            } = cx
                 .build_session(env.cwd())
                 .block_task()
                 .start_session()
@@ -235,7 +239,7 @@ async fn test_integration_session_delete_removes_session() -> Result<()> {
             cx.send_request(InitializeRequest::new(ProtocolVersion::V1))
                 .block_task()
                 .await?;
-            let session = cx
+            let SessionSetup { session, .. } = cx
                 .build_session(env.cwd())
                 .block_task()
                 .start_session()

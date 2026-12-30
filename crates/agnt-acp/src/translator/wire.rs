@@ -1,6 +1,6 @@
 //! Free-standing wire-shape converters: crate data in, ACP schema out.
 
-use agent_client_protocol::schema::v1::{
+use agent_client_protocol::v1::schema::{
     Content, Diff, SessionInfoUpdate, SessionUpdate, ToolCallContent, ToolKind,
 };
 use agnt_kernel::{BuiltinKind, CompactionSource, ToolKind as KernelToolKind};

@@ -8,8 +8,8 @@
 
 use std::path::{Path, PathBuf};
 
-use agent_client_protocol::schema::v1::{ReadTextFileRequest, SessionId, WriteTextFileRequest};
-use agent_client_protocol::{Client, ConnectionTo};
+use agent_client_protocol::v1::schema::{ReadTextFileRequest, SessionId, WriteTextFileRequest};
+use agent_client_protocol::{Client, v1::ConnectionTo};
 use agnt_runtime::tools::fs::core::{
     EditMatchMode, EditOccurrence, EditOperation, EditPlan, plan_create_from_content,
     plan_search_replace_from_content, split_lines_preserving_terminators, version_token,

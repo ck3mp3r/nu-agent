@@ -1,7 +1,7 @@
 //! Free-standing session helpers: config options, history replay, and the
 //! stop-category mapping.
 
-use agent_client_protocol::schema::v1::{
+use agent_client_protocol::v1::schema::{
     ContentBlock, ContentChunk, SessionConfigKind, SessionConfigOption, SessionConfigSelectOptions,
     SessionUpdate, TextContent,
 };

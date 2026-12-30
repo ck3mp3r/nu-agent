@@ -37,7 +37,7 @@ use crate::runtime::AcpRuntimeParams;
 #[cfg(test)]
 use crate::translator::SessionUpdateSink;
 #[cfg(test)]
-use agent_client_protocol::schema::v1::SessionConfigOption;
+use agent_client_protocol::v1::schema::SessionConfigOption;
 #[cfg(test)]
 use agnt_runtime::conversation::runtime::AgentConversationRuntime;
 

@@ -1,6 +1,6 @@
 //! Decision mapping: client outcome → `PermissionDecision`.
 
-use agent_client_protocol::schema::v1::RequestPermissionOutcome;
+use agent_client_protocol::v1::schema::RequestPermissionOutcome;
 use agnt_runtime::protocol::event::PermissionDecision;
 
 use super::support::*;

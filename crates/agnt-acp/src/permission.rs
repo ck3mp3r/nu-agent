@@ -17,11 +17,11 @@ use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::sync::{MutexGuard, PoisonError};
 
-use agent_client_protocol::schema::v1::{
+use agent_client_protocol::v1::schema::{
     PermissionOption, PermissionOptionKind, RequestPermissionOutcome, RequestPermissionRequest,
     SessionId, ToolCallStatus, ToolCallUpdate, ToolCallUpdateFields,
 };
-use agent_client_protocol::{Client, ConnectionTo};
+use agent_client_protocol::{Client, v1::ConnectionTo};
 use agnt_kernel::{PermissionRecord, ToolCall};
 use agnt_render::tool_view::ToolView;
 use agnt_runtime::bus::{ControlCommand, ControlTx, OneshotTx};

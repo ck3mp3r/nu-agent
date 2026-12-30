@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::sync::{Arc, Mutex};
 
-use agent_client_protocol::schema::v1::{
+use agent_client_protocol::v1::schema::{
     PermissionOption, RequestPermissionOutcome, SelectedPermissionOutcome, ToolCallUpdate,
 };
 use agnt_kernel::{PermissionRecord, RequestId, ToolCall, ToolSource};
