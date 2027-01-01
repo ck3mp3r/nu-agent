@@ -15,6 +15,11 @@ local PWD = "pwd\n"
 -- Removing one member's URL file from the agents tree, as a take-back.
 local RM_FILE = "rm -f \"$1\"\n"
 
+-- The workspace the calling pane runs in, as the spawn checks the answer of
+-- `port.create` against it. A session in rex sets no `HERDR_WORKSPACE_ID`, so the
+-- child answers the empty string and the check is skipped there.
+local HERDR_WORKSPACE = "printf '%s' \"$HERDR_WORKSPACE_ID\"\n"
+
 -- What the child printed, trimmed of the whitespace it ends on.
 local function trimmed(text)
     return (text:gsub("^%s+", ""):gsub("%s+$", ""))
@@ -104,6 +109,29 @@ end
 
 local flows = {}
 
+-- The workspace the calling pane runs in, or the empty string when the session
+-- names none.
+local function pane_workspace()
+    local answer = exec("sh", { "-c", HERDR_WORKSPACE, "sh" })
+    return trimmed(answer.stdout)
+end
+
+-- A tab that landed in another workspace sits nowhere the caller can reach, so
+-- the spawn drops it. A session that names no workspace (rex) is not checked: the
+-- port answers a session name there.
+local function check_workspace(workspace)
+    local home = pane_workspace()
+    if home ~= "" and tostring(workspace.workspace_id) ~= home then
+        error(
+            "the tab landed in workspace "
+                .. tostring(workspace.workspace_id)
+                .. ", not the pane's workspace "
+                .. home,
+            0
+        )
+    end
+end
+
 -- The spawn flow: authorize, derive the team name, settle the persona list, then
 -- drive the muxer port and commit the team record. A failure once the workspace
 -- exists abandons it and re-raises the failure the port reported.
@@ -151,6 +179,7 @@ function flows.spawn(label, personas)
     local cwd = session_cwd()
     local workspace = port.create(label, cwd)
     local ok, outcome = pcall(function()
+        check_workspace(workspace)
         local panes = port.mount(workspace.root_pane, launches, cwd)
         port.verify(label, panes, roster)
         readiness.wait(team_name, roster)

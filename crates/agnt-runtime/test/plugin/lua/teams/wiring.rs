@@ -147,6 +147,7 @@ async fn test_plugin_lua_teams_load_refuses_without_a_multiplexer() -> Result<()
     let _socket = EnvGuard::remove("HERDR_SOCKET_PATH");
     let _session = EnvGuard::remove("HERDR_SESSION");
     let _pane = EnvGuard::remove("HERDR_PANE_ID");
+    let _workspace = EnvGuard::remove("HERDR_WORKSPACE_ID");
     let _block = EnvGuard::remove("REX_BLOCK");
 
     // -- Exec
@@ -174,6 +175,7 @@ async fn test_plugin_lua_teams_load_refuses_a_herdr_pane_without_a_session() -> 
     let _socket = EnvGuard::set("HERDR_SOCKET_PATH", "/tmp/herdr-wiring.sock");
     let _session = EnvGuard::remove("HERDR_SESSION");
     let _pane = EnvGuard::set("HERDR_PANE_ID", "pane-w2");
+    let _workspace = EnvGuard::set("HERDR_WORKSPACE_ID", "ws-1");
     let _block = EnvGuard::remove("REX_BLOCK");
 
     // -- Exec

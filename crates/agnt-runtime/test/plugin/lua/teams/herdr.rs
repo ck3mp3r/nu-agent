@@ -7,7 +7,8 @@ use crate::plugin::engine::EvalClass;
 
 use super::super::support::Result;
 use super::fixtures::{
-    Herdr, assert_argvs, launches, layout, module_engine, panes, raised_sentence,
+    EnvGuard, Herdr, assert_argvs, calls_in, launches, layout, module_engine, panes,
+    raised_sentence,
 };
 
 // region:    --- Constants
@@ -58,8 +59,8 @@ const CWD: &str = "/work";
 // region:    --- Tests
 
 /// WHEN `create` is given a label with a space in it and a cwd, THEN THE argv
-/// SHALL be the nu twin's, and the stub's answer SHALL decode to its tab,
-/// workspace and root pane.
+/// SHALL be the nu twin's — aimed at the workspace the calling pane runs in — and
+/// the stub's answer SHALL decode to its tab, workspace and root pane.
 #[cfg(unix)]
 #[tokio::test]
 #[serial_test::serial]
@@ -68,6 +69,7 @@ async fn test_plugin_lua_teams_herdr_create_decodes_the_workspace() -> Result<()
     let temp = tempfile::tempdir()?;
     let herdr = Herdr::new(&temp)?;
     herdr.answer_create("tab-7", "ws-2", "pane-root")?;
+    let _workspace = EnvGuard::set("HERDR_WORKSPACE_ID", "ws-1");
     let engine = module_engine(&temp, PROBE)?;
 
     // -- Exec
@@ -90,6 +92,8 @@ async fn test_plugin_lua_teams_herdr_create_decodes_the_workspace() -> Result<()
         &[&[
             "tab",
             "create",
+            "--workspace",
+            "ws-1",
             "--label",
             "team alpha",
             "--cwd",
@@ -97,6 +101,36 @@ async fn test_plugin_lua_teams_herdr_create_decodes_the_workspace() -> Result<()
             "--no-focus",
         ]],
     )?;
+    Ok(())
+}
+
+/// WHEN the pane names no HERDR_WORKSPACE_ID, THEN `create` SHALL refuse with one
+/// sentence naming the marker and SHALL call herdr not at all.
+#[cfg(unix)]
+#[tokio::test]
+#[serial_test::serial]
+async fn test_plugin_lua_teams_herdr_create_refuses_without_a_workspace() -> Result<()> {
+    // -- Setup & Fixtures
+    let temp = tempfile::tempdir()?;
+    let herdr = Herdr::new(&temp)?;
+    let _workspace = EnvGuard::remove("HERDR_WORKSPACE_ID");
+    let engine = module_engine(&temp, PROBE)?;
+
+    // -- Exec
+    let refused = engine
+        .eval_command(
+            "probe_create",
+            json!({ "label": "alpha", "cwd": CWD }),
+            EvalClass::Tool,
+        )
+        .await
+        .err()
+        .ok_or("a pane with no workspace must be refused")?;
+
+    // -- Check
+    let sentence = raised_sentence(&refused)?;
+    assert_eq!(sentence, "the herdr pane state needs HERDR_WORKSPACE_ID");
+    assert!(calls_in(herdr.log())?.is_empty(), "herdr was called");
     Ok(())
 }
 

@@ -11,8 +11,8 @@ use super::super::fixtures::{
     raised_sentence, read_state, teams_engine_with,
 };
 use super::support::{
-    SESSION, agents_tree, default_agents, herdr_markers, seed_orchestrator, seed_team, session_cwd,
-    write_member_url,
+    SESSION, WORKSPACE, agents_tree, default_agents, herdr_markers, seed_orchestrator, seed_team,
+    session_cwd, write_member_url,
 };
 
 // region:    --- Tests
@@ -96,6 +96,8 @@ async fn test_plugin_lua_teams_spawn_commits_the_team_record() -> Result<()> {
             &[
                 "tab",
                 "create",
+                "--workspace",
+                WORKSPACE,
                 "--label",
                 "team alpha",
                 "--cwd",
@@ -322,6 +324,64 @@ async fn test_plugin_lua_teams_spawn_guards_before_it_reads_the_state_team() -> 
     assert!(
         calls_in(herdr.log())?.is_empty(),
         "a refused spawn touches no multiplexer"
+    );
+    Ok(())
+}
+
+/// WHEN the workspace the pane runs in is not the one `tab create` put the tab in,
+/// THEN THE flow SHALL abandon the tab it made, name both workspaces in one
+/// sentence, and write no team record.
+#[cfg(unix)]
+#[tokio::test]
+#[serial_test::serial]
+async fn test_plugin_lua_teams_spawn_refuses_a_tab_in_another_workspace() -> Result<()> {
+    // -- Setup & Fixtures
+    let temp = tempfile::tempdir()?;
+    let cache = temp.path().join("cache");
+    let pane = PaneState::under(&cache, SESSION, "pane-f6");
+    let _markers = herdr_markers();
+    seed_orchestrator(&pane)?;
+    let herdr = Herdr::new(&temp)?;
+    herdr.answer_create("tab-1", "ws-7", "pane-root")?;
+    let cards = CardServer::start()?;
+    let agents = default_agents(&temp)?;
+    for name in [
+        "team-alpha-developer",
+        "team-alpha-researcher",
+        "team-alpha-reviewer",
+    ] {
+        write_member_url(&agents_tree(&cache), name, cards.url())?;
+    }
+    let engine = teams_engine_with(temp.path(), config_a2a(true), &agents)?;
+
+    // -- Exec
+    let failure = engine
+        .eval_command("team_spawn", json!({ "label": "alpha" }), EvalClass::Tool)
+        .await
+        .err()
+        .ok_or("a tab in another workspace must be refused")?;
+
+    // -- Check
+    assert_eq!(
+        raised_sentence(&failure)?,
+        format!("the tab landed in workspace ws-7, not the pane's workspace {WORKSPACE}"),
+        "the refusal names both workspaces"
+    );
+    let calls = calls_in(herdr.log())?;
+    assert_eq!(
+        calls.last().map(Vec::as_slice),
+        Some(["tab", "close", "tab-1"].map(String::from).as_slice()),
+        "the flow abandons the tab it made"
+    );
+    assert_eq!(
+        calls.len(),
+        2,
+        "the flow creates no pane in the workspace the tab landed in"
+    );
+    assert_eq!(
+        read_state(&cache_file(&cache, SESSION, "pane-f6"))?["team"],
+        json!(null),
+        "a refused spawn writes no team"
     );
     Ok(())
 }

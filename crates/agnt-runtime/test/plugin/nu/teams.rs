@@ -31,6 +31,7 @@ async fn test_plugin_nu_teams_port_persists_across_evals() -> Result<()> {
     let _socket = EnvGuard::set("HERDR_SOCKET_PATH", "/tmp/herdr-teams.sock");
     let _session = EnvGuard::set("HERDR_SESSION", "session-p");
     let _pane = EnvGuard::set("HERDR_PANE_ID", "pane-p");
+    let _workspace = EnvGuard::set("HERDR_WORKSPACE_ID", "w1");
     let _block = EnvGuard::remove("REX_BLOCK");
     let engine = EmbeddedEngine::new(temp.path(), HostServices::default())?;
     engine.declare(&script())?;
@@ -86,6 +87,7 @@ async fn test_plugin_nu_teams_rex_port_persists_across_evals() -> Result<()> {
     let _socket = EnvGuard::remove("HERDR_SOCKET_PATH");
     let _session = EnvGuard::remove("HERDR_SESSION");
     let _pane = EnvGuard::remove("HERDR_PANE_ID");
+    let _workspace = EnvGuard::remove("HERDR_WORKSPACE_ID");
     let _block = EnvGuard::set("REX_BLOCK", "blk-1");
     let _rex = RexStub::new(&temp)?;
     let engine = EmbeddedEngine::new(temp.path(), HostServices::default())?;

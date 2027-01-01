@@ -172,6 +172,13 @@ export def team_spawn_flow [label: string, personas?: list<string>] {
     let cwd = $env.PWD
     let workspace = (do $port.create $label $cwd)
     try {
+        # A tab that landed in another workspace sits nowhere the caller can reach,
+        # so the spawn drops it. A session that names no workspace (rex) is not
+        # checked: the port answers a session name there.
+        let home = ($env.HERDR_WORKSPACE_ID? | default "")
+        if ($home != "") and ($workspace.workspace_id != $home) {
+            error make { msg: $"the tab landed in workspace ($workspace.workspace_id), not the pane's workspace ($home)" }
+        }
         let panes = (do $port.mount $workspace.root_pane $launches $cwd)
         do $port.verify $label $panes $roster
         # Geometry says the panes fit; this says the daemons behind them answer.

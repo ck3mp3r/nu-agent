@@ -71,7 +71,14 @@ export def herdr_port [] {
     {
         pane: $pane
         create: {|label: string, cwd: string|
-            let created = (herdr_run $bin ["tab" "create" "--label" $label "--cwd" $cwd "--no-focus"] | from json)
+            # The tab lands in the workspace the calling pane runs in. `tab create`
+            # with no `--workspace` follows the UI focus, which can belong to the
+            # user or another client.
+            let workspace = ($env.HERDR_WORKSPACE_ID? | default "")
+            if $workspace == "" {
+                error make { msg: "the herdr pane state needs HERDR_WORKSPACE_ID" }
+            }
+            let created = (herdr_run $bin ["tab" "create" "--workspace" $workspace "--label" $label "--cwd" $cwd "--no-focus"] | from json)
             {
                 tab_id: ($created.result.tab.tab_id)
                 workspace_id: ($created.result.tab.workspace_id)

@@ -843,11 +843,11 @@ Each plugin runs in an engine of its own, so its declarations, variables, and en
 reach no other plugin and never the host process. `$env.X = …` lands in that
 plugin's stack. The env starts as a copy of the host process environment —
 `PATH`, `HOME`, the markers a multiplexer exports (`HERDR_PANE_ID`,
-`HERDR_SOCKET_PATH`, `HERDR_SESSION`, `REX_BLOCK`), and every other variable the
-host names — with `$env.PWD` overwritten by the session's working directory. The
-handover is read-only and one way: a plugin can read every variable the host
-exports, including any token or credential in it, and nothing a plugin writes to
-its `$env` reaches the host.
+`HERDR_SOCKET_PATH`, `HERDR_SESSION`, `HERDR_WORKSPACE_ID`, `REX_BLOCK`), and every
+other variable the host names — with `$env.PWD` overwritten by the session's
+working directory. The handover is read-only and one way: a plugin can read every
+variable the host exports, including any token or credential in it, and nothing a
+plugin writes to its `$env` reaches the host.
 
 ### Session environment variables
 
@@ -941,10 +941,12 @@ flow folds that label into the team name — lowercase, every character outside
 a-z and the digits replaced by a hyphen, hyphen runs collapsed, edge hyphens
 trimmed, at most 40 characters. A label that folds away is refused before any pane is
 created. The spawn launches one pane per member in a new multiplexer tab, so a
-session with no supported multiplexer is refused too. When the request names the
-member personas, that list is passed as written; when it names none, the default
-list spawns: `developer`, `researcher`, and `reviewer`. The orchestrator leads the
-team and is never a member.
+session with no supported multiplexer is refused too. The tab lands in the workspace
+the calling pane runs in, never in the workspace the UI focus sits on: a tab that
+lands elsewhere is abandoned and the spawn fails naming both workspaces. When the
+request names the member personas, that list is passed as written; when it names
+none, the default list spawns: `developer`, `researcher`, and `reviewer`. The
+orchestrator leads the team and is never a member.
 
 `/team dismiss` closes the team's tab and clears the active team from the pane's
 state file, keeping the persona and model it recorded for the pane. The close is

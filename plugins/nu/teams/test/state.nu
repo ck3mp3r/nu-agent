@@ -15,6 +15,7 @@ let plugin = ($env.FILE_PWD | path join ".." | path join "mod.nu" | path expand)
 $env.HERDR_SOCKET_PATH = "/tmp/herdr-teams.sock"
 $env.HERDR_SESSION = "session-h"
 $env.HERDR_PANE_ID = "pane-h"
+$env.HERDR_WORKSPACE_ID = "w1"
 $env.REX_BLOCK = null
 let cache = (mktemp -d)
 $env.NU_AGENT_CACHE_HOME = $cache
@@ -42,6 +43,25 @@ esac
 exit 0
 '# | save -f $rex
 ^chmod +x $rex
+
+# The herdr stub: `tab create` answers the workspace the pane runs in, so a case
+# that sets HERDR_WORKSPACE_ID reads it straight back off the answer. Every call's
+# argv lands in the log the child names in HERDR_LOG.
+let herdr_bin = ($bin | path join "herdr")
+r#'
+#!/bin/sh
+if [ -n "$HERDR_LOG" ]; then
+  line=''
+  for arg in "$@"; do line="$line<$arg>"; done
+  printf '%s\n' "$line" >> "$HERDR_LOG"
+fi
+case "$1 $2" in
+  "tab create") printf '{"result":{"tab":{"tab_id":"tab-1","workspace_id":"%s"},"root_pane":{"pane_id":"pane-root"}}}' "$HERDR_WORKSPACE_ID" ;;
+esac
+exit 0
+'# | save -f $herdr_bin
+^chmod +x $herdr_bin
+
 $env.PATH = ($env.PATH | prepend $bin)
 
 source ../mod.nu
@@ -50,6 +70,8 @@ source ../mod.nu
 # omission rather than a silent pass.
 def main [] {
     test_state_path_keys_the_herdr_pane
+    test_herdr_create_aims_the_tab_at_the_pane_workspace
+    test_herdr_create_refuses_without_a_workspace
     test_rex_load_keys_the_rex_pane
     test_rex_member_verbs_drive_rex
     test_load_refuses_without_a_multiplexer
@@ -72,6 +94,60 @@ def test_state_path_keys_the_herdr_pane [] {
     # -- Check
     assert equal ($env.TEAMS_PORT.pane) "session-h:pane-h" "the port carries the pane key the load resolved"
     assert equal (open $file | get agent) "maker" "the state file hangs under the pane key's own name"
+}
+
+# WHEN the herdr `create` runs in a pane of workspace `w1`, THEN the tab SHALL be
+# created with `--workspace w1` — the workspace the pane runs in, whatever the UI
+# focus sits on — and the answer SHALL name that workspace.
+def test_herdr_create_aims_the_tab_at_the_pane_workspace [] {
+    # -- Setup & Fixtures
+    let root = (mktemp -d)
+    let log = ($root | path join "herdr.log")
+    let lines = (child_markers | append [
+        "$env.HERDR_SOCKET_PATH = '/tmp/herdr-teams.sock'"
+        "$env.HERDR_PANE_ID = 'pane-h'"
+        "$env.HERDR_SESSION = 'session-h'"
+        "$env.HERDR_WORKSPACE_ID = 'w1'"
+        $"$env.NU_AGENT_CACHE_HOME = '($root)'"
+        $"$env.HERDR_LOG = '($log)'"
+        $"source ($plugin)"
+        "print (do $env.TEAMS_PORT.create 'alpha' '/work' | get workspace_id)"
+    ])
+
+    # -- Exec
+    let answer = (run_child $root "herdr-create" $lines)
+
+    # -- Check
+    assert equal ($answer.exit_code) 0 $answer.stderr
+    assert equal (open $log | lines) [
+        "<tab><create><--workspace><w1><--label><alpha><--cwd></work><--no-focus>"
+    ] "the tab lands in the pane's own workspace"
+    assert equal ($answer.stdout | str trim) "w1" "the answer names the workspace the tab landed in"
+}
+
+# WHEN the herdr `create` runs in a pane that names no HERDR_WORKSPACE_ID, THEN it
+# SHALL refuse with one sentence naming the marker and SHALL make no herdr call.
+def test_herdr_create_refuses_without_a_workspace [] {
+    # -- Setup & Fixtures
+    let root = (mktemp -d)
+    let log = ($root | path join "herdr.log")
+    let lines = (child_markers | append [
+        "$env.HERDR_SOCKET_PATH = '/tmp/herdr-teams.sock'"
+        "$env.HERDR_PANE_ID = 'pane-h'"
+        "$env.HERDR_SESSION = 'session-h'"
+        $"$env.NU_AGENT_CACHE_HOME = '($root)'"
+        $"$env.HERDR_LOG = '($log)'"
+        $"source ($plugin)"
+        "do $env.TEAMS_PORT.create 'alpha' '/work'"
+    ])
+
+    # -- Exec
+    let answer = (run_child $root "herdr-no-workspace" $lines)
+
+    # -- Check
+    assert not equal ($answer.exit_code) 0 "a herdr pane with no workspace must be refused"
+    assert str contains $answer.stderr "the herdr pane state needs HERDR_WORKSPACE_ID" "the refusal names the marker the tab needs"
+    assert not ($log | path exists) "a refused create makes no herdr call"
 }
 
 # WHEN the plugin loads with only REX_BLOCK set, THEN the rex port SHALL resolve at
@@ -173,12 +249,15 @@ def test_load_refuses_a_herdr_pane_without_a_session [] {
 # ─── test support ──────────────────────────────────────────────────────────
 
 # The lines every child script opens with: the harness's own herdr markers
-# cleared, so a child's load sees only the markers its case names.
+# cleared, so a child's load sees only the markers its case names, and no herdr
+# binary named ahead of the stub the harness puts on the PATH.
 def child_markers [] {
     [
         "$env.HERDR_SOCKET_PATH = null"
         "$env.HERDR_PANE_ID = null"
         "$env.HERDR_SESSION = null"
+        "$env.HERDR_WORKSPACE_ID = null"
+        "$env.HERDR_BIN_PATH = null"
     ]
 }
 

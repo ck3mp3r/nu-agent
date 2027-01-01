@@ -70,7 +70,8 @@ impl Drop for EnvGuard {
 ///
 /// The ladder reads `NU_AGENT_CACHE_HOME` inside the exec'd sh script, which
 /// inherits the process environment, and the herdr markers name the pane the
-/// state file keys: `HERDR_SOCKET_PATH`, `HERDR_SESSION` and `HERDR_PANE_ID`.
+/// state file keys: `HERDR_SOCKET_PATH`, `HERDR_SESSION`, `HERDR_PANE_ID` and
+/// `HERDR_WORKSPACE_ID`, the workspace a spawn aims its tab at.
 #[cfg(unix)]
 pub(crate) struct PaneState {
     file: PathBuf,
@@ -78,6 +79,7 @@ pub(crate) struct PaneState {
     _socket: EnvGuard,
     _session: EnvGuard,
     _pane: EnvGuard,
+    _workspace: EnvGuard,
 }
 
 #[cfg(unix)]
@@ -91,6 +93,7 @@ impl PaneState {
             _socket: EnvGuard::set("HERDR_SOCKET_PATH", "/tmp/herdr-pane.sock"),
             _session: EnvGuard::set("HERDR_SESSION", session),
             _pane: EnvGuard::set("HERDR_PANE_ID", pane),
+            _workspace: EnvGuard::set("HERDR_WORKSPACE_ID", "ws-1"),
         }
     }
 

@@ -12,8 +12,8 @@ use super::fixtures::{
     nushell_manifest, raised_sentence, read_state, teams_engine_with,
 };
 use super::flows::support::{
-    SESSION, agents_tree, assert_timestamp, default_agents, herdr_markers, seed_orchestrator,
-    session_cwd, write_member_url,
+    SESSION, WORKSPACE, agents_tree, assert_timestamp, default_agents, herdr_markers,
+    seed_orchestrator, session_cwd, write_member_url,
 };
 
 // region:    --- Constants
@@ -248,6 +248,8 @@ async fn test_plugin_lua_teams_parity_sweep_walks_every_declared_command() -> Re
             &[
                 "tab",
                 "create",
+                "--workspace",
+                WORKSPACE,
                 "--label",
                 "sweep",
                 "--cwd",

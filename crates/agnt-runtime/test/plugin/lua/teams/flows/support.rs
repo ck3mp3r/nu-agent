@@ -22,6 +22,10 @@ pub(crate) const SOCKET: &str = "/tmp/herdr-flow.sock";
 /// named after.
 pub(crate) const SESSION: &str = "session-flow";
 
+/// The herdr workspace the calling pane runs in, and the workspace the herdr
+/// fixtures answer `tab create` with: a spawn aims its tab at this one.
+pub(crate) const WORKSPACE: &str = "ws-1";
+
 /// The block Rex names the session in across the rex flow legs: the second half of
 /// the pane key the state file is named after.
 pub(crate) const REX_BLOCK: &str = "blk-rex-1";
@@ -47,25 +51,29 @@ pub(crate) fn default_agents(temp: &tempfile::TempDir) -> Result<std::path::Path
 
 /// The three markers a herdr session carries beside the pane id the [`PaneState`]
 /// guard holds: the socket, the session name, and no REX_BLOCK, so the muxer
-/// resolution picks herdr whatever the test run's own environment carries.
+/// resolution picks herdr whatever the test run's own environment carries. The
+/// workspace the caller pane runs in is the one the herdr fixtures answer
+/// `tab create` with, so a spawn lands in the workspace it aimed at.
 #[cfg(unix)]
-pub(crate) fn herdr_markers() -> (EnvGuard, EnvGuard, EnvGuard) {
+pub(crate) fn herdr_markers() -> (EnvGuard, EnvGuard, EnvGuard, EnvGuard) {
     (
         EnvGuard::set("HERDR_SOCKET_PATH", SOCKET),
         EnvGuard::set("HERDR_SESSION", SESSION),
+        EnvGuard::set("HERDR_WORKSPACE_ID", WORKSPACE),
         EnvGuard::remove("REX_BLOCK"),
     )
 }
 
-/// The five markers a rex session carries: the cache root `cache`, no herdr
+/// The six markers a rex session carries: the cache root `cache`, no herdr
 /// marker, and `block` as the Rex block marker.
 #[cfg(unix)]
-pub(crate) fn rex_markers(cache: &Path, block: &str) -> [EnvGuard; 5] {
+pub(crate) fn rex_markers(cache: &Path, block: &str) -> [EnvGuard; 6] {
     [
         EnvGuard::set("NU_AGENT_CACHE_HOME", cache),
         EnvGuard::remove("HERDR_SOCKET_PATH"),
         EnvGuard::remove("HERDR_SESSION"),
         EnvGuard::remove("HERDR_PANE_ID"),
+        EnvGuard::remove("HERDR_WORKSPACE_ID"),
         EnvGuard::set("REX_BLOCK", block),
     ]
 }

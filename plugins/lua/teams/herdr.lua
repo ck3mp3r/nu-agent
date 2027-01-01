@@ -113,6 +113,24 @@ local function pane_key()
     return (answer.stdout:gsub("%s+$", ""))
 end
 
+-- The workspace the calling pane runs in: the tab lands there, whatever the UI
+-- focus sits on. A pane that names no `HERDR_WORKSPACE_ID` has no workspace to
+-- aim the tab at, so the child exits non-zero and `create` refuses before it
+-- calls herdr.
+local WORKSPACE = [[
+[ -n "$HERDR_WORKSPACE_ID" ] || exit 1
+printf '%s\n' "$HERDR_WORKSPACE_ID"
+]]
+
+-- The workspace of this session: the value `$HERDR_WORKSPACE_ID` holds.
+local function workspace_id()
+    local answer = exec("sh", { "-c", WORKSPACE, "sh" })
+    if answer.exit_code ~= 0 then
+        error("the herdr pane state needs HERDR_WORKSPACE_ID", 0)
+    end
+    return (answer.stdout:gsub("%s+$", ""))
+end
+
 -- The herdr verbs: the muxer verbs the flows drive. `create` starts the
 -- workspace, `mount` fills it, `verify` checks the layout, `close` (best-effort)
 -- closes it for good, `abandon` tears it down best-effort. The add surface places
@@ -121,10 +139,21 @@ end
 -- (best-effort) takes the pane back out when the add cannot finish.
 local herdr = {}
 
--- `tab create`: the workspace record the flows hold.
+-- `tab create`: the workspace record the flows hold. The tab lands in the
+-- workspace the calling pane runs in, never in the one the UI focus sits on.
 function herdr.create(label, cwd)
     local created = json.decode(
-        herdr_run({ "tab", "create", "--label", label, "--cwd", cwd, "--no-focus" })
+        herdr_run({
+            "tab",
+            "create",
+            "--workspace",
+            workspace_id(),
+            "--label",
+            label,
+            "--cwd",
+            cwd,
+            "--no-focus",
+        })
     )
     return {
         tab_id = created.result.tab.tab_id,

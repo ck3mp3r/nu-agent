@@ -87,6 +87,7 @@ fn test_plugin_lua_teams_manifest_matches_the_nushell_plugin() -> Result<()> {
     let _socket = EnvGuard::set("HERDR_SOCKET_PATH", "/tmp/herdr-state.sock");
     let _session = EnvGuard::set("HERDR_SESSION", "session-0");
     let _pane = EnvGuard::set("HERDR_PANE_ID", "pane-0");
+    let _workspace = EnvGuard::set("HERDR_WORKSPACE_ID", "ws-1");
     let engine = engine(std::env::temp_dir().as_path())?;
     let expected = nushell_manifest()?;
 
@@ -166,6 +167,7 @@ async fn test_plugin_lua_teams_state_read_answers_the_empty_record() -> Result<(
     let _socket = EnvGuard::set("HERDR_SOCKET_PATH", "/tmp/herdr-state.sock");
     let _session = EnvGuard::set("HERDR_SESSION", "session-1");
     let _pane = EnvGuard::set("HERDR_PANE_ID", "pane-7");
+    let _workspace = EnvGuard::set("HERDR_WORKSPACE_ID", "ws-1");
     let engine = teams_engine(temp.path())?;
 
     // -- Exec
@@ -214,6 +216,7 @@ async fn test_plugin_lua_teams_record_persona_keeps_the_team_and_switched_overwr
     let _socket = EnvGuard::set("HERDR_SOCKET_PATH", "/tmp/herdr-state.sock");
     let _session = EnvGuard::set("HERDR_SESSION", "session-2");
     let _pane = EnvGuard::set("HERDR_PANE_ID", "pane-3");
+    let _workspace = EnvGuard::set("HERDR_WORKSPACE_ID", "ws-1");
     let file = cache_file(&cache, "session-2", "pane-3");
     std::fs::create_dir_all(file.parent().ok_or("the state file has a directory")?)?;
     let team = json!({
@@ -283,6 +286,7 @@ async fn test_plugin_lua_teams_state_path_is_cached_after_the_first_use() -> Res
     let _socket = EnvGuard::set("HERDR_SOCKET_PATH", "/tmp/herdr-state.sock");
     let _session = EnvGuard::set("HERDR_SESSION", "session-4");
     let _pane = EnvGuard::set("HERDR_PANE_ID", "pane-5");
+    let _workspace = EnvGuard::set("HERDR_WORKSPACE_ID", "ws-1");
     let engine = teams_engine(temp.path())?;
 
     // -- Exec
